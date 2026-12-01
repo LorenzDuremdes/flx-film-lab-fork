@@ -120,7 +120,7 @@ public:
     // for (Settings, read on the main thread). Returns the size written.
     // Throws std::runtime_error.
     QSize exportTo(const Recipe &recipe, const DecodeKey &key, const QString &path, ExportFormat format,
-                   int longEdge = 0, const ExportComment &comment = {});
+                   int longEdge = 0, const ExportComment &comment = {}, bool forceTiles = false);
 
     // The loupe (DocumentModel's on the Mac): the picture at full size,
     // decoded as the export decodes it, held in memory while it is open; on
@@ -140,6 +140,10 @@ public:
 
 private:
     void ensureDevice();
+    void resetDevice();
+    bool m_previewNeedsUpload = false;
+    QSize exportOnce(const Recipe &recipe, const DecodeKey &key, const QString &path, ExportFormat format,
+                     int longEdge, const ExportComment &comment, bool &tiled);
     // the part of the frame an upright crop keeps, cut once per crop
     const Dump &meteredArea(const FrameGeometry &upright);
     // the print's shape into the setup

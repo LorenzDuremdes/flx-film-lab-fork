@@ -1,4 +1,5 @@
 #include "FilmRenderer.h"
+#include "GpuError.h"
 #include "PrintCurves.h"
 
 #include "Filters.h"
@@ -361,14 +362,13 @@ void FilmRenderer::setPicture(const float *rgba, int width, int height, qint64 f
     }
     m_renderedFilmKey.reset();
     m_keptKey.reset();
+    QRhiCommandBuffer *cb = nullptr;
+    checkGpuFrame(m_rhi->beginOffscreenFrame(&cb), "Starting GPU frame");
     QRhiResourceUpdateBatch *batch = m_rhi->nextResourceUpdateBatch();
     batch->uploadTexture(m_source, QRhiTextureUploadDescription(
         {0, 0, QRhiTextureSubresourceUploadDescription(rgba, quint32(size_t(width) * height * 16))}));
-    QRhiCommandBuffer *cb = nullptr;
-    if (m_rhi->beginOffscreenFrame(&cb) != QRhi::FrameOpSuccess)
-        fail("cannot start a frame");
     cb->resourceUpdate(batch);
-    m_rhi->endOffscreenFrame();
+    checkGpuFrame(m_rhi->endOffscreenFrame(), "Submitting GPU frame");
 }
 
 void FilmRenderer::setDodgeBurn(std::vector<float> map, int width, int height)
@@ -734,8 +734,14 @@ double FilmRenderer::render(std::vector<uint8_t> *display, std::vector<float> *l
             fail(QStringLiteral("the display readback has %1 bytes, expected %2").arg(screen.data.size()).arg(pixels * 4));
         display->assign(screen.data.constData(), screen.data.constData() + pixels * 4);
     }
-    if (linear)
+    if (linear) {
         *linear = floats(print, m_printed);
+        // Print shaders write opaque pixels even for pure black. A cleared
+        // readback can have the expected byte count while carrying no print.
+        for (size_t a = 3; a < linear->size(); a += 4)
+            if (!((*linear)[a] > 0.0f))
+                fail(QStringLiteral("Incomplete GPU print readback"));
+    }
     return seconds;
 }
 

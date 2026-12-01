@@ -4,6 +4,7 @@
 #include "FilmRenderer.h"
 #include "Filters.h"
 #include "GpuDecoder.h"
+#include "GpuError.h"
 #include "Provenance.h"
 #include "version.h"
 
@@ -158,23 +159,35 @@ qint64 gpuMemoryFree(QRhi *rhi)
 
 RenderEngine::~RenderEngine()
 {
-    // the GPU's resources before its device
-    m_loupe.renderer.reset();
+    resetDevice();
+}
+
+void RenderEngine::resetDevice()
+{
+    m_loupe = {};
+    m_lastMasks.reset();
+    m_previewNeedsUpload = !m_picture.floats.empty();
     m_renderer.reset();
     m_decoder.reset();
+    m_rhi.reset();
 }
 
 void RenderEngine::ensureDevice()
 {
     if (m_rhi)
         return;
-    m_packs = std::make_unique<PackLibrary>(m_data.packs);
-    m_builder = std::make_unique<SetupBuilder>(*m_packs);
-    m_rhi = makeDevice();
-    if (!m_rhi)
+    if (!m_builder) {
+        m_packs = std::make_unique<PackLibrary>(m_data.packs);
+        m_builder = std::make_unique<SetupBuilder>(*m_packs);
+    }
+    auto device = makeDevice();
+    if (!device)
         fail("This computer has no GPU the app can compute on.");
-    m_decoder = std::make_unique<GpuDecoder>(m_rhi.get());
-    m_renderer = std::make_unique<FilmRenderer>(m_rhi.get(), FilmRenderer::Blur::Own);
+    auto decoder = std::make_unique<GpuDecoder>(device.get());
+    auto renderer = std::make_unique<FilmRenderer>(device.get(), FilmRenderer::Blur::Own);
+    m_rhi = std::move(device);
+    m_decoder = std::move(decoder);
+    m_renderer = std::move(renderer);
     m_renderer->setSkipsUnchangedFilm(true);
     m_renderer->setMeasuresHistogram(true);
     // The print's exposure kept between a slider's ticks, within a
@@ -191,6 +204,7 @@ QString RenderEngine::backendName() const
 }
 
 DecodedPicture RenderEngine::decode(const DecodeKey &key)
+try
 {
     ensureDevice();
     if (isRendered(key.path))
@@ -223,14 +237,19 @@ DecodedPicture RenderEngine::decode(const DecodeKey &key)
                      qPrintable(QFileInfo(key.path).fileName()), planned, double(clock.nsecsElapsed()) / 1e6 - planned,
                      gpu * 1e3);
     return picture;
+} catch (const GpuError &) {
+    resetDevice();
+    throw;
 }
 
 RenderEngine::Source RenderEngine::setPicture(DecodedPicture &&picture, const QString &path)
+try
 {
     ensureDevice();
+    m_renderer->setPicture(picture.pixels.floats.data(), picture.pixels.width, picture.pixels.height);
     m_picture = std::move(picture.pixels);
+    m_previewNeedsUpload = false;
     m_fileName = QFileInfo(path).fileName().toStdString();
-    m_renderer->setPicture(m_picture.floats.data(), m_picture.width, m_picture.height);
     m_exposureReading.reset();
     m_printReading.reset();
     m_meteredArea.reset();
@@ -241,6 +260,9 @@ RenderEngine::Source RenderEngine::setPicture(DecodedPicture &&picture, const QS
     QString camera = QString::fromStdString(picture.mosaic.make + " " + picture.mosaic.model).trimmed();
     return {m_sourceID, m_picture.width, m_picture.height, camera, picture.mosaic.focalLength,
             picture.mosaic.photo.shutter, picture.mosaic.exposure.iso};
+} catch (const GpuError &) {
+    resetDevice();
+    throw;
 }
 
 const Dump &RenderEngine::meteredArea(const FrameGeometry &upright)
@@ -348,9 +370,15 @@ void RenderEngine::shape(RenderSetup &s, const GeometryMap &map, bool coverage)
 
 std::optional<RenderEngine::Output> RenderEngine::render(const Recipe &recipe, int expected, bool wholeFrame,
                                                          const std::optional<FrameGeometry> &metering)
+try
 {
     if (expected != m_sourceID || m_picture.floats.empty())
         return std::nullopt;
+    ensureDevice();
+    if (m_previewNeedsUpload) {
+        m_renderer->setPicture(m_picture.floats.data(), m_picture.width, m_picture.height);
+        m_previewNeedsUpload = false;
+    }
     QElapsedTimer clock;
     clock.start();
     Output out;
@@ -400,10 +428,35 @@ std::optional<RenderEngine::Output> RenderEngine::render(const Recipe &recipe, i
                         .arg(tResolve, 0, 'f', 1).arg(tBuild - tResolve, 0, 'f', 1).arg(tLoad - tBuild, 0, 'f', 1)
                         .arg(tRender - tLoad, 0, 'f', 1).arg(gpu, 0, 'f', 1).arg(out.milliseconds - tRender, 0, 'f', 1);
     return out;
+} catch (const GpuError &) {
+    resetDevice();
+    throw;
 }
 
 QSize RenderEngine::exportTo(const Recipe &recipe, const DecodeKey &key, const QString &path, ExportFormat format,
-                             int longEdge, const ExportComment &comment)
+                             int longEdge, const ExportComment &comment, bool forceTiles)
+{
+    bool tiled = forceTiles || qEnvironmentVariableIsSet("FLX_EXPORT_TILES");
+    try {
+        return exportOnce(recipe, key, path, format, longEdge, comment, tiled);
+    } catch (const GpuError &) {
+        resetDevice();
+        if (tiled)
+            throw;
+    }
+
+    // Discard the failed GPU and its allocations before decoding for the retry.
+    tiled = true;
+    try {
+        return exportOnce(recipe, key, path, format, longEdge, comment, tiled);
+    } catch (const GpuError &) {
+        resetDevice();
+        throw;
+    }
+}
+
+QSize RenderEngine::exportOnce(const Recipe &recipe, const DecodeKey &key, const QString &path, ExportFormat format,
+                               int longEdge, const ExportComment &comment, bool &tiled)
 {
     ensureDevice();
     // exactly the values on screen, metered on the same decode
@@ -426,8 +479,8 @@ QSize RenderEngine::exportTo(const Recipe &recipe, const DecodeKey &key, const Q
     if (resolved.effects && resolved.effects->isActive())
         need += printPixels * (6 * inter + 16);
     const qint64 free = gpuMemoryFree(m_rhi.get());
-    // FLX_EXPORT_TILES: in tiles whatever the card, for the tests
-    if ((free >= 0 && need > free * 8 / 10) || qEnvironmentVariableIsSet("FLX_EXPORT_TILES")) {
+    tiled = tiled || (free >= 0 && need > free * 8 / 10);
+    if (tiled) {
         const int pw = whole.outputWidth(), ph = whole.outputHeight();
         // a box as large as half of what is free holds, at about 250 bytes
         // a pixel for the box, a shaped part and the effects
@@ -756,6 +809,7 @@ void RenderEngine::printPart(PartRenderer &part, const Dump &full, const std::st
 }
 
 QImage RenderEngine::renderLoupe(const Recipe &recipe, QPointF centre, int width, int height)
+try
 {
     if (m_full.floats.empty() || width <= 0 || height <= 0)
         return {};
@@ -785,4 +839,7 @@ QImage RenderEngine::renderLoupe(const Recipe &recipe, QPointF centre, int width
     if (resolved.outputColorSpace != "sRGB")
         image.convertToColorSpace(QColorSpace(QColorSpace::SRgb));
     return image.convertToFormat(QImage::Format_RGB32);
+} catch (const GpuError &) {
+    resetDevice();
+    throw;
 }

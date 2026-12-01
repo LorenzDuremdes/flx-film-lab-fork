@@ -955,6 +955,12 @@ void MainWindow::rebuildSizeMenu()
     m_size->insertSeparator(2);
     m_size->addItem(QStringLiteral("Set Long Edge…"), 2);
     m_size->setItemData(3, true, kActionRole);
+    m_size->insertSeparator(4);
+    m_size->addItem(QStringLiteral("Render in tiles"), 3);
+    m_size->setItemData(5, true, kActionRole);
+    m_size->setItemData(5, renderInTiles() ? Qt::Checked : Qt::Unchecked, Qt::CheckStateRole);
+    m_size->setItemData(5, QStringLiteral("Always export still images in tiles to reduce GPU memory use."),
+                        Qt::ToolTipRole);
     m_size->setCurrentIndex(size.fullSize ? 0 : 1);
     m_size->updateGeometry();
 }
@@ -962,6 +968,11 @@ void MainWindow::rebuildSizeMenu()
 void MainWindow::chooseSize(int choice)
 {
     ExportSize size = exportSize();
+    if (choice == 3) {
+        setRenderInTiles(!renderInTiles());
+        rebuildSizeMenu();
+        return;
+    }
     if (choice == 2) {
         // Set Long Edge…: the number asked for, as the Mac's sheet asks
         QDialog dialog(this);

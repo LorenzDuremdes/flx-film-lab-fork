@@ -129,15 +129,15 @@ QRhiBuffer *GpuGraph::uniform(const Block &block)
         b = m_uniformCache[i].resource.get();
         m_uniformCache[i].used = true;
     } else {
-        if (i < m_uniformCache.size())
-            m_retired.push_back(std::move(m_uniformCache[i].resource));
-        else
-            m_uniformCache.emplace_back();
         auto made = std::unique_ptr<QRhiBuffer>(
             m_rhi->newBuffer(QRhiBuffer::Dynamic, QRhiBuffer::UniformBuffer, sizeof block));
         if (!made->create())
             fail(QStringLiteral("cannot make a uniform buffer"));
         b = made.get();
+        if (i < m_uniformCache.size())
+            m_retired.push_back(std::move(m_uniformCache[i].resource));
+        else
+            m_uniformCache.emplace_back();
         m_uniformCache[i] = {std::move(made), true};
     }
     const char *bytes = reinterpret_cast<const char *>(&block);
