@@ -1,4 +1,5 @@
 #include "GpuGraph.h"
+#include "GpuError.h"
 
 #include "Filters.h"
 
@@ -34,7 +35,7 @@ QShader shader(const char *kernel)
 
 void GpuGraph::fail(const QString &what)
 {
-    throw std::runtime_error(what.toStdString());
+    throw GpuError(what.toStdString());
 }
 
 GpuGraph::GpuGraph(QRhi *rhi)
@@ -117,15 +118,16 @@ QRhiTexture *GpuGraph::texture(QRhiTexture::Format format, QSize size, bool load
             m_textureCache[i].used = true;
             return t;
         }
-        m_retired.push_back(std::move(m_textureCache[i].resource));
-    } else {
-        m_textureCache.emplace_back();
     }
     auto t = std::unique_ptr<QRhiTexture>(
         m_rhi->newTexture(format, size, 1, loadStore ? QRhiTexture::UsedWithLoadStore : QRhiTexture::Flags()));
     noteTexture("graph", size, format);
     if (!t->create())
         fail(QStringLiteral("cannot make a texture"));
+    if (i < m_textureCache.size())
+        m_retired.push_back(std::move(m_textureCache[i].resource));
+    else
+        m_textureCache.emplace_back();
     m_textureCache[i] = {std::move(t), true};
     return m_textureCache[i].resource.get();
 }
@@ -140,15 +142,15 @@ QRhiBuffer *GpuGraph::storage(const void *data, size_t bytes)
         b = m_storageCache[i].resource.get();
         m_storageCache[i].used = true;
     } else {
-        if (i < m_storageCache.size())
-            m_retired.push_back(std::move(m_storageCache[i].resource));
-        else
-            m_storageCache.emplace_back();
         auto made = std::unique_ptr<QRhiBuffer>(
             m_rhi->newBuffer(QRhiBuffer::Static, QRhiBuffer::StorageBuffer, quint32(bytes)));
         if (!made->create())
             fail(QStringLiteral("cannot make a buffer"));
         b = made.get();
+        if (i < m_storageCache.size())
+            m_retired.push_back(std::move(m_storageCache[i].resource));
+        else
+            m_storageCache.emplace_back();
         m_storageCache[i] = {std::move(made), true};
     }
     std::vector<char> padded(bytes, 0);
@@ -298,8 +300,7 @@ double GpuGraph::run(const std::vector<std::pair<QRhiTexture *, QRhiReadbackResu
     QElapsedTimer clock;
     clock.start();
     QRhiCommandBuffer *cb = nullptr;
-    if (m_rhi->beginOffscreenFrame(&cb) != QRhi::FrameOpSuccess)
-        fail(QStringLiteral("cannot start a frame"));
+    checkGpuFrame(m_rhi->beginOffscreenFrame(&cb), "Starting GPU frame");
     QRhiResourceUpdateBatch *uniforms = m_pending ? m_pending : m_rhi->nextResourceUpdateBatch();
     m_pending = nullptr;
     for (const Uniform &u : m_uniforms)
@@ -331,9 +332,9 @@ double GpuGraph::run(const std::vector<std::pair<QRhiTexture *, QRhiReadbackResu
             readback->readBackBuffer(buffer, 0, buffer->size(), result);
     }
     cb->endComputePass(readback);
-    m_rhi->endOffscreenFrame();
+    checkGpuFrame(m_rhi->endOffscreenFrame(), "Submitting GPU frame");
     // Direct3D 11's offscreen frames return before the GPU is done.
-    m_rhi->finish();
+    checkGpuFrame(m_rhi->finish(), "Completing GPU readback");
     return double(clock.nsecsElapsed()) / 1e9;
 }
 

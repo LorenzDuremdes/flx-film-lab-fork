@@ -1,4 +1,5 @@
 #include "GpuDecoder.h"
+#include "GpuError.h"
 
 #include "RawDetail.h"
 
@@ -66,7 +67,7 @@ struct ScaleBlock {
 
 [[noreturn]] void fail(const QString &what)
 {
-    throw std::runtime_error(what.toStdString());
+    throw GpuError(what.toStdString());
 }
 
 QShader shader(const char *kernel)
@@ -93,7 +94,11 @@ GpuDecoder::GpuDecoder(QRhi *rhi)
         fail("this GPU backend has no compute shaders");
 }
 
-GpuDecoder::~GpuDecoder() = default;
+GpuDecoder::~GpuDecoder()
+{
+    if (m_updates)
+        m_updates->release();
+}
 
 template<typename T>
 T *GpuDecoder::own(T *resource)
@@ -190,8 +195,7 @@ void GpuDecoder::run(const std::vector<std::pair<QRhiTexture *, QRhiReadbackResu
     QElapsedTimer clock;
     clock.start();
     QRhiCommandBuffer *cb = nullptr;
-    if (m_rhi->beginOffscreenFrame(&cb) != QRhi::FrameOpSuccess)
-        fail("cannot start a frame");
+    checkGpuFrame(m_rhi->beginOffscreenFrame(&cb), "Starting GPU frame");
     QRhiResourceUpdateBatch *updates = m_updates ? m_updates : m_rhi->nextResourceUpdateBatch();
     m_updates = nullptr;
     for (const Uniform &u : m_uniforms)
@@ -220,9 +224,9 @@ void GpuDecoder::run(const std::vector<std::pair<QRhiTexture *, QRhiReadbackResu
             back->readBackTexture(QRhiReadbackDescription(texture), result);
     }
     cb->endComputePass(back);
-    m_rhi->endOffscreenFrame();
+    checkGpuFrame(m_rhi->endOffscreenFrame(), "Submitting GPU frame");
     // Direct3D 11's offscreen frames return before the GPU is done.
-    m_rhi->finish();
+    checkGpuFrame(m_rhi->finish(), "Completing GPU readback");
     m_seconds += double(clock.nsecsElapsed()) / 1e9;
 }
 

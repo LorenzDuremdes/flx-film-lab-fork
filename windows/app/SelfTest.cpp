@@ -250,6 +250,14 @@ void pictureChecks(MainWindow &window, Document &doc, const QString &pictures, c
     check(!chosen.fullSize && chosen.longEdge == ExportSize::kStandardLongEdge && chosen.limit() == 2048 && sizeMenu
               && sizeMenu->currentIndex() == 1 && sizeMenu->itemText(1) == QStringLiteral("2048 px Long Edge"),
           QStringLiteral("the toolbar's size: 2048 px on the long edge (%1)").arg(sizeMenu ? sizeMenu->currentText() : "no menu"));
+    const bool previousTiles = renderInTiles();
+    window.chooseSize(3);
+    check(renderInTiles() != previousTiles && exportSize() == chosen && sizeMenu
+              && sizeMenu->currentIndex() == 1
+              && sizeMenu->itemData(sizeMenu->count() - 1, Qt::CheckStateRole).toInt()
+                     == (renderInTiles() ? Qt::Checked : Qt::Unchecked),
+          QStringLiteral("Render in tiles toggles independently of the export size"));
+    window.chooseSize(3);
     // the full-size prints of the batch above, their sizes to shrink
     auto sizeOf = [](const QString &path) { return QImageReader(path).size(); };
     auto shrunkTo = [](QSize full, int longEdge) {

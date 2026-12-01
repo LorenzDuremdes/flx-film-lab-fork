@@ -57,7 +57,11 @@ def check(decoder, folder, app):
             album.mkdir(exist_ok=True)
             app_source = source.rename(album / source.name)
             print_path = app_source.with_suffix(".tif")
-            subprocess.run([app, app_source, "--library", folder / "library", "--export", print_path],
+            settings = folder / "library"
+            settings.mkdir(exist_ok=True)
+            # Exercise the persisted Stills option as well as automatic rendering.
+            (settings / "settings.ini").write_text(f"[General]\nrenderInTiles={'true' if jxl else 'false'}\n")
+            subprocess.run([app, app_source, "--library", settings, "--export", print_path],
                            check=True, timeout=180)
             with tifffile.TiffFile(print_path) as result:
                 page = result.pages[0]

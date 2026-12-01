@@ -135,6 +135,16 @@ QString ExportSize::phrase() const
     return fullSize ? QStringLiteral(" at full size") : QStringLiteral(", %1 px on the long edge").arg(longEdge);
 }
 
+bool renderInTiles()
+{
+    return appSettings().value("renderInTiles", false).toBool();
+}
+
+void setRenderInTiles(bool enabled)
+{
+    appSettings().setValue("renderInTiles", enabled);
+}
+
 ExportSize exportSize()
 {
     const int stored = appSettings().value(kExportLongEdgeKey).toInt();

@@ -402,7 +402,7 @@ int main(int argc, char **argv)
                                                         benchRuns] {
             if (!document.errorMessage().isEmpty()) {
                 std::fprintf(stderr, "error: %s\n", qPrintable(document.errorMessage()));
-                if (!document.hasImage()) {
+                if (!document.hasImage() || (*exportStarted && !document.isExporting())) {
                     // the window as the person sees the error
                     if (parser.isSet(screenshot))
                         window.grab().save(parser.value(screenshot));

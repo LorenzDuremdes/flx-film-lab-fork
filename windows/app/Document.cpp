@@ -924,17 +924,19 @@ void Document::exportTo(const QString &path, ExportFormat format, int longEdge)
         emit changed();
         return;
     }
+    m_error.clear();
     m_isExporting = true;
     m_status = longEdge > 0 ? QStringLiteral("Exporting at %1 px…").arg(longEdge)
                             : QStringLiteral("Exporting at full size…");
     const Recipe recipe = m_edits.recipe;
     const DecodeKey key = m_loaded->key;
     const ExportComment comment = exportComment();
-    onEngine([this, recipe, key, path, format, longEdge, comment] {
+    const bool tiles = renderInTiles();
+    onEngine([this, recipe, key, path, format, longEdge, comment, tiles] {
         QString error;
         QSize written;
         try {
-            written = m_engine->exportTo(recipe, key, path, format, longEdge, comment);
+            written = m_engine->exportTo(recipe, key, path, format, longEdge, comment, tiles);
         } catch (const std::exception &e) {
             error = QString::fromUtf8(e.what());
         }
@@ -1717,7 +1719,8 @@ void Document::exportSelected(const QString &folder, ExportFormat format, int lo
     QPointer<Document> self(this);
     const AppData data = m_data;
     const ExportComment comment = exportComment();
-    QThread *worker = QThread::create([self, jobs, cancel, format, longEdge, folder, data, comment] {
+    const bool tiles = renderInTiles();
+    QThread *worker = QThread::create([self, jobs, cancel, format, longEdge, folder, data, comment, tiles] {
         // an engine of its own, so the picture on screen prints as before
         RenderEngine engine(data);
         QStringList failures;
@@ -1735,7 +1738,7 @@ void Document::exportSelected(const QString &folder, ExportFormat format, int lo
             });
             try {
                 engine.setPicture(engine.decode(job.proxy), job.path);
-                engine.exportTo(job.edits.recipe, job.proxy, job.target, format, longEdge, comment);
+                engine.exportTo(job.edits.recipe, job.proxy, job.target, format, longEdge, comment, tiles);
             } catch (const std::exception &e) {
                 failures << QStringLiteral("%1: %2").arg(QFileInfo(job.path).fileName(), QString::fromUtf8(e.what()));
             }

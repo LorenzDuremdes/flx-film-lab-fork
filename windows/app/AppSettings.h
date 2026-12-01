@@ -62,6 +62,8 @@ struct ExportSize {
     QString phrase() const;
     bool operator==(const ExportSize &) const = default;
 };
+bool renderInTiles();
+void setRenderInTiles(bool enabled);
 ExportSize exportSize();
 void setExportSize(const ExportSize &size);
 
