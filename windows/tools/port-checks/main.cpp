@@ -19,6 +19,7 @@
 #include "../../app/EditHistory.h"
 #include "../../app/EditNames.h"
 #include "AppSettings.h"
+#include "ExportRecovery.h"
 #include "ImageLibrary.h"
 #include "Filters.h"
 #include "HEVCLevels.h"
@@ -732,6 +733,48 @@ void libraryChecks()
 // Export's size (the Mac's tests/checks, "a print exported with a long edge"):
 // the size rule, and Lanczos-3 in linear light held to the light under its
 // main lobe, on the Mac checks' synthetic edge and to their numbers.
+void exportRecoveryChecks()
+{
+    int attempts = 0, resets = 0;
+    auto reset = [&] { ++resets; };
+    const bool recovered = withExportRecovery(false, [&](bool &tiled) {
+        ++attempts;
+        if (!tiled)
+            throw GpuError("uniform buffer allocation failed");
+        return resets == 1;
+    }, reset);
+    check(recovered && attempts == 2 && resets == 1, "failed whole-frame export retries once in tiles");
+
+    // A tile failure (forced or selected by the budget) must propagate. The
+    // renderer must be clean for the next preview in both cases.
+    for (bool forced : {false, true}) {
+        attempts = resets = 0;
+        bool failed = false;
+        try {
+            withExportRecovery(forced, [&](bool &tiled) {
+                ++attempts;
+                tiled = true;
+                throw GpuError("texture allocation failed");
+            }, reset);
+        } catch (const GpuError &) {
+            failed = true;
+        }
+        check(failed && attempts == 1 && resets == 1, "failed tile does not repeat the export");
+    }
+
+    attempts = resets = 0;
+    bool fileError = false;
+    try {
+        withExportRecovery(false, [&](bool &) {
+            ++attempts;
+            throw std::runtime_error("cannot write output");
+        }, reset);
+    } catch (const std::runtime_error &) {
+        fileError = true;
+    }
+    check(fileError && attempts == 1 && resets == 0, "output-file errors are not GPU retries");
+}
+
 void resamplerChecks()
 {
     std::printf("a print exported with a long edge: made smaller in linear light, never enlarged, without ringing\n");
@@ -991,6 +1034,7 @@ int main(int argc, char **argv)
         undoChecks();
         libraryChecks();
         resamplerChecks();
+        exportRecoveryChecks();
         decoderDetailChecks();
     } catch (const std::exception &e) {
         std::fprintf(stderr, "flxport-checks: %s\n", e.what());

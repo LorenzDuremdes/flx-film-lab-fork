@@ -1,6 +1,7 @@
 #include "RenderEngine.h"
 
 #include "Exporter.h"
+#include "ExportRecovery.h"
 #include "FilmRenderer.h"
 #include "Filters.h"
 #include "GpuDecoder.h"
@@ -436,23 +437,11 @@ try
 QSize RenderEngine::exportTo(const Recipe &recipe, const DecodeKey &key, const QString &path, ExportFormat format,
                              int longEdge, const ExportComment &comment, bool forceTiles)
 {
-    bool tiled = forceTiles || qEnvironmentVariableIsSet("FLX_EXPORT_TILES");
-    try {
-        return exportOnce(recipe, key, path, format, longEdge, comment, tiled);
-    } catch (const GpuError &) {
-        resetDevice();
-        if (tiled)
-            throw;
-    }
-
-    // Discard the failed GPU and its allocations before decoding for the retry.
-    tiled = true;
-    try {
-        return exportOnce(recipe, key, path, format, longEdge, comment, tiled);
-    } catch (const GpuError &) {
-        resetDevice();
-        throw;
-    }
+    return withExportRecovery(forceTiles || qEnvironmentVariableIsSet("FLX_EXPORT_TILES"),
+                              [&](bool &tiled) {
+                                  return exportOnce(recipe, key, path, format, longEdge, comment, tiled);
+                              },
+                              [this] { resetDevice(); });
 }
 
 QSize RenderEngine::exportOnce(const Recipe &recipe, const DecodeKey &key, const QString &path, ExportFormat format,
