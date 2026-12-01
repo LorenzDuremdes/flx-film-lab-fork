@@ -1,0 +1,96 @@
+name: Verify Windows export recovery
+on:
+  push:
+    branches: [verify/windows-export-recovery]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  windows:
+    # Visual Studio 2026 and its clang-cl, as the port is developed with.
+    runs-on: windows-2025-vs2026
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          submodules: true
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: ffmpeg
+          run-id: 46739391703
+          github-token: ${{ github.token }}
+          path: windows/build/ffmpeg
+
+      - name: Install Qt 6.12.0 (Qt Base, Shader Tools, Multimedia) and Inno Setup 7
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          trap { Write-Output "::error title=Install::$_"; break }
+          # Qt's own archives for MSVC 2022 64-bit, as Qt's online installer
+          # fetches them, each checked against the hash Qt publishes for it.
+          $qt = 'https://download.qt.io/online/qtsdkrepository/windows_x86/desktop/qt6_6120/qt6_6120_msvc2022_64'
+          $build = '6.12.0-0-202609280346'
+          $platform = 'Windows-Windows_11_24H2-MSVC2022-Windows-Windows_11_24H2-X86_64.7z'
+          $archives = @(
+            @{ Path = "qt.qt6.6120.win64_msvc2022_64/${build}qtbase-$platform";
+               Sha256 = '219d1b86def3be418e31d704572bc4acc91b2ec373c65595c9fb12b42bf098dc' },
+            @{ Path = "qt.qt6.6120.addons.qtshadertools.win64_msvc2022_64/${build}qtshadertools-$platform";
+               Sha256 = 'dfceb86842d60a81ff75c1c2c98d49d186efc5c6cc49f0225b3b2ed699beca4b' },
+            @{ Path = "qt.qt6.6120.addons.qtmultimedia.win64_msvc2022_64/${build}qtmultimedia-$platform";
+               Sha256 = '2592acd8fc6c86f91106ef4e7262ad3c0954248be4fd4b74bbd1c2b1a1ba70b9' }
+          )
+          New-Item -ItemType Directory -Force 'C:\Qt\6.12.0\msvc2022_64' | Out-Null
+          foreach ($a in $archives) {
+            $file = Join-Path $env:RUNNER_TEMP ([IO.Path]::GetFileName($a.Path))
+            curl.exe -sSfL --retry 3 -o $file "$qt/$($a.Path)"
+            if ((Get-FileHash $file -Algorithm SHA256).Hash.ToLower() -ne $a.Sha256) { throw "$file is not Qt's" }
+            7z x -y -o'C:\Qt\6.12.0\msvc2022_64' $file | Out-Null
+          }
+          # Inno Setup 7, for this user, where tools\pc\package.cmd looks for it
+          $inno = Join-Path $env:RUNNER_TEMP 'innosetup-7.1.1-x64.exe'
+          curl.exe -sSfL --retry 3 -o $inno 'https://github.com/jrsoftware/issrc/releases/download/is-7_1_1/innosetup-7.1.1-x64.exe'
+          if ((Get-FileHash $inno -Algorithm SHA256).Hash.ToLower() -ne '8a5a6711c3766a6e5fb74f280ba0e3551e719ce94538d901fdbd1f8f9920b3f0') { throw "$inno is not Inno Setup's" }
+          Start-Process -Wait -FilePath $inno -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/CURRENTUSER'
+
+      - name: Build the app and its installer
+        shell: pwsh
+        run: |
+          foreach ($script in 'windows\tools\pc\build.cmd', 'windows\tools\pc\package.cmd') {
+            $out = & cmd /c $script 2>&1
+            $out | Write-Output
+            if ($LASTEXITCODE -ne 0) {
+              $tail = (($out | Select-Object -Last 40) -join "`n").Replace('%', '%25').Replace("`r", '').Replace("`n", '%0A')
+              Write-Output "::error title=$script::$tail"
+              exit 1
+            }
+          }
+
+      - name: Run Windows port regression checks
+        shell: pwsh
+        run: |
+          $env:PATH = "C:\Qt\6.12.0\msvc2022_64\bin;$env:PATH"
+          windows/build/win/flxport-checks.exe --packs FLXFilmLab/Resources/packs
+
+      - name: Test Windows linear DNG imports and packaged TIFF exports
+        shell: pwsh
+        run: |
+          $env:PATH = "C:\Qt\6.12.0\msvc2022_64\bin;$env:PATH"
+          python -m pip install numpy tifffile imagecodecs
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python windows/tools/compare/linear_dng.py windows/build/win/flxport-decode.exe --app "windows/dist/FLX Film Lab/FLXFilmLab.exe"
+
+      - name: Checksum
+        shell: pwsh
+        run: |
+          Get-ChildItem windows\dist -Filter '*Setup.exe' | ForEach-Object {
+            '{0}  {1}' -f (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower(), $_.Name |
+              Set-Content -NoNewline -Encoding ascii "$($_.FullName).sha256"
+          }
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: |
+            windows/dist/*Setup.exe
+            windows/dist/*Setup.exe.sha256
+
