@@ -26,15 +26,17 @@ QByteArray readFile(const QString &path) {
     require(bytes.size() == f.size(), "Incomplete lens profile.");
     return bytes;
 }
+QString overrideDirectory;
 QString userDir() {
-    return QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation) + "/lens-profiles";
+    return overrideDirectory.isEmpty() ? QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation) + "/lens-profiles"
+                                      : overrideDirectory;
 }
 QString digest(const QByteArray &bytes) {
     return QString::fromLatin1(QCryptographicHash::hash(bytes,QCryptographicHash::Sha256).toHex());
 }
 struct Profile {
     PsfInfo info;
-    std::vector<double> focus, aperture, field, defocus, wave;
+    std::vector<double> focus, aperture, azimuth, field, defocus, wave;
     int taps;
     double supportPerDiagonal;
     QByteArray payload;
@@ -72,11 +74,13 @@ Profile parse(const QByteArray &bytes, const QString &id) {
     require(std::isfinite(p.supportPerDiagonal) && p.supportPerDiagonal > 0, "Invalid profile image scale.");
     p.focus=axis(o,"focusM",0.001,1e6); p.aperture=axis(o,"aperture",0.1,512);
     p.field=axis(o,"field",0,1); p.defocus=axis(o,"signedDefocus",-1,1); p.wave=axis(o,"wavelengthNm",350,800);
+    p.azimuth = o.contains("azimuthDeg") ? axis(o,"azimuthDeg",0,360) : std::vector<double>{0};
+    require(p.azimuth.back()<360, "Azimuth nodes wrap at 360 degrees.");
     p.info.apertureMin=p.aperture.front(); p.info.apertureMax=p.aperture.back();
     p.info.focusMin=p.focus.front(); p.info.focusMax=p.focus.back();
     p.taps=o.value("taps").toInt();
     require(p.taps>0 && p.taps<=128,"Invalid number of pupil taps.");
-    const size_t count=p.focus.size()*p.aperture.size()*p.field.size()*p.defocus.size()*p.wave.size()*p.taps;
+    const size_t count=p.focus.size()*p.aperture.size()*p.azimuth.size()*p.field.size()*p.defocus.size()*p.wave.size()*p.taps;
     require(count <= maxFile/8,"Oversized PSF atlas.");
     auto decoded=QByteArray::fromBase64Encoding(o.value("payload").toString().toLatin1(),QByteArray::AbortOnBase64DecodingErrors);
     require(bool(decoded) && size_t(decoded.decoded.size())==count*6,"Invalid packed ray data.");
@@ -114,12 +118,16 @@ std::shared_ptr<const PsfSlice> sample(const Profile &p,double fno,double metres
     result->supportPerDiagonal=p.supportPerDiagonal;
     auto &data=result->data;
     const auto nf=p.field.size(), nd=p.defocus.size(), nw=p.wave.size();
-    data.push_back({float(nf),float(nd),float(1+nf+nd+nf*nd),float(p.taps)});
+    const size_t na=p.azimuth.size();
+    const size_t bounds=1+nf+nd+(na>1 ? na : 0);
+    data.push_back({float(nf),float(nd),float(bounds+na*nf*nd),float(p.taps)});
     for (double v:p.field) data.push_back({float(v)});
     for (double v:p.defocus) data.push_back({float(v)});
-    data.resize(1+nf+nd+nf*nd);
+    data[1].y=float(na);
+    if (na>1) for (double v:p.azimuth) data.push_back({float(v)});
+    data.resize(bounds+na*nf*nd);
     const auto f=bracket(p.focus,metres), a=bracket(p.aperture,fno);
-    for (size_t i=0;i<nf;++i) for (size_t d=0;d<nd;++d) {
+    for (size_t cell=0;cell<na*nf*nd;++cell) {
         float reach=0;
         for (double lambda : {630., 550., 460.}) {
             const auto w=bracket(p.wave,lambda);
@@ -128,7 +136,8 @@ std::shared_ptr<const PsfSlice> sample(const Profile &p,double fno,double metres
                 for (int k=0;k<8;++k) {
                     const double mix=(k&1?f.t:1-f.t)*(k&2?a.t:1-a.t)*(k&4?w.t:1-w.t);
                     if (mix==0) continue;
-                    size_t node=((((k&1?f.hi:f.lo)*p.aperture.size()+(k&2?a.hi:a.lo))*nf+i)*nd+d)*nw+(k&4?w.hi:w.lo);
+                    const size_t setting=(k&1?f.hi:f.lo)*p.aperture.size()+(k&2?a.hi:a.lo);
+                    const size_t node=(setting*na*nf*nd+cell)*nw+(k&4?w.hi:w.lo);
                     const char *v=p.payload.constData()+6*(node*p.taps+tap);
                     const float mass=float(mix*qFromLittleEndian<quint16>(v+4)/65535.);
                     value.x+=mass*(qFromLittleEndian<qint16>(v)/32767.f);
@@ -139,10 +148,14 @@ std::shared_ptr<const PsfSlice> sample(const Profile &p,double fno,double metres
                 data.push_back(value);
             }
         }
-        data[1+nf+nd+i*nd+d].x=reach;
+        data[bounds+cell].x=reach;
     }
     return result;
 }
+}
+
+void psf::setUserDirectory(const QString &path) {
+    overrideDirectory=path;
 }
 
 std::vector<PsfInfo> psf::catalog() {

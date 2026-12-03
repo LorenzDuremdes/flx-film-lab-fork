@@ -71,6 +71,21 @@ vec3 bracket(int start,int count,float value) {
     }
     return vec3(float(count-1),float(count-1),0.0);
 }
+vec3 periodicBracket(int start,int count,float angle) {
+    float first=atlas.node[start].x, last=atlas.node[start+count-1].x;
+    if (angle<first || angle>=last) {
+        float wrapped=angle<first?angle+360.0:angle;
+        return vec3(float(count-1),0.0,(wrapped-last)/(360.0+first-last));
+    }
+    return bracket(start,count,angle);
+}
+vec3 mixRays(ivec4 k,vec4 weights) {
+    return weights.x*atlas.node[k.x].xyz+weights.y*atlas.node[k.y].xyz+
+           weights.z*atlas.node[k.z].xyz+weights.w*atlas.node[k.w].xyz;
+}
+float cellSupport(ivec4 k,vec4 weights) {
+    return dot(weights,vec4(atlas.node[k.x].x,atlas.node[k.y].x,atlas.node[k.z].x,atlas.node[k.w].x));
+}
 vec3 profileRadiance(vec2 pixel,vec2 radial,float fieldRadius,float focusWeight) {
     ivec4 header=ivec4(atlas.node[0]);
     vec3 f=bracket(1,header.x,fieldRadius);
@@ -79,19 +94,28 @@ vec3 profileRadiance(vec2 pixel,vec2 radial,float fieldRadius,float focusWeight)
                       int(f.y)*header.y+int(d.x),int(f.y)*header.y+int(d.y));
     vec4 weights=vec4((1.0-f.z)*(1.0-d.z),(1.0-f.z)*d.z,f.z*(1.0-d.z),f.z*d.z);
     int bounds=1+header.x+header.y;
-    float support=dot(weights,vec4(atlas.node[bounds+cells.x].x,atlas.node[bounds+cells.y].x,
-                                   atlas.node[bounds+cells.z].x,atlas.node[bounds+cells.w].x));
+    int angles=int(atlas.node[1].y);
+    vec3 az=vec3(0);
+    if (angles>1) {
+        az=periodicBracket(bounds,angles,mod(degrees(atan(radial.y,radial.x))+360.0,360.0));
+        bounds+=angles;
+    }
+    ivec4 firstCells=cells+int(az.x)*header.x*header.y;
+    ivec4 nextCells=cells+int(az.y)*header.x*header.y;
+    float support=cellSupport(bounds+firstCells,weights);
+    if (angles>1) support=mix(support,cellSupport(bounds+nextCells,weights),az.z);
     float stretch=sqrt(u.profile.w);
     float radius=u.aperture.x;
     float lod=clamp(log2(max(radius*support*max(stretch,1.0/stretch)/4.0,1.0)),0.0,5.0);
     vec3 sum=vec3(0),mass=vec3(0);
     vec2 tangent=vec2(-radial.y,radial.x);
-    ivec4 bases=ivec4(header.z)+cells*(3*header.w);
+    ivec4 bases=ivec4(header.z)+firstCells*(3*header.w);
+    ivec4 nextBases=ivec4(header.z)+nextCells*(3*header.w);
     for (int channel=0;channel<3;++channel) {
         for (int i=0;i<header.w;++i) {
-            ivec4 k=bases+ivec4(channel*header.w+i);
-            vec3 ray=weights.x*atlas.node[k.x].xyz+weights.y*atlas.node[k.y].xyz+
-                     weights.z*atlas.node[k.z].xyz+weights.w*atlas.node[k.w].xyz;
+            int offset=channel*header.w+i;
+            vec3 ray=mixRays(bases+offset,weights);
+            if (angles>1) ray=mix(ray,mixRays(nextBases+offset,weights),az.z);
             if (ray.z<=0.0) continue;
             vec2 q=ray.xy/ray.z;
             vec2 delta=(radial*q.x+tangent*q.y)*vec2(stretch,1.0/stretch);

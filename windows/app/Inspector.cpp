@@ -1,6 +1,7 @@
 #include "Inspector.h"
 #include "PsfAtlas.h"
 #include <QFileDialog>
+#include <QHash>
 #include <QMessageBox>
 #include "Icons.h"
 
@@ -259,6 +260,12 @@ void Inspector::buildLens()
         });
         m_refreshers.push_back([this, row, member] { row->setChecked(m_doc.recipe().lens.*member); });
     };
+    auto profiles = std::make_shared<std::vector<PsfInfo>>();
+    auto selected = [this, profiles]() -> const PsfInfo * {
+        auto id = QString::fromStdString(m_doc.recipe().lens.profileId);
+        for (const auto &p : *profiles) if (p.id == id) return &p;
+        return nullptr;
+    };
     auto choice = [&](const char *name, int LensSimulation::*member, const QStringList &names) {
         auto *row = new Choice(QString::fromUtf8(name));
         for (int i = 0; i < names.size(); ++i) row->addItem(names[i], i);
@@ -269,15 +276,14 @@ void Inspector::buildLens()
                 else { r.lens.*member = value.toInt(); r.lens.preset = 8; }
             });
         });
-        m_refreshers.push_back([this, row, member] {
+        m_refreshers.push_back([this, row, member, selected] {
             auto &l = m_doc.recipe().lens;
             row->setCurrent(l.*member);
             if (member == &LensSimulation::shape || member == &LensSimulation::preset)
-                row->setVisible(l.profileId.empty());
+                row->setVisible(!selected());
         });
     };
     toggleLens("Enable lens simulation", &LensSimulation::enabled);
-    auto profiles = std::make_shared<std::vector<PsfInfo>>();
     auto *picker = new Choice(QStringLiteral("Optical profile"));
     auto *info = new QLabel;
     info->setWordWrap(true);
@@ -314,19 +320,19 @@ void Inspector::buildLens()
     body->addWidget(picker);
     body->addWidget(info);
     body->addWidget(importButton);
-    auto selected = [this, profiles]() -> const PsfInfo * {
-        auto id = QString::fromStdString(m_doc.recipe().lens.profileId);
-        for (const auto &p : *profiles) if (p.id == id) return &p;
-        return nullptr;
-    };
     m_refreshers.push_back([this,picker,info,selected] {
         auto id = QString::fromStdString(m_doc.recipe().lens.profileId);
         const auto *p = selected();
         picker->setCurrent(p ? id : QString());
-        info->setText(p ? p->category + " · " + p->attribution : id.isEmpty() ?
+        static const QHash<QString, QString> origin = {
+            {"measured", "Measured physical lens profile"}, {"patent-simulation", "Patent-derived optical simulation"},
+            {"generic-design", "Generic optical design family"}, {"artistic", "Artistically inspired approximation"}
+        };
+        info->setText(p ? origin.value(p->category) + " · " + p->attribution : id.isEmpty() ?
                       QStringLiteral("Artistically inspired procedural approximation") :
                       QStringLiteral("Profile unavailable. Using Custom Lens. Import the original profile to restore it."));
-        info->setToolTip(p ? p->source + "\n" + p->license + "\n" + p->assumptions : QString());
+        info->setToolTip(p ? p->source.toHtmlEscaped() + "<br>" + p->license.toHtmlEscaped() +
+                             "<br>" + p->assumptions.toHtmlEscaped() : QString());
     });
     QStringList names;
     for (const char *name : lensPresets) names.append(QString::fromUtf8(name));

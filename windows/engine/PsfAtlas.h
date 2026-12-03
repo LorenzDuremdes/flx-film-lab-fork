@@ -13,6 +13,8 @@ struct PsfInfo {
     double apertureMin = 0, apertureMax = 0, focusMin = 0, focusMax = 0;
 };
 namespace psf {
+// Set at startup when --library supplies an isolated application directory.
+void setUserDirectory(const QString &path);
 std::vector<PsfInfo> catalog();
 QString importFile(const QString &path); // returns immutable content ID, throws on invalid profiles
 std::shared_ptr<const PsfSlice> slice(const QString &id, double aperture, double focusM);

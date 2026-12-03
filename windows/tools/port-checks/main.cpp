@@ -46,6 +46,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <cstring>
 #include <stdexcept>
 #include <string>
 
@@ -1031,6 +1032,24 @@ int main(int argc, char **argv)
         commentChecks(packs);
         ovalChecks(packs);
         {
+            QTemporaryDir opticsDir;
+            check(opticsDir.isValid(), "temporary profile library");
+            psf::setUserDirectory(opticsDir.filePath("profiles"));
+            const QString example = ":/lens-profiles/litten-triplet.flxpsf";
+            const QString imported = psf::importFile(example);
+            check(imported.size()==64 && psf::importFile(example)==imported, "idempotent immutable profile import");
+            auto external = psf::slice(imported, 4, 2);
+            auto internal = psf::slice("builtin:litten-triplet", 4, 2);
+            check(external && internal && external->taps==internal->taps &&
+                  external->data.size()==internal->data.size() &&
+                  std::memcmp(external->data.data(),internal->data.data(),external->data.size()*sizeof(Vec4))==0,
+                  "imported and bundled PSFs return identical optical samples");
+            QFile broken(opticsDir.filePath("invalid.flxpsf"));
+            if (broken.open(QIODevice::WriteOnly)) { broken.write("{}"); broken.close(); }
+            bool rejected=false;
+            try { psf::importFile(broken.fileName()); } catch (const std::runtime_error &) { rejected=true; }
+            check(rejected && QDir(opticsDir.filePath("profiles")).entryList({"*.flxpsf"},QDir::Files).size()==1,
+                  "invalid imports leave the lens library intact");
             const auto profiles = psf::catalog();
             for (const QString &id : {QString("builtin:tronnier-50"),QString("builtin:litten-triplet"),QString("builtin:crown-singlet")}) {
                 check(std::any_of(profiles.begin(),profiles.end(),[&](const PsfInfo &p){return p.id==id;}),

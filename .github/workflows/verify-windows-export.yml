@@ -53,7 +53,10 @@ jobs:
           Start-Process -Wait -FilePath $inno -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/CURRENTUSER'
 
       - name: Verify the offline lens atlases
-        run: python tools/optics/generate.py --check
+        run: |
+          python tools/optics/generate.py --check
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python tools/optics/test_optics.py
 
       - name: Build the app and its installer
         shell: pwsh

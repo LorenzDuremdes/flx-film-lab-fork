@@ -1,6 +1,8 @@
 """Exercise the packaged Windows Stills renderer on synthetic scene-linear DNGs."""
 import argparse
 import json
+import hashlib
+import sys
 from pathlib import Path
 import subprocess
 from tempfile import TemporaryDirectory
@@ -8,6 +10,10 @@ from time import perf_counter
 
 import numpy as np
 import tifffile
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / 'tools' / 'optics'))
+from test_optics import asymmetric_fixture
+from pack_raster import pack
 
 
 def fixture(path):
@@ -34,7 +40,7 @@ def check(app, root):
     lens = dict(enabled=True, amount=100, radius=0.65, size=48, aspect=2,
                 falloff=110, shape=1, blades=6, curve=5)
 
-    def render(name, optics=None, tiled=False):
+    def render(name, optics=None, tiled=False, installed=None):
         recipe = dict(controls)
         if optics is not None:
             recipe["lensSimulation"] = optics
@@ -42,6 +48,10 @@ def check(app, root):
         path.write_text(json.dumps(recipe))
         library = root / ("lib-" + name)
         library.mkdir()
+        if installed is not None:
+            profiles = library / 'lens-profiles'
+            profiles.mkdir()
+            (profiles / (hashlib.sha256(installed).hexdigest()+'.flxpsf')).write_bytes(installed)
         (library / "settings.ini").write_text("[General]\nrenderInTiles=" + str(tiled).lower() + "\n")
         dest = root / (name + ".tif")
         start = perf_counter()
@@ -69,6 +79,12 @@ def check(app, root):
     np.testing.assert_allclose(atlas, render("profile-tiles",profile,tiled=True), atol=4, rtol=0)
     near = render("profile-foreground",dict(profile,signedDefocus=0.7))
     assert np.abs(near-atlas).max() > 20
+    # Exercise asymmetric, single-distance, monochromatic user profiles too.
+    installed = json.dumps(pack(asymmetric_fixture())).encode()
+    imported = dict(lens,profileId=hashlib.sha256(installed).hexdigest(),signedDefocus=1)
+    custom = render("imported",imported,installed=installed)
+    assert np.abs(custom-neutral).max() > 20
+    np.testing.assert_array_equal(custom[54:80,1105:1137],legacy[54:80,1105:1137])
 
 
 if __name__ == "__main__":
