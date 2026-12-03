@@ -7,11 +7,11 @@
 #ifndef AppVersion
   #define AppVersion "2.2.0"
 #endif
-#define AppName "FLX Film Lab DNG"
+#define AppName "FLX Film Lab Lens Preview"
 #define AppExe "FLXFilmLab.exe"
 
 [Setup]
-AppId={{06D859FF-5D9A-4C96-9D69-5FC91C8997FA}
+AppId={{3196D33A-F6CA-45A9-94EF-18222CC52E6F}
 AppName={#AppName}
 AppVersion={#AppVersion}
 AppVerName={#AppName} {#AppVersion}

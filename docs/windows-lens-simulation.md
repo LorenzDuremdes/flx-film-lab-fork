@@ -4,6 +4,8 @@ Open a photograph and expand **Lens Simulation** between Crop & Straighten and F
 
 Start with Blur strength at 30%, a round aperture and Boost highlights at 0 EV. Compare +1 and +2 EV on small reflections. Maximum radius is a percentage of the long image edge at 100% strength. Focus radius is a percentage of the short edge. Highlight threshold is in stops relative to scene-linear 1.0. The knee brackets that threshold in stops. Try the editable Trioplan-inspired preset for a bright rim or Smooth Medium Format for a softer disc.
 
+The experimental installer appears as **FLX Film Lab Lens Preview** in the Start menu and has its own installation directory. FLX normally saves edits alongside the source. Use copies for photographic A/B tests if you want to keep those edits independent.
+
 ## Rendering
 
 The QRhi compute graph consumes decoded linear working RGB immediately before film exposure. A luminance-selected highlight pass operates on optical radiance while the protected region reads the original. A normalized 96-sample aperture integrates linear RGB. Up to five box-filtered pyramid levels reduce sparse sampling at large radii. Film development, halation, grain, geometry and output encoding use the existing pipeline. Previous recipes start with this module disabled. LUT baking omits spatial optics. The recipe and preset JSON key is `lensSimulation`.
@@ -22,6 +24,19 @@ python windows/tools/compare/lens_simulation.py windows/build/win/FLXFilmLab.exe
 ```
 
 For a photographic comparison use the same source, recipe and export dimensions with **Render in tiles** on and off. Compare fine reflections at 100%, especially near the focus transition. Halve the preview size and check the same locations. A downsampled preview has already averaged subpixel highlights before the lens pass, so tiny light sources can differ from a full-resolution export.
+
+## Isolated GPU measurements
+
+The production GLSL lens shaders were compiled, linked and dispatched directly using OpenGL 4.6 on a Radeon RX 6700 XT (driver 26.11.2.261112). A constant HDR colour field, including corners, stayed within 0.00003 linear units. Five red impulses with total energy 40 produced 39.9999996 at neutral settings. +2 EV multiplied that result by four within 0.001. Focus protection, inversion and triangular aperture rotation were exercised. An odd-sized padded crop differed from the corresponding full-frame region by at most 0.000071 linear units. On a smooth HDR chart rendered at 128 and 256 pixels wide, the maximum difference after 2× downsampling was 0.012 linear units.
+
+| Synthetic frame | Tiles | Lens-stage test time |
+| --- | ---: | ---: |
+| 7,728 × 5,152 (39.8 MP) | 24 | 0.21 s |
+| 11,648 × 8,736 (101.8 MP) | 48 | 0.33 s |
+| 15,456 × 10,304 (159.3 MP) | 77 | 0.49 s |
+| 15,500 × 11,624 (180.2 MP) | 88 | 0.58 s |
+
+Single local runs, 1,536-pixel tile interiors with overlap, elliptical focus, round aperture, 30% strength, 1% maximum radius and +1 EV. The timings cover synthetic source generation, texture allocation, lens compute, synchronization, a finite positive output probe per tile and cleanup. Full FLX exports also include decoding, film processing, readback and encoding. The packaged application uses Direct3D on Windows.
 
 ## Limits
 

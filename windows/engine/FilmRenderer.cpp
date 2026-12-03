@@ -507,7 +507,9 @@ void FilmRenderer::load(const RenderSetup &s)
         QRhiTexture *levels[6] = {radiance};
         for (int i = 1; i < 6; ++i) {
             levels[i] = levels[i - 1];
-            if (lens.aperture.x * 2.0f <= 4.0f * float(1 << (i - 1)))
+            const float maxFootprint = lens.effects.x > 0 ? lens.aperture.x * 3.2f :
+                lens.aperture.x * std::max(std::sqrt(lens.profile.w), 1.0f / std::sqrt(lens.profile.w));
+            if (maxFootprint <= 4.0f * float(1 << (i - 1)))
                 continue;
             const QSize prev = levels[i - 1]->pixelSize();
             m_passSize = QSize((prev.width() + 1) / 2, (prev.height() + 1) / 2);
