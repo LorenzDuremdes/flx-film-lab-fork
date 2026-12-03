@@ -1,8 +1,8 @@
 # Windows DNG fork changelog
 
-## Experimental Windows Stills preview (2026-12-03)
+## Windows Stills lens simulation (2026-12-03)
 
-Available on `experimental/pre-film-lens-simulation` as a side-by-side **FLX Film Lab Lens Preview** installation.
+The main-branch installer updates **FLX Film Lab DNG**. Builds on `experimental/pre-film-lens-simulation` install alongside it as **FLX Film Lab Lens Preview**.
 
 - **Focus guides.** Move the centre directly on the photo. Drag the inner outline to resize the focus region proportionally, or drag an inner dot to adjust one axis. Drag the outer outline or a shared dot to widen the fall-off, even at its minimum. The Focus X and Focus Y sliders have been removed from the inspector. Lens sliders now explain their effect on hover.
 - **Pre-film lens simulation.** Shape bokeh and boost highlights in linear light before film exposure. Choose an elliptical, linear or global focus mask and adjust the aperture in Custom Lens.

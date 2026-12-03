@@ -1,6 +1,12 @@
 # FLX Film Lab – Windows DNG fork
 
-Based on FLX Film Lab 2.2.0. The Windows stills importer reads three-channel linear DNGs, including uncompressed, lossless JPEG and High-Fidelity JPEG XL files from DxO PureRAW 6. Open a DNG directly in Stills.
+Based on FLX Film Lab 2.2.0. This fork adds three features to Windows Stills:
+
+- **DxO PureRAW 6 import.** Open three-channel linear DNGs directly, including uncompressed, lossless JPEG and High-Fidelity JPEG XL files.
+- **Tiled export.** Choose **Render in tiles** in the export-size menu to reduce GPU memory use on high-resolution single and batch exports.
+- **Pre-film lens simulation.** Shape bokeh and boost highlights in linear light before the film simulation. Adjust focus and fall-off directly on the photo, use a procedural aperture, or choose a built-in optical profile or import your own.
+
+See the [fork changelog](CHANGELOG-FORK.md) for updates.
 
 <img src="docs/images/icon.png" width="128" alt="The FLX Film Lab icon">
 

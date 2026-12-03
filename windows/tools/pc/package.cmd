@@ -12,4 +12,6 @@ set "ISCC=%LOCALAPPDATA%\Programs\Inno Setup 7\ISCC.exe"
 if not exist "%ISCC%" (echo error: no Inno Setup 7 at %ISCC% & exit /b 1)
 cmake --install "%ROOT%\build\win" --prefix "%ROOT%\dist\FLX Film Lab" > "%ROOT%\build\win-install.log" 2>&1 || (type "%ROOT%\build\win-install.log" & exit /b 1)
 set /p VERSION=<"%ROOT%\build\win\version.txt"
-"%ISCC%" /Q "/DAppVersion=%VERSION%" "%ROOT%\tools\pc\installer.iss" > "%ROOT%\build\win-installer.log" 2>&1 || (type "%ROOT%\build\win-installer.log" & exit /b 1)
+set "LENS_FLAG="
+if "%GITHUB_REF_NAME%"=="experimental/pre-film-lens-simulation" set "LENS_FLAG=/DLensPreview"
+"%ISCC%" /Q %LENS_FLAG% "/DAppVersion=%VERSION%" "%ROOT%\tools\pc\installer.iss" > "%ROOT%\build\win-installer.log" 2>&1 || (type "%ROOT%\build\win-installer.log" & exit /b 1)

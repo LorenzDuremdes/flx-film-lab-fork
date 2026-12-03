@@ -1,4 +1,4 @@
-# Optical profiles in FLX Lens Preview
+# Optical profiles in Windows Stills
 
 In Windows Stills, open **Lens Simulation → Optical profile**. Choose a lens to enable its pre-film PSF. **Custom Lens (procedural)** selects the original editable aperture and stylized presets. Available profile apertures and focus distances set the slider ranges. At −1 the background is at infinity, 0 corresponds to the focused subject distance, and +1 places the foreground at half that distance. The drawn focus mask selects how far along that signed range each pixel lies. A protected pixel passes through sharp. The application cannot determine which objects are in front of one another from this mask.
 
