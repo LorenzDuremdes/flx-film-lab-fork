@@ -17,6 +17,7 @@ set(ENGINE_SOURCES
     engine/Filters.cpp
     engine/GpuGraph.cpp
     engine/FilmRenderer.cpp
+    engine/PsfAtlas.cpp
     engine/Packs.cpp
     engine/Recipe.cpp
     engine/PrintCurves.cpp
@@ -106,8 +107,15 @@ function(flx_rounding name)
     endif()
 endfunction()
 
+function(flx_profiles target)
+    qt_add_resources(${target} "${target}_psf" PREFIX "/lens-profiles" BASE engine/data/lens-profiles
+        FILES engine/data/lens-profiles/tronnier-50.flxpsf engine/data/lens-profiles/litten-triplet.flxpsf
+              engine/data/lens-profiles/crown-singlet.flxpsf)
+endfunction()
+
 function(flx_tool name main)
     qt_add_executable(${name} ${main} ${ENGINE_SOURCES})
+    flx_profiles(${name})
     set_target_properties(${name} PROPERTIES MACOSX_BUNDLE OFF WIN32_EXECUTABLE OFF)
     target_include_directories(${name} PRIVATE engine)
     target_link_libraries(${name} PRIVATE Qt6::Gui Qt6::GuiPrivate)
@@ -279,6 +287,7 @@ target_include_directories(FLXFilmLab PRIVATE engine app)
 target_link_libraries(FLXFilmLab PRIVATE Qt6::Widgets Qt6::Gui Qt6::GuiPrivate Qt6::Network Qt6::Multimedia
                                          flx_rawspeed flx_libraw jxl_dec flx_ffmpeg)
 flx_rounding(FLXFilmLab)
+flx_profiles(FLXFilmLab)
 qt_add_shaders(FLXFilmLab "FLXFilmLab_kernels"
     NOGLSL
     HLSL 50

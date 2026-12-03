@@ -61,6 +61,14 @@ def check(app, root):
     assert (boosted[:,480:540]-neutral[:,480:540]).max() > 20
     tiles = render("tiles", dict(lens, boost=2), tiled=True)
     np.testing.assert_allclose(tiles, boosted, atol=4, rtol=0)
+    profile = dict(lens, profileId="builtin:tronnier-50", apertureF=3.2, focusMetres=2.3,
+                   signedDefocus=-0.7, boost=1)
+    atlas = render("profile", profile)
+    assert np.abs(atlas-neutral).max() > 20
+    np.testing.assert_array_equal(atlas[54:80,1105:1137], legacy[54:80,1105:1137])
+    np.testing.assert_allclose(atlas, render("profile-tiles",profile,tiled=True), atol=4, rtol=0)
+    near = render("profile-foreground",dict(profile,signedDefocus=0.7))
+    assert np.abs(near-atlas).max() > 20
 
 
 if __name__ == "__main__":

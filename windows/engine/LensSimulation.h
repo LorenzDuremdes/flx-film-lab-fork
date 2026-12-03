@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <string>
 
 struct LensSimulation {
     bool enabled = false, inverted = false, guides = true;
@@ -30,6 +31,8 @@ struct LensSimulation {
     double field = 0;
     double aberration = 0;
     double diffusion = 0;
+    std::string profileId; // empty selects procedural Custom Lens
+    double apertureF = 4, focusMetres = 1.5, signedDefocus = 1, pupilShading = 0;
     bool active() const { return enabled && amount > 0 && radius > 0; }
     double pixels(int width, int height) const {
         return std::max(width, height) * (radius / 100) * (amount / 100);
@@ -47,6 +50,10 @@ struct LensControl {
     const char *unit;
 };
 inline constexpr LensControl lensControls[] = {
+    {"apertureF", "Profile aperture", &LensSimulation::apertureF, 0.1, 512, 2, " f/N"},
+    {"focusMetres", "Profile focus distance", &LensSimulation::focusMetres, 0.001, 1000000, 3, " m"},
+    {"signedDefocus", "Background / foreground", &LensSimulation::signedDefocus, -1, 1, 2, ""},
+    {"pupilShading", "Pupil shading", &LensSimulation::pupilShading, 0, 100, 0, " %"},
     {"amount", "Blur strength", &LensSimulation::amount, 0, 100, 0, " %"},
     {"boost", "Boost highlights", &LensSimulation::boost, 0, 4, 2, " EV"},
     {"radius", "Maximum radius", &LensSimulation::radius, 0, 3, 2, " %"},

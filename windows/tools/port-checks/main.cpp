@@ -27,6 +27,7 @@
 #include "Packs.h"
 #include "Provenance.h"
 #include "RawDetail.h"
+#include "PsfAtlas.h"
 #include "Recipe.h"
 #include "Resampler.h"
 #include "SetupBuilder.h"
@@ -1030,6 +1031,21 @@ int main(int argc, char **argv)
         commentChecks(packs);
         ovalChecks(packs);
         {
+            const auto profiles = psf::catalog();
+            for (const QString &id : {QString("builtin:tronnier-50"),QString("builtin:litten-triplet"),QString("builtin:crown-singlet")}) {
+                check(std::any_of(profiles.begin(),profiles.end(),[&](const PsfInfo &p){return p.id==id;}),
+                      "bundled profile catalog: " + id.toStdString());
+                auto sliced = psf::slice(id, 3.25, 2.1);
+                check(sliced && sliced->taps==64 && sliced->supportPerDiagonal>0, "interpolated pupil atlas");
+                if (sliced) {
+                    const auto h=sliced->data[0];
+                    for (int k=int(h.z);k<int(sliced->data.size());k+=sliced->taps) {
+                        float mass=0;
+                        for (int i=0;i<sliced->taps;++i) mass+=sliced->data[k+i].z;
+                        check(mass>0.25f && mass<1.002f,"sliced RGB pupil throughput");
+                    }
+                }
+            }
             Recipe legacy = recipeFromJson({});
             check(!legacy.lens.active(), "legacy recipes bypass lens simulation");
             for (int i = 0; i < 8; ++i) {

@@ -1,4 +1,5 @@
 #include "FilmRenderer.h"
+#include "PsfAtlas.h"
 #include "GpuError.h"
 #include "PrintCurves.h"
 
@@ -132,6 +133,7 @@ uint64_t FilmRenderer::filmKey(const RenderSetup &s) const
     h.value(m_pitch);
     h.value(s.film);
     h.value(s.lens);
+    if (s.atlas) h.bytes(s.atlas->data.data(), s.atlas->data.size()*sizeof(Vec4));
     h.bytes(s.gradients.data(), s.gradients.size() * sizeof(Vec4));
     h.value(s.develop);
     h.floats(s.curves.floats);
@@ -518,9 +520,12 @@ void FilmRenderer::load(const RenderSetup &s)
         }
         m_passSize = m_size;
         auto level = [&](int i) { return B::sampledTexture(3 + i, kCompute, levels[i], m_linear); };
+        const Vec4 empty{};
+        auto *atlas = s.atlas ? storage(s.atlas->data.data(), s.atlas->data.size()*sizeof(Vec4))
+                             : storage(&empty, sizeof(empty));
         pass("lens_bokeh", {input(0, source), B::imageStore(1, kCompute, destination, 0),
                             B::uniformBuffer(2, kCompute, uniform(lens)), level(0), level(1), level(2),
-                            level(3), level(4), level(5)});
+                            level(3), level(4), level(5), B::bufferLoad(9, kCompute, atlas)});
         source = destination;
     }
     // 1 - filming.expose

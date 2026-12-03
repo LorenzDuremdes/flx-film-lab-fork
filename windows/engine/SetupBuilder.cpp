@@ -1,4 +1,5 @@
 #include "SetupBuilder.h"
+#include "PsfAtlas.h"
 
 #include "FilmMath.h"
 #include "Filters.h"
@@ -352,6 +353,13 @@ BuiltSetup SetupBuilder::build(const Recipe &recipe, float exposureEV, int width
         s.lens.light = {float(l.boost), float(std::exp2(l.threshold - l.knee / 2)),
                         float(std::exp2(l.threshold + l.knee / 2)), float(l.saturation / 100)};
         s.lens.effects.x = float(l.diffusion / 100);
+        s.atlas = psf::slice(QString::fromStdString(l.profileId), l.apertureF, l.focusMetres);
+        if (s.atlas) {
+            s.lens.effects = {0, float(s.atlas->taps), float(l.signedDefocus), float(l.pupilShading / 100)};
+            const double projected = s.atlas->supportPerDiagonal * std::hypot(double(width),double(height));
+            s.lens.aperture.x = float(std::min(l.pixels(width,height), projected*l.amount/100));
+            s.lens.field = {}; // aberrations follow the traced profile
+        }
     }
 
     // film_expose

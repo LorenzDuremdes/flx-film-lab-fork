@@ -1,0 +1,204 @@
+{
+  "tronnier-50": {
+    "name": "Tronnier double Gauss · 50 mm",
+    "category": "patent-simulation",
+    "source": "https://patents.google.com/patent/US2673491A/en",
+    "attribution": "A. W. Tronnier, US 2,673,491, example table, printed column 3 (1954). Independently transcribed; scaled from unit focal length to 50 mm.",
+    "assumptions": "Radii and spacings use the rounded patent example. Clear radii and Abbe numbers are model assumptions, not measurements. Dispersion uses a two-term Cauchy approximation.",
+    "focalMm": 50,
+    "backFocalMm": 35.718,
+    "fieldDegrees": 18,
+    "apertures": [
+      2,
+      4,
+      8
+    ],
+    "scale": 50,
+    "surfaces": [
+      [
+        0.5895,
+        0.07516,
+        1.67125,
+        48,
+        17
+      ],
+      [
+        1.69657,
+        0.00236,
+        1,
+        0,
+        16
+      ],
+      [
+        0.38554,
+        0.08053,
+        1.67125,
+        48,
+        15
+      ],
+      [
+        0.81537,
+        0.0655,
+        1.69842,
+        30,
+        14
+      ],
+      [
+        0.25502,
+        0.10933,
+        1,
+        0,
+        11
+      ],
+      [
+        0,
+        0.09488,
+        1,
+        0,
+        12
+      ],
+      [
+        -0.28992,
+        0.02362,
+        1.60266,
+        35,
+        11
+      ],
+      [
+        0.81537,
+        0.12134,
+        1.65953,
+        57,
+        13
+      ],
+      [
+        -0.40771,
+        0.00376,
+        1,
+        0,
+        14
+      ],
+      [
+        8.74182,
+        0.06443,
+        1.7174,
+        48,
+        15
+      ],
+      [
+        -0.79459,
+        0,
+        1,
+        0,
+        15
+      ]
+    ],
+    "stop": 5
+  },
+  "litten-triplet": {
+    "name": "Litten–Aklin–Altman triplet · 100 mm",
+    "category": "patent-simulation",
+    "source": "https://patents.google.com/patent/US2503751A/en",
+    "attribution": "W. Litten, G. H. Aklin and F. E. Altman, US 2,503,751, Example 2, Fig. 3 (1950). Independent transcription.",
+    "assumptions": "Stop assumed midway in the final air space; clear radii estimated. Cauchy dispersion fitted to tabulated indices and Abbe numbers.",
+    "focalMm": 100,
+    "fieldDegrees": 14,
+    "apertures": [
+      2.5,
+      4,
+      8
+    ],
+    "scale": 1,
+    "surfaces": [
+      [
+        43.01,
+        13.65,
+        1.734,
+        51.1,
+        30
+      ],
+      [
+        -431.4,
+        6.76,
+        1,
+        0,
+        29
+      ],
+      [
+        -82.99,
+        9.24,
+        1.689,
+        30.9,
+        27
+      ],
+      [
+        35.26,
+        8.83,
+        1,
+        0,
+        25
+      ],
+      [
+        0,
+        8.83,
+        1,
+        0,
+        23
+      ],
+      [
+        133.5,
+        5.3,
+        1.734,
+        51.1,
+        26
+      ],
+      [
+        -71.19,
+        0,
+        1,
+        0,
+        27
+      ]
+    ],
+    "stop": 4
+  },
+  "crown-singlet": {
+    "name": "Symmetric crown singlet · 50 mm class",
+    "category": "generic-design",
+    "source": "Original FLX spherical design; tools/optics/designs.json",
+    "attribution": "Original FLX generic lens family and synthetic glass constants.",
+    "assumptions": "Symmetric biconvex crown, front stop. Generic Cauchy material, estimated clear radius and barrel. No commercial lens identification.",
+    "focalMm": 50,
+    "fieldDegrees": 12,
+    "apertures": [
+      4,
+      8,
+      11
+    ],
+    "scale": 1,
+    "surfaces": [
+      [
+        0,
+        0.1,
+        1,
+        0,
+        9
+      ],
+      [
+        51,
+        4,
+        1.5168,
+        64.2,
+        9
+      ],
+      [
+        -51,
+        0,
+        1,
+        0,
+        9
+      ]
+    ],
+    "stop": 0
+  }
+}

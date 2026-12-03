@@ -6,6 +6,8 @@
 #include <QString>
 
 #include <cstdint>
+#include <memory>
+struct PsfSlice;
 #include <vector>
 
 struct Vec4 {
@@ -128,6 +130,7 @@ struct RenderSetup {
     int height = 0;
 
     LensBlock lens;
+    std::shared_ptr<const PsfSlice> atlas;
     FilmBlock film;
     std::vector<Vec4> gradients;    // kGradientVec4s per gradient; one zero set when none
     DevelopBlock develop;

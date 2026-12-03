@@ -1,0 +1,194 @@
+#include "PsfAtlas.h"
+#include <QCryptographicHash>
+#include <QDir>
+#include <QFile>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QRegularExpression>
+#include <QSaveFile>
+#include <QStandardPaths>
+#include <QtEndian>
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <stdexcept>
+
+namespace {
+constexpr int maxFile = 12 * 1024 * 1024;
+void require(bool valid, const char *why) {
+    if (!valid) throw std::runtime_error(why);
+}
+QByteArray readFile(const QString &path) {
+    QFile f(path);
+    require(f.open(QIODevice::ReadOnly), "Cannot open the lens profile.");
+    require(f.size() > 0 && f.size() <= maxFile, "Lens profile exceeds the 12 MiB limit or is empty.");
+    auto bytes = f.read(maxFile+1);
+    require(bytes.size() == f.size(), "Incomplete lens profile.");
+    return bytes;
+}
+QString userDir() {
+    return QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation) + "/lens-profiles";
+}
+QString digest(const QByteArray &bytes) {
+    return QString::fromLatin1(QCryptographicHash::hash(bytes,QCryptographicHash::Sha256).toHex());
+}
+struct Profile {
+    PsfInfo info;
+    std::vector<double> focus, aperture, field, defocus, wave;
+    int taps;
+    double supportPerDiagonal;
+    QByteArray payload;
+};
+std::vector<double> axis(const QJsonObject &o, const char *key, double lo, double hi) {
+    std::vector<double> out;
+    auto values = o.value(key).toArray();
+    require(!values.isEmpty() && values.size() <= 16, "Invalid atlas axis length.");
+    for (const auto &v : values) {
+        double n = v.toDouble();
+        require(v.isDouble() && std::isfinite(n) && n >= lo && n <= hi && (out.empty() || n > out.back()),
+                "Atlas axes must be finite, increasing and in range.");
+        out.push_back(n);
+    }
+    return out;
+}
+Profile parse(const QByteArray &bytes, const QString &id) {
+    auto o = QJsonDocument::fromJson(bytes).object();
+    require(o.value("format").toString()=="flx-psf-atlas" && o.value("version").toDouble()==1,
+            "Unsupported lens profile format or version.");
+    auto string = [&](const char *key) {
+        auto s = o.value(key).toString().trimmed();
+        require(!s.isEmpty() && s.size() <= 4096, "Missing or excessive profile metadata.");
+        return s;
+    };
+    Profile p;
+    p.info = {id,string("name"),string("category"),string("attribution"),string("source"),string("license"),string("assumptions")};
+    require(QStringList{"measured","patent-simulation","generic-design","artistic"}.contains(p.info.category),
+            "Unknown provenance category.");
+    require(o.value("supportMm").toDouble()>0 && o.value("focalLengthMm").toDouble()>0 &&
+            o.value("fieldDegrees").toDouble()>0 && o.value("fieldDegrees").toDouble()<90,"Invalid optical scale.");
+    const double halfDiagonal = o.value("focalLengthMm").toDouble() *
+        std::tan(o.value("fieldDegrees").toDouble() * 0.0174532925199433);
+    p.supportPerDiagonal = o.value("supportMm").toDouble() / (2 * halfDiagonal);
+    require(std::isfinite(p.supportPerDiagonal) && p.supportPerDiagonal > 0, "Invalid profile image scale.");
+    p.focus=axis(o,"focusM",0.001,1e6); p.aperture=axis(o,"aperture",0.1,512);
+    p.field=axis(o,"field",0,1); p.defocus=axis(o,"signedDefocus",-1,1); p.wave=axis(o,"wavelengthNm",350,800);
+    p.info.apertureMin=p.aperture.front(); p.info.apertureMax=p.aperture.back();
+    p.info.focusMin=p.focus.front(); p.info.focusMax=p.focus.back();
+    p.taps=o.value("taps").toInt();
+    require(p.taps>0 && p.taps<=128,"Invalid number of pupil taps.");
+    const size_t count=p.focus.size()*p.aperture.size()*p.field.size()*p.defocus.size()*p.wave.size()*p.taps;
+    require(count <= maxFile/8,"Oversized PSF atlas.");
+    auto decoded=QByteArray::fromBase64Encoding(o.value("payload").toString().toLatin1(),QByteArray::AbortOnBase64DecodingErrors);
+    require(bool(decoded) && size_t(decoded.decoded.size())==count*6,"Invalid packed ray data.");
+    p.payload=std::move(decoded.decoded);
+    require(digest(p.payload)==o.value("payloadSha256").toString(),"Lens profile checksum mismatch.");
+    for (size_t i=0;i<count;) {
+        unsigned mass=0;
+        for (int j=0;j<p.taps;++j,++i) {
+            const char *v=p.payload.constData()+6*i;
+            const double x=qFromLittleEndian<qint16>(v)/32767., y=qFromLittleEndian<qint16>(v+2)/32767.;
+            require(x*x+y*y <= 1.0001,"PSF exceeds declared unit support.");
+            mass+=qFromLittleEndian<quint16>(v+4);
+        }
+        require(mass>0 && mass<=65535u+unsigned(p.taps),"Invalid PSF throughput.");
+    }
+    return p;
+}
+QString pathFor(const QString &id) {
+    static const QRegularExpression installed("^[0-9a-f]{64}$"), bundled("^builtin:[a-z0-9-]{1,60}$");
+    if (installed.match(id).hasMatch()) return userDir()+"/"+id+".flxpsf";
+    if (bundled.match(id).hasMatch()) return ":/lens-profiles/"+id.mid(8)+".flxpsf";
+    return {};
+}
+struct Bracket { size_t lo, hi; double t; };
+Bracket bracket(const std::vector<double> &v,double x) {
+    const auto it=std::lower_bound(v.begin(),v.end(),x);
+    if (it==v.begin()) return {0,0,0};
+    if (it==v.end()) return {v.size()-1,v.size()-1,0};
+    size_t i=size_t(it-v.begin());
+    return {i-1,i,(x-v[i-1])/(v[i]-v[i-1])};
+}
+std::shared_ptr<const PsfSlice> sample(const Profile &p,double fno,double metres) {
+    auto result=std::make_shared<PsfSlice>();
+    result->taps=p.taps;
+    result->supportPerDiagonal=p.supportPerDiagonal;
+    auto &data=result->data;
+    const auto nf=p.field.size(), nd=p.defocus.size(), nw=p.wave.size();
+    data.push_back({float(nf),float(nd),float(1+nf+nd+nf*nd),float(p.taps)});
+    for (double v:p.field) data.push_back({float(v)});
+    for (double v:p.defocus) data.push_back({float(v)});
+    data.resize(1+nf+nd+nf*nd);
+    const auto f=bracket(p.focus,metres), a=bracket(p.aperture,fno);
+    for (size_t i=0;i<nf;++i) for (size_t d=0;d<nd;++d) {
+        float reach=0;
+        for (double lambda : {630., 550., 460.}) {
+            const auto w=bracket(p.wave,lambda);
+            for (int tap=0;tap<p.taps;++tap) {
+                Vec4 value{};
+                for (int k=0;k<8;++k) {
+                    const double mix=(k&1?f.t:1-f.t)*(k&2?a.t:1-a.t)*(k&4?w.t:1-w.t);
+                    if (mix==0) continue;
+                    size_t node=((((k&1?f.hi:f.lo)*p.aperture.size()+(k&2?a.hi:a.lo))*nf+i)*nd+d)*nw+(k&4?w.hi:w.lo);
+                    const char *v=p.payload.constData()+6*(node*p.taps+tap);
+                    const float mass=float(mix*qFromLittleEndian<quint16>(v+4)/65535.);
+                    value.x+=mass*(qFromLittleEndian<qint16>(v)/32767.f);
+                    value.y+=mass*(qFromLittleEndian<qint16>(v+2)/32767.f);
+                    value.z+=mass;
+                }
+                if (value.z>0) reach=std::max(reach,std::hypot(value.x,value.y)/value.z);
+                data.push_back(value);
+            }
+        }
+        data[1+nf+nd+i*nd+d].x=reach;
+    }
+    return result;
+}
+}
+
+std::vector<PsfInfo> psf::catalog() {
+    std::vector<PsfInfo> result;
+    for (QString dir : {QString(":/lens-profiles"),userDir()}) {
+        for (const QString &file : QDir(dir).entryList({"*.flxpsf"},QDir::Files,QDir::Name)) {
+            const QString stem=file.chopped(7);
+            const QString id=dir.startsWith(':')?"builtin:"+stem:stem;
+            try {
+                auto bytes=readFile(pathFor(id));
+                if (!id.startsWith("builtin:") && digest(bytes)!=id) continue;
+                result.push_back(parse(bytes,id).info);
+            } catch (const std::exception &) { continue; }
+        }
+    }
+    return result;
+}
+QString psf::importFile(const QString &path) {
+    auto bytes=readFile(path);
+    const QString id=digest(bytes);
+    parse(bytes,id);
+    require(QDir().mkpath(userDir()),"Cannot create the lens profile directory.");
+    QSaveFile out(pathFor(id));
+    require(out.open(QIODevice::WriteOnly) && out.write(bytes)==bytes.size() && out.commit(),"Cannot save lens profile.");
+    return id;
+}
+std::shared_ptr<const PsfSlice> psf::slice(const QString &id,double aperture,double focusM) {
+    struct Cache {
+        QString id;
+        Profile profile;
+        double aperture=0, focus=0;
+        std::shared_ptr<const PsfSlice> result;
+    };
+    thread_local Cache last;
+    if (id.isEmpty()) return {};
+    if (last.id!=id) {
+        try {
+            auto bytes=readFile(pathFor(id));
+            if (!id.startsWith("builtin:") && digest(bytes)!=id) return {};
+            auto p=parse(bytes,id);
+            last={id,std::move(p),0,0,{}};
+        } catch (const std::runtime_error &) { return {}; }
+    }
+    if (!last.result || last.aperture!=aperture || last.focus!=focusM) {
+        last.result=sample(last.profile,aperture,focusM);
+        last.aperture=aperture; last.focus=focusM;
+    }
+    return last.result;
+}

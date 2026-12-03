@@ -52,6 +52,9 @@ jobs:
           if ((Get-FileHash $inno -Algorithm SHA256).Hash.ToLower() -ne '8a5a6711c3766a6e5fb74f280ba0e3551e719ce94538d901fdbd1f8f9920b3f0') { throw "$inno is not Inno Setup's" }
           Start-Process -Wait -FilePath $inno -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/CURRENTUSER'
 
+      - name: Verify the offline lens atlases
+        run: python tools/optics/generate.py --check
+
       - name: Build the app and its installer
         shell: pwsh
         run: |

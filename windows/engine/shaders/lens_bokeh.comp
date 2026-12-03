@@ -11,6 +11,7 @@ layout(binding=5) uniform sampler2D level2;
 layout(binding=6) uniform sampler2D level3;
 layout(binding=7) uniform sampler2D level4;
 layout(binding=8) uniform sampler2D level5;
+layout(std430,binding=9) readonly buffer ProfileAtlas { vec4 node[]; } atlas;
 const float pi = 3.14159265359;
 
 vec2 turn(vec2 p, float angle) {
@@ -32,13 +33,74 @@ float defocus(vec2 pixel, float fieldRadius) {
 
 // Coordinates refer to texel centres in the original tile. Using 2^level
 // also keeps the grid stationary for odd frame dimensions at the far edge.
-vec3 sampleLevel(int level, vec2 pixel) {
-    if (level == 0) return textureLod(level0, pixel / (1.0 * vec2(textureSize(level0,0))), 0.0).rgb;
-    if (level == 1) return textureLod(level1, pixel / (2.0 * vec2(textureSize(level1,0))), 0.0).rgb;
-    if (level == 2) return textureLod(level2, pixel / (4.0 * vec2(textureSize(level2,0))), 0.0).rgb;
-    if (level == 3) return textureLod(level3, pixel / (8.0 * vec2(textureSize(level3,0))), 0.0).rgb;
-    if (level == 4) return textureLod(level4, pixel / (16.0 * vec2(textureSize(level4,0))), 0.0).rgb;
-    return textureLod(level5, pixel / (32.0 * vec2(textureSize(level5,0))), 0.0).rgb;
+vec3 bilinear(sampler2D tex, vec2 globalPixel, float stepSize) {
+    // Split global texel and fraction before subtracting the tile origin.
+    // Hardware normalized UVs rounded differently in odd-sized edge tiles.
+    vec2 grid = globalPixel / stepSize - 0.5;
+    ivec2 a = ivec2(floor(grid)) - ivec2(u.frame.zw / stepSize);
+    ivec2 hi = textureSize(tex,0)-1;
+    vec2 f = fract(grid);
+    return mix(mix(texelFetch(tex,clamp(a,ivec2(0),hi),0).rgb,
+                   texelFetch(tex,clamp(a+ivec2(1,0),ivec2(0),hi),0).rgb,f.x),
+               mix(texelFetch(tex,clamp(a+ivec2(0,1),ivec2(0),hi),0).rgb,
+                   texelFetch(tex,clamp(a+ivec2(1,1),ivec2(0),hi),0).rgb,f.x),f.y);
+}
+vec3 sampleLevel(int level, vec2 globalPixel) {
+    if (level == 0) return bilinear(level0,globalPixel,1.0);
+    if (level == 1) return bilinear(level1,globalPixel,2.0);
+    if (level == 2) return bilinear(level2,globalPixel,4.0);
+    if (level == 3) return bilinear(level3,globalPixel,8.0);
+    if (level == 4) return bilinear(level4,globalPixel,16.0);
+    return bilinear(level5,globalPixel,32.0);
+}
+vec3 readLod(float lod, vec2 point) {
+    int lo=int(floor(lod));
+    vec3 a=sampleLevel(lo,point);
+    if (fract(lod)<0.00001) return a;
+    return mix(a,sampleLevel(min(lo+1,5),point),fract(lod));
+}
+
+// Returns the bracketing indices and fractional position on an arbitrary axis.
+vec3 bracket(int start,int count,float value) {
+    for (int i=1;i<count;++i) {
+        float hi=atlas.node[start+i].x;
+        if (value<=hi) {
+            float lo=atlas.node[start+i-1].x;
+            return vec3(float(i-1),float(i),clamp((value-lo)/(hi-lo),0.0,1.0));
+        }
+    }
+    return vec3(float(count-1),float(count-1),0.0);
+}
+vec3 profileRadiance(vec2 pixel,vec2 radial,float fieldRadius,float focusWeight) {
+    ivec4 header=ivec4(atlas.node[0]);
+    vec3 f=bracket(1,header.x,fieldRadius);
+    vec3 d=bracket(1+header.x,header.y,focusWeight*u.effects.z);
+    ivec4 cells=ivec4(int(f.x)*header.y+int(d.x),int(f.x)*header.y+int(d.y),
+                      int(f.y)*header.y+int(d.x),int(f.y)*header.y+int(d.y));
+    vec4 weights=vec4((1.0-f.z)*(1.0-d.z),(1.0-f.z)*d.z,f.z*(1.0-d.z),f.z*d.z);
+    int bounds=1+header.x+header.y;
+    float support=dot(weights,vec4(atlas.node[bounds+cells.x].x,atlas.node[bounds+cells.y].x,
+                                   atlas.node[bounds+cells.z].x,atlas.node[bounds+cells.w].x));
+    float stretch=sqrt(u.profile.w);
+    float radius=u.aperture.x;
+    float lod=clamp(log2(max(radius*support*max(stretch,1.0/stretch)/4.0,1.0)),0.0,5.0);
+    vec3 sum=vec3(0),mass=vec3(0);
+    vec2 tangent=vec2(-radial.y,radial.x);
+    ivec4 bases=ivec4(header.z)+cells*(3*header.w);
+    for (int channel=0;channel<3;++channel) {
+        for (int i=0;i<header.w;++i) {
+            ivec4 k=bases+ivec4(channel*header.w+i);
+            vec3 ray=weights.x*atlas.node[k.x].xyz+weights.y*atlas.node[k.y].xyz+
+                     weights.z*atlas.node[k.z].xyz+weights.w*atlas.node[k.w].xyz;
+            if (ray.z<=0.0) continue;
+            vec2 q=ray.xy/ray.z;
+            vec2 delta=(radial*q.x+tangent*q.y)*vec2(stretch,1.0/stretch);
+            delta=turn(delta,u.aperture.w);
+            sum[channel]+=ray.z*readLod(lod,pixel-radius*delta)[channel];
+            mass[channel]+=ray.z;
+        }
+    }
+    return sum/max(mass,vec3(0.000001))*mix(vec3(1),clamp(mass,0.0,1.0),u.effects.w);
 }
 
 void main() {
@@ -54,6 +116,12 @@ void main() {
     if (radius < 0.001) { imageStore(dst, id, sharp); return; }
 
     vec2 radial = fieldRadius > 0.00001 ? normalize(offAxis) : vec2(1,0);
+    if (u.effects.y > 0) {
+        vec3 result=profileRadiance(pixel,radial,fieldRadius,f);
+        float blend=smoothstep(0.0,0.12,f)*smoothstep(0.0,0.75,u.aperture.x);
+        imageStore(dst,id,vec4(mix(sharp.rgb,result,blend),sharp.a));
+        return;
+    }
     vec2 tangent = vec2(-radial.y,radial.x);
     float squeeze = sqrt(u.profile.w);
     float footprint = max(squeeze,1.0/squeeze) * radius;
@@ -85,7 +153,7 @@ void main() {
             weight *= 1.0 - smoothstep(1.0,1.04,length(pupil + radial*(0.8*u.field.x*fieldRadius)));
         offset = radial*radialPos*(1.0-0.8*u.field.y*fieldRadius)
                  + tangent*tangentialPos;
-        vec2 at = local + radius*offset;
+        vec2 at = pixel + radius*offset;
         vec3 sampleRGB = sampleLevel(lo, at);
         if (blend > 0.0001) sampleRGB = mix(sampleRGB,sampleLevel(hi,at),blend);
         sum += weight*sampleRGB;
@@ -103,7 +171,7 @@ void main() {
         for (int i=0; i<24; ++i) {
             float t = (float(i)+0.5)/24.0;
             float a = float(i)*2.39996323;
-            vec2 at = local + 2.0*radius*sqrt(t)*vec2(cos(a),sin(a));
+            vec2 at = pixel + 2.0*radius*sqrt(t)*vec2(cos(a),sin(a));
             float w = exp(-2.0*t);
             skirt += w*mix(sampleLevel(skirtLo,at),sampleLevel(skirtHi,at),fract(skirtLod));
             mass += w;
