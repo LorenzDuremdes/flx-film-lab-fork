@@ -8,6 +8,17 @@ Based on FLX Film Lab 2.2.0. This fork adds three features to Windows Stills:
 
 See the [fork changelog](CHANGELOG-FORK.md) for updates.
 
+### Lens simulation resources for contributors
+
+Start with the [FLX contributor guide](docs/optical-profiles.md#extending-the-lens-simulation) for the offline generator, atlas format, GPU integration and tests. The [source audit](docs/optical-profiles.md#source-and-redistribution-audit) records the revisions reviewed, code and data licenses, and the sources used to build the included profiles.
+
+| What you want to explore | Projects |
+| --- | --- |
+| Trace prescriptions and compare optical designs | [DeepLens](https://github.com/vccimaging/DeepLens), [LensSim](https://github.com/yumcyaWiz/LensSim), [Optiland](https://github.com/optiland/optiland), [LensVisualizer](https://github.com/ronbuening/LensVisualizer), [instaOptics](https://github.com/Oneptica/instaOptics) |
+| Study compound-camera ray tracing, pupil bounds and example prescriptions | [PBRT v4](https://github.com/mmp/pbrt-v4), [PBRT v4 scenes](https://github.com/mmp/pbrt-v4-scenes) |
+| Explore spatially varying lens blur, calibration and defocus synthesis | [Learning Lens Blur Fields](https://github.com/estherlin/learning-lens-blur-fields), [CLDefocus](https://github.com/lykelee/CLDefocus) |
+| Look up distortion, lateral chromatic aberration and vignetting corrections | [Lensfun](https://github.com/lensfun/lensfun) |
+
 <img src="docs/images/icon.png" width="128" alt="The FLX Film Lab icon">
 
 # FLX Film Lab

@@ -7,6 +7,7 @@ The main-branch installer updates **FLX Film Lab DNG**. Builds on `experimental/
 - **Focus guides.** Move the centre directly on the photo. Drag the inner outline to resize the focus region proportionally, or drag an inner dot to adjust one axis. Drag the outer outline or a shared dot to widen the fall-off, even at its minimum. The Focus X and Focus Y sliders have been removed from the inspector. Lens sliders now explain their effect on hover.
 - **Pre-film lens simulation.** Shape bokeh and boost highlights in linear light before film exposure. Choose an elliptical, linear or global focus mask and adjust the aperture in Custom Lens.
 - **Optical profiles.** Includes two patent-derived simulations and one generic design, plus import of versioned PSF atlases. Optical rendering supports tiled export. [Controls](docs/windows-lens-simulation.md) · [Profiles and provenance](docs/optical-profiles.md)
+- Added a [lens simulation contributor guide](docs/optical-profiles.md#extending-the-lens-simulation) and a [project index](README.md#lens-simulation-resources-for-contributors).
 
 ## Windows Stills export (2026-12-01)
 
