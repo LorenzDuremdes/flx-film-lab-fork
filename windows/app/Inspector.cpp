@@ -170,6 +170,7 @@ Inspector::Inspector(Document &document, QWidget *parent)
     viewport()->setPalette(p);
 
     buildCrop();
+    buildLens();
     buildStocks();
     buildExposure();
     buildGradients();
@@ -239,6 +240,60 @@ ToggleRow *Inspector::toggle(const QString &title, bool Recipe::*value, const QS
     connect(t, &ToggleRow::toggled, this, [this, value](bool on) { edit([&](Recipe &r) { r.*value = on; }); });
     m_refreshers.push_back([this, t, value] { t->setChecked(m_doc.recipe().*value); });
     return t;
+}
+
+void Inspector::buildLens()
+{
+    auto *section = new Section(QStringLiteral("Lens Simulation"),
+        QStringLiteral("Shape light before it reaches the film. Drag the focus guides on the picture."), false);
+    m_content->layout()->addWidget(section);
+    auto *body = section->body();
+    auto toggleLens = [&](const char *name, bool LensSimulation::*member) {
+        auto *row = new ToggleRow(QString::fromUtf8(name));
+        body->addWidget(row);
+        connect(row, &ToggleRow::toggled, this, [this, member](bool on) {
+            edit([&](Recipe &r) { r.lens.*member = on; });
+        });
+        m_refreshers.push_back([this, row, member] { row->setChecked(m_doc.recipe().lens.*member); });
+    };
+    auto choice = [&](const char *name, int LensSimulation::*member, const QStringList &names) {
+        auto *row = new Choice(QString::fromUtf8(name));
+        for (int i = 0; i < names.size(); ++i) row->addItem(names[i], i);
+        body->addWidget(row);
+        connect(row, &Choice::chosen, this, [this, member](const QVariant &value) {
+            edit([&](Recipe &r) {
+                if (member == &LensSimulation::preset) applyLensPreset(r.lens, value.toInt());
+                else { r.lens.*member = value.toInt(); r.lens.preset = 8; }
+            });
+        });
+        m_refreshers.push_back([this, row, member] { row->setCurrent(m_doc.recipe().lens.*member); });
+    };
+    toggleLens("Enable lens simulation", &LensSimulation::enabled);
+    QStringList names;
+    for (const char *name : lensPresets) names.append(QString::fromUtf8(name));
+    choice("Lens preset", &LensSimulation::preset, names);
+    for (const LensControl &p : lensControls) {
+        if (p.member == &LensSimulation::radius)
+            choice("Aperture shape", &LensSimulation::shape, {"Round", "Polygonal"});
+        if (p.member == &LensSimulation::cx) {
+            choice("Focus mode", &LensSimulation::mode, {"Elliptical", "Linear", "Global"});
+            toggleLens("Invert focus mask", &LensSimulation::inverted);
+            toggleLens("Show focus mask guides", &LensSimulation::guides);
+        }
+        auto *row = new ParamSlider(QString::fromUtf8(p.title), p.low, p.high, LensSimulation{}.*p.member,
+                                    p.decimals, QString::fromUtf8(p.unit));
+        body->addWidget(row);
+        connect(row, &ParamSlider::valueChanged, this, [this, member = p.member](double v) {
+            edit([&](Recipe &r) { r.lens.*member = v; r.lens.preset = 8; });
+        });
+        m_refreshers.push_back([this, row, member = p.member] {
+            const LensSimulation &l = m_doc.recipe().lens;
+            row->setValue(l.*member);
+            const bool polygon = member == &LensSimulation::blades || member == &LensSimulation::curve
+                              || member == &LensSimulation::rotation;
+            row->setEnabled(!polygon || l.shape == 1);
+        });
+    }
 }
 
 // MARK: - Crop & Straighten

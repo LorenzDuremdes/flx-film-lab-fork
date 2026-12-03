@@ -1,7 +1,7 @@
 name: Verify Windows export recovery
 on:
   push:
-    branches: [verify/windows-export-recovery]
+    branches: [verify/windows-export-recovery, experimental/pre-film-lens-simulation]
 permissions:
   contents: read
   actions: read
@@ -79,6 +79,11 @@ jobs:
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           python windows/tools/compare/linear_dng.py windows/build/win/flxport-decode.exe --app "windows/dist/FLX Film Lab/FLXFilmLab.exe"
 
+      - name: Verify the experimental optics on a synthetic DNG
+        if: github.ref_name == 'experimental/pre-film-lens-simulation'
+        shell: pwsh
+        run: python windows/tools/compare/lens_simulation.py "windows/dist/FLX Film Lab/FLXFilmLab.exe"
+
       - name: Checksum
         shell: pwsh
         run: |
@@ -93,4 +98,3 @@ jobs:
           path: |
             windows/dist/*Setup.exe
             windows/dist/*Setup.exe.sha256
-

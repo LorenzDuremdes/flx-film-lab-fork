@@ -1,0 +1,28 @@
+# Experimental Lens Simulation for Windows Stills
+
+Open a photograph and expand **Lens Simulation** between Crop & Straighten and Film & Paper. Turn it on and drag the centre onto the subject. Drag a horizontal or vertical handle to resize the protected ellipse, then drag the outer contour to set the distance to full blur. The outer contour can extend beyond the picture. Show focus mask guides toggles the editing overlay. Linear protects a band; Global applies the same nominal blur radius throughout the frame. Invert reverses the elliptical or linear mask.
+
+Start with Blur strength at 30%, a round aperture and Boost highlights at 0 EV. Compare +1 and +2 EV on small reflections. Maximum radius is a percentage of the long image edge at 100% strength. Focus radius is a percentage of the short edge. Highlight threshold is in stops relative to scene-linear 1.0. The knee brackets that threshold in stops. Try the editable Trioplan-inspired preset for a bright rim or Smooth Medium Format for a softer disc.
+
+## Rendering
+
+The QRhi compute graph consumes decoded linear working RGB immediately before film exposure. A luminance-selected highlight pass operates on optical radiance while the protected region reads the original. A normalized 96-sample aperture integrates linear RGB. Up to five box-filtered pyramid levels reduce sparse sampling at large radii. Film development, halation, grain, geometry and output encoding use the existing pipeline. Previous recipes start with this module disabled. LUT baking omits spatial optics. The recipe and preset JSON key is `lensSimulation`.
+
+The film pass cache includes the optical uniforms. The pyramid uses the renderer's reusable texture pool. The optical output reuses the full-precision print texture before the print pass. Highlight processing reuses a full-precision film scratch texture when available. Export uses full-frame coordinates and an aligned, padded tile footprint. Optical settings increase the memory estimate used to select tiled export.
+
+## Build and test
+
+On the experimental branch, use the Qt, Visual Studio, submodule and FFmpeg prerequisites in [the Windows build guide](../windows/README.md). From the repository root run:
+
+```powershell
+windows\tools\pc\build.cmd
+windows\build\win\flxport-checks.exe --packs FLXFilmLab/Resources/packs
+python -m pip install numpy tifffile imagecodecs
+python windows/tools/compare/lens_simulation.py windows/build/win/FLXFilmLab.exe
+```
+
+For a photographic comparison use the same source, recipe and export dimensions with **Render in tiles** on and off. Compare fine reflections at 100%, especially near the focus transition. Halve the preview size and check the same locations. A downsampled preview has already averaged subpixel highlights before the lens pass, so tiny light sources can differ from a full-resolution export.
+
+## Limits
+
+This experiment targets the Windows Stills renderer. Focus is a two-dimensional mask. Foreground objects cannot occlude background discs according to depth. The swirl, field curvature, diffusion, cat-eye and aberration controls are approximations, and the presets are starting points. Irrecoverably clipped input highlights carry no original brightness information. At very large radii, a hard aperture rim or a tiny isolated highlight may show sampling texture. Wide cumulative effects can require substantial tile overlap. Live preview, loupe and export performance depend on the driver, source size and blur settings.

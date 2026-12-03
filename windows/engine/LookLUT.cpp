@@ -109,6 +109,7 @@ Recipe LookBaker::perPixel(Recipe r)
     r.couplersDiffusion = 0;
     r.masks.clear();
     r.gradients.clear();                // they cover part of the frame
+    r.lens.enabled = false;
     r.effects.reset();                  // bloom and glow spread light between pixels
     r.geometry = {};                    // the lattice is not a picture
     r.shaped = false;

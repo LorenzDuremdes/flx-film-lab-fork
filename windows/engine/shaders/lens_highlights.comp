@@ -1,0 +1,15 @@
+#version 440
+layout(local_size_x=16, local_size_y=16) in;
+layout(binding=0) uniform sampler2D src;
+layout(binding=1, rgba32f) uniform writeonly image2D dst;
+layout(std140, binding=2) uniform Highlight { vec4 light; } u;
+
+void main() {
+    ivec2 p = ivec2(gl_GlobalInvocationID.xy);
+    if (any(greaterThanEqual(p, imageSize(dst)))) return;
+    vec4 colour = texelFetch(src, p, 0);
+    float y = dot(colour.rgb, vec3(0.2627, 0.6780, 0.0593)); // working Rec.2020
+    float selection = smoothstep(u.light.y, u.light.z, y);
+    vec3 highlight = mix(vec3(y), colour.rgb, u.light.w) * exp2(u.light.x);
+    imageStore(dst, p, vec4(mix(colour.rgb, highlight, selection), colour.a));
+}

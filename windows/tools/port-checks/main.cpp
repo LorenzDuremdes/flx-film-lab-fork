@@ -1029,6 +1029,19 @@ int main(int argc, char **argv)
         instantChecks(packs);
         commentChecks(packs);
         ovalChecks(packs);
+        {
+            Recipe legacy = recipeFromJson({});
+            check(!legacy.lens.active(), "legacy recipes bypass lens simulation");
+            for (int i = 0; i < 8; ++i) {
+                applyLensPreset(legacy.lens, i);
+                legacy.lens.falloff = 127.35; // preview drags can store sub-slider precision
+                check(recipeFromJson(recipeToJson(legacy)).lens == legacy.lens, "editable lens preset round trip");
+            }
+            const auto limited = recipeFromJson(QJsonObject{{"lensSimulation", QJsonObject{
+                {"blades", 89}, {"squeeze", 0}, {"size", -1}, {"boost", 100}}}}).lens;
+            check(limited.blades == 16 && limited.squeeze == 0.25 && limited.size == 0.5 && limited.boost == 4,
+                  "lens sidecars stay inside supported optical ranges");
+        }
         nameChecks();
         compressionChecks();
         undoChecks();

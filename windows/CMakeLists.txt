@@ -40,6 +40,9 @@ if(WIN32)
     set(FLX_PRECOMPILE PRECOMPILE)
 endif()
 set(ENGINE_KERNELS
+    engine/shaders/lens_highlights.comp
+    engine/shaders/lens_reduce.comp
+    engine/shaders/lens_bokeh.comp
     engine/shaders/film_expose.comp
     engine/shaders/scatter_mix.comp
     engine/shaders/accumulate_scaled.comp

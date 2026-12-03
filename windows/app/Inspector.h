@@ -56,6 +56,7 @@ private:
     ToggleRow *toggle(const QString &title, bool Recipe::*value, const QString &help = {});
 
     void buildCrop();
+    void buildLens();
     void buildStocks();
     void buildExposure();
     void buildGradients();

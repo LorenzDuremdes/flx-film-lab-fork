@@ -22,6 +22,16 @@ constexpr size_t kGradientVec4s = 3;
 
 // The uniform blocks, laid out as the shaders declare them: whole vec4s only,
 // which std140, Direct3D's constant buffers and Metal all lay out alike.
+struct LensBlock {
+    Vec4 frame;       // whole frame size, tile origin
+    Vec4 focus;       // centre (fraction of frame), radius (short edge), aspect
+    Vec4 mask;        // rotation in radians, relative transition, mode, inversion
+    Vec4 aperture;    // blur radius in pixels, blades (0 = round), curvature, rotation
+    Vec4 profile;     // edge, centre, soft rim, aspect
+    Vec4 field;       // cat-eye, swirl, field curvature, spherical aberration
+    Vec4 light;       // boost EV, linear knee bounds, saturation
+    Vec4 effects;     // diffusion
+};
 struct FilmBlock {
     Vec4 rgbToXYZ[3];               // columns
     Vec4 scale;                     // x: 2^exposureEV
@@ -117,6 +127,7 @@ struct RenderSetup {
     int width = 0;
     int height = 0;
 
+    LensBlock lens;
     FilmBlock film;
     std::vector<Vec4> gradients;    // kGradientVec4s per gradient; one zero set when none
     DevelopBlock develop;

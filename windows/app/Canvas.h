@@ -64,6 +64,12 @@ private:
     PointD fromView(QPointF v) const;           // and back, kept near the frame
     std::vector<PointD> selectedHandles(std::vector<int> *kinds = nullptr) const;
     void paintMasks(QPainter &p);
+    bool lensGuidesVisible() const;
+    QTransform lensTransform() const;
+    void paintLensGuides(QPainter &p);
+    int lensHit(QPointF at) const;
+    void dragLens(QPointF at);
+    int m_lensHandle = -1;
     // MARK: the loupe (LoupeView), over the part of the print it shows
     static constexpr double kLoupe = 300;          // its side, in the screen's points
     QRectF loupeRect() const;

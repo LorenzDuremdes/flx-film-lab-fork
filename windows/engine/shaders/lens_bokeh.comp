@@ -1,0 +1,97 @@
+#version 440
+layout(local_size_x=16, local_size_y=16) in;
+layout(binding=0) uniform sampler2D sharpImage;
+layout(binding=1, rgba32f) uniform writeonly image2D dst;
+layout(std140, binding=2) uniform Optics {
+    vec4 frame, focus, mask, aperture, profile, field, light, effects;
+} u;
+layout(binding=3) uniform sampler2D level0;
+layout(binding=4) uniform sampler2D level1;
+layout(binding=5) uniform sampler2D level2;
+layout(binding=6) uniform sampler2D level3;
+layout(binding=7) uniform sampler2D level4;
+layout(binding=8) uniform sampler2D level5;
+const float pi = 3.14159265359;
+
+vec2 turn(vec2 p, float angle) {
+    float c = cos(angle), s = sin(angle);
+    return vec2(c*p.x-s*p.y, s*p.x+c*p.y);
+}
+
+float defocus(vec2 pixel, float fieldRadius) {
+    if (u.mask.z > 1.5) return 1.0; // global
+    vec2 d = turn(pixel - u.frame.xy * u.focus.xy, -u.mask.x);
+    float axis = min(u.frame.x,u.frame.y) * u.focus.z;
+    vec2 axes = axis * vec2(sqrt(u.focus.w), inversesqrt(u.focus.w));
+    float distanceToCentre = u.mask.z > 0.5 ? abs(d.y / axes.y) : length(d / axes);
+    float f = smoothstep(1.0, 1.0 + u.mask.y, distanceToCentre);
+    if (u.mask.w > 0.5) f = 1.0 - f;
+    // Curvature bows the transition while keeping both protected limits.
+    return clamp(f + u.field.z * fieldRadius * f * (1.0-f), 0.0, 1.0);
+}
+
+// Coordinates refer to texel centres in the original tile. Using 2^level
+// also keeps the grid stationary for odd frame dimensions at the far edge.
+vec3 sampleLevel(int level, vec2 pixel) {
+    if (level == 0) return textureLod(level0, pixel / (1.0 * vec2(textureSize(level0,0))), 0.0).rgb;
+    if (level == 1) return textureLod(level1, pixel / (2.0 * vec2(textureSize(level1,0))), 0.0).rgb;
+    if (level == 2) return textureLod(level2, pixel / (4.0 * vec2(textureSize(level2,0))), 0.0).rgb;
+    if (level == 3) return textureLod(level3, pixel / (8.0 * vec2(textureSize(level3,0))), 0.0).rgb;
+    if (level == 4) return textureLod(level4, pixel / (16.0 * vec2(textureSize(level4,0))), 0.0).rgb;
+    return textureLod(level5, pixel / (32.0 * vec2(textureSize(level5,0))), 0.0).rgb;
+}
+
+void main() {
+    ivec2 id = ivec2(gl_GlobalInvocationID.xy);
+    if (any(greaterThanEqual(id, imageSize(dst)))) return;
+    vec4 sharp = texelFetch(sharpImage, id, 0);
+    vec2 local = vec2(id) + 0.5;
+    vec2 pixel = local + u.frame.zw;
+    vec2 offAxis = (pixel - 0.5 * u.frame.xy) / (0.5 * length(u.frame.xy));
+    float fieldRadius = min(length(offAxis), 1.0);
+    float f = defocus(pixel, fieldRadius);
+    float radius = f * u.aperture.x;
+    if (radius < 0.001) { imageStore(dst, id, sharp); return; }
+
+    vec2 radial = fieldRadius > 0.00001 ? normalize(offAxis) : vec2(1,0);
+    vec2 tangent = vec2(-radial.y,radial.x);
+    float squeeze = sqrt(u.profile.w);
+    float footprint = max(squeeze,1.0/squeeze) * radius;
+    float lod = clamp(log2(max(footprint / 4.0, 1.0)), 0.0, 5.0);
+    int lo = int(floor(lod)), hi = min(lo+1, 5);
+    float blend = fract(lod);
+    vec3 sum = vec3(0);
+    float total = 0.0;
+    for (int i=0; i<96; ++i) {
+        float r = sqrt((float(i)+0.5) / 96.0);
+        float angle = float(i) * 2.39996323;
+        float limit = 1.0;
+        if (u.aperture.y > 2.0) {
+            float halfSector = pi / u.aperture.y;
+            limit = mix(cos(halfSector) / cos(mod(angle + halfSector,2.0*halfSector)-halfSector),
+                        1.0, u.aperture.z);
+        }
+        vec2 pupil = turn(r * limit * vec2(cos(angle),sin(angle)), u.aperture.w);
+        float rim = smoothstep(0.75,1.0,r);
+        float core = (1.0-r*r);
+        float opticalWeight = (1.0 + u.profile.x * rim*rim + u.profile.y * core*core)
+                            * exp2(2.0*u.field.w*(2.0*r*r-1.0));
+        opticalWeight *= 1.0 - smoothstep(1.0-max(0.0001,0.5*u.profile.z),1.0,r);
+        // Diffusion mixes a low-contrast broad skirt into the aperture PSF.
+        float weight = limit*limit * mix(opticalWeight, 0.6 + 2.0*rim, u.effects.x * 0.75);
+        vec2 offset = pupil * vec2(squeeze,1.0/squeeze);
+        float radialPos = dot(offset,radial);
+        float tangentialPos = dot(offset,tangent);
+        if (u.field.x > 0.0)
+            weight *= 1.0 - smoothstep(1.0,1.04,length(pupil + radial*(0.8*u.field.x*fieldRadius)));
+        offset = radial*radialPos*(1.0-0.8*u.field.y*fieldRadius)
+                 + tangent*tangentialPos;
+        vec2 at = local + radius*offset;
+        vec3 sampleRGB = sampleLevel(lo, at);
+        if (blend > 0.0001) sampleRGB = mix(sampleRGB,sampleLevel(hi,at),blend);
+        sum += weight*sampleRGB;
+        total += weight;
+    }
+    float strength = smoothstep(0.0,0.12,f) * smoothstep(0.0,0.75,radius);
+    imageStore(dst, id, vec4(mix(sharp.rgb, sum/max(total,0.000001), strength), sharp.a));
+}

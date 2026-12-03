@@ -244,6 +244,18 @@ Recipe recipeFromJson(const QJsonObject &o)
         read(j, "enabled", m.enabled);
         r.masks.push_back(m);
     }
+    const auto lens = o.value("lensSimulation").toObject();
+    for (const LensControl &p : lensControls) {
+        const double value = lens.value(p.key).toDouble(r.lens.*p.member);
+        if (std::isfinite(value))
+            r.lens.*p.member = std::clamp(p.member == &LensSimulation::blades ? std::round(value) : value, p.low, p.high);
+    }
+    read(lens, "enabled", r.lens.enabled);
+    read(lens, "inverted", r.lens.inverted);
+    read(lens, "guides", r.lens.guides);
+    r.lens.mode = std::clamp(lens.value("mode").toInt(), 0, 2);
+    r.lens.shape = std::clamp(lens.value("shape").toInt(), 0, 1);
+    r.lens.preset = std::clamp(lens.value("preset").toInt(), 0, 8);
     if (o.value("effects").isObject())
         r.effects = glowLookFromJson(o.value("effects").toObject());
     if (o.value("curves").isObject())
@@ -391,6 +403,13 @@ QJsonObject recipeToJson(const Recipe &r)
     // left out at its identity, as the Mac's
     if (!r.geometry.isIdentity())
         o.insert("frameGeometry", frameGeometryToJson(r.geometry));
+    if (r.lens != LensSimulation{}) {
+        QJsonObject lens{{"enabled", r.lens.enabled}, {"mode", r.lens.mode}, {"shape", r.lens.shape},
+                         {"inverted", r.lens.inverted}, {"guides", r.lens.guides}, {"preset", r.lens.preset}};
+        for (const LensControl &p : lensControls)
+            lens.insert(p.key, r.lens.*p.member);
+        o.insert("lensSimulation", lens);
+    }
     if (r.effects)
         o.insert("effects", glowLookToJson(*r.effects));
     if (r.curves)
