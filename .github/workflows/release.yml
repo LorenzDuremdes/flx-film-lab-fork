@@ -62,35 +62,31 @@ jobs:
   # its output, which GitHub shows without signing in, where the log needs it.
 
   ffmpeg:
-    # The Windows app's own LGPL FFmpeg, cross-compiled with mingw-w64 as on
-    # the developer's Mac (windows/tools/ffmpeg/build.sh, which pins and
-    # checks every source and writes how it was built beside the DLLs).
-    runs-on: ${{ github.ref_name == 'windows-pureraw-dng' && 'ubuntu-latest' || 'macos-26' }}
+    # Cross-compile the Windows libraries independently of macOS runner capacity.
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
     steps:
       - uses: actions/checkout@v5
-      - name: Reuse the upstream 2.1.0 FFmpeg build for the DNG preview
-        if: github.ref_name == 'windows-pureraw-dng'
+      - name: Reuse the verified Windows FFmpeg build for this source revision
         id: reuse
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          if [[ "$(git hash-object windows/tools/ffmpeg/build.sh)" != "f5bfef56df6fde0584a984dddf1c89dd18a1b83e" ]]; then exit 0; fi
           archive="$RUNNER_TEMP/ffmpeg.zip"
-          if gh api repos/felixjablonka/flx-film-lab/actions/artifacts/14432960615/zip > "$archive" &&
-             echo "efe0632a35c5f577acaa9e085312af4c2de20ce06c85db335764169d83787323  $archive" | sha256sum --check; then
+          # Fork build 19 used this same script and its pinned sources.
+          if gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/15537861584/zip" > "$archive" &&
+             echo "74c5f640de377d132f8b0c88fea63f64e12812c204c3133c84de31b7af00e301  $archive" | sha256sum --check; then
             mkdir -p windows/build/ffmpeg
             unzip -q "$archive" -d windows/build/ffmpeg
             echo "available=true" >> "$GITHUB_OUTPUT"
           fi
       - name: Install FFmpeg build tools
         if: steps.reuse.outputs.available != 'true'
-        shell: bash
-        run: |
-          if [[ "$RUNNER_OS" == "Linux" ]]; then
-            sudo apt-get update && sudo apt-get install -y mingw-w64 nasm pkg-config
-          else
-            brew install mingw-w64 nasm pkgconf
-          fi
+        run: sudo apt-get update && sudo apt-get install -y mingw-w64 nasm pkg-config
       - name: Build FFmpeg
         if: steps.reuse.outputs.available != 'true'
         run: |
