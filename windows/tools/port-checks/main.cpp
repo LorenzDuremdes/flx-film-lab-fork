@@ -21,6 +21,7 @@
 #include "AppSettings.h"
 #include "ExportRecovery.h"
 #include "ImageLibrary.h"
+#include "LensGuides.h"
 #include "Filters.h"
 #include "HEVCLevels.h"
 #include "Motion.h"
@@ -903,6 +904,50 @@ void decoderDetailChecks()
     check(worst > -1e-6f, line);
 }
 
+static void lensGuideChecks()
+{
+    using lensguides::Part;
+    LensSimulation lens;
+    lens.size = 7.2;
+    lens.aspect = 0.48;
+    lens.falloff = 1;
+    QTransform canvas;
+    canvas.translate(925, 562);
+    canvas.rotate(27);
+    canvas.scale(44, 91);
+    auto hit = [&](double x, double y) {
+        return lensguides::hit(canvas.map(QPointF(x, y)), canvas, lens);
+    };
+    check(hit(1, 0) == Part::Falloff && hit(0, -1) == Part::Falloff,
+          "overlapping dots grab fall-off at its minimum");
+    check(hit(0, 0) == Part::Center && hit(0.35, 0.2) == Part::None,
+          "focus centre is draggable and the intervening picture is free");
+    const QPointF diagonal(0.6, 0.8);
+    check(hit(0.6, 0.8) == Part::FocusOutline, "inner contour remains available between overlapping dots");
+    LensSimulation changed = lens;
+    lensguides::resize(changed, lens, Part::Falloff, QPointF(1, 0), QPointF(1.4, 0));
+    check(std::abs(changed.falloff - 41) < 1e-8 && changed.size == lens.size && changed.aspect == lens.aspect,
+          "dragging a shared dot opens fall-off without moving the sharp boundary");
+    lens.falloff = 65;
+    check(hit(-1, 0) == Part::Horizontal && hit(0, -1) == Part::Vertical &&
+          hit(0.6 * 1.65, 0.8 * 1.65) == Part::Falloff, "separated dots and outer contour are independent");
+    changed = lens;
+    lensguides::resize(changed, lens, Part::FocusOutline, diagonal * 1.03, diagonal * 1.03);
+    check(changed == lens, "an off-centre grab does not snap on mouse-down");
+    lensguides::resize(changed, lens, Part::FocusOutline, diagonal, diagonal * 1.5);
+    check(std::abs(changed.size - lens.size * 1.5) < 1e-8 && changed.aspect == lens.aspect &&
+          changed.falloff == lens.falloff, "inner outline scales both axes proportionally");
+    lens.mode = 1;
+    check(hit(4, -1) == Part::FocusOutline && hit(-4, 1.65) == Part::Falloff,
+          "linear-band edges can be dragged away from the dots");
+    lens.mode = 2;
+    check(hit(0, 0) == Part::None, "global focus has no handles");
+    for (const LensControl &p : lensControls) {
+        if (p.member != &LensSimulation::cx && p.member != &LensSimulation::cy)
+            check(p.help && *p.help, "visible lens sliders describe their effect");
+    }
+}
+
 int main(int argc, char **argv)
 {
     QCoreApplication app(argc, argv);
@@ -1031,6 +1076,7 @@ int main(int argc, char **argv)
         instantChecks(packs);
         commentChecks(packs);
         ovalChecks(packs);
+        lensGuideChecks();
         {
             QTemporaryDir opticsDir;
             check(opticsDir.isValid(), "temporary profile library");

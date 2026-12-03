@@ -340,13 +340,15 @@ void Inspector::buildLens()
     for (const LensControl &p : lensControls) {
         if (p.member == &LensSimulation::radius)
             choice("Aperture shape", &LensSimulation::shape, {"Round", "Polygonal"});
-        if (p.member == &LensSimulation::cx) {
+        if (p.member == &LensSimulation::cx || p.member == &LensSimulation::cy) continue;
+        if (p.member == &LensSimulation::size) {
             choice("Focus mode", &LensSimulation::mode, {"Elliptical", "Linear", "Global"});
             toggleLens("Invert focus mask", &LensSimulation::inverted);
             toggleLens("Show focus mask guides", &LensSimulation::guides);
         }
         auto *row = new ParamSlider(QString::fromUtf8(p.title), p.low, p.high, LensSimulation{}.*p.member,
                                     p.decimals, QString::fromUtf8(p.unit));
+        row->setHelp(QString::fromUtf8(p.help));
         body->addWidget(row);
         connect(row, &ParamSlider::valueChanged, this, [this, member = p.member](double v) {
             edit([&](Recipe &r) { r.lens.*member = v; r.lens.preset = 8; });

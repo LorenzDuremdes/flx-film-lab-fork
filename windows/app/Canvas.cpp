@@ -373,7 +373,13 @@ void Canvas::mousePressEvent(QMouseEvent *e)
         return;
     }
     if (!m_doc.isCropping() && e->button() == Qt::LeftButton && !m_doc.displayImage().isNull()) {
-        if (lensGuidesVisible() && (m_lensHandle = lensHit(e->position())) >= 0) {
+        if (lensGuidesVisible()) {
+            m_lensStartTransform = lensTransform();
+            m_lensHandle = lensguides::hit(e->position(), m_lensStartTransform, m_doc.recipe().lens);
+        }
+        if (m_lensHandle != lensguides::Part::None) {
+            m_lensStart = m_doc.recipe().lens;
+            m_lensGrab = e->position();
             setCursor(Qt::ClosedHandCursor);
             return;
         }
@@ -405,7 +411,7 @@ void Canvas::mousePressEvent(QMouseEvent *e)
 
 void Canvas::mouseMoveEvent(QMouseEvent *e)
 {
-    if (m_lensHandle >= 0) {
+    if (m_lensHandle != lensguides::Part::None) {
         dragLens(e->position());
         return;
     }
@@ -477,7 +483,8 @@ void Canvas::mouseMoveEvent(QMouseEvent *e)
     }
     if (!m_doc.isCropping()) {
         // over a handle, the cursor says it can be dragged
-        bool over = false;
+        bool over = lensGuidesVisible() && !m_doc.displayImage().isNull() &&
+                    lensguides::hit(e->position(), lensTransform(), m_doc.recipe().lens) != lensguides::Part::None;
         for (const PointD &h : selectedHandles()) {
             const QPointF v = toView(h);
             over = over || std::hypot(v.x() - e->position().x(), v.y() - e->position().y()) < 13.5;
@@ -515,8 +522,8 @@ void Canvas::mouseMoveEvent(QMouseEvent *e)
 
 void Canvas::mouseReleaseEvent(QMouseEvent *e)
 {
-    if (m_lensHandle >= 0) {
-        m_lensHandle = -1;
+    if (m_lensHandle != lensguides::Part::None) {
+        m_lensHandle = lensguides::Part::None;
         unsetCursor();
         return;
     }
@@ -718,57 +725,31 @@ void Canvas::paintLensGuides(QPainter &p)
     p.setRenderHint(QPainter::Antialiasing);
     p.setPen(QPen(QColor(246,187,69,205), 1.4));
     p.setBrush(Qt::NoBrush);
+    for (double r : {1.0, outer})
+        p.drawPath(lensguides::outline(t, l.mode == 0, r));
+
+    p.setBrush(QColor(245,184,68));
+    p.drawEllipse(t.map(QPointF()), 4, 4);
     for (double r : {1.0, outer}) {
-        if (l.mode == 0) {
-            QPainterPath ellipse;
-            ellipse.addEllipse(QPointF(0,0),r,r);
-            p.drawPath(t.map(ellipse));
-        } else {
-            for (double side : {-r,r})
-                p.drawLine(t.map(QPointF(-1000,side)),t.map(QPointF(1000,side)));
+        for (double side : {-r, r}) {
+            if (l.mode == 0) p.drawEllipse(t.map(QPointF(side, 0)), 4, 4);
+            p.drawEllipse(t.map(QPointF(0, side)), 4, 4);
         }
     }
-    p.setBrush(QColor(245,184,68));
-    for (QPointF v : {QPointF(0,0), QPointF(0,1), QPointF(0,-1), QPointF(0,outer), QPointF(0,-outer)})
-        p.drawEllipse(t.map(v),4,4);
-    if (l.mode == 0) {
-        for (double x : {-1.0,1.0,-outer,outer}) p.drawEllipse(t.map(QPointF(x,0)),4,4);
-    }
     p.restore();
-}
-
-int Canvas::lensHit(QPointF at) const
-{
-    const auto &l = m_doc.recipe().lens;
-    const QTransform t = lensTransform();
-    const QPointF local = t.inverted().map(at);
-    auto near = [&](QPointF v) { return QLineF(at, t.map(v)).length() <= 10; };
-    if (near(QPointF(0,0))) return 0;
-    if (l.mode == 0 && (near(QPointF(1,0)) || near(QPointF(-1,0)))) return 1;
-    if (near(QPointF(0,1)) || near(QPointF(0,-1))) return 2;
-    const double dist = l.mode == 0 ? std::hypot(local.x(),local.y()) : std::abs(local.y());
-    if (dist < 0.0001) return -1;
-    const double outer = 1 + l.falloff/100;
-    const QPointF boundary = l.mode == 0 ? local * (outer/dist) : QPointF(local.x(), std::copysign(outer,local.y()));
-    return near(boundary) ? 3 : -1;
 }
 
 void Canvas::dragLens(QPointF at)
 {
     Recipe r = m_doc.recipe();
     auto &l = r.lens;
-    const QPointF p = lensTransform().inverted().map(at);
-    if (m_lensHandle == 0) {
-        const PointD c = fromView(at);
-        l.cx = std::clamp(100*c.x,0.0,100.0);
-        l.cy = std::clamp(100*c.y,0.0,100.0);
-    } else if (m_lensHandle == 3) {
-        const double d = l.mode == 0 ? std::hypot(p.x(),p.y()) : std::abs(p.y());
-        l.falloff = std::clamp(100*(d-1),1.0,500.0);
+    if (m_lensHandle == lensguides::Part::Center) {
+        const PointD c = fromView(m_lensStartTransform.map(QPointF()) + (at - m_lensGrab));
+        l.cx = std::clamp(100 * c.x, 0.0, 100.0);
+        l.cy = std::clamp(100 * c.y, 0.0, 100.0);
     } else {
-        const double factor = std::max(0.01,std::abs(m_lensHandle == 1 ? p.x() : p.y()));
-        l.size = std::clamp(l.size * std::sqrt(factor),0.5,120.0);
-        l.aspect = std::clamp(m_lensHandle == 1 ? l.aspect*factor : l.aspect/factor,0.1,10.0);
+        const QTransform inverse = m_lensStartTransform.inverted();
+        lensguides::resize(l, m_lensStart, m_lensHandle, inverse.map(m_lensGrab), inverse.map(at));
     }
     m_doc.setRecipe(r);
 }

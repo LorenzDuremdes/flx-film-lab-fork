@@ -1,16 +1,6 @@
 # Changelog
 
-## Windows DNG fork on 2.2.0 (2026-11-26)
-
-- LibRaw opens Unicode paths for linear DNGs and mosaic RAWs. The Windows
-  build keeps both C and C++ enabled for the bundled JPEG XL decoder.
-
-- **DxO PureRAW 6 import.** Open three-channel linear DNGs directly in Stills
-  on Windows, including uncompressed files, lossless JPEG and High-Fidelity
-  JPEG XL exports.
-- **Fujifilm X-H2 colour and exposure.** For PureRAW 6 DNGs with the supported
-  X-H2 colour calibration, FLX uses the same camera profile and base exposure
-  as it does for the original RAF before applying the film and paper simulation.
+For Windows DNG fork updates and experimental builds, see the [fork changelog](CHANGELOG-FORK.md).
 
 ## 2.2.0 (2026-11-24)
 
