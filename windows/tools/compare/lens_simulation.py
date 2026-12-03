@@ -1,0 +1,95 @@
+"""Exercise the packaged Windows Stills renderer on synthetic scene-linear DNGs."""
+import argparse
+import json
+import hashlib
+import sys
+from pathlib import Path
+import subprocess
+from tempfile import TemporaryDirectory
+from time import perf_counter
+
+import numpy as np
+import tifffile
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / 'tools' / 'optics'))
+from test_optics import asymmetric_fixture
+from pack_raster import pack
+
+
+def fixture(path):
+    # Odd dimensions, a sloping grey field, high-contrast detail in the focus
+    # area, and sparse neutral and saturated reflections across tile boundaries.
+    h, w = 137, 2243
+    y, x = np.indices((h, w))
+    gray = 600 + (x // 6) + 60 * ((x // 3 + y // 3) % 2)
+    image = np.stack([gray, gray, gray], -1).astype("uint16")
+    for pos in (40, 510, 1024, 1121, 1535, 2047, 2190):
+        image[62:67, pos-2:pos+3] = [51000, 33000, 24000]
+    matrix = (17167,-3557,-2534,-6667,16165,158,176,-428,9421)
+    tags = [(50706,"B",4,(1,4,0,0)), (50708,"s",0,"Optics fixture"), (50778,"H",1,21),
+            (50721,"2i",9,tuple(v for n in matrix for v in (n,10000))),
+            (50728,"2I",3,(1,1,1,1,1,1)), (50730,"2i",1,(2,1)), (50717,"I",3,(65535,)*3)]
+    tifffile.imwrite(path, image, photometric=34892, planarconfig="contig", metadata=None, extratags=tags)
+
+
+def check(app, root):
+    source = root / "point-field.dng"
+    fixture(source)
+    controls = dict(autoExposure=False, autoDensity=False, autoGrade=False, grainEnabled=False,
+                    halationEnabled=False, couplersEnabled=False, glareEnabled=False)
+    lens = dict(enabled=True, amount=100, radius=0.65, size=48, aspect=2,
+                falloff=110, shape=1, blades=6, curve=5)
+
+    def render(name, optics=None, tiled=False, installed=None):
+        recipe = dict(controls)
+        if optics is not None:
+            recipe["lensSimulation"] = optics
+        path = root / (name + ".json")
+        path.write_text(json.dumps(recipe))
+        library = root / ("lib-" + name)
+        library.mkdir()
+        if installed is not None:
+            profiles = library / 'lens-profiles'
+            profiles.mkdir()
+            (profiles / (hashlib.sha256(installed).hexdigest()+'.flxpsf')).write_bytes(installed)
+        (library / "settings.ini").write_text("[General]\nrenderInTiles=" + str(tiled).lower() + "\n")
+        dest = root / (name + ".tif")
+        start = perf_counter()
+        subprocess.run([app, source, "--library", library, "--recipe", path, "--export", dest],
+                       timeout=240, check=True)
+        data = tifffile.imread(dest)[:, :, :3].astype(np.int32)
+        assert np.ptp(data) > 100, name + " is blank"
+        print(f"{name}: {perf_counter()-start:.2f} s including startup and TIFF", flush=True)
+        return data
+
+    legacy = render("legacy")
+    np.testing.assert_array_equal(legacy, render("disabled", dict(lens, enabled=False, boost=4)))
+    neutral = render("optical", lens)
+    boosted = render("boosted", dict(lens, boost=2))
+    np.testing.assert_array_equal(boosted[54:80,1105:1137], legacy[54:80,1105:1137])
+    assert np.abs(neutral[:,495:525]-legacy[:,495:525]).max() > 20
+    assert (boosted[:,480:540]-neutral[:,480:540]).max() > 20
+    tiles = render("tiles", dict(lens, boost=2), tiled=True)
+    np.testing.assert_allclose(tiles, boosted, atol=4, rtol=0)
+    profile = dict(lens, profileId="builtin:tronnier-50", apertureF=3.2, focusMetres=2.3,
+                   signedDefocus=-0.7, boost=1)
+    atlas = render("profile", profile)
+    assert np.abs(atlas-neutral).max() > 20
+    np.testing.assert_array_equal(atlas[54:80,1105:1137], legacy[54:80,1105:1137])
+    np.testing.assert_allclose(atlas, render("profile-tiles",profile,tiled=True), atol=4, rtol=0)
+    near = render("profile-foreground",dict(profile,signedDefocus=0.7))
+    assert np.abs(near-atlas).max() > 20
+    # Exercise asymmetric, single-distance, monochromatic user profiles too.
+    installed = json.dumps(pack(asymmetric_fixture())).encode()
+    imported = dict(lens,profileId=hashlib.sha256(installed).hexdigest(),signedDefocus=1)
+    custom = render("imported",imported,installed=installed)
+    assert np.abs(custom-neutral).max() > 20
+    np.testing.assert_array_equal(custom[54:80,1105:1137],legacy[54:80,1105:1137])
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("app", type=Path)
+    args = parser.parse_args()
+    with TemporaryDirectory() as tmp:
+        check(args.app.resolve(), Path(tmp))

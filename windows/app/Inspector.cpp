@@ -1,4 +1,8 @@
 #include "Inspector.h"
+#include "PsfAtlas.h"
+#include <QFileDialog>
+#include <QHash>
+#include <QMessageBox>
 #include "Icons.h"
 
 #include "AppSettings.h"
@@ -170,6 +174,7 @@ Inspector::Inspector(Document &document, QWidget *parent)
     viewport()->setPalette(p);
 
     buildCrop();
+    buildLens();
     buildStocks();
     buildExposure();
     buildGradients();
@@ -239,6 +244,139 @@ ToggleRow *Inspector::toggle(const QString &title, bool Recipe::*value, const QS
     connect(t, &ToggleRow::toggled, this, [this, value](bool on) { edit([&](Recipe &r) { r.*value = on; }); });
     m_refreshers.push_back([this, t, value] { t->setChecked(m_doc.recipe().*value); });
     return t;
+}
+
+void Inspector::buildLens()
+{
+    auto *section = new Section(QStringLiteral("Lens Simulation"),
+        QStringLiteral("Shape light before it reaches the film. Drag the focus guides on the picture."), false);
+    m_content->layout()->addWidget(section);
+    auto *body = section->body();
+    auto toggleLens = [&](const char *name, bool LensSimulation::*member) {
+        auto *row = new ToggleRow(QString::fromUtf8(name));
+        body->addWidget(row);
+        connect(row, &ToggleRow::toggled, this, [this, member](bool on) {
+            edit([&](Recipe &r) { r.lens.*member = on; });
+        });
+        m_refreshers.push_back([this, row, member] { row->setChecked(m_doc.recipe().lens.*member); });
+    };
+    auto profiles = std::make_shared<std::vector<PsfInfo>>();
+    auto selected = [this, profiles]() -> const PsfInfo * {
+        auto id = QString::fromStdString(m_doc.recipe().lens.profileId);
+        for (const auto &p : *profiles) if (p.id == id) return &p;
+        return nullptr;
+    };
+    auto choice = [&](const char *name, int LensSimulation::*member, const QStringList &names) {
+        auto *row = new Choice(QString::fromUtf8(name));
+        for (int i = 0; i < names.size(); ++i) row->addItem(names[i], i);
+        body->addWidget(row);
+        connect(row, &Choice::chosen, this, [this, member](const QVariant &value) {
+            edit([&](Recipe &r) {
+                if (member == &LensSimulation::preset) applyLensPreset(r.lens, value.toInt());
+                else { r.lens.*member = value.toInt(); r.lens.preset = 8; }
+            });
+        });
+        m_refreshers.push_back([this, row, member, selected] {
+            auto &l = m_doc.recipe().lens;
+            row->setCurrent(l.*member);
+            if (member == &LensSimulation::shape || member == &LensSimulation::preset)
+                row->setVisible(!selected());
+        });
+    };
+    toggleLens("Enable lens simulation", &LensSimulation::enabled);
+    auto *picker = new Choice(QStringLiteral("Optical profile"));
+    auto *info = new QLabel;
+    info->setWordWrap(true);
+    info->setTextFormat(Qt::PlainText);
+    auto populate = [picker, profiles] {
+        *profiles = psf::catalog();
+        picker->clear();
+        picker->addItem(QStringLiteral("Custom Lens (procedural)"), QString());
+        for (const auto &profile : *profiles) picker->addItem(profile.name, profile.id);
+    };
+    populate();
+    auto chooseProfile = [this,profiles](QString id) {
+        edit([&](Recipe &r) {
+            r.lens.profileId = id.toStdString();
+            for (const auto &p : *profiles) if (p.id == id) {
+                r.lens.apertureF = p.apertureMin;
+                r.lens.focusMetres = p.focusMin;
+                r.lens.enabled = true;
+            }
+        });
+    };
+    connect(picker,&Choice::chosen,this,[chooseProfile](const QVariant &v) { chooseProfile(v.toString()); });
+    auto *importButton = addButton(QStringLiteral("Import lens profile…"));
+    connect(importButton,&QPushButton::clicked,this,[this,populate,chooseProfile] {
+        const auto path = QFileDialog::getOpenFileName(this,QStringLiteral("Import lens profile"),{},QStringLiteral("FLX PSF atlas (*.flxpsf)"));
+        if (path.isEmpty()) return;
+        try {
+            const QString id = psf::importFile(path);
+            populate(); chooseProfile(id);
+        } catch (const std::exception &error) {
+            QMessageBox::warning(this,QStringLiteral("Lens profile"),QString::fromUtf8(error.what()));
+        }
+    });
+    body->addWidget(picker);
+    body->addWidget(info);
+    body->addWidget(importButton);
+    m_refreshers.push_back([this,picker,info,selected] {
+        auto id = QString::fromStdString(m_doc.recipe().lens.profileId);
+        const auto *p = selected();
+        picker->setCurrent(p ? id : QString());
+        static const QHash<QString, QString> origin = {
+            {"measured", "Measured physical lens profile"}, {"patent-simulation", "Patent-derived optical simulation"},
+            {"generic-design", "Generic optical design family"}, {"artistic", "Artistically inspired approximation"}
+        };
+        info->setText(p ? origin.value(p->category) + " · " + p->attribution : id.isEmpty() ?
+                      QStringLiteral("Artistically inspired procedural approximation") :
+                      QStringLiteral("Profile unavailable. Using Custom Lens. Import the original profile to restore it."));
+        info->setToolTip(p ? p->source.toHtmlEscaped() + "<br>" + p->license.toHtmlEscaped() +
+                             "<br>" + p->assumptions.toHtmlEscaped() : QString());
+    });
+    QStringList names;
+    for (const char *name : lensPresets) names.append(QString::fromUtf8(name));
+    choice("Lens preset", &LensSimulation::preset, names);
+    for (const LensControl &p : lensControls) {
+        if (p.member == &LensSimulation::radius)
+            choice("Aperture shape", &LensSimulation::shape, {"Round", "Polygonal"});
+        if (p.member == &LensSimulation::cx || p.member == &LensSimulation::cy) continue;
+        if (p.member == &LensSimulation::size) {
+            choice("Focus mode", &LensSimulation::mode, {"Elliptical", "Linear", "Global"});
+            toggleLens("Invert focus mask", &LensSimulation::inverted);
+            toggleLens("Show focus mask guides", &LensSimulation::guides);
+        }
+        auto *row = new ParamSlider(QString::fromUtf8(p.title), p.low, p.high, LensSimulation{}.*p.member,
+                                    p.decimals, QString::fromUtf8(p.unit));
+        row->setHelp(QString::fromUtf8(p.help));
+        body->addWidget(row);
+        connect(row, &ParamSlider::valueChanged, this, [this, member = p.member](double v) {
+            edit([&](Recipe &r) { r.lens.*member = v; r.lens.preset = 8; });
+        });
+        m_refreshers.push_back([this, row, member = p.member, selected] {
+            const LensSimulation &l = m_doc.recipe().lens;
+            const auto *profile = selected();
+            bool profileControl = member == &LensSimulation::apertureF || member == &LensSimulation::focusMetres ||
+                                  member == &LensSimulation::signedDefocus || member == &LensSimulation::pupilShading;
+            bool customControl = member == &LensSimulation::blades || member == &LensSimulation::curve ||
+                                 member == &LensSimulation::edge || member == &LensSimulation::center ||
+                                 member == &LensSimulation::soft || member == &LensSimulation::cat ||
+                                 member == &LensSimulation::swirl || member == &LensSimulation::field ||
+                                 member == &LensSimulation::aberration || member == &LensSimulation::diffusion;
+            row->setVisible((!profileControl || profile) && (!customControl || !profile));
+            if (profile && (member == &LensSimulation::apertureF || member == &LensSimulation::focusMetres)) {
+                const bool f = member == &LensSimulation::apertureF;
+                const double lo = f ? profile->apertureMin : profile->focusMin;
+                const double hi = f ? profile->apertureMax : profile->focusMax;
+                row->setRange(lo, std::max(lo + 0.001, hi));
+                row->setEnabled(lo < hi);
+            }
+            row->setValue(l.*member);
+            const bool polygon = member == &LensSimulation::blades || member == &LensSimulation::curve
+                              || member == &LensSimulation::rotation;
+            if (polygon) row->setEnabled(profile || l.shape == 1);
+        });
+    }
 }
 
 // MARK: - Crop & Straighten

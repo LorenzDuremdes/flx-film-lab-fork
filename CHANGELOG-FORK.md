@@ -1,0 +1,27 @@
+# Windows DNG fork changelog
+
+## Windows Stills lens simulation (2026-12-03)
+
+The main-branch installer updates **FLX Film Lab DNG**. Builds on `experimental/pre-film-lens-simulation` install alongside it as **FLX Film Lab Lens Preview**.
+
+- **Focus guides.** Move the centre directly on the photo. Drag the inner outline to resize the focus region proportionally, or drag an inner dot to adjust one axis. Drag the outer outline or a shared dot to widen the fall-off, even at its minimum. The Focus X and Focus Y sliders have been removed from the inspector. Lens sliders now explain their effect on hover.
+- **Pre-film lens simulation.** Shape bokeh and boost highlights in linear light before film exposure. Choose an elliptical, linear or global focus mask and adjust the aperture in Custom Lens.
+- **Optical profiles.** Includes two patent-derived simulations and one generic design, plus import of versioned PSF atlases. Optical rendering supports tiled export. [Controls](docs/windows-lens-simulation.md) · [Profiles and provenance](docs/optical-profiles.md)
+
+## Windows Stills export (2026-12-01)
+
+- **Render in tiles.** Toggle this at the bottom of the export-size menu to reduce GPU memory use. The setting is remembered and works independently of the selected output dimensions for single and batch exports.
+- **GPU export recovery.** After a GPU error on a full-frame attempt, FLX resets the failed renderer and retries in tiles. A failed tiled attempt reports the error.
+
+## Windows DNG fork on 2.2.0 (2026-11-26)
+
+- LibRaw opens Unicode paths for linear DNGs and mosaic RAWs. The Windows
+  build keeps both C and C++ enabled for the bundled JPEG XL decoder.
+
+- **DxO PureRAW 6 import.** Open three-channel linear DNGs directly in Stills
+  on Windows, including uncompressed files, lossless JPEG and High-Fidelity
+  JPEG XL exports.
+- **Fujifilm X-H2 colour and exposure.** For PureRAW 6 DNGs with the supported
+  X-H2 colour calibration, FLX uses the same camera profile and base exposure
+  as it does for the original RAF before applying the film and paper simulation.
+- Updated the fork's application icon to the transparent 120 film-back camera.

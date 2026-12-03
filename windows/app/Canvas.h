@@ -1,6 +1,7 @@
 #pragma once
 
 #include "FrameGeometry.h"
+#include "LensGuides.h"
 
 #include <QImage>
 #include <QPixmap>
@@ -64,6 +65,14 @@ private:
     PointD fromView(QPointF v) const;           // and back, kept near the frame
     std::vector<PointD> selectedHandles(std::vector<int> *kinds = nullptr) const;
     void paintMasks(QPainter &p);
+    bool lensGuidesVisible() const;
+    QTransform lensTransform() const;
+    void paintLensGuides(QPainter &p);
+    void dragLens(QPointF at);
+    lensguides::Part m_lensHandle = lensguides::Part::None;
+    LensSimulation m_lensStart;
+    QTransform m_lensStartTransform;
+    QPointF m_lensGrab;
     // MARK: the loupe (LoupeView), over the part of the print it shows
     static constexpr double kLoupe = 300;          // its side, in the screen's points
     QRectF loupeRect() const;

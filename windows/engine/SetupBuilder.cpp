@@ -1,4 +1,5 @@
 #include "SetupBuilder.h"
+#include "PsfAtlas.h"
 
 #include "FilmMath.h"
 #include "Filters.h"
@@ -338,6 +339,28 @@ BuiltSetup SetupBuilder::build(const Recipe &recipe, float exposureEV, int width
     RenderSetup &s = built.setup;
     s.width = width;
     s.height = height;
+
+    const auto &l = recipe.lens;
+    if (l.active()) {
+        constexpr float rad = 0.01745329252f;
+        s.lens.frame = {float(width), float(height), 0, 0};
+        s.lens.focus = {float(l.cx / 100), float(l.cy / 100), float(l.size / 100), float(l.aspect)};
+        s.lens.mask = {float(l.angle) * rad, float(l.falloff / 100), float(l.mode), float(l.inverted)};
+        s.lens.aperture = {float(l.pixels(width, height)), l.shape ? float(std::round(l.blades)) : 0,
+                           float(l.curve / 100), float(l.rotation) * rad};
+        s.lens.profile = {float(l.edge / 100), float(l.center / 100), float(l.soft / 100), float(l.squeeze)};
+        s.lens.field = {float(l.cat / 100), float(l.swirl / 100), float(l.field / 100), float(l.aberration / 100)};
+        s.lens.light = {float(l.boost), float(std::exp2(l.threshold - l.knee / 2)),
+                        float(std::exp2(l.threshold + l.knee / 2)), float(l.saturation / 100)};
+        s.lens.effects.x = float(l.diffusion / 100);
+        s.atlas = psf::slice(QString::fromStdString(l.profileId), l.apertureF, l.focusMetres);
+        if (s.atlas) {
+            s.lens.effects = {0, float(s.atlas->taps), float(l.signedDefocus), float(l.pupilShading / 100)};
+            const double projected = s.atlas->supportPerDiagonal * std::hypot(double(width),double(height));
+            s.lens.aperture.x = float(std::min(l.pixels(width,height), projected*l.amount/100));
+            s.lens.field = {}; // aberrations follow the traced profile
+        }
+    }
 
     // film_expose
     putColumns(film.rgbToXYZMatrix(), s.film.rgbToXYZ);

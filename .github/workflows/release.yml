@@ -177,6 +177,15 @@ jobs:
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           python windows/tools/compare/linear_dng.py windows/build/win/flxport-decode.exe --app "windows/dist/FLX Film Lab/FLXFilmLab.exe"
 
+      - name: Verify the lens atlases and packaged optical exports
+        shell: pwsh
+        run: |
+          python tools/optics/generate.py --check
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python tools/optics/test_optics.py
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python windows/tools/compare/lens_simulation.py "windows/dist/FLX Film Lab/FLXFilmLab.exe"
+
       - name: Checksum
         shell: pwsh
         run: |

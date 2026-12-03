@@ -463,6 +463,8 @@ QSize RenderEngine::exportOnce(const Recipe &recipe, const DecodeKey &key, const
     const qint64 framePixels = qint64(w) * h, printPixels = qint64(whole.outputWidth()) * whole.outputHeight();
     const qint64 inter = framePixels > 12'000'000 ? 8 : 16;
     qint64 need = framePixels * (16 + 11 * inter + 16 + 4);
+    if (resolved.lens.active())
+        need += framePixels * (6 + ((resolved.lens.boost != 0 || resolved.lens.saturation != 100) && inter == 8 ? 16 : 0));
     if (!whole.isIdentity)
         need += printPixels * (5 * inter + 16 + 4);
     if (resolved.effects && resolved.effects->isActive())
@@ -606,6 +608,13 @@ Reach reachOf(const RenderSetup &s)
     const HalationParams &h = s.halation;
     Reach reach;
     reach.film = 2;
+    if (s.lens.aperture.x > 0) {
+        const double squeeze = std::sqrt(double(s.lens.profile.w));
+        const double radius = s.lens.aperture.x * std::max({squeeze, 1.0 / squeeze, s.lens.effects.x > 0 ? 2.0 : 1.0});
+        const double lodRadius = s.lens.effects.x > 0 ? std::max(radius, 3.2 * s.lens.aperture.x) : radius;
+        const int level = std::clamp(int(std::ceil(std::log2(std::max(lodRadius / 4, 1.0)))), 0, 5);
+        reach.film += int(std::ceil(radius)) + 2 * (1 << level);
+    }
     if (s.stages.halation) {
         const float scatterAmount = r.cameraSharpness ? 0 : float(r.scatterAmount);
         const float core = meanOf(h.scatterCoreUm, 3) * float(r.scatterScale) / pitch;
@@ -681,6 +690,12 @@ void RenderEngine::printPart(PartRenderer &part, const Dump &full, const std::st
     shape(s, map, false);
     const Reach reach = reachOf(s);
     constexpr int kAlign = 64;
+    // A lens tile needs its complete footprint. Keep its pyramid anchored
+    // to the same 32-pixel grid as the full frame, including right/bottom tiles.
+    const bool optics = s.lens.aperture.x > 0;
+    const int budgetSide = most;
+    if (optics)
+        most = std::max(W, H) + 2 * kAlign;
     QRect box, made;
     if (map.isIdentity) {
         const auto [bx, bw] = span(wx, wx + ww, reach.film + reach.print, W, kAlign, most);
@@ -702,6 +717,33 @@ void RenderEngine::printPart(PartRenderer &part, const Dump &full, const std::st
         box = QRect(bx, by, bw, bh);
     }
 
+    if (optics) {
+        box.setLeft(box.left() / kAlign * kAlign);
+        box.setTop(box.top() / kAlign * kAlign);
+        if (map.isIdentity) made = box;
+        // A very wide downstream Glow can consume the whole frame even
+        // for one output pixel. Reject an unaffordable footprint explicitly.
+        if (qint64(box.width()) * box.height() > qint64(budgetSide) * budgetSide) {
+            if (linear && std::max(ww, wh) > 128) {
+                const bool vertical = ww >= wh;
+                const int split = (vertical ? ww : wh) / 2;
+                QRect first = window, second = window;
+                if (vertical) { first.setWidth(split); second.setLeft(wx + split); }
+                else { first.setHeight(split); second.setTop(wy + split); }
+                std::vector<float> output(size_t(ww) * wh * 4);
+                for (const QRect &slice : {first, second}) {
+                    std::vector<float> pixels;
+                    printPart(part, full, fileName, resolved, slice, budgetSide, nullptr, &pixels);
+                    for (int y = 0; y < slice.height(); ++y)
+                        std::memcpy(&output[(size_t(slice.y()-wy+y)*ww + slice.x()-wx)*4],
+                                    &pixels[size_t(y)*slice.width()*4], size_t(slice.width())*16);
+                }
+                *linear = std::move(output);
+                return;
+            }
+            fail("Lens and film effects need more tile memory. Reduce maximum blur radius or downstream glow size.");
+        }
+    }
     if (!part.renderer) {
         part.renderer = std::make_unique<FilmRenderer>(m_rhi.get(), FilmRenderer::Blur::Own);
         part.renderer->setSkipsUnchangedFilm(true);

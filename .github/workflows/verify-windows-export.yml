@@ -1,7 +1,7 @@
 name: Verify Windows export recovery
 on:
   push:
-    branches: [verify/windows-export-recovery]
+    branches: [verify/windows-export-recovery, experimental/pre-film-lens-simulation]
 permissions:
   contents: read
   actions: read
@@ -52,6 +52,12 @@ jobs:
           if ((Get-FileHash $inno -Algorithm SHA256).Hash.ToLower() -ne '8a5a6711c3766a6e5fb74f280ba0e3551e719ce94538d901fdbd1f8f9920b3f0') { throw "$inno is not Inno Setup's" }
           Start-Process -Wait -FilePath $inno -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/CURRENTUSER'
 
+      - name: Verify the offline lens atlases
+        run: |
+          python tools/optics/generate.py --check
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python tools/optics/test_optics.py
+
       - name: Build the app and its installer
         shell: pwsh
         run: |
@@ -79,6 +85,11 @@ jobs:
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           python windows/tools/compare/linear_dng.py windows/build/win/flxport-decode.exe --app "windows/dist/FLX Film Lab/FLXFilmLab.exe"
 
+      - name: Verify the experimental optics on a synthetic DNG
+        if: github.ref_name == 'experimental/pre-film-lens-simulation'
+        shell: pwsh
+        run: python windows/tools/compare/lens_simulation.py "windows/dist/FLX Film Lab/FLXFilmLab.exe"
+
       - name: Checksum
         shell: pwsh
         run: |
@@ -93,4 +104,3 @@ jobs:
           path: |
             windows/dist/*Setup.exe
             windows/dist/*Setup.exe.sha256
-

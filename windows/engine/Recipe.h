@@ -1,6 +1,7 @@
 #pragma once
 
 #include "FrameGeometry.h"
+#include "LensSimulation.h"
 #include "PrintCurves.h"
 
 #include <QJsonObject>
@@ -129,6 +130,7 @@ struct GlowLook {
 double blurSigmaFraction(double slider);
 
 struct Recipe {
+    LensSimulation lens;
     std::string filmStock = "kodak_portra_400";
     std::string printStock = "kodak_portra_endura";
 

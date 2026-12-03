@@ -31,6 +31,7 @@
 //   --export-lut PATH   once it has rendered, the look as a .cube
 
 #include "AppSettings.h"
+#include "PsfAtlas.h"
 #include "DisplayColour.h"
 #include "Document.h"
 #include "ImageLibrary.h"
@@ -213,6 +214,7 @@ int main(int argc, char **argv)
     if (parser.isSet(libraryDir)) {
         // the settings too: a test run never reads or changes the person's
         setAppSettingsFile(QDir(parser.value(libraryDir)).filePath(QStringLiteral("settings.ini")));
+        psf::setUserDirectory(QDir(parser.value(libraryDir)).filePath(QStringLiteral("lens-profiles")));
         libraryAt = QDir(parser.value(libraryDir)).filePath(QStringLiteral("Library"));
         ThumbnailStore::cacheDirectoryOverride = QDir(parser.value(libraryDir)).filePath(QStringLiteral("Thumbnails"));
     }

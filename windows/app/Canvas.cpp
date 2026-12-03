@@ -211,6 +211,7 @@ void Canvas::paintEvent(QPaintEvent *)
             paintCrop(p);
         } else {
             paintMasks(p);
+            if (lensGuidesVisible()) paintLensGuides(p);
         }
         if (m_doc.loupeOn() && !m_doc.isCropping() && !original)
             paintLoupe(p);
@@ -372,6 +373,16 @@ void Canvas::mousePressEvent(QMouseEvent *e)
         return;
     }
     if (!m_doc.isCropping() && e->button() == Qt::LeftButton && !m_doc.displayImage().isNull()) {
+        if (lensGuidesVisible()) {
+            m_lensStartTransform = lensTransform();
+            m_lensHandle = lensguides::hit(e->position(), m_lensStartTransform, m_doc.recipe().lens);
+        }
+        if (m_lensHandle != lensguides::Part::None) {
+            m_lensStart = m_doc.recipe().lens;
+            m_lensGrab = e->position();
+            setCursor(Qt::ClosedHandCursor);
+            return;
+        }
         // the nearest of the selected item's handles, within reach
         const std::vector<PointD> handles = selectedHandles();
         double best = 13.5;
@@ -400,6 +411,10 @@ void Canvas::mousePressEvent(QMouseEvent *e)
 
 void Canvas::mouseMoveEvent(QMouseEvent *e)
 {
+    if (m_lensHandle != lensguides::Part::None) {
+        dragLens(e->position());
+        return;
+    }
     if (originalShowing() && !m_loupeGrab && m_handle < 0 && m_drag.part == Part::None) {
         unsetCursor();
         return;
@@ -468,7 +483,8 @@ void Canvas::mouseMoveEvent(QMouseEvent *e)
     }
     if (!m_doc.isCropping()) {
         // over a handle, the cursor says it can be dragged
-        bool over = false;
+        bool over = lensGuidesVisible() && !m_doc.displayImage().isNull() &&
+                    lensguides::hit(e->position(), lensTransform(), m_doc.recipe().lens) != lensguides::Part::None;
         for (const PointD &h : selectedHandles()) {
             const QPointF v = toView(h);
             over = over || std::hypot(v.x() - e->position().x(), v.y() - e->position().y()) < 13.5;
@@ -506,6 +522,11 @@ void Canvas::mouseMoveEvent(QMouseEvent *e)
 
 void Canvas::mouseReleaseEvent(QMouseEvent *e)
 {
+    if (m_lensHandle != lensguides::Part::None) {
+        m_lensHandle = lensguides::Part::None;
+        unsetCursor();
+        return;
+    }
     if (m_loupeGrab) {
         m_loupeGrab.reset();
         setCursor(Qt::OpenHandCursor);
@@ -669,6 +690,68 @@ RectD Canvas::furthest(const RectD &a, const RectD &b) const
             hi = mid;
     }
     return between(lo);
+}
+
+bool Canvas::lensGuidesVisible() const
+{
+    const auto &l = m_doc.recipe().lens;
+    return l.enabled && l.guides && l.mode != 2 && !m_doc.maskLinesHidden();
+}
+
+// Transform a unit ellipse in lens space through source pixels and the
+// existing crop/rotate/preview mapping. Its inverse also drives the handles.
+QTransform Canvas::lensTransform() const
+{
+    const auto &l = m_doc.recipe().lens;
+    const auto &map = m_doc.displayMap();
+    const double w = map ? map->sourceWidth : pictureRect().width();
+    const double h = map ? map->sourceHeight : pictureRect().height();
+    const double base = std::min(w,h) * l.size / 100;
+    const double a = base * std::sqrt(l.aspect), b = base / std::sqrt(l.aspect);
+    const double c = std::cos(l.angle*kPi/180), s = std::sin(l.angle*kPi/180);
+    const PointD center{l.cx/100, l.cy/100};
+    const QPointF origin = toView(center);
+    const QPointF x = toView({center.x + a*c/w, center.y + a*s/h}) - origin;
+    const QPointF y = toView({center.x - b*s/w, center.y + b*c/h}) - origin;
+    return QTransform(x.x(), x.y(), y.x(), y.y(), origin.x(), origin.y());
+}
+
+void Canvas::paintLensGuides(QPainter &p)
+{
+    const auto &l = m_doc.recipe().lens;
+    const QTransform t = lensTransform();
+    const double outer = 1 + l.falloff/100;
+    p.save();
+    p.setRenderHint(QPainter::Antialiasing);
+    p.setPen(QPen(QColor(246,187,69,205), 1.4));
+    p.setBrush(Qt::NoBrush);
+    for (double r : {1.0, outer})
+        p.drawPath(lensguides::outline(t, l.mode == 0, r));
+
+    p.setBrush(QColor(245,184,68));
+    p.drawEllipse(t.map(QPointF()), 4, 4);
+    for (double r : {1.0, outer}) {
+        for (double side : {-r, r}) {
+            if (l.mode == 0) p.drawEllipse(t.map(QPointF(side, 0)), 4, 4);
+            p.drawEllipse(t.map(QPointF(0, side)), 4, 4);
+        }
+    }
+    p.restore();
+}
+
+void Canvas::dragLens(QPointF at)
+{
+    Recipe r = m_doc.recipe();
+    auto &l = r.lens;
+    if (m_lensHandle == lensguides::Part::Center) {
+        const PointD c = fromView(m_lensStartTransform.map(QPointF()) + (at - m_lensGrab));
+        l.cx = std::clamp(100 * c.x, 0.0, 100.0);
+        l.cy = std::clamp(100 * c.y, 0.0, 100.0);
+    } else {
+        const QTransform inverse = m_lensStartTransform.inverted();
+        lensguides::resize(l, m_lensStart, m_lensHandle, inverse.map(m_lensGrab), inverse.map(at));
+    }
+    m_doc.setRecipe(r);
 }
 
 // MARK: - Masks and gradients (MaskOverlay)

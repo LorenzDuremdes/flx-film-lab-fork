@@ -1,4 +1,5 @@
 #include "FilmRenderer.h"
+#include "PsfAtlas.h"
 #include "GpuError.h"
 #include "PrintCurves.h"
 
@@ -131,6 +132,8 @@ uint64_t FilmRenderer::filmKey(const RenderSetup &s) const
     h.value(m_size.height());
     h.value(m_pitch);
     h.value(s.film);
+    h.value(s.lens);
+    if (s.atlas) h.bytes(s.atlas->data.data(), s.atlas->data.size()*sizeof(Vec4));
     h.bytes(s.gradients.data(), s.gradients.size() * sizeof(Vec4));
     h.value(s.develop);
     h.floats(s.curves.floats);
@@ -487,7 +490,45 @@ void FilmRenderer::load(const RenderSetup &s)
     m_shapeU = uniform(s.shape);
     QRhiBuffer *encodeU = uniform(s.encode);
 
-    // 1 — filming.expose
+    if (s.lens.aperture.x > 0) {
+        LensBlock lens = s.lens;
+        if (s.part) {
+            lens.frame.z = float(s.part->boxX);
+            lens.frame.w = float(s.part->boxY);
+        }
+        QRhiTexture *radiance = source;
+        QRhiTexture *destination = m_printedMap; // free until the print stage
+        if (lens.light.x != 0 || lens.light.w != 1) {
+            radiance = m_intermediate == QRhiTexture::RGBA32F ? rawB : texture(QRhiTexture::RGBA32F, m_size, true);
+            pass("lens_highlights", {input(0, source), B::imageStore(1, kCompute, radiance, 0),
+                                     B::uniformBuffer(2, kCompute, uniform(lens.light))});
+        }
+
+        // Box-filter the boosted radiance before aperture sampling. The small
+        // levels avoid sparse dots from a single hot pixel at large radii.
+        QRhiTexture *levels[6] = {radiance};
+        for (int i = 1; i < 6; ++i) {
+            levels[i] = levels[i - 1];
+            const float maxFootprint = lens.effects.x > 0 ? lens.aperture.x * 3.2f :
+                lens.aperture.x * std::max(std::sqrt(lens.profile.w), 1.0f / std::sqrt(lens.profile.w));
+            if (maxFootprint <= 4.0f * float(1 << (i - 1)))
+                continue;
+            const QSize prev = levels[i - 1]->pixelSize();
+            m_passSize = QSize((prev.width() + 1) / 2, (prev.height() + 1) / 2);
+            levels[i] = texture(QRhiTexture::RGBA32F, m_passSize, true);
+            pass("lens_reduce", {input(0, levels[i - 1]), B::imageStore(1, kCompute, levels[i], 0)});
+        }
+        m_passSize = m_size;
+        auto level = [&](int i) { return B::sampledTexture(3 + i, kCompute, levels[i], m_linear); };
+        const Vec4 empty{};
+        auto *atlas = s.atlas ? storage(s.atlas->data.data(), s.atlas->data.size()*sizeof(Vec4))
+                             : storage(&empty, sizeof(empty));
+        pass("lens_bokeh", {input(0, source), B::imageStore(1, kCompute, destination, 0),
+                            B::uniformBuffer(2, kCompute, uniform(lens)), level(0), level(1), level(2),
+                            level(3), level(4), level(5), B::bufferLoad(9, kCompute, atlas)});
+        source = destination;
+    }
+    // 1 - filming.expose
     pass("film_expose", {input(0, source), B::imageStore(1, kCompute, raw, 0), input(2, tcLut),
                          B::uniformBuffer(3, kCompute, filmU), B::bufferLoad(4, kCompute, gradients)});
     // 1b — scatter and halation, on linear irradiance before the curve

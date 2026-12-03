@@ -21,12 +21,14 @@
 #include "AppSettings.h"
 #include "ExportRecovery.h"
 #include "ImageLibrary.h"
+#include "LensGuides.h"
 #include "Filters.h"
 #include "HEVCLevels.h"
 #include "Motion.h"
 #include "Packs.h"
 #include "Provenance.h"
 #include "RawDetail.h"
+#include "PsfAtlas.h"
 #include "Recipe.h"
 #include "Resampler.h"
 #include "SetupBuilder.h"
@@ -45,6 +47,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <cstring>
 #include <stdexcept>
 #include <string>
 
@@ -901,6 +904,50 @@ void decoderDetailChecks()
     check(worst > -1e-6f, line);
 }
 
+static void lensGuideChecks()
+{
+    using lensguides::Part;
+    LensSimulation lens;
+    lens.size = 7.2;
+    lens.aspect = 0.48;
+    lens.falloff = 1;
+    QTransform canvas;
+    canvas.translate(925, 562);
+    canvas.rotate(27);
+    canvas.scale(44, 91);
+    auto hit = [&](double x, double y) {
+        return lensguides::hit(canvas.map(QPointF(x, y)), canvas, lens);
+    };
+    check(hit(1, 0) == Part::Falloff && hit(0, -1) == Part::Falloff,
+          "overlapping dots grab fall-off at its minimum");
+    check(hit(0, 0) == Part::Center && hit(0.35, 0.2) == Part::None,
+          "focus centre is draggable and the intervening picture is free");
+    const QPointF diagonal(0.6, 0.8);
+    check(hit(0.6, 0.8) == Part::FocusOutline, "inner contour remains available between overlapping dots");
+    LensSimulation changed = lens;
+    lensguides::resize(changed, lens, Part::Falloff, QPointF(1, 0), QPointF(1.4, 0));
+    check(std::abs(changed.falloff - 41) < 1e-8 && changed.size == lens.size && changed.aspect == lens.aspect,
+          "dragging a shared dot opens fall-off without moving the sharp boundary");
+    lens.falloff = 65;
+    check(hit(-1, 0) == Part::Horizontal && hit(0, -1) == Part::Vertical &&
+          hit(0.6 * 1.65, 0.8 * 1.65) == Part::Falloff, "separated dots and outer contour are independent");
+    changed = lens;
+    lensguides::resize(changed, lens, Part::FocusOutline, diagonal * 1.03, diagonal * 1.03);
+    check(changed == lens, "an off-centre grab does not snap on mouse-down");
+    lensguides::resize(changed, lens, Part::FocusOutline, diagonal, diagonal * 1.5);
+    check(std::abs(changed.size - lens.size * 1.5) < 1e-8 && changed.aspect == lens.aspect &&
+          changed.falloff == lens.falloff, "inner outline scales both axes proportionally");
+    lens.mode = 1;
+    check(hit(4, -1) == Part::FocusOutline && hit(-4, 1.65) == Part::Falloff,
+          "linear-band edges can be dragged away from the dots");
+    lens.mode = 2;
+    check(hit(0, 0) == Part::None, "global focus has no handles");
+    for (const LensControl &p : lensControls) {
+        if (p.member != &LensSimulation::cx && p.member != &LensSimulation::cy)
+            check(p.help && *p.help, "visible lens sliders describe their effect");
+    }
+}
+
 int main(int argc, char **argv)
 {
     QCoreApplication app(argc, argv);
@@ -1029,6 +1076,53 @@ int main(int argc, char **argv)
         instantChecks(packs);
         commentChecks(packs);
         ovalChecks(packs);
+        lensGuideChecks();
+        {
+            QTemporaryDir opticsDir;
+            check(opticsDir.isValid(), "temporary profile library");
+            psf::setUserDirectory(opticsDir.filePath("profiles"));
+            const QString example = ":/lens-profiles/litten-triplet.flxpsf";
+            const QString imported = psf::importFile(example);
+            check(imported.size()==64 && psf::importFile(example)==imported, "idempotent immutable profile import");
+            auto external = psf::slice(imported, 4, 2);
+            auto internal = psf::slice("builtin:litten-triplet", 4, 2);
+            check(external && internal && external->taps==internal->taps &&
+                  external->data.size()==internal->data.size() &&
+                  std::memcmp(external->data.data(),internal->data.data(),external->data.size()*sizeof(Vec4))==0,
+                  "imported and bundled PSFs return identical optical samples");
+            QFile broken(opticsDir.filePath("invalid.flxpsf"));
+            if (broken.open(QIODevice::WriteOnly)) { broken.write("{}"); broken.close(); }
+            bool rejected=false;
+            try { psf::importFile(broken.fileName()); } catch (const std::runtime_error &) { rejected=true; }
+            check(rejected && QDir(opticsDir.filePath("profiles")).entryList({"*.flxpsf"},QDir::Files).size()==1,
+                  "invalid imports leave the lens library intact");
+            const auto profiles = psf::catalog();
+            for (const QString &id : {QString("builtin:tronnier-50"),QString("builtin:litten-triplet"),QString("builtin:crown-singlet")}) {
+                check(std::any_of(profiles.begin(),profiles.end(),[&](const PsfInfo &p){return p.id==id;}),
+                      "bundled profile catalog: " + id.toStdString());
+                auto sliced = psf::slice(id, 3.25, 2.1);
+                check(sliced && sliced->taps==64 && sliced->supportPerDiagonal>0, "interpolated pupil atlas");
+                if (sliced) {
+                    const auto h=sliced->data[0];
+                    for (int k=int(h.z);k<int(sliced->data.size());k+=sliced->taps) {
+                        float mass=0;
+                        for (int i=0;i<sliced->taps;++i) mass+=sliced->data[k+i].z;
+                        check(mass>0.25f && mass<1.002f,"sliced RGB pupil throughput");
+                    }
+                }
+            }
+            Recipe legacy = recipeFromJson({});
+            check(!legacy.lens.active(), "legacy recipes bypass lens simulation");
+            for (int i = 0; i < 8; ++i) {
+                applyLensPreset(legacy.lens, i);
+                legacy.lens.falloff = 127.35; // preview drags can store sub-slider precision
+                check(recipeFromJson(recipeToJson(legacy)).lens == legacy.lens, "editable lens preset round trip");
+            }
+            const auto limited = recipeFromJson(QJsonObject{{"lensSimulation", QJsonObject{
+                {"blades", 89}, {"squeeze", 0}, {"size", -1}, {"boost", 100}}}}).lens;
+            check(limited.blades == 16 && limited.squeeze == 0.25 && limited.size == 0.5 && limited.boost == 4,
+                  "lens sidecars stay inside supported optical ranges");
+        }
         nameChecks();
         compressionChecks();
         undoChecks();

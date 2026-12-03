@@ -1,0 +1,207 @@
+#version 440
+layout(local_size_x=16, local_size_y=16) in;
+layout(binding=0) uniform sampler2D sharpImage;
+layout(binding=1, rgba32f) uniform writeonly image2D dst;
+layout(std140, binding=2) uniform Optics {
+    vec4 frame, focus, mask, aperture, profile, field, light, effects;
+} u;
+layout(binding=3) uniform sampler2D level0;
+layout(binding=4) uniform sampler2D level1;
+layout(binding=5) uniform sampler2D level2;
+layout(binding=6) uniform sampler2D level3;
+layout(binding=7) uniform sampler2D level4;
+layout(binding=8) uniform sampler2D level5;
+layout(std430,binding=9) readonly buffer ProfileAtlas { vec4 node[]; } atlas;
+const float pi = 3.14159265359;
+
+vec2 turn(vec2 p, float angle) {
+    float c = cos(angle), s = sin(angle);
+    return vec2(c*p.x-s*p.y, s*p.x+c*p.y);
+}
+
+float defocus(vec2 pixel, float fieldRadius) {
+    if (u.mask.z > 1.5) return 1.0; // global
+    vec2 d = turn(pixel - u.frame.xy * u.focus.xy, -u.mask.x);
+    float axis = min(u.frame.x,u.frame.y) * u.focus.z;
+    vec2 axes = axis * vec2(sqrt(u.focus.w), inversesqrt(u.focus.w));
+    float distanceToCentre = u.mask.z > 0.5 ? abs(d.y / axes.y) : length(d / axes);
+    float f = smoothstep(1.0, 1.0 + u.mask.y, distanceToCentre);
+    if (u.mask.w > 0.5) f = 1.0 - f;
+    // Curvature bows the transition while keeping both protected limits.
+    return clamp(f + u.field.z * fieldRadius * f * (1.0-f), 0.0, 1.0);
+}
+
+// Coordinates refer to texel centres in the original tile. Using 2^level
+// also keeps the grid stationary for odd frame dimensions at the far edge.
+vec3 bilinear(sampler2D tex, vec2 globalPixel, float stepSize) {
+    // Split global texel and fraction before subtracting the tile origin.
+    // Hardware normalized UVs rounded differently in odd-sized edge tiles.
+    vec2 grid = globalPixel / stepSize - 0.5;
+    ivec2 a = ivec2(floor(grid)) - ivec2(u.frame.zw / stepSize);
+    ivec2 hi = textureSize(tex,0)-1;
+    vec2 f = fract(grid);
+    return mix(mix(texelFetch(tex,clamp(a,ivec2(0),hi),0).rgb,
+                   texelFetch(tex,clamp(a+ivec2(1,0),ivec2(0),hi),0).rgb,f.x),
+               mix(texelFetch(tex,clamp(a+ivec2(0,1),ivec2(0),hi),0).rgb,
+                   texelFetch(tex,clamp(a+ivec2(1,1),ivec2(0),hi),0).rgb,f.x),f.y);
+}
+vec3 sampleLevel(int level, vec2 globalPixel) {
+    if (level == 0) return bilinear(level0,globalPixel,1.0);
+    if (level == 1) return bilinear(level1,globalPixel,2.0);
+    if (level == 2) return bilinear(level2,globalPixel,4.0);
+    if (level == 3) return bilinear(level3,globalPixel,8.0);
+    if (level == 4) return bilinear(level4,globalPixel,16.0);
+    return bilinear(level5,globalPixel,32.0);
+}
+vec3 readLod(float lod, vec2 point) {
+    int lo=int(floor(lod));
+    vec3 a=sampleLevel(lo,point);
+    if (fract(lod)<0.00001) return a;
+    return mix(a,sampleLevel(min(lo+1,5),point),fract(lod));
+}
+
+// Returns the bracketing indices and fractional position on an arbitrary axis.
+vec3 bracket(int start,int count,float value) {
+    for (int i=1;i<count;++i) {
+        float hi=atlas.node[start+i].x;
+        if (value<=hi) {
+            float lo=atlas.node[start+i-1].x;
+            return vec3(float(i-1),float(i),clamp((value-lo)/(hi-lo),0.0,1.0));
+        }
+    }
+    return vec3(float(count-1),float(count-1),0.0);
+}
+vec3 periodicBracket(int start,int count,float angle) {
+    float first=atlas.node[start].x, last=atlas.node[start+count-1].x;
+    if (angle<first || angle>=last) {
+        float wrapped=angle<first?angle+360.0:angle;
+        return vec3(float(count-1),0.0,(wrapped-last)/(360.0+first-last));
+    }
+    return bracket(start,count,angle);
+}
+vec3 mixRays(ivec4 k,vec4 weights) {
+    return weights.x*atlas.node[k.x].xyz+weights.y*atlas.node[k.y].xyz+
+           weights.z*atlas.node[k.z].xyz+weights.w*atlas.node[k.w].xyz;
+}
+float cellSupport(ivec4 k,vec4 weights) {
+    return dot(weights,vec4(atlas.node[k.x].x,atlas.node[k.y].x,atlas.node[k.z].x,atlas.node[k.w].x));
+}
+vec3 profileRadiance(vec2 pixel,vec2 radial,float fieldRadius,float focusWeight) {
+    ivec4 header=ivec4(atlas.node[0]);
+    vec3 f=bracket(1,header.x,fieldRadius);
+    vec3 d=bracket(1+header.x,header.y,focusWeight*u.effects.z);
+    ivec4 cells=ivec4(int(f.x)*header.y+int(d.x),int(f.x)*header.y+int(d.y),
+                      int(f.y)*header.y+int(d.x),int(f.y)*header.y+int(d.y));
+    vec4 weights=vec4((1.0-f.z)*(1.0-d.z),(1.0-f.z)*d.z,f.z*(1.0-d.z),f.z*d.z);
+    int bounds=1+header.x+header.y;
+    int angles=int(atlas.node[1].y);
+    vec3 az=vec3(0);
+    if (angles>1) {
+        az=periodicBracket(bounds,angles,mod(degrees(atan(radial.y,radial.x))+360.0,360.0));
+        bounds+=angles;
+    }
+    ivec4 firstCells=cells+int(az.x)*header.x*header.y;
+    ivec4 nextCells=cells+int(az.y)*header.x*header.y;
+    float support=cellSupport(bounds+firstCells,weights);
+    if (angles>1) support=mix(support,cellSupport(bounds+nextCells,weights),az.z);
+    float stretch=sqrt(u.profile.w);
+    float radius=u.aperture.x;
+    float lod=clamp(log2(max(radius*support*max(stretch,1.0/stretch)/4.0,1.0)),0.0,5.0);
+    vec3 sum=vec3(0),mass=vec3(0);
+    vec2 tangent=vec2(-radial.y,radial.x);
+    ivec4 bases=ivec4(header.z)+firstCells*(3*header.w);
+    ivec4 nextBases=ivec4(header.z)+nextCells*(3*header.w);
+    for (int channel=0;channel<3;++channel) {
+        for (int i=0;i<header.w;++i) {
+            int offset=channel*header.w+i;
+            vec3 ray=mixRays(bases+offset,weights);
+            if (angles>1) ray=mix(ray,mixRays(nextBases+offset,weights),az.z);
+            if (ray.z<=0.0) continue;
+            vec2 q=ray.xy/ray.z;
+            vec2 delta=(radial*q.x+tangent*q.y)*vec2(stretch,1.0/stretch);
+            delta=turn(delta,u.aperture.w);
+            sum[channel]+=ray.z*readLod(lod,pixel-radius*delta)[channel];
+            mass[channel]+=ray.z;
+        }
+    }
+    return sum/max(mass,vec3(0.000001))*mix(vec3(1),clamp(mass,0.0,1.0),u.effects.w);
+}
+
+void main() {
+    ivec2 id = ivec2(gl_GlobalInvocationID.xy);
+    if (any(greaterThanEqual(id, imageSize(dst)))) return;
+    vec4 sharp = texelFetch(sharpImage, id, 0);
+    vec2 local = vec2(id) + 0.5;
+    vec2 pixel = local + u.frame.zw;
+    vec2 offAxis = (pixel - 0.5 * u.frame.xy) / (0.5 * length(u.frame.xy));
+    float fieldRadius = min(length(offAxis), 1.0);
+    float f = defocus(pixel, fieldRadius);
+    float radius = f * u.aperture.x;
+    if (radius < 0.001) { imageStore(dst, id, sharp); return; }
+
+    vec2 radial = fieldRadius > 0.00001 ? normalize(offAxis) : vec2(1,0);
+    if (u.effects.y > 0) {
+        vec3 result=profileRadiance(pixel,radial,fieldRadius,f);
+        float blend=smoothstep(0.0,0.12,f)*smoothstep(0.0,0.75,u.aperture.x);
+        imageStore(dst,id,vec4(mix(sharp.rgb,result,blend),sharp.a));
+        return;
+    }
+    vec2 tangent = vec2(-radial.y,radial.x);
+    float squeeze = sqrt(u.profile.w);
+    float footprint = max(squeeze,1.0/squeeze) * radius;
+    float lod = clamp(log2(max(footprint / 4.0, 1.0)), 0.0, 5.0);
+    int lo = int(floor(lod)), hi = min(lo+1, 5);
+    float blend = fract(lod);
+    vec3 sum = vec3(0);
+    float total = 0.0;
+    for (int i=0; i<96; ++i) {
+        float r = sqrt((float(i)+0.5) / 96.0);
+        float angle = float(i) * 2.39996323;
+        float limit = 1.0;
+        if (u.aperture.y > 2.0) {
+            float halfSector = pi / u.aperture.y;
+            limit = mix(cos(halfSector) / cos(mod(angle + halfSector,2.0*halfSector)-halfSector),
+                        1.0, u.aperture.z);
+        }
+        vec2 pupil = turn(r * limit * vec2(cos(angle),sin(angle)), u.aperture.w);
+        float rim = smoothstep(0.75,1.0,r);
+        float core = (1.0-r*r);
+        float opticalWeight = (1.0 + u.profile.x * rim*rim + u.profile.y * core*core)
+                            * exp2(2.0*u.field.w*(2.0*r*r-1.0));
+        opticalWeight *= 1.0 - smoothstep(1.0-max(0.0001,0.5*u.profile.z),1.0,r);
+        float weight = limit*limit * opticalWeight;
+        vec2 offset = pupil * vec2(squeeze,1.0/squeeze);
+        float radialPos = dot(offset,radial);
+        float tangentialPos = dot(offset,tangent);
+        if (u.field.x > 0.0)
+            weight *= 1.0 - smoothstep(1.0,1.04,length(pupil + radial*(0.8*u.field.x*fieldRadius)));
+        offset = radial*radialPos*(1.0-0.8*u.field.y*fieldRadius)
+                 + tangent*tangentialPos;
+        vec2 at = pixel + radius*offset;
+        vec3 sampleRGB = sampleLevel(lo, at);
+        if (blend > 0.0001) sampleRGB = mix(sampleRGB,sampleLevel(hi,at),blend);
+        sum += weight*sampleRGB;
+        total += weight;
+    }
+    vec3 optical = sum/max(total,0.000001);
+    if (u.effects.x > 0.0) {
+        // A bounded isotropic scattering skirt around the aperture image.
+        // Equal-area taps integrate a truncated Gaussian. Its energy share
+        // trades against the main PSF, including on a flat bright field.
+        float skirtLod = clamp(log2(max(2.0*radius / 2.5, 1.0)), 0.0, 5.0);
+        int skirtLo = int(floor(skirtLod)), skirtHi = min(skirtLo+1, 5);
+        vec3 skirt = vec3(0);
+        float mass = 0.0;
+        for (int i=0; i<24; ++i) {
+            float t = (float(i)+0.5)/24.0;
+            float a = float(i)*2.39996323;
+            vec2 at = pixel + 2.0*radius*sqrt(t)*vec2(cos(a),sin(a));
+            float w = exp(-2.0*t);
+            skirt += w*mix(sampleLevel(skirtLo,at),sampleLevel(skirtHi,at),fract(skirtLod));
+            mass += w;
+        }
+        optical = mix(optical,skirt/mass,0.65*u.effects.x);
+    }
+    float strength = smoothstep(0.0,0.12,f) * smoothstep(0.0,0.75,radius);
+    imageStore(dst, id, vec4(mix(sharp.rgb, optical, strength), sharp.a));
+}
