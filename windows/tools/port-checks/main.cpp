@@ -1163,12 +1163,19 @@ int main(int argc, char **argv)
                     frame[4 * i] = frame[4 * i + 1] = frame[4 * i + 2] = 1.0f;
                 const auto light = measureLensSceneLight(frame.data(), 10000, 4);
                 check(light && std::abs(light->highlightEV) < 1e-4 && std::abs(light->medianEV - std::log2(0.18)) < 1e-4,
-                      "the simple highlight boost reads the brightest 0.5 % and the median of the frame");
+                      "the simple highlight boost reads the brightest 0.1 % and the median of the frame");
                 LensSimulation adaptive;
                 adaptive.scene = light;
-                check(std::abs(adaptive.thresholdEV() + 1) < 1e-4 &&
+                check(std::abs(adaptive.thresholdEV() - (std::log2(0.18) + 2.5)) < 1e-4 &&
                       std::abs(adaptive.boostEV() - (4 + std::log2(0.18))) < 1e-4,
                       "100 % lifts the highlights to four stops above the median");
+                adaptive.scene = LensSceneLight{3, -3}; // lamps far above the median
+                check(adaptive.thresholdEV() == 2, "bright lamps set the threshold one stop below themselves");
+                adaptive.scene = LensSceneLight{-2.5, -3}; // flat frame: nothing stands out
+                check(adaptive.thresholdEV() - adaptive.kneeEV() / 2 >= -3 + 2 &&
+                      adaptive.thresholdEV() - adaptive.kneeEV() / 2 > -2.5,
+                      "a flat frame's brightest areas stay below the selection");
+                adaptive.scene = light;
                 adaptive.highlightBoost = 50;
                 check(std::abs(adaptive.boostEV() - (4 + std::log2(0.18)) / 2) < 1e-4, "the percentage scales that lift");
                 adaptive.scene = LensSceneLight{3, -3}; // already very contrasty

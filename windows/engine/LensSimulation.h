@@ -12,7 +12,7 @@
 // boost reads it so that the same percentage suits a dim night scene and a
 // bright beach. It is measured at render time and never saved.
 struct LensSceneLight {
-    double highlightEV = 0; // the brightest 0.5 % of the frame begins here
+    double highlightEV = 0; // the brightest 0.1 % of the frame begins here
     double medianEV = 0;
     bool operator==(const LensSceneLight &) const = default;
 };
@@ -39,7 +39,7 @@ inline std::optional<LensSceneLight> measureLensSceneLight(const float *values, 
         std::nth_element(luminance.begin(), n, luminance.end());
         return double(*n);
     };
-    const double median = at(0.5), highlight = at(0.995);
+    const double median = at(0.5), highlight = at(0.999);
     return LensSceneLight{std::log2(highlight), std::log2(median)};
 }
 
@@ -80,8 +80,11 @@ struct LensSimulation {
     // Measured by the renderer for the simple Highlight boost; never saved.
     std::optional<LensSceneLight> scene;
 
-    // Simple mode adapts to the picture. The selection starts one stop below
-    // the brightest 0.5 % of the frame. At 100 % those highlights are lifted
+    // Simple mode adapts to the picture. The selection is centred one stop
+    // below the brightest 0.1 % of the frame, but never closer than
+    // minimumHighlightStops to the median: only light that clearly stands out
+    // is lifted, so a flat frame or a night sky stays as it is and only its
+    // lamps glow. At 100 % the selected highlights are lifted
     // until they sit about four stops above the median, the way small light
     // sources stand out in a real scene, by at least a quarter and at most
     // three stops. A frame that already has that contrast still gets the
@@ -94,11 +97,13 @@ struct LensSimulation {
     }
     double thresholdEV() const {
         if (advancedHighlights) return threshold;
-        return scene ? scene->highlightEV - 1 : defaultThreshold;
+        if (!scene) return defaultThreshold;
+        // The knee's lower edge sits at least minimumHighlightStops above the median.
+        return std::max(scene->highlightEV - 1, scene->medianEV + minimumHighlightStops + defaultKnee / 2);
     }
     double kneeEV() const { return advancedHighlights ? knee : defaultKnee; }
     double boostSaturation() const { return advancedHighlights ? saturation : 100; }
-    static constexpr double defaultThreshold = -0.5, defaultKnee = 1, targetHeadroom = 4;
+    static constexpr double defaultThreshold = -0.5, defaultKnee = 1, targetHeadroom = 4, minimumHighlightStops = 2;
     // The renderer and older sidecars encode whole-image coverage as mode 2.
     int renderMode() const { return wholeImage ? 2 : mode; }
     bool active() const { return enabled && amount > 0 && radius > 0; }
