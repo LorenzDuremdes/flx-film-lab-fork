@@ -1,5 +1,9 @@
 # Windows DNG fork changelog
 
+## Windows Stills highlight boost (unreleased)
+
+- **Highlight boost** is now one percentage slider, on at 100% (+1 EV) for new lens edits. The EV, threshold, knee and saturation controls move under **Advanced highlight controls**. Lens presets keep your highlight boost. Existing edits open in advanced mode and render as before.
+
 ## Windows Stills lens profiles and coverage (2026-12-04)
 
 - Replaced the default optical list with ten [lens profiles and a point-highlight comparison](docs/optical-profiles.md#shipped-profiles). The collection includes nine original pupil models and one traced Tessar patent example. Saved edits using older profile IDs and imported atlases remain supported.

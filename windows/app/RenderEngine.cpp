@@ -464,7 +464,7 @@ QSize RenderEngine::exportOnce(const Recipe &recipe, const DecodeKey &key, const
     const qint64 inter = framePixels > 12'000'000 ? 8 : 16;
     qint64 need = framePixels * (16 + 11 * inter + 16 + 4);
     if (resolved.lens.active())
-        need += framePixels * (6 + ((resolved.lens.boost != 0 || resolved.lens.saturation != 100) && inter == 8 ? 16 : 0));
+        need += framePixels * (6 + ((resolved.lens.boostEV() != 0 || resolved.lens.boostSaturation() != 100) && inter == 8 ? 16 : 0));
     if (!whole.isIdentity)
         need += printPixels * (5 * inter + 16 + 4);
     if (resolved.effects && resolved.effects->isActive())

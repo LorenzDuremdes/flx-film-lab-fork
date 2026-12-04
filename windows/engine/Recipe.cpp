@@ -253,6 +253,11 @@ Recipe recipeFromJson(const QJsonObject &o)
     read(lens, "enabled", r.lens.enabled);
     read(lens, "inverted", r.lens.inverted);
     read(lens, "guides", r.lens.guides);
+    // Edits from before the single Highlight boost slider keep their EV,
+    // threshold and knee. New and reset edits start in simple mode at 100 %.
+    if (!lens.isEmpty() && !lens.contains("highlightBoost") && !lens.contains("advancedHighlights"))
+        r.lens.advancedHighlights = true;
+    read(lens, "advancedHighlights", r.lens.advancedHighlights);
     read(lens, "profileId", r.lens.profileId);
     const int renderMode = std::clamp(lens.value("mode").toInt(), 0, 2);
     r.lens.wholeImage = renderMode == 2;
@@ -408,7 +413,8 @@ QJsonObject recipeToJson(const Recipe &r)
         o.insert("frameGeometry", frameGeometryToJson(r.geometry));
     if (r.lens != LensSimulation{}) {
         QJsonObject lens{{"enabled", r.lens.enabled}, {"mode", r.lens.renderMode()}, {"shape", r.lens.shape},
-                         {"inverted", r.lens.inverted}, {"guides", r.lens.guides}, {"preset", r.lens.preset}};
+                         {"inverted", r.lens.inverted}, {"guides", r.lens.guides}, {"preset", r.lens.preset},
+                         {"advancedHighlights", r.lens.advancedHighlights}};
         for (const LensControl &p : lensControls)
             lens.insert(p.key, r.lens.*p.member);
         if (r.lens.wholeImage) lens.insert("focusShape", r.lens.mode);

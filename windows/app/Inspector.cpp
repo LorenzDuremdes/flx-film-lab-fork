@@ -24,6 +24,7 @@
 #include <QToolButton>
 #include <QVBoxLayout>
 
+#include <algorithm>
 #include <cmath>
 #include <optional>
 #include <tuple>
@@ -358,6 +359,26 @@ void Inspector::buildLens()
         if (p.member == &LensSimulation::radius)
             choice("Aperture shape", &LensSimulation::shape, {"Round", "Polygonal"});
         if (p.member == &LensSimulation::cx || p.member == &LensSimulation::cy) continue;
+        if (p.member == &LensSimulation::highlightBoost) {
+            auto *advanced = new ToggleRow(QStringLiteral("Advanced highlight controls"));
+            advanced->setHelp(QStringLiteral("Set the highlight boost in EV and adjust its threshold, knee and saturation by hand."));
+            body->addWidget(advanced);
+            connect(advanced, &ToggleRow::toggled, this, [this](bool on) {
+                edit([&](Recipe &r) {
+                    // Carry the simple strength over so the picture does not jump.
+                    if (on && !r.lens.advancedHighlights) {
+                        r.lens.boost = std::clamp(r.lens.highlightBoost / 100, 0.0, 4.0);
+                        r.lens.threshold = LensSimulation::defaultThreshold;
+                        r.lens.knee = LensSimulation::defaultKnee;
+                        r.lens.saturation = 100;
+                    }
+                    if (!on && r.lens.advancedHighlights)
+                        r.lens.highlightBoost = std::clamp(r.lens.boost * 100, 0.0, 300.0);
+                    r.lens.advancedHighlights = on;
+                });
+            });
+            m_refreshers.push_back([this, advanced] { advanced->setChecked(m_doc.recipe().lens.advancedHighlights); });
+        }
         if (p.member == &LensSimulation::size) {
             choice("Focus mask shape", &LensSimulation::mode, {"Elliptical", "Linear"});
             toggleLens("Invert focus mask", &LensSimulation::inverted);
@@ -383,8 +404,12 @@ void Inspector::buildLens()
             const bool maskControl = member == &LensSimulation::size || member == &LensSimulation::aspect ||
                                      member == &LensSimulation::angle || member == &LensSimulation::falloff ||
                                      member == &LensSimulation::field;
+            const bool advancedLight = member == &LensSimulation::boost || member == &LensSimulation::threshold ||
+                                       member == &LensSimulation::knee || member == &LensSimulation::saturation;
+            const bool simpleLight = member == &LensSimulation::highlightBoost;
             row->setVisible((!profileControl || profile) && (!customControl || !profile) &&
-                            (!maskControl || !l.wholeImage));
+                            (!maskControl || !l.wholeImage) && (!advancedLight || l.advancedHighlights) &&
+                            (!simpleLight || !l.advancedHighlights));
             if (profile && (member == &LensSimulation::apertureF || member == &LensSimulation::focusMetres)) {
                 const bool f = member == &LensSimulation::apertureF;
                 const double lo = f ? profile->apertureMin : profile->focusMin;

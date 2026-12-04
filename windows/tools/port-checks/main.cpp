@@ -1136,6 +1136,27 @@ int main(int argc, char **argv)
                 {"blades", 89}, {"squeeze", 0}, {"size", -1}, {"boost", 100}}}}).lens;
             check(limited.blades == 16 && limited.squeeze == 0.25 && limited.size == 0.5 && limited.boost == 4,
                   "lens sidecars stay inside supported optical ranges");
+            check(limited.advancedHighlights && limited.boostEV() == 4,
+                  "edits from before the Highlight boost slider keep their EV boost");
+            const auto disabledOld = recipeFromJson(QJsonObject{{"lensSimulation", QJsonObject{{"enabled", false}}}}).lens;
+            check(disabledOld.advancedHighlights && disabledOld.boostEV() == 0,
+                  "older lens sidecars without a boost stay unboosted");
+            LensSimulation simple;
+            check(!simple.advancedHighlights && simple.highlightBoost == 100 && simple.boostEV() == 1 &&
+                  simple.thresholdEV() == -0.5 && simple.kneeEV() == 1 && simple.boostSaturation() == 100,
+                  "new lens edits boost highlights by 100 % (1 EV)");
+            simple.enabled = true;
+            simple.highlightBoost = 150;
+            simple.boost = 3; // hidden advanced value must not render in simple mode
+            Recipe simpleRecipe;
+            simpleRecipe.lens = simple;
+            const auto reopened = recipeFromJson(recipeToJson(simpleRecipe)).lens;
+            check(reopened == simple && !reopened.advancedHighlights && reopened.boostEV() == 1.5,
+                  "simple highlight boost round trips through sidecars");
+            LensSimulation kept = simple;
+            applyLensPreset(kept, 3);
+            check(kept.highlightBoost == 150 && !kept.advancedHighlights && kept.boostEV() == 1.5,
+                  "lens presets keep the chosen highlight boost");
         }
         nameChecks();
         compressionChecks();

@@ -350,8 +350,8 @@ BuiltSetup SetupBuilder::build(const Recipe &recipe, float exposureEV, int width
                            float(l.curve / 100), float(l.rotation) * rad};
         s.lens.profile = {float(l.edge / 100), float(l.center / 100), float(l.soft / 100), float(l.squeeze)};
         s.lens.field = {float(l.cat / 100), float(l.swirl / 100), float(l.field / 100), float(l.aberration / 100)};
-        s.lens.light = {float(l.boost), float(std::exp2(l.threshold - l.knee / 2)),
-                        float(std::exp2(l.threshold + l.knee / 2)), float(l.saturation / 100)};
+        s.lens.light = {float(l.boostEV()), float(std::exp2(l.thresholdEV() - l.kneeEV() / 2)),
+                        float(std::exp2(l.thresholdEV() + l.kneeEV() / 2)), float(l.boostSaturation() / 100)};
         s.lens.effects.x = float(l.diffusion / 100);
         s.atlas = psf::slice(QString::fromStdString(l.profileId), l.apertureF, l.focusMetres);
         if (s.atlas) {

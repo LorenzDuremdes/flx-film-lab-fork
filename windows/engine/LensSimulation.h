@@ -6,6 +6,11 @@
 
 struct LensSimulation {
     bool enabled = false, inverted = false, guides = true, wholeImage = false;
+    // Simple mode drives the highlight stage from one percentage. Advanced
+    // mode exposes EV, threshold, knee and saturation. Sidecars written before
+    // highlightBoost existed open in advanced mode so their look is unchanged.
+    bool advancedHighlights = false;
+    double highlightBoost = 100;
     int mode = 0, shape = 0, preset = 0;
     double amount = 30;
     double boost = 0;
@@ -16,8 +21,8 @@ struct LensSimulation {
     double aspect = 1.8;
     double angle = 0;
     double falloff = 130;
-    double threshold = -0.5;
-    double knee = 1;
+    double threshold = defaultThreshold;
+    double knee = defaultKnee;
     double saturation = 100;
     double blades = 6;
     double curve = 20;
@@ -33,6 +38,12 @@ struct LensSimulation {
     double diffusion = 0;
     std::string profileId; // empty selects procedural Custom Lens
     double apertureF = 4, focusMetres = 1.5, signedDefocus = 1, pupilShading = 0;
+    // 100 % simple boost doubles the light above the default transition.
+    double boostEV() const { return advancedHighlights ? boost : highlightBoost / 100; }
+    double thresholdEV() const { return advancedHighlights ? threshold : LensSimulation::defaultThreshold; }
+    double kneeEV() const { return advancedHighlights ? knee : LensSimulation::defaultKnee; }
+    double boostSaturation() const { return advancedHighlights ? saturation : 100; }
+    static constexpr double defaultThreshold = -0.5, defaultKnee = 1;
     // The renderer and older sidecars encode whole-image coverage as mode 2.
     int renderMode() const { return wholeImage ? 2 : mode; }
     bool active() const { return enabled && amount > 0 && radius > 0; }
@@ -57,7 +68,8 @@ inline constexpr LensControl lensControls[] = {
     {"signedDefocus", "Background / foreground", &LensSimulation::signedDefocus, -1, 1, 2, "", "Choose the blur outside the protected region. Negative places it behind the subject, positive in front, and zero at the focus distance."},
     {"pupilShading", "Pupil shading", &LensSimulation::pupilShading, 0, 100, 0, " %", "Darken the image where the profile predicts that the lens blocks incoming light."},
     {"amount", "Blur strength", &LensSimulation::amount, 0, 100, 0, " %", "Scale the spread of out-of-focus light. At zero the lens stage is bypassed."},
-    {"boost", "Boost highlights", &LensSimulation::boost, 0, 4, 2, " EV", "Brighten highlights before the lens spreads their light. One EV doubles the light above the soft transition."},
+    {"highlightBoost", "Highlight boost", &LensSimulation::highlightBoost, 0, 300, 0, " %", "Brighten highlights before the lens spreads their light, so bright points turn into luminous bokeh. 100 % doubles the light of the brightest areas. Turn on Advanced highlight controls for exact EV, threshold and knee."},
+    {"boost", "Boost highlights (EV)", &LensSimulation::boost, 0, 4, 2, " EV", "Brighten highlights before the lens spreads their light. One EV doubles the light above the soft transition."},
     {"radius", "Maximum radius", &LensSimulation::radius, 0, 3, 2, " %", "Limit the blur radius as a percentage of the long image edge at full strength."},
     {"cx", "Focus X", &LensSimulation::cx, 0, 100, 1, " %", nullptr},
     {"cy", "Focus Y", &LensSimulation::cy, 0, 100, 1, " %", nullptr},
@@ -104,6 +116,10 @@ inline void applyLensPreset(LensSimulation &l, int index)
     l.aspect = saved.aspect;
     l.angle = saved.angle;
     l.falloff = saved.falloff;
+    // The highlight strength is the photographer's choice, not part of a look.
+    // Preset EV values below apply in advanced mode.
+    l.advancedHighlights = saved.advancedHighlights;
+    l.highlightBoost = saved.highlightBoost;
     switch (index) {
     case 1: l.center = 75; l.soft = 55; l.amount = 45; break;
     case 2: l.diffusion = 35; l.aberration = -50; l.cat = 35; break;
