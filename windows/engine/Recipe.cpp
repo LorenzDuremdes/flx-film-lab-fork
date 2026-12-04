@@ -254,7 +254,9 @@ Recipe recipeFromJson(const QJsonObject &o)
     read(lens, "inverted", r.lens.inverted);
     read(lens, "guides", r.lens.guides);
     read(lens, "profileId", r.lens.profileId);
-    r.lens.mode = std::clamp(lens.value("mode").toInt(), 0, 2);
+    const int renderMode = std::clamp(lens.value("mode").toInt(), 0, 2);
+    r.lens.wholeImage = renderMode == 2;
+    r.lens.mode = r.lens.wholeImage ? std::clamp(lens.value("focusShape").toInt(), 0, 1) : renderMode;
     r.lens.shape = std::clamp(lens.value("shape").toInt(), 0, 1);
     r.lens.preset = std::clamp(lens.value("preset").toInt(), 0, 8);
     if (o.value("effects").isObject())
@@ -405,10 +407,11 @@ QJsonObject recipeToJson(const Recipe &r)
     if (!r.geometry.isIdentity())
         o.insert("frameGeometry", frameGeometryToJson(r.geometry));
     if (r.lens != LensSimulation{}) {
-        QJsonObject lens{{"enabled", r.lens.enabled}, {"mode", r.lens.mode}, {"shape", r.lens.shape},
+        QJsonObject lens{{"enabled", r.lens.enabled}, {"mode", r.lens.renderMode()}, {"shape", r.lens.shape},
                          {"inverted", r.lens.inverted}, {"guides", r.lens.guides}, {"preset", r.lens.preset}};
         for (const LensControl &p : lensControls)
             lens.insert(p.key, r.lens.*p.member);
+        if (r.lens.wholeImage) lens.insert("focusShape", r.lens.mode);
         if (!r.lens.profileId.empty()) lens.insert("profileId", QString::fromStdString(r.lens.profileId));
         o.insert("lensSimulation", lens);
     }

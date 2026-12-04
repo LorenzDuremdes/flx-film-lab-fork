@@ -5,7 +5,7 @@
 #include <string>
 
 struct LensSimulation {
-    bool enabled = false, inverted = false, guides = true;
+    bool enabled = false, inverted = false, guides = true, wholeImage = false;
     int mode = 0, shape = 0, preset = 0;
     double amount = 30;
     double boost = 0;
@@ -33,6 +33,8 @@ struct LensSimulation {
     double diffusion = 0;
     std::string profileId; // empty selects procedural Custom Lens
     double apertureF = 4, focusMetres = 1.5, signedDefocus = 1, pupilShading = 0;
+    // The renderer and older sidecars encode whole-image coverage as mode 2.
+    int renderMode() const { return wholeImage ? 2 : mode; }
     bool active() const { return enabled && amount > 0 && radius > 0; }
     double pixels(int width, int height) const {
         return std::max(width, height) * (radius / 100) * (amount / 100);
@@ -93,6 +95,7 @@ inline void applyLensPreset(LensSimulation &l, int index)
     l.preset = index;
     l.enabled = true;
     l.mode = saved.mode;
+    l.wholeImage = saved.wholeImage;
     l.inverted = saved.inverted;
     l.guides = saved.guides;
     l.cx = saved.cx;

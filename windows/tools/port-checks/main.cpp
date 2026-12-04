@@ -940,8 +940,19 @@ static void lensGuideChecks()
     lens.mode = 1;
     check(hit(4, -1) == Part::FocusOutline && hit(-4, 1.65) == Part::Falloff,
           "linear-band edges can be dragged away from the dots");
-    lens.mode = 2;
+    lens.wholeImage = true;
     check(hit(0, 0) == Part::None, "global focus has no handles");
+    Recipe saved;
+    saved.lens = lens;
+    auto restored = recipeFromJson(recipeToJson(saved)).lens;
+    check(restored == lens && restored.renderMode() == 2, "whole-image coverage remembers a linear mask in sidecars");
+    applyLensPreset(restored, 1);
+    check(restored.wholeImage && restored.mode == 1, "an optical preset preserves scope and mask shape");
+    restored.wholeImage = false;
+    check(restored.renderMode() == 1 && restored.size == lens.size && restored.aspect == lens.aspect &&
+          restored.falloff == lens.falloff, "returning to bokeh restores the previous mask");
+    const auto old = recipeFromJson({{"lensSimulation", QJsonObject{{"mode", 2}}}}).lens;
+    check(old.wholeImage && old.mode == 0, "legacy Global opens as Entire image with an elliptical fallback");
     for (const LensControl &p : lensControls) {
         if (p.member != &LensSimulation::cx && p.member != &LensSimulation::cy)
             check(p.help && *p.help, "visible lens sliders describe their effect");

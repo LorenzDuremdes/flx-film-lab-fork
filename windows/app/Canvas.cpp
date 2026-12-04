@@ -695,7 +695,7 @@ RectD Canvas::furthest(const RectD &a, const RectD &b) const
 bool Canvas::lensGuidesVisible() const
 {
     const auto &l = m_doc.recipe().lens;
-    return l.enabled && l.guides && l.mode != 2 && !m_doc.maskLinesHidden();
+    return l.enabled && l.guides && !l.wholeImage && !m_doc.maskLinesHidden();
 }
 
 // Transform a unit ellipse in lens space through source pixels and the

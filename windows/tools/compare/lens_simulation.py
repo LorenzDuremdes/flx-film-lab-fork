@@ -77,6 +77,13 @@ def check(app, root):
     assert np.abs(atlas-neutral).max() > 20
     np.testing.assert_array_equal(atlas[54:80,1105:1137], legacy[54:80,1105:1137])
     np.testing.assert_allclose(atlas, render("profile-tiles",profile,tiled=True), atol=4, rtol=0)
+    # The same central reflection stays sharp in Bokeh only and responds to
+    # whole-frame optics even with a stored inverted linear mask.
+    whole = dict(profile, mode=2, focusShape=1, inverted=True)
+    full = render("profile-entire-image", whole)
+    protected = np.s_[54:80, 1105:1137]
+    assert np.abs(full[protected] - atlas[protected]).max() > 20
+    np.testing.assert_allclose(full, render("profile-entire-image-tiles", whole, tiled=True), atol=4, rtol=0)
     near = render("profile-foreground",dict(profile,signedDefocus=0.7))
     assert np.abs(near-atlas).max() > 20
     # Exercise asymmetric, single-distance, monochromatic user profiles too.

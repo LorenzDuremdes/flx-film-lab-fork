@@ -1,5 +1,9 @@
 # Windows DNG fork changelog
 
+## Windows Stills lens coverage (2026-12-04)
+
+- Choose **Entire image** or **Bokeh only** at the top of Lens Simulation. Bokeh only protects the sharp region of the focus mask. Switching coverage remembers the ellipse or linear band, including its position and fall-off. Older Global edits open as Entire image.
+
 ## Windows Stills lens simulation (2026-12-03)
 
 The main-branch installer updates **FLX Film Lab DNG**. Builds on `experimental/pre-film-lens-simulation` install alongside it as **FLX Film Lab Lens Preview**.

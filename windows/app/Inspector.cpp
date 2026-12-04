@@ -258,7 +258,12 @@ void Inspector::buildLens()
         connect(row, &ToggleRow::toggled, this, [this, member](bool on) {
             edit([&](Recipe &r) { r.lens.*member = on; });
         });
-        m_refreshers.push_back([this, row, member] { row->setChecked(m_doc.recipe().lens.*member); });
+        m_refreshers.push_back([this, row, member] {
+            const auto &lens = m_doc.recipe().lens;
+            row->setChecked(lens.*member);
+            if (member == &LensSimulation::guides || member == &LensSimulation::inverted)
+                row->setVisible(!lens.wholeImage);
+        });
     };
     auto profiles = std::make_shared<std::vector<PsfInfo>>();
     auto selected = [this, profiles]() -> const PsfInfo * {
@@ -279,11 +284,21 @@ void Inspector::buildLens()
         m_refreshers.push_back([this, row, member, selected] {
             auto &l = m_doc.recipe().lens;
             row->setCurrent(l.*member);
+            if (member == &LensSimulation::mode) row->setVisible(!l.wholeImage);
             if (member == &LensSimulation::shape || member == &LensSimulation::preset)
                 row->setVisible(!selected());
         });
     };
     toggleLens("Enable lens simulation", &LensSimulation::enabled);
+    auto *scope = new Choice(QStringLiteral("Apply lens simulation to"));
+    scope->addItem(QStringLiteral("Bokeh only"), false);
+    scope->addItem(QStringLiteral("Entire image"), true);
+    scope->setHelp(QStringLiteral("Bokeh only protects the sharp area defined by the focus mask. Entire image applies the lens across the frame, including the centre."));
+    body->addWidget(scope);
+    connect(scope, &Choice::chosen, this, [this](const QVariant &value) {
+        edit([&](Recipe &r) { r.lens.wholeImage = value.toBool(); });
+    });
+    m_refreshers.push_back([this, scope] { scope->setCurrent(m_doc.recipe().lens.wholeImage); });
     auto *picker = new Choice(QStringLiteral("Optical profile"));
     auto *info = new QLabel;
     info->setWordWrap(true);
@@ -342,7 +357,7 @@ void Inspector::buildLens()
             choice("Aperture shape", &LensSimulation::shape, {"Round", "Polygonal"});
         if (p.member == &LensSimulation::cx || p.member == &LensSimulation::cy) continue;
         if (p.member == &LensSimulation::size) {
-            choice("Focus mode", &LensSimulation::mode, {"Elliptical", "Linear", "Global"});
+            choice("Focus mask shape", &LensSimulation::mode, {"Elliptical", "Linear"});
             toggleLens("Invert focus mask", &LensSimulation::inverted);
             toggleLens("Show focus mask guides", &LensSimulation::guides);
         }
@@ -363,7 +378,11 @@ void Inspector::buildLens()
                                  member == &LensSimulation::soft || member == &LensSimulation::cat ||
                                  member == &LensSimulation::swirl || member == &LensSimulation::field ||
                                  member == &LensSimulation::aberration || member == &LensSimulation::diffusion;
-            row->setVisible((!profileControl || profile) && (!customControl || !profile));
+            const bool maskControl = member == &LensSimulation::size || member == &LensSimulation::aspect ||
+                                     member == &LensSimulation::angle || member == &LensSimulation::falloff ||
+                                     member == &LensSimulation::field;
+            row->setVisible((!profileControl || profile) && (!customControl || !profile) &&
+                            (!maskControl || !l.wholeImage));
             if (profile && (member == &LensSimulation::apertureF || member == &LensSimulation::focusMetres)) {
                 const bool f = member == &LensSimulation::apertureF;
                 const double lo = f ? profile->apertureMin : profile->focusMin;

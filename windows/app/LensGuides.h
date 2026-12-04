@@ -31,7 +31,7 @@ inline QPainterPath outline(const QTransform &transform, bool elliptical, double
 
 inline Part hit(QPointF at, const QTransform &transform, const LensSimulation &lens)
 {
-    if (!transform.isInvertible() || lens.mode == 2) return Part::None;
+    if (!transform.isInvertible() || lens.wholeImage) return Part::None;
     const bool elliptical = lens.mode == 0;
     const double outer = 1 + lens.falloff / 100;
     auto distance = [&](double x, double y) { return QLineF(at, transform.map(QPointF(x, y))).length(); };
