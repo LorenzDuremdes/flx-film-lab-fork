@@ -365,15 +365,16 @@ void Inspector::buildLens()
             body->addWidget(advanced);
             connect(advanced, &ToggleRow::toggled, this, [this](bool on) {
                 edit([&](Recipe &r) {
-                    // Carry the simple strength over so the picture does not jump.
+                    // Start the advanced controls near the simple strength. The
+                    // simple boost adapts to the picture, so this is a starting
+                    // point rather than an exact match. Leaving advanced mode
+                    // returns to the simple percentage as it was.
                     if (on && !r.lens.advancedHighlights) {
                         r.lens.boost = std::clamp(r.lens.highlightBoost / 100, 0.0, 4.0);
                         r.lens.threshold = LensSimulation::defaultThreshold;
                         r.lens.knee = LensSimulation::defaultKnee;
                         r.lens.saturation = 100;
                     }
-                    if (!on && r.lens.advancedHighlights)
-                        r.lens.highlightBoost = std::clamp(r.lens.boost * 100, 0.0, 400.0);
                     r.lens.advancedHighlights = on;
                 });
             });

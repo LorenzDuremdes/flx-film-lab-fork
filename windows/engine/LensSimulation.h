@@ -2,7 +2,46 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstddef>
+#include <optional>
 #include <string>
+#include <vector>
+
+// How bright a picture's highlights are relative to its middle tones, in
+// stops of scene-linear luminance (1.0 = linear white). The simple Highlight
+// boost reads it so that the same percentage suits a dim night scene and a
+// bright beach. It is measured at render time and never saved.
+struct LensSceneLight {
+    double highlightEV = 0; // the brightest 0.5 % of the frame begins here
+    double medianEV = 0;
+    bool operator==(const LensSceneLight &) const = default;
+};
+
+// Reads `pixels` interleaved linear Rec.2020 values with `channels` per pixel.
+// At most about a million pixels are sampled. None for an empty or black frame.
+inline std::optional<LensSceneLight> measureLensSceneLight(const float *values, size_t pixels, int channels)
+{
+    if (!values || pixels == 0 || channels < 3)
+        return std::nullopt;
+    const size_t step = std::max<size_t>(1, pixels / 1'000'000);
+    std::vector<float> luminance;
+    luminance.reserve(pixels / step + 1);
+    for (size_t i = 0; i < pixels; i += step) {
+        const float *p = values + i * size_t(channels);
+        const float y = 0.2627f * p[0] + 0.6780f * p[1] + 0.0593f * p[2];
+        if (std::isfinite(y) && y > 1e-6f)
+            luminance.push_back(y);
+    }
+    if (luminance.size() < 16)
+        return std::nullopt;
+    auto at = [&](double fraction) {
+        const auto n = luminance.begin() + std::ptrdiff_t(fraction * double(luminance.size() - 1));
+        std::nth_element(luminance.begin(), n, luminance.end());
+        return double(*n);
+    };
+    const double median = at(0.5), highlight = at(0.995);
+    return LensSceneLight{std::log2(highlight), std::log2(median)};
+}
 
 struct LensSimulation {
     bool enabled = false, inverted = false, guides = true, wholeImage = false;
@@ -38,12 +77,28 @@ struct LensSimulation {
     double diffusion = 0;
     std::string profileId; // empty selects procedural Custom Lens
     double apertureF = 4, focusMetres = 1.5, signedDefocus = 1, pupilShading = 0;
-    // 100 % simple boost doubles the light above the default transition.
-    double boostEV() const { return advancedHighlights ? boost : highlightBoost / 100; }
-    double thresholdEV() const { return advancedHighlights ? threshold : LensSimulation::defaultThreshold; }
-    double kneeEV() const { return advancedHighlights ? knee : LensSimulation::defaultKnee; }
+    // Measured by the renderer for the simple Highlight boost; never saved.
+    std::optional<LensSceneLight> scene;
+
+    // Simple mode adapts to the picture. The selection starts one stop below
+    // the brightest 0.5 % of the frame. At 100 % those highlights are lifted
+    // until they sit about four stops above the median, the way small light
+    // sources stand out in a real scene, by at least a quarter and at most
+    // three stops. A frame that already has that contrast still gets the
+    // minimum lift. Other percentages scale that lift, up to 4 EV.
+    // Without a measurement 100 % is +1 EV above the default transition.
+    double boostEV() const {
+        if (advancedHighlights) return boost;
+        const double lift = scene ? std::clamp(targetHeadroom - (scene->highlightEV - scene->medianEV), 0.25, 3.0) : 1.0;
+        return std::min(lift * highlightBoost / 100, 4.0);
+    }
+    double thresholdEV() const {
+        if (advancedHighlights) return threshold;
+        return scene ? scene->highlightEV - 1 : defaultThreshold;
+    }
+    double kneeEV() const { return advancedHighlights ? knee : defaultKnee; }
     double boostSaturation() const { return advancedHighlights ? saturation : 100; }
-    static constexpr double defaultThreshold = -0.5, defaultKnee = 1;
+    static constexpr double defaultThreshold = -0.5, defaultKnee = 1, targetHeadroom = 4;
     // The renderer and older sidecars encode whole-image coverage as mode 2.
     int renderMode() const { return wholeImage ? 2 : mode; }
     bool active() const { return enabled && amount > 0 && radius > 0; }
@@ -68,7 +123,7 @@ inline constexpr LensControl lensControls[] = {
     {"signedDefocus", "Background / foreground", &LensSimulation::signedDefocus, -1, 1, 2, "", "Choose the blur outside the protected region. Negative places it behind the subject, positive in front, and zero at the focus distance."},
     {"pupilShading", "Pupil shading", &LensSimulation::pupilShading, 0, 100, 0, " %", "Darken the image where the profile predicts that the lens blocks incoming light."},
     {"amount", "Blur strength", &LensSimulation::amount, 0, 100, 0, " %", "Scale the spread of out-of-focus light. At zero the lens stage is bypassed."},
-    {"highlightBoost", "Highlight boost", &LensSimulation::highlightBoost, 0, 400, 0, " %", "Brighten highlights before the lens spreads their light, so bright points turn into luminous bokeh. 100 % doubles the light of the brightest areas. Turn on Advanced highlight controls for exact EV, threshold and knee."},
+    {"highlightBoost", "Highlight boost", &LensSimulation::highlightBoost, 0, 400, 0, " %", "Brighten the brightest parts of this picture before the lens spreads their light, so small lights turn into luminous bokeh. The threshold and strength adapt to the picture: 100 % lifts its brightest highlights to stand well clear of the middle tones. Turn on Advanced highlight controls for exact EV, threshold and knee."},
     {"boost", "Boost highlights (EV)", &LensSimulation::boost, 0, 4, 2, " EV", "Brighten highlights before the lens spreads their light. One EV doubles the light above the soft transition."},
     {"radius", "Maximum radius", &LensSimulation::radius, 0, 3, 2, " %", "Limit the blur radius as a percentage of the long image edge at full strength."},
     {"cx", "Focus X", &LensSimulation::cx, 0, 100, 1, " %", nullptr},

@@ -254,6 +254,7 @@ try
     m_exposureReading.reset();
     m_printReading.reset();
     m_meteredArea.reset();
+    m_lensLight.reset();
     m_lastMasks.reset();
     m_coverages.clear();
     m_renderer->setDodgeBurn({}, 0, 0);
@@ -296,6 +297,14 @@ std::pair<Recipe, Metered> RenderEngine::resolve(const Recipe &recipe, const std
                 m_builder->autoExposureEV(meteredArea(geometry), m_packs->pack(recipe.filmStock))};
         working.exposureEV = double(m_exposureReading->ev);
         metered.exposureEV = working.exposureEV;
+    }
+    if (working.lens.active() && !working.lens.advancedHighlights) {
+        if (!m_lensLight || m_lensLight->first != geometry) {
+            const Dump &area = meteredArea(geometry);
+            m_lensLight.emplace(geometry, measureLensSceneLight(area.floats.data(),
+                                                                size_t(area.width) * area.height, area.channels));
+        }
+        working.lens.scene = m_lensLight->second;
     }
     if (!working.autoDensity && !working.autoGrade)
         return {working, metered};

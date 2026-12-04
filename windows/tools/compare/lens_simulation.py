@@ -66,8 +66,12 @@ def check(app, root):
     np.testing.assert_array_equal(legacy, render("disabled", dict(lens, enabled=False, boost=4)))
     neutral = render("optical", lens)
     boosted = render("boosted", dict(lens, boost=2))
-    # 200 % in simple mode uses the default threshold and knee at +2 EV.
-    np.testing.assert_array_equal(boosted, render("simple-boost", dict(lens, highlightBoost=200)))
+    # The simple boost adapts to the picture: off at 0 %, visible at 100 %,
+    # and the same in tiles because the frame is measured once.
+    np.testing.assert_array_equal(neutral, render("simple-off", dict(lens, highlightBoost=0)))
+    simple = render("simple-boost", dict(lens, highlightBoost=100))
+    assert np.abs(simple.astype(np.int64)-neutral).max() > 20
+    np.testing.assert_allclose(render("simple-tiles", dict(lens, highlightBoost=100), tiled=True), simple, atol=4, rtol=0)
     np.testing.assert_array_equal(boosted[54:80,1105:1137], legacy[54:80,1105:1137])
     assert np.abs(neutral[:,495:525]-legacy[:,495:525]).max() > 20
     assert (boosted[:,480:540]-neutral[:,480:540]).max() > 20

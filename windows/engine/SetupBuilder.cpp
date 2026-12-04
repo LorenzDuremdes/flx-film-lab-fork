@@ -714,6 +714,9 @@ BuiltSetup SetupBuilder::prepare(Recipe recipe, const Dump &picture, const std::
         recipe.exposureEV = double(autoExposureEV(picture, film));
     const float exposureEV = float(recipe.exposureEV);
 
+    if (recipe.lens.active() && !recipe.lens.advancedHighlights && picture.floats.size() >= picture.count())
+        recipe.lens.scene = measureLensSceneLight(picture.floats.data(), size_t(picture.width) * picture.height,
+                                                  picture.channels);
     Recipe resolved = recipe;
     if (recipe.autoDensity || recipe.autoGrade)
         if (const auto reading = readPrint(recipe, picture, exposureEV))

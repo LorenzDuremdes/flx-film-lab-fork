@@ -2,7 +2,7 @@
 
 ## Windows Stills highlight boost (unreleased)
 
-- **Highlight boost** is now one percentage slider, on at 100% (+1 EV) for new lens edits. The EV, threshold, knee and saturation controls move under **Advanced highlight controls**. Lens presets keep your highlight boost. Existing edits open in advanced mode and render as before.
+- **Highlight boost** is now one percentage slider, on at 100% for new lens edits. It adapts to each picture: the threshold follows the brightest 0.5% of the frame, and the lift depends on how far those highlights stand above the median. The EV, threshold, knee and saturation controls move under **Advanced highlight controls**. Lens presets keep your highlight boost. Existing edits open in advanced mode and render as before.
 
 ## Windows Stills lens profiles and coverage (2026-12-04)
 

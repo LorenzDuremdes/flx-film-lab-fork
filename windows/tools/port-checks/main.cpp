@@ -1156,6 +1156,37 @@ int main(int argc, char **argv)
             const auto strongest = recipeFromJson(QJsonObject{{"lensSimulation", QJsonObject{{"highlightBoost", 1000}}}}).lens;
             check(strongest.highlightBoost == 400 && strongest.boostEV() == 4,
                   "the simple highlight boost reaches the same 4 EV as the advanced one");
+            {
+                // A frame with 1 % small lights at linear white over mid grey.
+                std::vector<float> frame(4 * 10000, 0.18f);
+                for (int i = 0; i < 100; ++i)
+                    frame[4 * i] = frame[4 * i + 1] = frame[4 * i + 2] = 1.0f;
+                const auto light = measureLensSceneLight(frame.data(), 10000, 4);
+                check(light && std::abs(light->highlightEV) < 1e-4 && std::abs(light->medianEV - std::log2(0.18)) < 1e-4,
+                      "the simple highlight boost reads the brightest 0.5 % and the median of the frame");
+                LensSimulation adaptive;
+                adaptive.scene = light;
+                check(std::abs(adaptive.thresholdEV() + 1) < 1e-4 &&
+                      std::abs(adaptive.boostEV() - (4 + std::log2(0.18))) < 1e-4,
+                      "100 % lifts the highlights to four stops above the median");
+                adaptive.highlightBoost = 50;
+                check(std::abs(adaptive.boostEV() - (4 + std::log2(0.18)) / 2) < 1e-4, "the percentage scales that lift");
+                adaptive.scene = LensSceneLight{3, -3}; // already very contrasty
+                adaptive.highlightBoost = 100;
+                check(adaptive.boostEV() == 0.25, "contrasty frames still get a gentle lift");
+                adaptive.scene = LensSceneLight{-1, -2}; // flat frame, highlights barely above the median
+                adaptive.highlightBoost = 400;
+                check(adaptive.boostEV() == 4, "the simple lift stays within the 4 EV limit");
+                adaptive.advancedHighlights = true;
+                adaptive.boost = 0.5;
+                check(adaptive.boostEV() == 0.5 && adaptive.thresholdEV() == adaptive.threshold,
+                      "advanced highlight controls ignore the frame's reading");
+                Recipe measured;
+                measured.lens.scene = light;
+                check(!recipeToJson(measured).contains("lensSimulation"), "the frame's reading is never saved");
+                const std::vector<float> black(4 * 100, 0.0f);
+                check(!measureLensSceneLight(black.data(), 100, 4), "a black frame falls back to the fixed boost");
+            }
             LensSimulation kept = simple;
             applyLensPreset(kept, 3);
             check(kept.highlightBoost == 150 && !kept.advancedHighlights && kept.boostEV() == 1.5,

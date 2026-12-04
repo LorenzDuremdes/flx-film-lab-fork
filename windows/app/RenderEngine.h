@@ -187,6 +187,8 @@ private:
         Dump pixels;
     };
     std::optional<MeteredArea> m_meteredArea;
+    // The simple Highlight boost's reading of the metered area, per crop.
+    std::optional<std::pair<FrameGeometry, std::optional<LensSceneLight>>> m_lensLight;
     std::optional<std::vector<LocalMask>> m_lastMasks;
     struct Coverage {
         maskraster::Geometry geometry;
