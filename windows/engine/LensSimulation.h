@@ -68,7 +68,7 @@ inline constexpr LensControl lensControls[] = {
     {"signedDefocus", "Background / foreground", &LensSimulation::signedDefocus, -1, 1, 2, "", "Choose the blur outside the protected region. Negative places it behind the subject, positive in front, and zero at the focus distance."},
     {"pupilShading", "Pupil shading", &LensSimulation::pupilShading, 0, 100, 0, " %", "Darken the image where the profile predicts that the lens blocks incoming light."},
     {"amount", "Blur strength", &LensSimulation::amount, 0, 100, 0, " %", "Scale the spread of out-of-focus light. At zero the lens stage is bypassed."},
-    {"highlightBoost", "Highlight boost", &LensSimulation::highlightBoost, 0, 300, 0, " %", "Brighten highlights before the lens spreads their light, so bright points turn into luminous bokeh. 100 % doubles the light of the brightest areas. Turn on Advanced highlight controls for exact EV, threshold and knee."},
+    {"highlightBoost", "Highlight boost", &LensSimulation::highlightBoost, 0, 400, 0, " %", "Brighten highlights before the lens spreads their light, so bright points turn into luminous bokeh. 100 % doubles the light of the brightest areas. Turn on Advanced highlight controls for exact EV, threshold and knee."},
     {"boost", "Boost highlights (EV)", &LensSimulation::boost, 0, 4, 2, " EV", "Brighten highlights before the lens spreads their light. One EV doubles the light above the soft transition."},
     {"radius", "Maximum radius", &LensSimulation::radius, 0, 3, 2, " %", "Limit the blur radius as a percentage of the long image edge at full strength."},
     {"cx", "Focus X", &LensSimulation::cx, 0, 100, 1, " %", nullptr},

@@ -373,7 +373,7 @@ void Inspector::buildLens()
                         r.lens.saturation = 100;
                     }
                     if (!on && r.lens.advancedHighlights)
-                        r.lens.highlightBoost = std::clamp(r.lens.boost * 100, 0.0, 300.0);
+                        r.lens.highlightBoost = std::clamp(r.lens.boost * 100, 0.0, 400.0);
                     r.lens.advancedHighlights = on;
                 });
             });

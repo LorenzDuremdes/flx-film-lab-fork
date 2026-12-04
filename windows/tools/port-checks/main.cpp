@@ -1153,6 +1153,9 @@ int main(int argc, char **argv)
             const auto reopened = recipeFromJson(recipeToJson(simpleRecipe)).lens;
             check(reopened == simple && !reopened.advancedHighlights && reopened.boostEV() == 1.5,
                   "simple highlight boost round trips through sidecars");
+            const auto strongest = recipeFromJson(QJsonObject{{"lensSimulation", QJsonObject{{"highlightBoost", 1000}}}}).lens;
+            check(strongest.highlightBoost == 400 && strongest.boostEV() == 4,
+                  "the simple highlight boost reaches the same 4 EV as the advanced one");
             LensSimulation kept = simple;
             applyLensPreset(kept, 3);
             check(kept.highlightBoost == 150 && !kept.advancedHighlights && kept.boostEV() == 1.5,
