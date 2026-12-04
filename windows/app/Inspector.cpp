@@ -277,15 +277,15 @@ void Inspector::buildLens()
         body->addWidget(row);
         connect(row, &Choice::chosen, this, [this, member](const QVariant &value) {
             edit([&](Recipe &r) {
-                if (member == &LensSimulation::preset) applyLensPreset(r.lens, value.toInt());
-                else { r.lens.*member = value.toInt(); r.lens.preset = 8; }
+                r.lens.*member = value.toInt();
+                r.lens.preset = 8;
             });
         });
         m_refreshers.push_back([this, row, member, selected] {
             auto &l = m_doc.recipe().lens;
             row->setCurrent(l.*member);
             if (member == &LensSimulation::mode) row->setVisible(!l.wholeImage);
-            if (member == &LensSimulation::shape || member == &LensSimulation::preset)
+            if (member == &LensSimulation::shape)
                 row->setVisible(!selected());
         });
     };
@@ -303,8 +303,11 @@ void Inspector::buildLens()
     auto *info = new QLabel;
     info->setWordWrap(true);
     info->setTextFormat(Qt::PlainText);
-    auto populate = [picker, profiles] {
-        *profiles = psf::catalog();
+    auto displayedLegacy = std::make_shared<QString>();
+    auto populate = [this, picker, profiles, displayedLegacy] {
+        const QString current = QString::fromStdString(m_doc.recipe().lens.profileId);
+        *displayedLegacy = psf::isLegacy(current) ? current : QString();
+        *profiles = psf::catalog(*displayedLegacy);
         picker->clear();
         picker->addItem(QStringLiteral("Custom Lens (procedural)"), QString());
         for (const auto &profile : *profiles) picker->addItem(profile.name, profile.id);
@@ -316,6 +319,7 @@ void Inspector::buildLens()
             for (const auto &p : *profiles) if (p.id == id) {
                 r.lens.apertureF = p.apertureMin;
                 r.lens.focusMetres = p.focusMin;
+                r.lens.pupilShading = p.defaultPupilShading;
                 r.lens.enabled = true;
             }
         });
@@ -335,8 +339,9 @@ void Inspector::buildLens()
     body->addWidget(picker);
     body->addWidget(info);
     body->addWidget(importButton);
-    m_refreshers.push_back([this,picker,info,selected] {
+    m_refreshers.push_back([this,picker,info,selected,displayedLegacy,populate] {
         auto id = QString::fromStdString(m_doc.recipe().lens.profileId);
+        if (*displayedLegacy != (psf::isLegacy(id) ? id : QString())) populate();
         const auto *p = selected();
         picker->setCurrent(p ? id : QString());
         static const QHash<QString, QString> origin = {
@@ -349,9 +354,6 @@ void Inspector::buildLens()
         info->setToolTip(p ? p->source.toHtmlEscaped() + "<br>" + p->license.toHtmlEscaped() +
                              "<br>" + p->assumptions.toHtmlEscaped() : QString());
     });
-    QStringList names;
-    for (const char *name : lensPresets) names.append(QString::fromUtf8(name));
-    choice("Lens preset", &LensSimulation::preset, names);
     for (const LensControl &p : lensControls) {
         if (p.member == &LensSimulation::radius)
             choice("Aperture shape", &LensSimulation::shape, {"Round", "Polygonal"});

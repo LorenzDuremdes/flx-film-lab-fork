@@ -70,6 +70,11 @@ def pack(doc):
             raise ValueError('Missing metadata: '+key)
     if p['category'] not in ('measured','patent-simulation','generic-design','artistic'):
         raise ValueError('Unknown provenance category')
+    if p.get('offsetFrame', 'radial') not in ('radial','sensor') or type(p.get('preserveCore',False)) is not bool:
+        raise ValueError('Invalid PSF frame or core flag')
+    shading = p.get('defaultPupilShading', 0)
+    if type(shading) not in (int,float) or not 0 <= shading <= 100:
+        raise ValueError('Invalid default pupil shading')
     grid=[p['focusM'],p['aperture'],p.get('azimuthDeg',[0]),p['field'],p['signedDefocus'],p['wavelengthNm']]
     ranges=[(.001,1e6),(.1,512),(0,360),(0,1),(-1,1),(350,800)]
     for axis,(lo,hi) in zip(grid,ranges):

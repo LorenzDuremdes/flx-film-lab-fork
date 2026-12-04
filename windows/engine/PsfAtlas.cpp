@@ -38,6 +38,7 @@ struct Profile {
     PsfInfo info;
     std::vector<double> focus, aperture, azimuth, field, defocus, wave;
     int taps;
+    bool sensorCoordinates, preserveCore;
     double supportPerDiagonal;
     QByteArray payload;
 };
@@ -78,6 +79,15 @@ Profile parse(const QByteArray &bytes, const QString &id) {
     require(p.azimuth.back()<360, "Azimuth nodes wrap at 360 degrees.");
     p.info.apertureMin=p.aperture.front(); p.info.apertureMax=p.aperture.back();
     p.info.focusMin=p.focus.front(); p.info.focusMax=p.focus.back();
+    p.info.defaultPupilShading = o.value("defaultPupilShading").toDouble(0);
+    require(!o.contains("defaultPupilShading") || (o.value("defaultPupilShading").isDouble() &&
+            p.info.defaultPupilShading >= 0 && p.info.defaultPupilShading <= 100), "Invalid default pupil shading.");
+    require(!o.contains("offsetFrame") || o.value("offsetFrame").isString(), "Invalid PSF offset frame.");
+    const QString frame = o.value("offsetFrame").toString("radial");
+    require(frame == "sensor" || frame == "radial", "Unknown PSF offset frame.");
+    p.sensorCoordinates = frame == "sensor";
+    require(!o.contains("preserveCore") || o.value("preserveCore").isBool(), "Invalid PSF core flag.");
+    p.preserveCore = o.value("preserveCore").toBool();
     p.taps=o.value("taps").toInt();
     require(p.taps>0 && p.taps<=128,"Invalid number of pupil taps.");
     const size_t count=p.focus.size()*p.aperture.size()*p.azimuth.size()*p.field.size()*p.defocus.size()*p.wave.size()*p.taps;
@@ -101,7 +111,10 @@ Profile parse(const QByteArray &bytes, const QString &id) {
 QString pathFor(const QString &id) {
     static const QRegularExpression installed("^[0-9a-f]{64}$"), bundled("^builtin:[a-z0-9-]{1,60}$");
     if (installed.match(id).hasMatch()) return userDir()+"/"+id+".flxpsf";
-    if (bundled.match(id).hasMatch()) return ":/lens-profiles/"+id.mid(8)+".flxpsf";
+    if (bundled.match(id).hasMatch()) {
+        const QString file = id.mid(8) + ".flxpsf";
+        return psf::isLegacy(id) ? ":/legacy-lens-profiles/" + file : ":/lens-profiles/" + file;
+    }
     return {};
 }
 struct Bracket { size_t lo, hi; double t; };
@@ -124,11 +137,13 @@ std::shared_ptr<const PsfSlice> sample(const Profile &p,double fno,double metres
     for (double v:p.field) data.push_back({float(v)});
     for (double v:p.defocus) data.push_back({float(v)});
     data[1].y=float(na);
+    data[1].z=float(p.sensorCoordinates);
+    data[1].w=float(p.preserveCore);
     if (na>1) for (double v:p.azimuth) data.push_back({float(v)});
     data.resize(bounds+na*nf*nd);
     const auto f=bracket(p.focus,metres), a=bracket(p.aperture,fno);
     for (size_t cell=0;cell<na*nf*nd;++cell) {
-        float reach=0;
+        float reach=0, reachX=0, reachY=0;
         for (double lambda : {630., 550., 460.}) {
             const auto w=bracket(p.wave,lambda);
             for (int tap=0;tap<p.taps;++tap) {
@@ -144,11 +159,18 @@ std::shared_ptr<const PsfSlice> sample(const Profile &p,double fno,double metres
                     value.y+=mass*(qFromLittleEndian<qint16>(v+2)/32767.f);
                     value.z+=mass;
                 }
-                if (value.z>0) reach=std::max(reach,std::hypot(value.x,value.y)/value.z);
+                if (value.z>0) {
+                    const float x=value.x/value.z, y=value.y/value.z;
+                    reach=std::max(reach,std::hypot(x,y));
+                    reachX=std::max(reachX,std::abs(x));
+                    reachY=std::max(reachY,std::abs(y));
+                }
                 data.push_back(value);
             }
         }
-        data[bounds+cell].x=reach;
+        // For a fixed cylindrical pupil the narrow axis sets the isotropic
+        // prefilter width. Using the long axis rounds off vertical ovals.
+        data[bounds+cell].x=p.sensorCoordinates ? std::min(reachX,reachY) : reach;
     }
     return result;
 }
@@ -158,7 +180,11 @@ void psf::setUserDirectory(const QString &path) {
     overrideDirectory=path;
 }
 
-std::vector<PsfInfo> psf::catalog() {
+bool psf::isLegacy(const QString &id) {
+    return id == "builtin:tronnier-50" || id == "builtin:litten-triplet" || id == "builtin:crown-singlet";
+}
+
+std::vector<PsfInfo> psf::catalog(const QString &currentLegacy) {
     std::vector<PsfInfo> result;
     for (QString dir : {QString(":/lens-profiles"),userDir()}) {
         for (const QString &file : QDir(dir).entryList({"*.flxpsf"},QDir::Files,QDir::Name)) {
@@ -171,6 +197,8 @@ std::vector<PsfInfo> psf::catalog() {
             } catch (const std::exception &) { continue; }
         }
     }
+    if (isLegacy(currentLegacy))
+        result.push_back(parse(readFile(pathFor(currentLegacy)), currentLegacy).info);
     return result;
 }
 QString psf::importFile(const QString &path) {

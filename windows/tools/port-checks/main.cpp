@@ -1092,11 +1092,11 @@ int main(int argc, char **argv)
             QTemporaryDir opticsDir;
             check(opticsDir.isValid(), "temporary profile library");
             psf::setUserDirectory(opticsDir.filePath("profiles"));
-            const QString example = ":/lens-profiles/litten-triplet.flxpsf";
+            const QString example = ":/lens-profiles/02-soap-bubble.flxpsf";
             const QString imported = psf::importFile(example);
             check(imported.size()==64 && psf::importFile(example)==imported, "idempotent immutable profile import");
             auto external = psf::slice(imported, 4, 2);
-            auto internal = psf::slice("builtin:litten-triplet", 4, 2);
+            auto internal = psf::slice("builtin:02-soap-bubble", 4, 2);
             check(external && internal && external->taps==internal->taps &&
                   external->data.size()==internal->data.size() &&
                   std::memcmp(external->data.data(),internal->data.data(),external->data.size()*sizeof(Vec4))==0,
@@ -1108,11 +1108,14 @@ int main(int argc, char **argv)
             check(rejected && QDir(opticsDir.filePath("profiles")).entryList({"*.flxpsf"},QDir::Files).size()==1,
                   "invalid imports leave the lens library intact");
             const auto profiles = psf::catalog();
-            for (const QString &id : {QString("builtin:tronnier-50"),QString("builtin:litten-triplet"),QString("builtin:crown-singlet")}) {
-                check(std::any_of(profiles.begin(),profiles.end(),[&](const PsfInfo &p){return p.id==id;}),
-                      "bundled profile catalog: " + id.toStdString());
-                auto sliced = psf::slice(id, 3.25, 2.1);
-                check(sliced && sliced->taps==64 && sliced->supportPerDiagonal>0, "interpolated pupil atlas");
+            check(profiles.size() == 11, "ten current profiles plus the imported test profile");
+            check(psf::catalog("builtin:tronnier-50").size() == 12 && psf::slice("builtin:tronnier-50",4,2),
+                  "an old recipe still resolves its original lens without offering it to new pictures");
+            for (const auto &entry : profiles) {
+                if (!entry.id.startsWith("builtin:")) continue;
+                check(!psf::isLegacy(entry.id), "legacy lens is absent from the starter menu");
+                auto sliced = psf::slice(entry.id, 3.25, 2.1);
+                check(sliced && sliced->taps >= 64 && sliced->supportPerDiagonal > 0, "interpolated pupil atlas");
                 if (sliced) {
                     const auto h=sliced->data[0];
                     for (int k=int(h.z);k<int(sliced->data.size());k+=sliced->taps) {

@@ -4,11 +4,11 @@ Open a photograph and expand **Lens Simulation** between Crop & Straighten and F
 
 In **Bokeh only**, drag the centre onto the subject. Drag the inner outline between its dots to scale both focus axes together. An inner dot adjusts one axis. Drag the outer outline or any outer dot to scale the fall-off uniformly around the focus boundary. When dots overlap at low fall-off, the outer dot takes priority. Hover over a lens slider for its description. The outer contour can extend beyond the picture. Show focus mask guides toggles the editing overlay. Linear protects a band across the image. Invert reverses the elliptical or linear mask.
 
-Start with Blur strength at 30%, a round aperture and Boost highlights at 0 EV. Compare +1 and +2 EV on small reflections. Maximum radius is a percentage of the long image edge at 100% strength. Focus radius is a percentage of the short edge. Highlight threshold is in stops relative to scene-linear 1.0. The knee brackets that threshold in stops. Try the editable Trioplan-inspired preset for a bright rim or Smooth Medium Format for a softer disc.
+Start with Blur strength at 30%, a round aperture and Boost highlights at 0 EV. Compare +1 and +2 EV on small reflections. Maximum radius is a percentage of the long image edge at 100% strength. Focus radius is a percentage of the short edge. Highlight threshold is in stops relative to scene-linear 1.0. The knee brackets that threshold in stops. Try **Trioplan / Soap Bubble** for a bright rim or **Apodized / Smooth Trans Focus** for a soft edge. For a glow around sharp details, choose **Soft Focus Portrait**, **Entire image**, f/2.8 and **Background / foreground** at **0**.
 
 The main-branch installer updates **FLX Film Lab DNG**. The experimental branch installer appears as **FLX Film Lab Lens Preview** in the Start menu and has its own installation directory. FLX normally saves edits alongside the source. Use copies for photographic A/B tests if you want to keep those edits independent.
 
-For the built-in traced designs, imported PSF grids, data sources and profile-specific validation, see [Optical profiles](optical-profiles.md).
+For the ten built-in profiles, a visual comparison, imported PSF grids, sources and validation, see [Optical profiles](optical-profiles.md).
 
 ## Rendering
 

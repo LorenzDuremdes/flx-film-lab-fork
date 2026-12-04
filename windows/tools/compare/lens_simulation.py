@@ -71,7 +71,7 @@ def check(app, root):
     assert (boosted[:,480:540]-neutral[:,480:540]).max() > 20
     tiles = render("tiles", dict(lens, boost=2), tiled=True)
     np.testing.assert_allclose(tiles, boosted, atol=4, rtol=0)
-    profile = dict(lens, profileId="builtin:tronnier-50", apertureF=3.2, focusMetres=2.3,
+    profile = dict(lens, profileId="builtin:04-ultra-fast", apertureF=3.2, focusMetres=2.3,
                    signedDefocus=-0.7, boost=1)
     atlas = render("profile", profile)
     assert np.abs(atlas-neutral).max() > 20
@@ -86,6 +86,14 @@ def check(app, root):
     np.testing.assert_allclose(full, render("profile-entire-image-tiles", whole, tiled=True), atol=4, rtol=0)
     near = render("profile-foreground",dict(profile,signedDefocus=0.7))
     assert np.abs(near-atlas).max() > 20
+    # At zero nominal defocus, the portrait model keeps both a sharp core
+    # and a halo. Bokeh-only coverage still protects the focused subject.
+    portrait = dict(lens, profileId="builtin:05-soft-focus", apertureF=2.8,
+                    focusMetres=1.5, signedDefocus=0)
+    portrait_full = render("portrait-in-focus", dict(portrait, mode=2))
+    portrait_masked = render("portrait-masked", portrait)
+    np.testing.assert_array_equal(portrait_masked[protected], legacy[protected])
+    assert np.abs(portrait_full[protected] - legacy[protected]).max() > 20
     # Exercise asymmetric, single-distance, monochromatic user profiles too.
     installed = json.dumps(pack(asymmetric_fixture())).encode()
     imported = dict(lens,profileId=hashlib.sha256(installed).hexdigest(),signedDefocus=1)

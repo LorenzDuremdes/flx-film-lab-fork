@@ -200,5 +200,80 @@
       ]
     ],
     "stop": 0
+  },
+  "10-tessar": {
+    "name": "Classic Tessar",
+    "category": "patent-simulation",
+    "source": "https://patents.google.com/patent/US721240A/en",
+    "attribution": "Paul Rudolph, US721240, numerical example (1903); FLX reconstruction",
+    "assumptions": "Original four-element prescription scaled to 75 mm. Stop position and D/F indices from the patent. Cauchy dispersion fitted to D/F, d approximated by D. Clear diameters and operating field are model assumptions.",
+    "scale": 75,
+    "stop": 4,
+    "focalMm": 75,
+    "fieldDegrees": 16.089894054824914,
+    "apertures": [
+      5.5,
+      8,
+      11
+    ],
+    "surfaces": [
+      [
+        0.215,
+        0.033,
+        1.61132,
+        58.63866,
+        13
+      ],
+      [
+        0,
+        0.019,
+        1,
+        0,
+        13
+      ],
+      [
+        -0.742,
+        0.011,
+        1.60457,
+        43.71552,
+        12
+      ],
+      [
+        0.208,
+        0.03,
+        1,
+        0,
+        11
+      ],
+      [
+        0,
+        0.03,
+        1,
+        0,
+        12
+      ],
+      [
+        -1.113,
+        0.011,
+        1.5211,
+        51.95586,
+        12
+      ],
+      [
+        0.252,
+        0.03,
+        1.61132,
+        56.71734,
+        13
+      ],
+      [
+        -0.367,
+        0,
+        1,
+        0,
+        13
+      ]
+    ],
+    "nominalFocalTolerance": 0.01
   }
 }

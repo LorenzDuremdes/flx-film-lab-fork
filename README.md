@@ -4,7 +4,7 @@ Based on FLX Film Lab 2.2.0. This fork adds three features to Windows Stills:
 
 - **DxO PureRAW 6 import.** Open three-channel linear DNGs directly, including uncompressed, lossless JPEG and High-Fidelity JPEG XL files.
 - **Tiled export.** Choose **Render in tiles** in the export-size menu to reduce GPU memory use on high-resolution single and batch exports.
-- **Pre-film lens simulation.** Shape bokeh and boost highlights in linear light before the film simulation. Adjust focus and fall-off directly on the photo, use a procedural aperture, or choose a built-in optical profile or import your own.
+- **Pre-film lens simulation.** Shape bokeh and boost highlights in linear light before the film simulation. Adjust focus and fall-off directly on the photo, use a procedural aperture, or choose from [ten optical profiles with example highlights](docs/optical-profiles.md#shipped-profiles) or import your own.
 
 See the [fork changelog](CHANGELOG-FORK.md) for updates.
 

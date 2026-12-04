@@ -1,7 +1,9 @@
 # Windows DNG fork changelog
 
-## Windows Stills lens coverage (2026-12-04)
+## Windows Stills lens profiles and coverage (2026-12-04)
 
+- Replaced the default optical list with ten [lens profiles and a point-highlight comparison](docs/optical-profiles.md#shipped-profiles). The collection includes nine original pupil models and one traced Tessar patent example. Saved edits using older profile IDs and imported atlases remain supported.
+- Anamorphic Cinema keeps its vertical oval throughout the frame. Soft Focus Portrait preserves a sharp core within its in-focus halo.
 - Choose **Entire image** or **Bokeh only** at the top of Lens Simulation. Bokeh only protects the sharp region of the focus mask. Switching coverage remembers the ellipse or linear band, including its position and fall-off. Older Global edits open as Entire image.
 
 ## Windows Stills lens simulation (2026-12-03)

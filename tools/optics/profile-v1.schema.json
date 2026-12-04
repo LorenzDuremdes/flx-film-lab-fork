@@ -24,6 +24,9 @@
     "payload"
   ],
   "properties": {
+    "defaultPupilShading": {"type":"number","minimum":0,"maximum":100,"default":0},
+    "offsetFrame": {"enum": ["radial", "sensor"], "default": "radial", "description": "Orientation of both packed displacement coordinates."},
+    "preserveCore": {"type": "boolean", "default": false, "description": "Limit prefiltering of concentrated central rays when the same PSF contains a broad halo."},
     "format": {
       "const": "flx-psf-atlas"
     },

@@ -109,6 +109,18 @@ endfunction()
 
 function(flx_profiles target)
     qt_add_resources(${target} "${target}_psf" PREFIX "/lens-profiles" BASE engine/data/lens-profiles
+        FILES
+            engine/data/lens-profiles/01-apodized-stf.flxpsf
+            engine/data/lens-profiles/02-soap-bubble.flxpsf
+            engine/data/lens-profiles/03-petzval.flxpsf
+            engine/data/lens-profiles/04-ultra-fast.flxpsf
+            engine/data/lens-profiles/05-soft-focus.flxpsf
+            engine/data/lens-profiles/06-modern-apo.flxpsf
+            engine/data/lens-profiles/07-anamorphic.flxpsf
+            engine/data/lens-profiles/08-mirror.flxpsf
+            engine/data/lens-profiles/09-sonnar.flxpsf
+            engine/data/lens-profiles/10-tessar.flxpsf)
+    qt_add_resources(${target} "${target}_legacy_psf" PREFIX "/legacy-lens-profiles" BASE engine/data/lens-profiles
         FILES engine/data/lens-profiles/tronnier-50.flxpsf engine/data/lens-profiles/litten-triplet.flxpsf
               engine/data/lens-profiles/crown-singlet.flxpsf)
 endfunction()

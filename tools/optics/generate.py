@@ -8,6 +8,8 @@ import re
 import struct
 from pathlib import Path
 
+from basis import FAMILIES, generate_family
+
 HERE = Path(__file__).resolve().parent
 WAVES = [486.13, 587.56, 656.27]
 FIELDS = [0, 0.5, 1]
@@ -79,7 +81,7 @@ def generate(design):
     vertex = sum(row[1] for row in surfaces)
     a,c = paraxial(surfaces,len(surfaces),1,0,WAVES[1])
     focal, bfl = -1/c,-a/c
-    if abs(focal/design['focalMm']-1) > .005:
+    if abs(focal/design['focalMm']-1) > design.get('nominalFocalTolerance', .005):
         raise ValueError(f'Unexpected paraxial focal length {focal}')
     if 'backFocalMm' in design and abs(bfl/design['backFocalMm']-1) > .006:
         raise ValueError(f'Unexpected back focal length {bfl}')
@@ -142,10 +144,13 @@ def main():
     parser.add_argument('--check',action='store_true',help='verify committed profiles byte for byte')
     args=parser.parse_args()
     args.output.mkdir(parents=True,exist_ok=True)
-    for key,design in json.loads(args.designs.read_text(encoding='utf8')).items():
+    candidates = ((key, generate(design)) for key,design in json.loads(args.designs.read_text(encoding='utf8')).items())
+    if args.designs.resolve() == (HERE/'designs.json').resolve():
+        from itertools import chain
+        candidates = chain(candidates, ((m.key, generate_family(m)) for m in FAMILIES))
+    for key,profile in candidates:
         if not re.fullmatch(r'[a-z0-9-]{1,60}',key):
             raise ValueError('Invalid design ID')
-        profile=generate(design)
         dest=args.output/(key+'.flxpsf')
         encoded=(json.dumps(profile,ensure_ascii=False,separators=(',',':'))+'\n').encode()
         if args.check:
@@ -153,8 +158,7 @@ def main():
                 raise ValueError(f'Non-reproducible profile: {dest}')
         else:
             dest.write_bytes(encoded)
-        print(f"{key}: EFL {profile['focalLengthMm']:.4f}, BFL {profile['backFocalMm']:.4f} mm, "
-              f"support {profile['supportMm']:.4f} mm; minimum {profile['minRays']}/{TAPS} rays")
+        print(f"{key}: {profile['focalLengthMm']:.4f} mm, support {profile['supportMm']:.4f} mm")
 
 
 if __name__ == '__main__':

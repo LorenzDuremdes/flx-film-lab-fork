@@ -6,6 +6,7 @@ import math
 import struct
 import unittest
 
+from basis import FAMILIES
 from generate import HERE, TAPS, WAVES, index
 from pack_raster import pack
 
@@ -35,7 +36,7 @@ class OpticsChecks(unittest.TestCase):
         for key,d in designs.items():
             p=json.loads((root/(key+'.flxpsf')).read_bytes())
             self.assertEqual(p['opticalDesign'],d)
-            self.assertLess(abs(p['focalLengthMm']/d['focalMm']-1),.005)
+            self.assertLess(abs(p['focalLengthMm']/d['focalMm']-1),d.get('nominalFocalTolerance',.005))
             raw=base64.b64decode(p['payload'],validate=True)
             self.assertEqual(hashlib.sha256(raw).hexdigest(),p['payloadSha256'])
             total=math.prod(len(p[axis]) for axis in ['aperture','focusM','signedDefocus','field','wavelengthNm'])
@@ -46,6 +47,50 @@ class OpticsChecks(unittest.TestCase):
                 self.assertGreater(sum(t[2] for t in node),.25*65535)
                 self.assertLessEqual(sum(t[2] for t in node),65535+TAPS)
                 self.assertLessEqual(max(math.hypot(x,y) for x,y,_ in node),32768)
+
+    def test_starter_pupils(self):
+        root = HERE.parent.parent/'windows/engine/data/lens-profiles'
+        profiles = {path.stem: json.loads(path.read_bytes()) for path in root.glob('[0-9]*.flxpsf')}
+        self.assertEqual(set(profiles), {m.key for m in FAMILIES} | {'10-tessar'})
+
+        def spot(key, field=0, signed=-1, wave=1, aperture=0):
+            p = profiles[key]
+            index = (((aperture*len(p['field'])+field)*len(p['signedDefocus'])+
+                      p['signedDefocus'].index(signed))*len(p['wavelengthNm'])+wave)
+            n = p['taps']
+            raw = base64.b64decode(p['payload'], validate=True)
+            self.assertEqual(hashlib.sha256(raw).hexdigest(), p['payloadSha256'])
+            return [(x*p['supportMm']/32767, y*p['supportMm']/32767, w/65535)
+                    for x,y,w in struct.iter_unpack('<hhH', raw[6*n*index:6*n*(index+1)]) if w]
+
+        def rim(spot):
+            edge = max(math.hypot(x,y) for x,y,_ in spot)
+            return sum(w for x,y,w in spot if math.hypot(x,y) > 0.8*edge)/sum(w for _,_,w in spot)
+
+        def variance(spot, axis):
+            mass = sum(p[2] for p in spot)
+            center = sum(p[axis]*p[2] for p in spot)/mass
+            return sum((p[axis]-center)**2 * p[2] for p in spot)/mass
+
+        self.assertLess(rim(spot('01-apodized-stf')), 0.15)
+        self.assertGreater(rim(spot('02-soap-bubble')), 0.75)
+        off = spot('03-petzval',field=2)
+        self.assertGreater(variance(off,1)/variance(off,0), 8)
+        self.assertLess(sum(w for _,_,w in spot('04-ultra-fast',field=2)), 0.55)
+        self.assertGreater(sum(w for _,_,w in spot('04-ultra-fast',field=2,aperture=2)), 0.75)
+        soft = spot('05-soft-focus',signed=0)
+        core = sum(w for x,y,w in soft if math.hypot(x,y)<0.005)
+        self.assertTrue(0.6 < core < 0.8)
+        self.assertGreater(max(math.hypot(x,y) for x,y,_ in soft), 1)
+        self.assertEqual(spot('06-modern-apo',wave=0),spot('06-modern-apo',wave=2))
+        ana = spot('07-anamorphic')
+        self.assertAlmostEqual(math.sqrt(variance(ana,1)/variance(ana,0)), 2, delta=0.1)
+        self.assertEqual(profiles['07-anamorphic']['offsetFrame'],'sensor')
+        ring = [math.hypot(x,y) for x,y,_ in spot('08-mirror')]
+        self.assertTrue(0.50 < min(ring)/max(ring) < 0.56)
+        self.assertLess(rim(spot('09-sonnar')),rim(spot('09-sonnar',signed=1)))
+        center = variance(spot('10-tessar',signed=0),0)
+        self.assertGreater(variance(spot('10-tessar',signed=0,field=2),0),2*center)
 
     def test_raster_centroid(self):
         p=pack(asymmetric_fixture())
