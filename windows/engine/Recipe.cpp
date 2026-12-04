@@ -411,7 +411,10 @@ QJsonObject recipeToJson(const Recipe &r)
     // left out at its identity, as the Mac's
     if (!r.geometry.isIdentity())
         o.insert("frameGeometry", frameGeometryToJson(r.geometry));
-    if (r.lens != LensSimulation{}) {
+    // The simple Highlight boost's reading of the frame is runtime-only.
+    LensSimulation saved = r.lens;
+    saved.scene.reset();
+    if (saved != LensSimulation{}) {
         QJsonObject lens{{"enabled", r.lens.enabled}, {"mode", r.lens.renderMode()}, {"shape", r.lens.shape},
                          {"inverted", r.lens.inverted}, {"guides", r.lens.guides}, {"preset", r.lens.preset},
                          {"advancedHighlights", r.lens.advancedHighlights}};
