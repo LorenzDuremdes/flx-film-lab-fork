@@ -402,10 +402,11 @@ void Inspector::buildLens()
             body->addWidget(advanced);
             connect(advanced, &ToggleRow::toggled, this, [this](bool on) {
                 edit([&](Recipe &r) {
-                    // start where the physical blur was
+                    // Start exactly where the physical blur was, so the picture
+                    // does not change: full strength, the physical limit.
                     if (on && !r.lens.advancedBlur) {
                         r.lens.amount = 100;
-                        r.lens.radius = 3;
+                        r.lens.radius = LensSimulation::simpleRadiusCap;
                     }
                     r.lens.advancedBlur = on;
                 });
@@ -421,15 +422,17 @@ void Inspector::buildLens()
             body->addWidget(advanced);
             connect(advanced, &ToggleRow::toggled, this, [this](bool on) {
                 edit([&](Recipe &r) {
-                    // Start the advanced controls near the simple strength. The
-                    // simple boost adapts to the picture, so this is a starting
-                    // point rather than an exact match. Leaving advanced mode
-                    // returns to the simple percentage as it was.
+                    // Start the advanced controls at exactly what the simple
+                    // boost does to this picture, so the picture does not
+                    // change. Leaving advanced mode returns to the simple
+                    // percentage as it was.
                     if (on && !r.lens.advancedHighlights) {
-                        r.lens.boost = std::clamp(r.lens.highlightBoost / 100, 0.0, 4.0);
-                        r.lens.threshold = LensSimulation::defaultThreshold;
-                        r.lens.knee = LensSimulation::defaultKnee;
-                        r.lens.saturation = 100;
+                        LensSimulation simple = r.lens;
+                        if (const auto &resolved = m_doc.resolvedRecipe()) simple.scene = resolved->lens.scene;
+                        r.lens.boost = std::clamp(simple.boostEV(), 0.0, 4.0);
+                        r.lens.threshold = std::clamp(simple.thresholdEV(), -6.0, 6.0);
+                        r.lens.knee = simple.kneeEV();
+                        r.lens.saturation = simple.boostSaturation();
                     }
                     r.lens.advancedHighlights = on;
                 });
@@ -487,6 +490,26 @@ void Inspector::buildLens()
                 if (slice) help += QStringLiteral(" At f/%1 this profile predicts %2 EV in the corners.")
                                        .arg(l.apertureF, 0, 'g', 3).arg(slice->cornerEV, 0, 'f', 2);
                 row->setHelp(help);
+            }
+            // Each slider's default, the value a reset returns to and the dot
+            // measures against, is the one the picture starts with here.
+            if (member == &LensSimulation::amount || member == &LensSimulation::radius) {
+                const bool physical = profile != nullptr; // advanced blur starts at the physical blur
+                row->setDefault(member == &LensSimulation::amount ? (physical ? 100 : LensSimulation{}.amount)
+                                                                  : (physical ? LensSimulation::simpleRadiusCap
+                                                                              : LensSimulation{}.radius));
+            }
+            if (profile && member == &LensSimulation::pupilShading)
+                row->setDefault(profile->defaultPupilShading);
+            if (advancedLight && member != &LensSimulation::saturation) {
+                // what the simple boost at 100 % does to this picture
+                LensSimulation simple = l;
+                simple.advancedHighlights = false;
+                simple.highlightBoost = 100;
+                if (const auto &resolved = m_doc.resolvedRecipe()) simple.scene = resolved->lens.scene;
+                row->setDefault(member == &LensSimulation::boost ? std::clamp(simple.boostEV(), 0.0, 4.0)
+                                : member == &LensSimulation::threshold ? std::clamp(simple.thresholdEV(), -6.0, 6.0)
+                                                                       : simple.kneeEV());
             }
             row->setValue(l.*member);
             const bool polygon = member == &LensSimulation::blades || member == &LensSimulation::curve
