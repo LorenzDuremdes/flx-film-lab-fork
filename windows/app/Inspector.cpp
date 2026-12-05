@@ -19,6 +19,7 @@
 #include <QPixmap>
 #include <QIcon>
 #include <QHBoxLayout>
+#include <QFrame>
 #include <QLabel>
 #include <QLineEdit>
 #include <QToolButton>
@@ -408,6 +409,25 @@ void Inspector::buildLens()
     });
     body->addWidget(picker);
     body->addWidget(info);
+    // A control only this lens has, such as the Varisoft's soft-focus ring,
+    // sits right under its description, marked with the accent, so it is
+    // seen when switching lenses.
+    auto *ownBox = new QFrame;
+    ownBox->setObjectName(QStringLiteral("lensOwnControls"));
+    ownBox->setStyleSheet(QStringLiteral("#lensOwnControls { border-left: %1px solid %2; }")
+                              .arg(theme::px(2)).arg(theme::accent().name()));
+    auto *ownLayout = new QVBoxLayout(ownBox);
+    ownLayout->setContentsMargins(theme::px(8), theme::px(2), 0, theme::px(2));
+    ownLayout->setSpacing(theme::px(2));
+    auto *ownCaption = new QLabel(QStringLiteral("Only on this lens"));
+    ownCaption->setFont(theme::panelMono(10));
+    ownCaption->setStyleSheet(QStringLiteral("color: %1;").arg(theme::accent().name()));
+    ownLayout->addWidget(ownCaption);
+    body->addWidget(ownBox);
+    m_refreshers.push_back([ownBox, selected] {
+        const auto *p = selected();
+        ownBox->setVisible(p && p->softFocusRing);
+    });
     body->addWidget(importButton);
     m_refreshers.push_back([this,picker,info,selected,displayedLegacy,populate] {
         auto id = QString::fromStdString(m_doc.recipe().lens.profileId);
@@ -576,7 +596,8 @@ void Inspector::buildLens()
         // gives most of its length to small values so subtle bokeh is easy
         // to set: 1% sits at 16% of the track, 18% at the middle.
         if (p.member == &LensSimulation::amount) row->setExponent(2.5);
-        body->addWidget(row);
+        QVBoxLayout *target = p.member == &LensSimulation::softFocus ? ownLayout : body;
+        target->addWidget(row);
         // What the slider does to this lens at the current settings, in
         // physical terms, so a characteristic this lens barely has is not
         // mistaken for a control that does nothing.
@@ -584,7 +605,7 @@ void Inspector::buildLens()
         note->setFont(theme::panelMono(10));
         note->setWordWrap(true);
         note->setVisible(false);
-        body->addWidget(note);
+        target->addWidget(note);
         connect(row, &ParamSlider::valueChanged, this, [this, member = p.member, selected, apertureLimit](double v) {
             if (const PsfInfo *profile = selected(); profile && member == &LensSimulation::apertureF)
                 v = nearestApertureStop(v, profile->apertureMin, apertureLimit(*profile));
