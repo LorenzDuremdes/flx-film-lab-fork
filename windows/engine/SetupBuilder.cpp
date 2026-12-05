@@ -140,7 +140,7 @@ void fillLensDiffraction(RenderSetup &s, const LensSimulation &l, const PsfSlice
             // at which the Highlight boost calls light a highlight, out to
             // lensStarLength x the slider. Never weaker than the physical iris.
             const double lastRadius = k.spikes[bands - 1].radius;
-            const double length = std::min(lensStarLength * stars * halfDiagonal / unit, lastRadius);
+            const double length = lensStarLength * stars * halfDiagonal / unit;
             // the light per lambda N along one spike at that length, from the
             // bands by log-log interpolation
             double density = k.spikes[0].energy / k.spikeWidths[0];
@@ -156,12 +156,15 @@ void fillLensDiffraction(RenderSetup &s, const LensSimulation &l, const PsfSlice
                 density = std::exp(std::log(d0) + t * (std::log(d1) - std::log(d0)));
                 break;
             }
+            // Past the last band drawn the spike keeps falling as 1/r^2: the
+            // slider still lengthens what is drawn by brightening it.
+            if (length > lastRadius) density *= std::pow(lastRadius / length, 2);
             const double highlightEV = l.scene ? l.scene->highlightEV : 0;
             const double medianEV = l.scene ? l.scene->medianEV : -3;
             const double lamp = std::exp2(highlightEV + l.boostEV());
             const double visible = std::exp2(medianEV + LensSimulation::minimumHighlightStops);
             const double line = std::max(density, 1e-12) / unit * (lensStarLamp * halfDiagonal) * lamp;
-            starScale = std::clamp(visible / line, stars, 1e5);
+            starScale = std::clamp(visible / line, stars, 1e7);
         }
         // Up to the physical strength the spikes take their light from the
         // centre, as the iris does, and draw it from every point. Beyond,
