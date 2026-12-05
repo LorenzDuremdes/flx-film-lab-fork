@@ -131,7 +131,16 @@ void fillLensDiffraction(RenderSetup &s, const LensSimulation &l, const PsfSlice
                (k.spikes[bands].radius + k.spikeWidths[bands]) * unit <= lensStarReach * halfDiagonal)
             ++bands;
         starScale = stars;
-        if (!l.physicalStars && bands > 0) {
+        const double clip = lensClipLuminance(l.photoFNumber, l.photoShutter, l.photoIso);
+        if (!l.physicalStars && clip > 0) {
+            // Physical, from the exposure: a lamp of lensLampLuminance lay
+            // this many times above the sensor's clipping point (raw value
+            // 1). The highlight boost already restored 2^boostEV of that; the
+            // spikes carry the rest, from the boosted highlights only.
+            starScale = std::clamp(lensLampLuminance / clip * std::exp2(-l.boostEV()) * stars, stars, 1e7);
+        } else if (!l.physicalStars && bands > 0) {
+            // Without exposure metadata: scaled so a small lamp's spikes stay
+            // visible to lensStarLength of the half diagonal.
             // Adaptive: a lamp is clipped in the raw file and so far dimmer
             // than it was, so its physical stars are faint. Scale them so a
             // small lamp (lensStarLamp of the half diagonal across), as bright

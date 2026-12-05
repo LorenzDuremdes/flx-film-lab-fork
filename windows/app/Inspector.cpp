@@ -527,9 +527,9 @@ void Inspector::buildLens()
             // right under Diffraction stars
             auto *physicalStars = new ToggleRow(QStringLiteral("Physical diffraction stars"));
             physicalStars->setHelp(QStringLiteral(
-                "Off, Diffraction stars follow the picture so that a lamp's spikes are visible at 100%. On, 100% "
-                "is the physical strength of this lens's iris for the clipped raw values, which usually leaves "
-                "the stars faint."));
+                "Off, Diffraction stars at 100% carry the light a typical lamp really had, estimated from the "
+                "photograph's exposure. On, 100% is the strength of this lens's iris for the clipped raw values, "
+                "which usually leaves the stars faint."));
             body->addWidget(physicalStars);
             connect(physicalStars, &ToggleRow::toggled, this, [this](bool on) {
                 edit([&](Recipe &r) { r.lens.physicalStars = on; });
@@ -635,7 +635,17 @@ void Inspector::buildLens()
                 else if (member == &LensSimulation::distortionGain)
                     help += QStringLiteral(" This lens: %1% in the corners.").arg(100 * c.distortion.back(), 0, 'f', 2);
                 else if (member == &LensSimulation::starGain)
+                {
                     help += QStringLiteral(" This lens: %1 blades, %2 spikes.").arg(c.blades).arg(c.blades % 2 ? 2 * c.blades : c.blades);
+                    // how far a typical lamp lay above clipping in this photograph
+                    if (const auto &resolved = m_doc.resolvedRecipe()) {
+                        const auto &r = resolved->lens;
+                        const double clip = lensClipLuminance(r.photoFNumber, r.photoShutter, r.photoIso);
+                        if (clip > 0)
+                            help += QStringLiteral(" This photograph clips at %1 cd/m2, so a typical lamp lay %2 stops above it.")
+                                        .arg(clip, 0, 'g', 3).arg(std::log2(lensLampLuminance / clip), 0, 'f', 1);
+                    }
+                }
                 else if (member == &LensSimulation::glareGain)
                     help += QStringLiteral(" This lens: %1% of the light.").arg(100 * c.veilingGlare, 0, 'f', 2);
                 row->setHelp(help);

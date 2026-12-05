@@ -125,6 +125,11 @@ struct LensSimulation {
     // The photograph's focal length in 35 mm terms, from its metadata; 0
     // where the file has none. Set by the renderer; never saved.
     double photoFocal35 = 0;
+    // The photograph's exposure from its metadata: shutter in seconds, ISO
+    // and f-number; 0 where the file has none. Set by the renderer; never
+    // saved. Diffraction stars use them to estimate how far a lamp lay above
+    // the sensor's clipping point (lensClipLuminance).
+    double photoShutter = 0, photoIso = 0, photoFNumber = 0;
     // The film and paper's contrast around the picture's middle tones
     // relative to Portra 400 on Endura at the reference grade (print stops
     // per scene stop, divided). Set by the renderer; 0 when unknown; never
@@ -189,6 +194,25 @@ inline constexpr double lensStarReach = 0.1;
 // of the half diagonal, around a lamp this wide. A light's stars fade out
 // as its blur disc grows to lensStarFade of the half diagonal.
 inline constexpr double lensStarLength = 0.005, lensStarLamp = 0.003, lensStarFade = 0.02;
+// The luminance of a typical lamp, cd/m^2, the one assumption behind
+// physically scaled diffraction stars. Light sources span a wide range: a
+// candle flame is about 8,000 and a fluorescent tube about 10,000 cd/m^2
+// (CTU Prague, building services lecture notes), a frosted bulb or an LED
+// street luminaire tens to hundreds of thousands, a bare filament or LED
+// chip millions. 50,000 sits among the street and household lamps that
+// usually form stars in a photograph.
+inline constexpr double lensLampLuminance = 50000;
+// The scene luminance, cd/m^2, at which a sensor clips at this exposure:
+// ISO 12232's saturation-based speed puts clipping at a focal-plane exposure
+// of 78/ISO lux s, and a lens passes q = 0.65 of L t / N^2 to the focal
+// plane, so L = 78 N^2 / (0.65 t ISO). Extra dynamic range lies below this
+// point, in the shadows, so the clipping luminance is the same for every
+// camera at the same f-number, shutter and ISO. 0 when the metadata lacks one.
+inline double lensClipLuminance(double fNumber, double shutter, double iso)
+{
+    if (!(fNumber > 0) || !(shutter > 0) || !(iso > 0)) return 0;
+    return 78.0 * fNumber * fNumber / (0.65 * shutter * iso);
+}
 
 // Shared ranges keep sidecars and sliders in the same units. Size is a
 // percentage of the short edge, maximum blur a percentage of the long edge.
@@ -204,7 +228,7 @@ inline constexpr LensControl lensControls[] = {
     {"bokehGain", "Bokeh", &LensSimulation::bokehGain, 0, 200, 0, " %", "Scale the size of the lens's out-of-focus blur. 100% is the real lens at this aperture and distance; lower values blur less, higher values more. The shape of the blur still follows the lens."},
     {"offAxisGain", "Off-axis aberrations", &LensSimulation::offAxisGain, 0, 200, 0, " %", "Scale how much the blur changes toward the corners: coma, astigmatism, cat-eye clipping and the swirl they produce. 100% follows the lens; 0% gives the whole frame the blur of the centre; higher values move the corner blur further inward."},
     {"diffractionGain", "Diffraction", &LensSimulation::diffractionGain, 0, 200, 0, " %", "Spread every point by diffraction at the iris: the Airy disc and its rings, larger at higher f-numbers and on smaller formats, larger in red than in blue. It softens the whole picture, sharp areas included, and lowers fine contrast. 100% is the physical size for this lens, aperture, focus distance and format; 0% turns it off, 200% doubles the size."},
-    {"starGain", "Diffraction stars", &LensSimulation::starGain, 0, 200, 0, " %", "Draw the spikes that the iris blades' straight edges diffract around bright points in focus: as many spikes as blades for an even count, twice as many for an odd count, weaker for rounded blades, thinner at wider apertures. A lamp is clipped in the raw file and so far dimmer than it was, so its physical stars are faint; this slider therefore follows the picture: at 100% the spikes of a small lamp stay brighter than the scene's highlights out to a two-hundredth of the half diagonal and fade beyond, and higher values make them longer and brighter, lower values shorter. The extra light comes only from the boosted highlights. 0% turns them off. With Physical diffraction stars on, 100% is the physical strength of this lens's iris instead. A round iris or a mirror lens has none."},
+    {"starGain", "Diffraction stars", &LensSimulation::starGain, 0, 200, 0, " %", "Draw the spikes that the iris blades' straight edges diffract around bright points in focus: as many spikes as blades for an even count, twice as many for an odd count, weaker for rounded blades, thinner at wider apertures. A lamp is clipped in the raw file, so its recorded light is far less than it was. At 100% the spikes carry the light a typical lamp (50,000 cd/m2) really had, estimated from the photograph's f-number, shutter speed and ISO: those set the scene luminance at which the sensor clips. Higher values brighten and lengthen the stars, lower values weaken them, 0% turns them off. Without exposure metadata the stars are scaled to stay visible a short way from a small lamp. Stars fade as a light goes out of focus. With Physical diffraction stars on, 100% is the iris's strength for the recorded, clipped light. A round iris or a mirror lens has none."},
     {"distortionGain", "Distortion", &LensSimulation::distortionGain, 0, 200, 0, " %", "Bend straight lines as the traced lens does: outward toward the corners for pincushion, inward for barrel distortion. 100% is the real lens, 0% keeps lines straight, higher values bend them more. The picture is scaled so the frame stays filled."},
     {"chromaticGain", "Lateral colour", &LensSimulation::chromaticGain, 0, 200, 0, " %", "Shift red and blue against green toward the corners, as the traced lens does: colour fringes along edges far from the centre. 100% is the real lens, 0% turns it off, higher values widen the fringes."},
     {"glareGain", "Lens bloom", &LensSimulation::glareGain, 0, 200, 0, " %", "Spread a share of the light over the frame as veiling glare from reflections between the lens surfaces, before the light reaches the film. It lifts the shadows and lowers contrast, most around bright areas; uncoated lenses show more of it. 100% is the estimate for this lens, 0% turns it off. Separate from the film's Bloom and Glow."},

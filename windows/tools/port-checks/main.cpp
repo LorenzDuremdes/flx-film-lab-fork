@@ -255,6 +255,23 @@ void instantChecks(PackLibrary &packs)
                   a.spikes[0].y == p.spikes[0].y && longer.setup.lensDiffraction.spikes[0].w > a.spikes[0].w * 2,
               "adaptive diffraction stars add highlight light beyond the physical iris: x" +
                   std::to_string(a.spikes[0].w + 1));
+        {
+            // With the exposure in the metadata, 100% carries a typical
+            // lamp's real light: f/2.8, 1/80 s, ISO 800 clips at about 94
+            // cd/m^2, so the lamp lay about 530x above it.
+            Recipe exposed = night;
+            exposed.lens.starGain = 100;
+            exposed.lens.advancedHighlights = true;
+            exposed.lens.boost = 0;
+            exposed.lens.photoFNumber = 2.8;
+            exposed.lens.photoShutter = 1.0 / 80;
+            exposed.lens.photoIso = 800;
+            const double clip = lensClipLuminance(2.8, 1.0 / 80, 800);
+            const BuiltSetup physicalScale = builder.build(exposed, 0, 3000, 2400);
+            const float x = physicalScale.setup.lensDiffraction.spikes[0].w + 1;
+            check(std::abs(clip - 94.08) < 0.1 && std::abs(x - lensLampLuminance / clip) < 1,
+                  "diffraction stars from the exposure carry a typical lamp's light: x" + std::to_string(x));
+        }
         night.lens.wholeImage = false;
         const BuiltSetup bokehOnly = builder.build(night, 0, 3000, 2400);
         check(!bokehOnly.setup.lensDiffractionActive && !bokehOnly.setup.lensCharacterActive &&

@@ -254,6 +254,9 @@ try
     m_fileName = QFileInfo(path).fileName().toStdString();
     m_focal35 = picture.mosaic.photo.focalLength35 > 0 ? double(picture.mosaic.photo.focalLength35)
               : picture.mosaic.cropFactor > 0 ? double(picture.mosaic.focalLength * picture.mosaic.cropFactor) : 0;
+    m_shutter = picture.mosaic.photo.shutter;
+    m_iso = picture.mosaic.exposure.iso;
+    m_fNumber = picture.mosaic.photo.aperture;
     m_exposureReading.reset();
     m_printReading.reset();
     m_meteredArea.reset();
@@ -303,6 +306,9 @@ std::pair<Recipe, Metered> RenderEngine::resolve(const Recipe &recipe, const std
         metered.exposureEV = working.exposureEV;
     }
     working.lens.photoFocal35 = m_focal35;
+    working.lens.photoShutter = m_shutter;
+    working.lens.photoIso = m_iso;
+    working.lens.photoFNumber = m_fNumber;
     // Measured in advanced mode too: the advanced sliders' defaults are what
     // the simple boost would do to this picture.
     if (working.lens.active()) {
