@@ -105,7 +105,12 @@ class OpticsChecks(unittest.TestCase):
         profiles = {k: json.loads((root/(k+'.flxpsf')).read_bytes()) for k in menu}
         for key, p in profiles.items():
             # Real lenses name their release year; look models what they are based on.
-            self.assertRegex(p['description'], r'^Based on ' if key.startswith('art-') else r'^Released (1[89]|20)[0-9][0-9]\b', key)
+            if key.startswith('art-'):
+                self.assertRegex(p['description'], r'^Based on ', key)
+            else:
+                self.assertRegex(p['name'], r' \((1[89]|20)[0-9][0-9]\)$', key)
+                self.assertRegex(p['description'], r'^A lens of (1[89]|20)[0-9][0-9] .*Known', key)
+                self.assertIn(p['description'][10:14], p['name'], key)
 
         def spot(key, field=0, signed=-1, aperture=0, focus=0, wave=1):
             p = profiles[key]
