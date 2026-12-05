@@ -301,7 +301,9 @@ std::pair<Recipe, Metered> RenderEngine::resolve(const Recipe &recipe, const std
         metered.exposureEV = working.exposureEV;
     }
     working.lens.photoFocal35 = m_focal35;
-    if (working.lens.active() && !working.lens.advancedHighlights) {
+    // Measured in advanced mode too: the advanced sliders' defaults are what
+    // the simple boost would do to this picture.
+    if (working.lens.active()) {
         if (!m_lensLight || m_lensLight->first != geometry) {
             const Dump &area = meteredArea(geometry);
             m_lensLight.emplace(geometry, measureLensSceneLight(area.floats.data(),

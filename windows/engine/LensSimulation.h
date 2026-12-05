@@ -155,7 +155,7 @@ inline constexpr LensControl lensControls[] = {
     {"amount", "Blur strength", &LensSimulation::amount, 0, 100, 0, " %", "Scale the spread of out-of-focus light. At zero no blur is applied."},
     {"highlightBoost", "Highlight boost", &LensSimulation::highlightBoost, 0, 400, 0, " %", "Brighten the brightest parts of this picture before the lens spreads their light, so small lights turn into luminous bokeh. The threshold and strength adapt to the picture: 100 % lifts its brightest highlights to stand well clear of the middle tones. Turn on Advanced highlight controls for exact EV, threshold and knee."},
     {"boost", "Boost highlights (EV)", &LensSimulation::boost, 0, 4, 2, " EV", "Brighten highlights before the lens spreads their light. One EV doubles the light above the soft transition."},
-    {"radius", "Maximum radius", &LensSimulation::radius, 0, 3, 2, " %", "Limit the blur radius as a percentage of the long image edge at full strength."},
+    {"radius", "Maximum radius", &LensSimulation::radius, 0, 12, 2, " %", "Limit the blur radius as a percentage of the long image edge at full strength."},
     {"cx", "Focus X", &LensSimulation::cx, 0, 100, 1, " %", nullptr},
     {"cy", "Focus Y", &LensSimulation::cy, 0, 100, 1, " %", nullptr},
     {"size", "Focus radius", &LensSimulation::size, 0.5, 120, 1, " %", "Set the size of the sharp region. Drag its outline on the picture to resize both axes together."},
