@@ -104,9 +104,12 @@ struct LensSimulation {
     // minimumHighlightStops to the median: only light that clearly stands out
     // is lifted, so a flat frame or a night sky stays as it is and only its
     // lamps glow. At 100 % the selected highlights are lifted
-    // until they sit about four stops above the median, the way small light
-    // sources stand out in a real scene, by at least a quarter and at most
-    // three stops. A frame that already has that contrast still gets the
+    // until they sit about three stops above the median, by at least a
+    // quarter and at most three stops. Three stops is calibrated against DxO
+    // Analog Efex's Boost Highlights at 100 %: the film and print curves that
+    // follow the lens raise local contrast by about 1.5x (log-log), so a
+    // fourth stop made small specular points far brighter than there.
+    // A frame that already has that contrast still gets the
     // minimum lift. Other percentages scale that lift, up to 4 EV.
     // Without a measurement 100 % is +1 EV above the default transition.
     double boostEV() const {
@@ -122,7 +125,7 @@ struct LensSimulation {
     }
     double kneeEV() const { return advancedHighlights ? knee : defaultKnee; }
     double boostSaturation() const { return advancedHighlights ? saturation : 100; }
-    static constexpr double defaultThreshold = -0.5, defaultKnee = 1, targetHeadroom = 4, minimumHighlightStops = 2;
+    static constexpr double defaultThreshold = -0.5, defaultKnee = 1, targetHeadroom = 3, minimumHighlightStops = 2;
     // The renderer and older sidecars encode whole-image coverage as mode 2.
     int renderMode() const { return wholeImage ? 2 : mode; }
     // With an optical profile, Entire image keeps the focus mask: the sharp
