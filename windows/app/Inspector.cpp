@@ -354,7 +354,7 @@ void Inspector::buildLens()
         const auto *p = selected();
         picker->setCurrent(p ? id : QString());
         static const QHash<QString, QString> origin = {
-            {"measured", "Measured physical lens profile"}, {"patent-simulation", "Patent-derived optical simulation"},
+            {"measured", "Measured physical lens profile"}, {"patent-simulation", "Patent-derived optical design"},
             {"generic-design", "Generic optical design family"}, {"artistic", "Artistically inspired approximation"}
         };
         info->setText(p ? origin.value(p->category) + " · " + p->attribution : id.isEmpty() ?
