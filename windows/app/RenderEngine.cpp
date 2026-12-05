@@ -258,6 +258,9 @@ try
     m_iso = picture.mosaic.exposure.iso;
     m_fNumber = picture.mosaic.photo.aperture;
     m_widest = picture.mosaic.photo.widestAperture;
+    // the full frame's long edge, which the preview is a reduced copy of
+    m_fullLongEdge = std::max(picture.mosaic.cropWidth > 0 ? picture.mosaic.cropWidth : picture.mosaic.width,
+                              picture.mosaic.cropHeight > 0 ? picture.mosaic.cropHeight : picture.mosaic.height);
     m_sensorDiagonal = m_focal35 > 0 && picture.mosaic.focalLength > 0
         ? std::hypot(36.0, 24.0) * double(picture.mosaic.focalLength) / m_focal35 : 0;
     m_exposureReading.reset();
@@ -373,6 +376,10 @@ BuiltSetup RenderEngine::setupFor(const Recipe &resolved, int width, int height,
     // The export and the 100% loupe gather bokeh with many more taps for
     // crisp edges; the interactive preview stays light while editing.
     built.setup.lens.shading.y = finalQuality ? 1.0f : 0.0f;
+    // The preview takes the profile bokeh's ray and prefilter choices at the
+    // full frame's scale, so it shows what the export will.
+    built.setup.lens.shading.z = !finalQuality && m_fullLongEdge > 0
+        ? float(std::max(1.0, m_fullLongEdge / double(std::max(width, height)))) : 1.0f;
     // the effects' sizes follow the frame, so the preview blooms as the export does
     built.setup.effects = effectsFor(resolved.effects, std::max(width, height));
     built.setup.fileSeed = fnv1a(fileName);

@@ -539,6 +539,13 @@ BuiltSetup SetupBuilder::build(const Recipe &recipe, float exposureEV, int width
             s.lens.field = {}; // aberrations follow the traced profile
             s.lens.character.x = float(l.characterGain(&LensSimulation::offAxisGain));
             s.lens.character.y = float(bokeh);
+            // The in-focus PSF's scale. A lens scaled to another format keeps
+            // its aberrations relative to the frame; only defocus blur grows
+            // with the format. A longer focal length than the design's
+            // (same frame) enlarges aberrations in proportion, defocus by its
+            // square. Blur strength and Max radius shape the defocus only.
+            s.lens.character.z = float(s.atlas->supportPerDiagonal * std::hypot(double(width), double(height)) *
+                                       lensSharpScale(l, s.atlas->diagonalMm, s.atlas->focalLengthMm));
             // Bokeh only leaves the sharp area as it was: only the blur
             // outside it. The lens's other characteristics (vignetting,
             // distortion, lateral colour, bloom, cast, diffraction and its

@@ -145,24 +145,48 @@ vec3 profileRadiance(vec2 pixel,vec2 radial,float fieldRadius,float focusWeight,
     // rendering: the sharp area keeps the PSF at its physical size.
     // aperture.x carries the Bokeh gain; take it out, then above 100% grow
     // only the defocus part.
-    float radius=u.aperture.x/bokeh*mix(1.0,max(bokeh,1.0),clamp(focusWeight,0.0,1.0));
+    // The PSF's extent is its aberrations plus the blur defocus adds. A
+    // lens scaled to a larger format (Lens format) has the same aberrations
+    // relative to the frame, while its defocus blur grows with the format:
+    // aperture.x carries that growth, character.z the in-focus scale. The
+    // aberration part is the support at zero defocus, the rest is defocus;
+    // they add in quadrature. So an 8x10 lens is as sharp in focus as the
+    // design and only its out-of-focus blur is larger.
+    vec3 d0=bracket(1+header.x,header.y,0.0);
+    ivec4 cells0=ivec4(int(f.x)*header.y+int(d0.x),int(f.x)*header.y+int(d0.y),
+                       int(f.y)*header.y+int(d0.x),int(f.y)*header.y+int(d0.y));
+    vec4 weights0=vec4((1.0-f.z)*(1.0-d0.z),(1.0-f.z)*d0.z,f.z*(1.0-d0.z),f.z*d0.z);
+    float support0=cellSupport(bounds+cells0+int(az.x)*header.x*header.y,weights0);
+    if (angles>1) support0=mix(support0,cellSupport(bounds+cells0+int(az.y)*header.x*header.y,weights0),az.z);
+    float defocusScale=u.aperture.x/bokeh*mix(1.0,max(bokeh,1.0),clamp(focusWeight,0.0,1.0));
+    float sharpScale=u.character.z>0.0 ? u.character.z : u.aperture.x/bokeh;
+    float aberration=min(support0,support);
+    float defocusPart=sqrt(max(support*support-aberration*aberration,0.0));
+    float extent=length(vec2(sharpScale*aberration,defocusScale*defocusPart));
+    float radius=support>0.000001 ? extent/support : defocusScale;
     // Export and the 100% loupe read every traced ray. The preview reads
     // every second (or fourth, of 128) pair of antipodal rays: the pairs run
     // outward over equal areas of the pupil, so a stride still covers it
     // evenly. Fewer rays sit further apart, so they read a coarser mip level.
     int stride=u.shading.y > 0.5 ? 1 : (header.w >= 128 ? 4 : (header.w >= 64 ? 2 : 1));
-    // A disc whose rays would lie more than 16 px apart reads every ray in
-    // the preview too: sparse rays drew the pupil's sampling spiral.
-    if (radius*support*max(stretch,1.0/stretch)/(4.0*sqrt(float(header.w/stride)/64.0)) > 16.0) stride=1;
+    // The preview is a reduced copy of the frame (shading.z = full size /
+    // render size, 1 for export and loupe). Both decisions below are taken in
+    // full-size pixels, so the preview picks the same rays and the same
+    // relative prefilter as the export and shows the same bokeh, only smaller.
+    float toFull=max(u.shading.z,1.0);
+    // A disc whose rays would lie more than 16 px apart (at full size) reads
+    // every ray in the preview too: sparse rays drew the pupil's sampling spiral.
+    if (toFull*radius*support*max(stretch,1.0/stretch)/(4.0*sqrt(float(header.w/stride)/64.0)) > 16.0) stride=1;
     float used=float(header.w/stride);
     float spacing=4.0*sqrt(used/64.0);
     float lod=log2(max(radius*support*max(stretch,1.0/stretch)/spacing,1.0));
     // A profile has a fixed set of rays (96 to 128 per colour) laid out on a
     // golden-angle spiral over the pupil. In a very large disc they lie tens
     // of pixels apart, and a prefilter as wide as their spacing still showed
-    // the spiral as a pinwheel. Beyond 8 px apart, widen it up to about three times the
+    // the spiral as a pinwheel. Beyond 8 px apart (at full size), widen it up to about three times the
     // spacing so the rays merge; smaller discs keep their crisp edge.
-    lod=clamp(lod+clamp((lod-3.0)*0.75,0.0,1.5),0.0,7.0);
+    float fullLod=lod+log2(toFull);
+    lod=clamp(lod+clamp((fullLod-3.0)*0.75,0.0,1.5),0.0,7.0);
     vec3 sum=vec3(0),mass=vec3(0),seen=vec3(0);
     float reachScale=lookFocus/max(support*max(stretch,1.0/stretch),0.000001);
     // A cylindrical pupil is fixed to the sensor even as field azimuth changes.

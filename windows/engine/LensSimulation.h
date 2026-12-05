@@ -360,6 +360,15 @@ inline double lensBlurScale(const LensSimulation &l, double designDiagonalMm, do
     if (sampledMaxF > 0 && l.apertureF > sampledMaxF) scale *= sampledMaxF / l.apertureF;
     return scale;
 }
+// The in-focus (aberration) scale of the profile relative to its design:
+// independent of Lens format, which scales the whole lens with the frame,
+// and linear in the photo's focal length against the design's.
+inline double lensSharpScale(const LensSimulation &l, double designDiagonalMm, double designFocalMm)
+{
+    if (designDiagonalMm <= 0 || l.photoFocal35 <= 0 || designFocalMm <= 0) return 1;
+    const double design35 = designFocalMm * std::hypot(36.0, 24.0) / designDiagonalMm;
+    return l.photoFocal35 / design35;
+}
 // The diagonal of the frame the lens is used on, mm: the chosen format, the
 // profile's own, or the film's frame.
 inline double lensFormatDiagonal(const LensSimulation &l, double designDiagonalMm, double frameLong, double frameShort)

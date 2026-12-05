@@ -33,8 +33,8 @@ struct LensBlock {
     Vec4 field;       // cat-eye, swirl, field curvature, spherical aberration
     Vec4 light;       // boost EV, linear knee bounds, saturation
     Vec4 effects;     // diffusion, profile taps, signed defocus, pupil shading
-    Vec4 shading;     // x: vignetting exponent on the profile's relative illumination, y: 1 for final quality (export, loupe), 0 for the light preview
-    Vec4 character;   // x: off-axis gain (scales the field position the PSF is read at), y: Bokeh gain
+    Vec4 shading;     // x: vignetting exponent on the profile's relative illumination, y: 1 for final quality (export, loupe), 0 for the light preview; z: full frame size / render size (1 at full size)
+    Vec4 character;   // x: off-axis gain (scales the field position the PSF is read at), y: Bokeh gain, z: in-focus PSF px per support unit (format-independent)
 };
 // Diffraction at the iris (lens_diffraction.comp, Diffraction.h).
 struct LensDiffractionBlock {

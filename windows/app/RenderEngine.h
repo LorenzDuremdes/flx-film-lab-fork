@@ -183,7 +183,7 @@ private:
     PartRenderer m_loupe;
     std::string m_fileName;             // the grain's seed
     double m_focal35 = 0;
-    double m_shutter = 0, m_iso = 0, m_fNumber = 0, m_widest = 0, m_sensorDiagonal = 0; // the picture's exposure, 0 where unknown               // the picture's focal length in 35 mm terms, 0 if unknown
+    double m_shutter = 0, m_iso = 0, m_fNumber = 0, m_widest = 0, m_sensorDiagonal = 0, m_fullLongEdge = 0; // the picture's exposure, 0 where unknown               // the picture's focal length in 35 mm terms, 0 if unknown
     int m_sourceID = 0;
 
     struct MeteredArea {
