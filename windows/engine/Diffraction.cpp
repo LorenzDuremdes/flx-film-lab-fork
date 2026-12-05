@@ -130,8 +130,12 @@ DiffractionKernel compute(int blades, double curvature, double rotation, double 
         int fits = 0;
         for (double r = 30; r <= 58; r += 1) { fit += line(r) * r * r; ++fits; }
         fit /= fits;
-        constexpr int bands = 24;
-        const double lo = 1.5, hi = 600;
+        // 34 bands, each 1.28x wider than the last, from 1.5 to about 7000
+        // lambda N: far enough that a lamp's stars reach a tenth of the half
+        // diagonal even on large formats, where lambda N is a fraction of a
+        // pixel.
+        constexpr int bands = 34;
+        const double lo = 1.5, hi = 1.5 * std::pow(400.0, 34.0 / 24.0);
         for (int b = 0; b < bands; ++b) {
             const double a = lo * std::pow(hi / lo, double(b) / bands), e = lo * std::pow(hi / lo, double(b + 1) / bands);
             double energy = 0, moment = 0;

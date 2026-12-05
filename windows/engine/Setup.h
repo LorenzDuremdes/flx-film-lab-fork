@@ -43,7 +43,7 @@ struct LensDiffractionBlock {
     Vec4 frame;       // whole frame size, tile origin
     Vec4 counts;      // rings, spike bands, spike directions
     Vec4 rings[12];   // radius in lambda N, energy
-    Vec4 spikes[24];  // radius in lambda N, energy per direction, band width
+    Vec4 spikes[34];  // radius in lambda N, energy per direction, band width, extra on highlights
 };
 // The image-plane character of a real lens, after its blur and before the
 // film: distortion and lateral colour as a warp, veiling glare, colour cast.

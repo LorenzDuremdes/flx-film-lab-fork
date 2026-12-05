@@ -127,7 +127,7 @@ void fillLensDiffraction(RenderSetup &s, const LensSimulation &l, const PsfSlice
         // are too faint to see, and a longer reach made the loupe's tiles
         // too large.
         const double halfDiagonal = diagonalPx / 2;
-        while (bands < 24 && size_t(bands) < k.spikes.size() &&
+        while (bands < 34 && size_t(bands) < k.spikes.size() &&
                (k.spikes[bands].radius + k.spikeWidths[bands]) * unit <= lensStarReach * halfDiagonal)
             ++bands;
         starScale = stars;

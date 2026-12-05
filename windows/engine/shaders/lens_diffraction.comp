@@ -14,7 +14,7 @@ layout(std140, binding=2) uniform Diffraction {
     vec4 frame;    // whole frame size, tile origin
     vec4 counts;   // rings, spike bands, spike directions, all spike energy
     vec4 rings[12];  // radius in lambda N, energy
-    vec4 spikes[24]; // radius in lambda N, energy per direction, band width in lambda N, extra on highlights
+    vec4 spikes[34]; // radius in lambda N, energy per direction, band width in lambda N, extra on highlights
 } u;
 layout(binding=3) uniform sampler2D level1;
 layout(binding=4) uniform sampler2D level2;
