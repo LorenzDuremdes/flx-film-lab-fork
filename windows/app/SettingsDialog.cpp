@@ -258,7 +258,7 @@ QWidget *SettingsDialog::buildGeneral()
     comment->addRow(QStringLiteral("Film profile"), m_commentFilm);
     comment->addRow(QStringLiteral("Paper or print film"), m_commentPaper);
     comment->addRow(QStringLiteral("Camera filter"), m_commentFilter);
-    comment->addRow(QStringLiteral("Lens simulation"), m_commentLens);
+    comment->addRow(QStringLiteral("Lens"), m_commentLens);
     comment->addUnder(explanation(QStringLiteral(
         "What an exported picture's EXIF comment says, and its description where the camera left none, and an "
         "exported clip's description. A slide and an instant print, seen as they are, name no paper. With none on, "
