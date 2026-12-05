@@ -277,12 +277,24 @@ void main() {
         opticalWeight *= 1.0 - smoothstep(1.0-feather,1.0+feather,r*(1.0+feather));
         float weight = limit*limit * opticalWeight;
         vec2 offset = pupil * vec2(squeeze,1.0/squeeze);
-        float radialPos = dot(offset,radial);
-        float tangentialPos = dot(offset,tangent);
+        // The cat-eye and the radial squeeze belong to the light's source,
+        // not to this pixel (see profileRadiance): orient them by the field
+        // position of the point this tap reads, or a large disc near the
+        // centre twists into a pinwheel.
+        vec2 srcRadial = radial, srcTangent = tangent;
+        float srcField = fieldRadius;
+        vec2 source = pixel + radius*offset - 0.5*u.frame.xy;
+        if (dot(source,source) > 1.0) {
+            srcRadial = normalize(source);
+            srcTangent = vec2(-srcRadial.y, srcRadial.x);
+            srcField = min(length(source) / (0.5*length(u.frame.xy)), 1.0);
+        }
+        float radialPos = dot(offset,srcRadial);
+        float tangentialPos = dot(offset,srcTangent);
         if (u.field.x > 0.0)
-            weight *= 1.0 - smoothstep(1.0,1.04,length(aperturePoint + radial*(0.8*u.field.x*fieldRadius)));
-        offset = radial*radialPos*(1.0-0.8*u.field.y*fieldRadius)
-                 + tangent*tangentialPos;
+            weight *= 1.0 - smoothstep(1.0,1.04,length(aperturePoint + srcRadial*(0.8*u.field.x*srcField)));
+        offset = srcRadial*radialPos*(1.0-0.8*u.field.y*srcField)
+                 + srcTangent*tangentialPos;
         vec2 at = pixel + radius*offset;
         vec4 tap = sampleLevel(lo, at);
         if (blend > 0.0001) tap = mix(tap,sampleLevel(hi,at),blend);
