@@ -827,11 +827,15 @@ QString Inspector::lensNote(double LensSimulation::*member, const PsfInfo &profi
         if (nu >= 2000)
             return QStringLiteral("Sharpness in focus (centre, f/%1): MTF50 beyond 2000 lp/mm.").arg(num(l.apertureF, 3));
         const double shortSide = std::min(frameLong, frameShort) * formatDiagonal / std::hypot(frameLong, frameShort);
-        QString text = QStringLiteral("Sharpness in focus (centre, f/%1%2): MTF50 at %3 lp/mm, %4 line pairs per "
+        // rough bands in line pairs per picture height (README, Sharpness of the lens in focus)
+        const double perHeight = nu * shortSide;
+        const QString verdict = perHeight < 300 ? QStringLiteral("soft") : perHeight < 700 ? QStringLiteral("moderately sharp")
+                              : perHeight < 1200 ? QStringLiteral("sharp") : QStringLiteral("very sharp");
+        QString text = QStringLiteral("Sharpness in focus (centre, f/%1%2): %3. MTF50 at %4 lp/mm, %5 line pairs per "
                                       "picture height.")
                            .arg(num(l.apertureF, 3))
                            .arg(diffraction ? QStringLiteral(", with diffraction") : QString())
-                           .arg(num(nu, 3)).arg(num(nu * shortSide, 3));
+                           .arg(verdict).arg(num(nu, 3)).arg(num(perHeight, 3));
         // how far to trust the number
         if (profile.category == QStringLiteral("patent-simulation"))
             text += QStringLiteral(" An estimate from the patent design: production lenses are usually softer.");

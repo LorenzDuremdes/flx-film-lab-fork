@@ -85,31 +85,36 @@ At the top of the panel, **Amount** and one gain per characteristic, each from 0
 
 A characteristic a profile has no data for is greyed out.
 
-### Sharpness: lens, film and sensor
+### Sharpness of the lens in focus
 
-The line under the lens description gives the **lens's** sharpness in focus, as MTF50: the spatial frequency at which the lens still passes half the contrast. What a picture finally resolves depends on every stage in the chain, and the stages multiply:
+The focus area is meant to be sharp, and how sharp is the lens's own character: an Otus renders it crisply, a Varisoft at its softest ring setting puts a glow around it. The line under the lens description says how sharp this lens is in focus, at the centre, at the current aperture (and soft-focus position). It is about the lens alone: film, grain and the camera that took the photograph are not part of it.
 
-```
-MTF_system(ν) = MTF_lens(ν) · MTF_film or sensor(ν) · MTF_print or screen(ν)
-```
+**What the number means.** MTF50 is the finest pattern of lines the lens still renders at half its contrast. It is given two ways:
+- in line pairs per mm (lp/mm) on the chosen format, to compare lenses on the same format;
+- in line pairs per picture height, to compare pictures across formats.
 
-**Lens.** Two parts, both in the line:
-- *Aberrations* (the traced spot) scale with the format: Lens format enlarges the whole lens with the frame, so in mm its spot grows and its MTF50 in lp/mm falls, while in line pairs per picture height it stays the same.
-- *Diffraction* (with Entire image and Diffraction on) depends only on the f-number and the wavelength: the Airy disc, 2.44·λ·N across, is as many µm on 8x10 as on 35 mm, so relative to the frame it is far smaller on a large format. That is why large-format lenses stop down to f/64: f/64 on 8x10 is about as sharp per picture height as f/8 to f/11 on 35 mm.
+**What counts as sharp.** A rough guide in line pairs per picture height (the same scale for every format), with the matching lp/mm on 35 mm:
 
-So lp/mm compares lenses on the same format; line pairs per picture height compare pictures across formats.
+| Line pairs per picture height | lp/mm on 35 mm | Looks |
+| --- | --- | --- |
+| under 300 | under 12 | soft: a glow or haze over fine detail, as with soft-focus lenses |
+| 300 – 700 | 12 – 30 | moderately sharp: fine for portraits and prints up to A4, soft at 100% |
+| 700 – 1,200 | 30 – 50 | sharp: crisp detail in a large print |
+| over 1,200 | over 50 | very sharp: detail holds at 100% on a 24 MP file |
 
-**Sensor.** A sensor's limit can be given in lp/mm from its pixel pitch p: the Nyquist frequency, 1 / (2p). For a 24 MP full-frame sensor (p ≈ 6 µm) that is about 83 lp/mm, or about 2,000 line pairs per picture height. A Bayer mosaic and an anti-aliasing filter lower the contrast well before Nyquist. FLX starts from the demosaiced RAW, so the sensor's own sharpness is already in the picture and is not added again.
+These bands are a rule of thumb, not a standard.
 
-**Film.** Film has an MTF as well, published on most datasheets as response against cycles per mm. FLX models what shapes it: light scattered inside the emulsion (Scatter) and reflected back from the base (Halation), which lower contrast at fine detail, and the DIR couplers' edge effects, which raise it at medium frequencies. **Grain** is noise rather than a loss of resolution: it does not lower the MTF, but it hides fine detail of low contrast. A single lp/mm for film can be read off its MTF curve, but it depends on the exposure and development; FLX does not show one yet.
+**What it depends on.**
+- *Aberrations* (the traced spot): Lens format scales the whole lens with the frame, so the spot keeps its size relative to the picture. lp/mm falls on a larger format; line pairs per picture height stay the same. Stopping down usually reduces aberrations, the soft-focus ring adds them.
+- *Diffraction* (with Entire image and Diffraction on): depends only on the f-number and the wavelength. The Airy disc, 2.44·λ·N across, is as many µm on 8x10 as on 35 mm, so relative to the picture it is far smaller on a large format. That is why large-format lenses stop down to f/64: f/64 on 8x10 is about as sharp per picture height as f/8 to f/11 on 35 mm.
 
-**How accurate these numbers are.**
-- *Diffraction* is exact physics.
-- *Lens* values come from the patent design with ideal glass and perfect assembly; production lenses (tolerances, decentring, coatings) are usually softer, and 64 to 128 traced rays per point make the high-frequency MTF coarse. Read the line as what the design can reach, not as a laboratory measurement.
-- *Sensor*: Nyquist is exact from the pixel pitch; the real MTF50 after the anti-aliasing filter and demosaicing is usually 50 to 70% of Nyquist, a rule of thumb rather than a per-camera measurement.
-- *Film*: only from the datasheet's MTF curve, which depends on exposure and development, so any single value is an estimate.
+The line combines the two as MTF_lens = MTF_aberrations · MTF_diffraction, averaged over eight directions of the traced in-focus spot in green.
 
-**Print and screen.** The output size and the viewing distance decide which frequencies are visible at all; the loupe at 100% shows the file's own pixels.
+**How far to trust it.** The line says so itself:
+- Patent lenses: an estimate from the patent design, with ideal glass and perfect assembly. Production lenses are usually softer; the absolute value may be off by roughly 20–30%, but comparisons between lenses and apertures hold.
+- Otus: an idealized model, since no prescription is public.
+- Petzval, Trioplan and Anamorphic: look models, not real lenses' values.
+- Diffraction is exact physics.
 
 ### Diffraction stars in detail
 
