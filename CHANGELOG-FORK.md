@@ -1,5 +1,15 @@
 # Windows DNG fork changelog
 
+## Windows Stills lens simulation test build (unreleased)
+
+- **Profile aperture** starts at the photograph's f-number from its metadata, within the profile's range. Without one it opens at the widest aperture of the lens the profile represents. Profile aperture now reaches further on larger formats, about f/54 on 8x10. Beyond the profile's sampled f-numbers, the blur keeps the shape of the largest one and shrinks as 1/N.
+- **Lens format** follows the film format under Film & Paper by default (35 mm, 120 as 6x9, or an instant film's frame). You can choose a format from 110 up to 8x10 inch, or the profile's own design format. The lens is scaled so the picture keeps its framing, so at the same f-number a larger format blurs more.
+- With an optical profile the blur is physical by default: the lens, aperture, format and focus distance set it, limited to 12% of the long edge. **Blur strength** and **Maximum radius** move behind **Advanced blur controls**. Edits made before this change open in advanced mode on the profile's own format, so they look as before.
+- The blur follows the photograph's focal length from its metadata. At the same f-number and distance, blur relative to the frame goes with the square of the focal length, so a 50 mm photograph is no longer blurred as if it were taken with the 135 mm the profile was designed for.
+- **Vignetting** darkens the frame toward the corners as the profile predicts at each aperture. It starts at 100% for a new profile choice and 0% for older edits. While Vignetting is on, Pupil shading no longer counts the pupil clipping a second time. Ultra-fast Vintage no longer starts at 85% Pupil shading.
+- **Less halo** around the focus mask. The sharp subject is no longer gathered into the blurred surroundings, so bright edges stay clean. The preview draws bokeh with fewer samples for speed, and export and the 100% loupe use full quality. The bokeh radius now accounts for the soft edge. Help texts on the lens sliders are longer.
+- **Lens simulation in the export comment.** Exported pictures name the lens simulation next to the film and paper: the profile or Custom Lens, f-number, focus distance, format, background, coverage and highlight boost. You can switch it off under Settings, Comment in Exported Files.
+
 ## Windows Stills highlight boost (unreleased)
 
 - **Highlight boost** is now one percentage slider, on at 100% for new lens edits. It adapts to each picture: the threshold follows the brightest 0.1% of the frame, only light at least two stops above the median is lifted, and the lift depends on how far those highlights stand above the median. The EV, threshold, knee and saturation controls move under **Advanced highlight controls**. Lens presets keep your highlight boost. Existing edits open in advanced mode and render as before.

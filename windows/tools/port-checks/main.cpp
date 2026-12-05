@@ -262,6 +262,20 @@ void commentChecks(PackLibrary &packs)
               && provenance(portra, packs, "").software == "FLX Film Lab"
               && provenance(portra, packs, "2.1.0").software == "FLX Film Lab 2.1.0",
           "the film and its paper, FLX Film Lab and its version as the software: " + said(portra));
+    {
+        Recipe lensed = portra;
+        lensed.lens.enabled = true;
+        lensed.lens.profileId = "builtin:05-soft-focus";
+        lensed.lens.apertureF = 8;
+        lensed.lens.format = "8x10";
+        const std::string withLens = said(lensed);
+        check(withLens.find("; lens simulation: Soft Focus Portrait f/8, focus 1.5 m, 8x10 inch format, background -0.5, "
+                            "bokeh only, highlight boost 100%") != std::string::npos,
+              "the lens simulation is named in the comment: " + withLens);
+        ExportComment noLens;
+        noLens.lens = false;
+        check(said(lensed, noLens).find("lens simulation") == std::string::npos, "and left out when switched off");
+    }
     Recipe slide;
     slide.filmStock = "fujifilm_provia_100f";
     slide.printStock = "kodak_portra_endura";

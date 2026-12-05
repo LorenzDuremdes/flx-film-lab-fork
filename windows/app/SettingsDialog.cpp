@@ -248,15 +248,17 @@ QWidget *SettingsDialog::buildGeneral()
     m_commentFilm = new Switch;
     m_commentPaper = new Switch;
     m_commentFilter = new Switch;
-    for (Switch *s : {m_commentEditedWith, m_commentFilm, m_commentPaper, m_commentFilter})
+    m_commentLens = new Switch;
+    for (Switch *s : {m_commentEditedWith, m_commentFilm, m_commentPaper, m_commentFilter, m_commentLens})
         connect(s, &QAbstractButton::clicked, this, [this] {
             chooseExportComment({m_commentEditedWith->isChecked(), m_commentFilm->isChecked(),
-                                 m_commentPaper->isChecked(), m_commentFilter->isChecked()});
+                                 m_commentPaper->isChecked(), m_commentFilter->isChecked(), m_commentLens->isChecked()});
         });
     comment->addRow(QStringLiteral("Edited with FLX Film Lab"), m_commentEditedWith);
     comment->addRow(QStringLiteral("Film profile"), m_commentFilm);
     comment->addRow(QStringLiteral("Paper or print film"), m_commentPaper);
     comment->addRow(QStringLiteral("Camera filter"), m_commentFilter);
+    comment->addRow(QStringLiteral("Lens simulation"), m_commentLens);
     comment->addUnder(explanation(QStringLiteral(
         "What an exported picture's EXIF comment says, and its description where the camera left none, and an "
         "exported clip's description. A slide and an instant print, seen as they are, name no paper. With none on, "
@@ -582,6 +584,7 @@ void SettingsDialog::refresh()
     m_commentFilm->setChecked(comment.film);
     m_commentPaper->setChecked(comment.paper);
     m_commentFilter->setChecked(comment.filter);
+    m_commentLens->setChecked(comment.lens);
     m_commentExample->setText(commentExampleText());
     m_monitor->setText(monitorText());
 
