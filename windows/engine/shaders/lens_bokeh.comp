@@ -153,7 +153,13 @@ vec3 profileRadiance(vec2 pixel,vec2 radial,float fieldRadius,float focusWeight,
     int stride=u.shading.y > 0.5 ? 1 : (header.w >= 128 ? 4 : (header.w >= 64 ? 2 : 1));
     float used=float(header.w/stride);
     float spacing=4.0*sqrt(used/64.0);
-    float lod=clamp(log2(max(radius*support*max(stretch,1.0/stretch)/spacing,1.0)),0.0,7.0);
+    float lod=log2(max(radius*support*max(stretch,1.0/stretch)/spacing,1.0));
+    // A profile has a fixed set of rays (96 to 128 per colour) laid out on a
+    // golden-angle spiral over the pupil. In a very large disc they lie tens
+    // of pixels apart, and a prefilter as wide as their spacing still showed
+    // the spiral as a pinwheel. Beyond 8 px apart, widen it up to twice the
+    // spacing so the rays merge; smaller discs keep their crisp edge.
+    lod=clamp(lod+clamp((lod-3.0)*0.5,0.0,1.0),0.0,7.0);
     vec3 sum=vec3(0),mass=vec3(0),seen=vec3(0);
     float reachScale=lookFocus/max(support*max(stretch,1.0/stretch),0.000001);
     // A cylindrical pupil is fixed to the sensor even as field azimuth changes.
@@ -171,18 +177,6 @@ vec3 profileRadiance(vec2 pixel,vec2 radial,float fieldRadius,float focusWeight,
             vec2 q=ray.xy/ray.z;
             vec2 delta=(basis*q.x+tangent*q.y)*vec2(stretch,1.0/stretch);
             delta=turn(delta,u.aperture.w);
-            // The PSF belongs to the light's source, not to this pixel: a
-            // gather oriented by this pixel's azimuth twists each disc into a
-            // pinwheel once the blur is large next to its distance from the
-            // centre. Orient each ray by the azimuth of the point it reads
-            // from (one fixed-point step).
-            if (atlas.node[1].z <= 0.5) {
-                vec2 source=pixel-radius*delta-0.5*u.frame.xy;
-                if (dot(source,source) > 1.0) {
-                    vec2 b=normalize(source);
-                    delta=turn((b*q.x+vec2(-b.y,b.x)*q.y)*vec2(stretch,1.0/stretch),u.aperture.w);
-                }
-            }
             // Do not prefilter the sharp core at the broad halo's mip level.
             float tapLod=lod;
             if (atlas.node[1].w > 0.5)
@@ -292,24 +286,12 @@ void main() {
         opticalWeight *= 1.0 - smoothstep(1.0-feather,1.0+feather,r*(1.0+feather));
         float weight = limit*limit * opticalWeight;
         vec2 offset = pupil * vec2(squeeze,1.0/squeeze);
-        // The cat-eye and the radial squeeze belong to the light's source,
-        // not to this pixel (see profileRadiance): orient them by the field
-        // position of the point this tap reads, or a large disc near the
-        // centre twists into a pinwheel.
-        vec2 srcRadial = radial, srcTangent = tangent;
-        float srcField = fieldRadius;
-        vec2 source = pixel + radius*offset - 0.5*u.frame.xy;
-        if (dot(source,source) > 1.0) {
-            srcRadial = normalize(source);
-            srcTangent = vec2(-srcRadial.y, srcRadial.x);
-            srcField = min(length(source) / (0.5*length(u.frame.xy)), 1.0);
-        }
-        float radialPos = dot(offset,srcRadial);
-        float tangentialPos = dot(offset,srcTangent);
+        float radialPos = dot(offset,radial);
+        float tangentialPos = dot(offset,tangent);
         if (u.field.x > 0.0)
-            weight *= 1.0 - smoothstep(1.0,1.04,length(aperturePoint + srcRadial*(0.8*u.field.x*srcField)));
-        offset = srcRadial*radialPos*(1.0-0.8*u.field.y*srcField)
-                 + srcTangent*tangentialPos;
+            weight *= 1.0 - smoothstep(1.0,1.04,length(aperturePoint + radial*(0.8*u.field.x*fieldRadius)));
+        offset = radial*radialPos*(1.0-0.8*u.field.y*fieldRadius)
+                 + tangent*tangentialPos;
         vec2 at = pixel + radius*offset;
         vec4 tap = sampleLevel(lo, at);
         if (blend > 0.0001) tap = mix(tap,sampleLevel(hi,at),blend);
