@@ -109,6 +109,14 @@ class OpticsChecks(unittest.TestCase):
             f[key]=value
             with self.assertRaises(ValueError):
                 pack(f)
+        for curve in ([[[1,.5],[1,.5]]],[[[1]]],[[[1,0]]],[[[1,1.2]]],[[1,.5]]):
+            f=asymmetric_fixture()
+            f['relativeIllumination']=curve
+            with self.assertRaises(ValueError):
+                pack(f)
+        f=asymmetric_fixture()
+        f['relativeIllumination']=[[[1,.5]]]
+        self.assertEqual(pack(f)['relativeIllumination'],[[[1,.5]]])
         f=asymmetric_fixture()
         f['kernels'][0]['pixels']=[-1]*9
         with self.assertRaises(ValueError):

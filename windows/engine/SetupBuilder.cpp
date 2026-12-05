@@ -356,6 +356,7 @@ BuiltSetup SetupBuilder::build(const Recipe &recipe, float exposureEV, int width
         s.atlas = psf::slice(QString::fromStdString(l.profileId), l.apertureF, l.focusMetres);
         if (s.atlas) {
             s.lens.effects = {0, float(s.atlas->taps), float(l.signedDefocus), float(l.pupilShading / 100)};
+            s.lens.shading.x = float(l.vignetting / 100);
             // Entire image keeps the focus mask with a profile: 3 or 4 tell the
             // shader to give the sharp area the in-focus PSF instead of the
             // original pixels. The procedural lens has none and keeps mode 2.

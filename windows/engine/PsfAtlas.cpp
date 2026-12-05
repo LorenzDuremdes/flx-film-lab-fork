@@ -39,7 +39,8 @@ struct Profile {
     std::vector<double> focus, aperture, azimuth, field, defocus, wave;
     int taps;
     bool sensorCoordinates, preserveCore;
-    double supportPerDiagonal, diagonalMm;
+    double supportPerDiagonal, diagonalMm, fieldDegrees;
+    std::vector<double> illumination; // optional, focus x aperture x field
     QByteArray payload;
 };
 std::vector<double> axis(const QJsonObject &o, const char *key, double lo, double hi) {
@@ -89,6 +90,24 @@ Profile parse(const QByteArray &bytes, const QString &id) {
     p.sensorCoordinates = frame == "sensor";
     require(!o.contains("preserveCore") || o.value("preserveCore").isBool(), "Invalid PSF core flag.");
     p.preserveCore = o.value("preserveCore").toBool();
+    p.fieldDegrees = o.value("fieldDegrees").toDouble();
+    if (o.contains("relativeIllumination")) {
+        const auto focusRows = o.value("relativeIllumination").toArray();
+        require(size_t(focusRows.size()) == p.focus.size(), "Invalid relative illumination.");
+        for (const auto &focusRow : focusRows) {
+            const auto apertureRows = focusRow.toArray();
+            require(size_t(apertureRows.size()) == p.aperture.size(), "Invalid relative illumination.");
+            for (const auto &fieldRow : apertureRows) {
+                const auto values = fieldRow.toArray();
+                require(size_t(values.size()) == p.field.size(), "Invalid relative illumination.");
+                for (const auto &v : values) {
+                    const double n = v.toDouble();
+                    require(v.isDouble() && n > 0 && n <= 1, "Relative illumination must lie in (0,1].");
+                    p.illumination.push_back(n);
+                }
+            }
+        }
+    }
     p.taps=o.value("taps").toInt();
     require(p.taps>0 && p.taps<=128,"Invalid number of pupil taps.");
     const size_t count=p.focus.size()*p.aperture.size()*p.azimuth.size()*p.field.size()*p.defocus.size()*p.wave.size()*p.taps;
@@ -144,6 +163,7 @@ std::shared_ptr<const PsfSlice> sample(const Profile &p,double fno,double metres
     if (na>1) for (double v:p.azimuth) data.push_back({float(v)});
     data.resize(bounds+na*nf*nd);
     const auto f=bracket(p.focus,metres), a=bracket(p.aperture,fno);
+    std::vector<double> cellMass(na*nf*nd);
     for (size_t cell=0;cell<na*nf*nd;++cell) {
         float reach=0, reachX=0, reachY=0;
         for (double lambda : {630., 550., 460.}) {
@@ -168,12 +188,53 @@ std::shared_ptr<const PsfSlice> sample(const Profile &p,double fno,double metres
                     reachY=std::max(reachY,std::abs(y));
                 }
                 data.push_back(value);
+                cellMass[cell]+=value.z/3;
             }
         }
         // For a fixed cylindrical pupil the narrow axis sets the isotropic
         // prefilter width. Using the long axis rounds off vertical ovals.
         data[bounds+cell].x=p.sensorCoordinates ? std::min(reachX,reachY) : reach;
     }
+    // Relative illumination at the focus plane, stored in each cell's .y (and
+    // the pupil clipping part of it in .z) for
+    // every defocus node so the shader reads one curve over field (and azimuth).
+    const auto focusPlane=bracket(p.defocus,0);
+    const double tanField=std::tan(p.fieldDegrees*0.0174532925199433);
+    double corner=1;
+    for (size_t az=0;az<na;++az) {
+        auto mass=[&](size_t field) {
+            const size_t row=(az*nf+field)*nd;
+            return (1-focusPlane.t)*cellMass[row+focusPlane.lo]+focusPlane.t*cellMass[row+focusPlane.hi];
+        };
+        const double axisMass=mass(0);
+        for (size_t field=0;field<nf;++field) {
+            double ri=0;
+            if (!p.illumination.empty()) {
+                // A supplied curve already includes natural and mechanical losses.
+                for (int k=0;k<4;++k) {
+                    const double mix=(k&1?f.t:1-f.t)*(k&2?a.t:1-a.t);
+                    const size_t setting=(k&1?f.hi:f.lo)*p.aperture.size()+(k&2?a.hi:a.lo);
+                    if (mix>0) ri+=mix*p.illumination[setting*nf+field];
+                }
+            } else {
+                // Pupil clipping from the traced transmission, relative to the
+                // axis so a uniform T-stop loss does not count, times the
+                // cos^4 law at the design's field angle.
+                const double clip=axisMass>0 ? std::clamp(mass(field)/axisMass,0.0,1.0) : 1.0;
+                const double c=std::cos(std::atan(p.field[field]*tanField));
+                ri=clip*c*c*c*c;
+            }
+            ri=std::clamp(ri,1e-4,1.0);
+            if (field==nf-1) corner=std::min(corner,ri);
+            // Pupil clipping alone, which Pupil shading must not count again.
+            const float clip=float(axisMass>0 ? std::clamp(mass(field)/axisMass,1e-4,1.0) : 1.0);
+            for (size_t d=0;d<nd;++d) {
+                data[bounds+(az*nf+field)*nd+d].y=float(ri);
+                data[bounds+(az*nf+field)*nd+d].z=clip;
+            }
+        }
+    }
+    result->cornerEV=std::log2(corner);
     return result;
 }
 }

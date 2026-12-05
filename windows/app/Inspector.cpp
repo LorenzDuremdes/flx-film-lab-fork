@@ -328,6 +328,7 @@ void Inspector::buildLens()
                 r.lens.apertureF = defaultAperture(p);
                 r.lens.focusMetres = p.focusMin;
                 r.lens.pupilShading = p.defaultPupilShading;
+                r.lens.vignetting = LensSimulation{}.vignetting;
                 r.lens.enabled = true;
             }
         });
@@ -439,11 +440,12 @@ void Inspector::buildLens()
         connect(row, &ParamSlider::valueChanged, this, [this, member = p.member](double v) {
             edit([&](Recipe &r) { r.lens.*member = v; r.lens.preset = 8; });
         });
-        m_refreshers.push_back([this, row, member = p.member, selected, defaultAperture] {
+        m_refreshers.push_back([this, row, member = p.member, baseHelp = p.help, selected, defaultAperture] {
             const LensSimulation &l = m_doc.recipe().lens;
             const auto *profile = selected();
             bool profileControl = member == &LensSimulation::apertureF || member == &LensSimulation::focusMetres ||
-                                  member == &LensSimulation::signedDefocus || member == &LensSimulation::pupilShading;
+                                  member == &LensSimulation::signedDefocus || member == &LensSimulation::pupilShading ||
+                                  member == &LensSimulation::vignetting;
             bool customControl = member == &LensSimulation::blades || member == &LensSimulation::curve ||
                                  member == &LensSimulation::edge || member == &LensSimulation::center ||
                                  member == &LensSimulation::soft || member == &LensSimulation::cat ||
@@ -466,6 +468,14 @@ void Inspector::buildLens()
                 row->setRange(lo, std::max(lo + 0.001, hi));
                 row->setEnabled(lo < hi);
                 row->setDefault(f ? defaultAperture(*profile) : profile->focusMin);
+            }
+            if (profile && member == &LensSimulation::vignetting) {
+                // Name the lens's own prediction so 100% has a concrete meaning.
+                const auto slice = psf::slice(QString::fromStdString(l.profileId), l.apertureF, l.focusMetres);
+                QString help = QString::fromUtf8(baseHelp);
+                if (slice) help += QStringLiteral(" At f/%1 this profile predicts %2 EV in the corners.")
+                                       .arg(l.apertureF, 0, 'g', 3).arg(slice->cornerEV, 0, 'f', 2);
+                row->setHelp(help);
             }
             row->setValue(l.*member);
             const bool polygon = member == &LensSimulation::blades || member == &LensSimulation::curve

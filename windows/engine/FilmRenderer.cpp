@@ -490,7 +490,8 @@ void FilmRenderer::load(const RenderSetup &s)
     m_shapeU = uniform(s.shape);
     QRhiBuffer *encodeU = uniform(s.encode);
 
-    if (s.lens.aperture.x > 0) {
+    // A profile's vignetting runs the stage even when Blur strength is zero.
+    if (s.lens.aperture.x > 0 || s.lens.shading.x > 0) {
         LensBlock lens = s.lens;
         if (s.part) {
             lens.frame.z = float(s.part->boxX);

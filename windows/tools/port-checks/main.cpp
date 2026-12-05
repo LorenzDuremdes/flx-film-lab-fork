@@ -958,6 +958,8 @@ static void lensGuideChecks()
           restored.falloff == lens.falloff, "returning to bokeh restores the previous mask");
     const auto old = recipeFromJson({{"lensSimulation", QJsonObject{{"mode", 2}}}}).lens;
     check(old.wholeImage && old.mode == 0, "legacy Global opens as Entire image with an elliptical fallback");
+    check(old.vignetting == 0 && LensSimulation{}.vignetting == 100,
+          "edits saved before the vignetting control keep their look; new profiles start at 100%");
     for (const LensControl &p : lensControls) {
         if (p.member != &LensSimulation::cx && p.member != &LensSimulation::cy)
             check(p.help && *p.help, "visible lens sliders describe their effect");
@@ -1129,6 +1131,42 @@ int main(int argc, char **argv)
                         check(mass>0.25f && mass<1.002f,"sliced RGB pupil throughput");
                     }
                 }
+            }
+            {
+                // Vignetting: the lens's predicted relative illumination at the focus plane.
+                auto apo = psf::slice("builtin:06-modern-apo", 1.4, 1.5);
+                const double cos4 = 4 * std::log2(std::cos(14.279161127 * 0.0174532925199433));
+                check(apo && std::abs(apo->cornerEV - cos4) < 0.01, "an unclipped pupil vignettes by the cos^4 law");
+                auto open = psf::slice("builtin:04-ultra-fast", 1, 1.5), stopped = psf::slice("builtin:04-ultra-fast", 4, 1.5);
+                check(open && stopped && open->cornerEV < stopped->cornerEV - 0.5 && stopped->cornerEV < 0,
+                      "pupil clipping deepens vignetting wide open");
+                if (open) {
+                    const auto h = open->data[0];
+                    const int corner = 1 + int(h.x) + int(h.y) + (int(h.x) - 1) * int(h.y);
+                    check(open->data[corner].z < 0.6f && open->data[1 + int(h.x) + int(h.y)].z == 1.0f,
+                          "the clipping part is stored for Pupil shading to leave out");
+                }
+                for (const auto &entry : psf::catalog())
+                    if (entry.id.startsWith("builtin:"))
+                        check(entry.defaultPupilShading == 0, "Vignetting, not Pupil shading, carries built-in edge falloff");
+                auto stf = psf::slice("builtin:01-apodized-stf", 2.8, 1.5);
+                check(stf && stf->cornerEV > -0.15, "a uniform transmission loss is not vignetting");
+                QFile source(":/lens-profiles/06-modern-apo.flxpsf");
+                check(source.open(QIODevice::ReadOnly), "profile for relative illumination");
+                QJsonObject o = QJsonDocument::fromJson(source.readAll()).object();
+                const QJsonArray curve{1.0, 0.8, 0.5};
+                const QJsonArray apertures{curve, curve, curve};
+                o.insert("relativeIllumination", QJsonArray{apertures, apertures});
+                QFile supplied(opticsDir.filePath("illumination.flxpsf"));
+                if (supplied.open(QIODevice::WriteOnly)) { supplied.write(QJsonDocument(o).toJson()); supplied.close(); }
+                auto measured = psf::slice(psf::importFile(supplied.fileName()), 2, 2);
+                check(measured && std::abs(measured->cornerEV + 1) < 1e-6, "a supplied relative illumination replaces the model");
+                o.insert("relativeIllumination", QJsonArray{apertures});
+                if (supplied.open(QIODevice::WriteOnly)) { supplied.write(QJsonDocument(o).toJson()); supplied.close(); }
+                bool refused = false;
+                try { psf::importFile(supplied.fileName()); } catch (const std::runtime_error &) { refused = true; }
+                check(refused, "relative illumination must match the focus and aperture axes");
+                QFile::remove(supplied.fileName());
             }
             Recipe legacy = recipeFromJson({});
             check(!legacy.lens.active(), "legacy recipes bypass lens simulation");

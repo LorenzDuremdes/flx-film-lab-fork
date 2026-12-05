@@ -25,6 +25,7 @@
   ],
   "properties": {
     "defaultPupilShading": {"type":"number","minimum":0,"maximum":100,"default":0},
+    "relativeIllumination": {"type": "array", "description": "Optional measured or computed vignetting at the focus plane, relative to the axis: one value in (0,1] per field node, nested focus x aperture x field. Replaces the cos^4 and pupil-clipping estimate.", "items": {"type": "array", "items": {"type": "array", "items": {"type": "number", "exclusiveMinimum": 0, "maximum": 1}}}},
     "offsetFrame": {"enum": ["radial", "sensor"], "default": "radial", "description": "Orientation of both packed displacement coordinates."},
     "preserveCore": {"type": "boolean", "default": false, "description": "Limit prefiltering of concentrated central rays when the same PSF contains a broad halo."},
     "format": {

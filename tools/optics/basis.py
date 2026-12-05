@@ -138,8 +138,6 @@ def generate_family(model):
                    supportMm=round(support, 9), focusM=distances, aperture=model.stops, field=FIELD, signedDefocus=DEFOCUS,
                    wavelengthNm=WAVES, taps=TAPS, payloadSha256=hashlib.sha256(packed).hexdigest(),
                    payload=base64.b64encode(packed).decode())
-    if model.key == "04-ultra-fast":
-        profile['defaultPupilShading'] = 85
     if model.key == "07-anamorphic":
         profile['offsetFrame'] = 'sensor'
     if model.key == "05-soft-focus":

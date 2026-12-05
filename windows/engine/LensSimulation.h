@@ -77,6 +77,9 @@ struct LensSimulation {
     double diffusion = 0;
     std::string profileId; // empty selects procedural Custom Lens
     double apertureF = 4, focusMetres = 1.5, signedDefocus = -1, pupilShading = 0;
+    // Percent of the profile's predicted relative illumination. Sidecars
+    // written before this control existed read as 0 (see Recipe.cpp).
+    double vignetting = 100;
     // The format an optical profile is simulated on (lensFormats): empty
     // follows the film format, "native" keeps the profile's own design frame.
     std::string format;
@@ -121,7 +124,9 @@ struct LensSimulation {
     bool inFocusCharacter() const { return wholeImage && !profileId.empty(); }
     bool usesFocusMask() const { return !wholeImage || !profileId.empty(); }
     bool physical() const { return !profileId.empty() && !advancedBlur; }
-    bool active() const { return enabled && (physical() || (amount > 0 && radius > 0)); }
+    bool active() const {
+        return enabled && (physical() || (amount > 0 && radius > 0) || (!profileId.empty() && vignetting > 0));
+    }
     double strength() const { return physical() ? 100 : amount; }
     double pixels(int width, int height) const {
         return std::max(width, height) * ((physical() ? simpleRadiusCap : radius) / 100) * (strength() / 100);
@@ -143,7 +148,8 @@ inline constexpr LensControl lensControls[] = {
     {"focusMetres", "Profile focus distance", &LensSimulation::focusMetres, 0.001, 1000000, 3, " m", "Set the subject distance used to focus the optical profile, in metres."},
     {"signedDefocus", "Background / foreground", &LensSimulation::signedDefocus, -1, 1, 2, "", "Choose the blur outside the sharp region. Negative places it behind the subject, positive in front, and zero at the focus distance."},
     {"pupilShading", "Pupil shading", &LensSimulation::pupilShading, 0, 100, 0, " %", "Darken the image where the profile predicts that the lens blocks incoming light."},
-    {"amount", "Blur strength", &LensSimulation::amount, 0, 100, 0, " %", "Scale the spread of out-of-focus light. At zero the lens stage is bypassed."},
+    {"vignetting", "Vignetting", &LensSimulation::vignetting, 0, 200, 0, " %", "Darken the frame toward the corners as the lens predicts at this aperture. 100% follows the profile, 0% turns it off, 200% doubles the falloff in stops. It also applies to sharp areas."},
+    {"amount", "Blur strength", &LensSimulation::amount, 0, 100, 0, " %", "Scale the spread of out-of-focus light. At zero no blur is applied."},
     {"highlightBoost", "Highlight boost", &LensSimulation::highlightBoost, 0, 400, 0, " %", "Brighten the brightest parts of this picture before the lens spreads their light, so small lights turn into luminous bokeh. The threshold and strength adapt to the picture: 100 % lifts its brightest highlights to stand well clear of the middle tones. Turn on Advanced highlight controls for exact EV, threshold and knee."},
     {"boost", "Boost highlights (EV)", &LensSimulation::boost, 0, 4, 2, " EV", "Brighten highlights before the lens spreads their light. One EV doubles the light above the soft transition."},
     {"radius", "Maximum radius", &LensSimulation::radius, 0, 3, 2, " %", "Limit the blur radius as a percentage of the long image edge at full strength."},

@@ -250,6 +250,9 @@ Recipe recipeFromJson(const QJsonObject &o)
         if (std::isfinite(value))
             r.lens.*p.member = std::clamp(p.member == &LensSimulation::blades ? std::round(value) : value, p.low, p.high);
     }
+    // Edits saved before the vignetting control keep their original look.
+    if (!lens.isEmpty() && !lens.contains("vignetting"))
+        r.lens.vignetting = 0;
     read(lens, "enabled", r.lens.enabled);
     read(lens, "inverted", r.lens.inverted);
     read(lens, "guides", r.lens.guides);
