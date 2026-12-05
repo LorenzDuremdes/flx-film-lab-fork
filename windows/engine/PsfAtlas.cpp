@@ -118,6 +118,18 @@ Profile parse(const QByteArray &bytes, const QString &id) {
             for (double v : p.field) lc.field.push_back(float(v));
         lc.veilingGlare = c.value("veilingGlare").toDouble(0);
         require(lc.veilingGlare >= 0 && lc.veilingGlare <= 0.5, "Invalid veiling glare.");
+        if (c.contains("pupil")) {
+            const auto pupil = c.value("pupil").toObject();
+            lc.hasPupil = true;
+            lc.blades = pupil.value("blades").toInt(0);
+            lc.bladeCurvature = pupil.value("curvature").toDouble(1);
+            lc.obstruction = pupil.value("obstruction").toDouble(0);
+            lc.apodization = pupil.value("apodization").toDouble(0);
+            lc.apodizationF = pupil.value("apodizationF").toDouble(0);
+            require(lc.blades == 0 || (lc.blades >= 3 && lc.blades <= 32), "Invalid iris blade count.");
+            require(lc.bladeCurvature >= 0 && lc.bladeCurvature <= 1 && lc.obstruction >= 0 && lc.obstruction < 0.9 &&
+                    lc.apodization >= 0 && lc.apodization <= 20 && lc.apodizationF >= 0, "Invalid pupil shape.");
+        }
         if (c.contains("colourCast")) {
             const auto cast = c.value("colourCast").toArray();
             require(cast.size() == 3, "Colour cast needs red, green and blue.");

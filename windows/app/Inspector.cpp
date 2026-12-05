@@ -519,7 +519,8 @@ void Inspector::buildLens()
             const bool characterControl = member == &LensSimulation::lensAmount || member == &LensSimulation::bokehGain ||
                 member == &LensSimulation::offAxisGain || member == &LensSimulation::distortionGain ||
                 member == &LensSimulation::chromaticGain || member == &LensSimulation::glareGain ||
-                member == &LensSimulation::castGain;
+                member == &LensSimulation::castGain || member == &LensSimulation::diffractionGain ||
+                member == &LensSimulation::starGain;
             bool profileControl = characterControl || member == &LensSimulation::apertureF || member == &LensSimulation::focusMetres ||
                                   member == &LensSimulation::signedDefocus || member == &LensSimulation::pupilShading ||
                                   member == &LensSimulation::vignetting;
@@ -571,12 +572,15 @@ void Inspector::buildLens()
                 const bool data = member == &LensSimulation::distortionGain ? !c.distortion.empty()
                                 : member == &LensSimulation::chromaticGain ? !c.lateralRed.empty()
                                 : member == &LensSimulation::glareGain ? c.veilingGlare > 0
-                                : member == &LensSimulation::castGain ? c.hasCast() : true;
+                                : member == &LensSimulation::castGain ? c.hasCast()
+                                : member == &LensSimulation::starGain ? c.hasPupil && c.blades >= 3 : true;
                 row->setEnabled(data);
                 QString help = QString::fromUtf8(baseHelp);
                 if (!data) help += QStringLiteral(" This profile has no data for it, so it has no effect.");
                 else if (member == &LensSimulation::distortionGain)
                     help += QStringLiteral(" This lens: %1% in the corners.").arg(100 * c.distortion.back(), 0, 'f', 2);
+                else if (member == &LensSimulation::starGain)
+                    help += QStringLiteral(" This lens: %1 blades, %2 spikes.").arg(c.blades).arg(c.blades % 2 ? 2 * c.blades : c.blades);
                 else if (member == &LensSimulation::glareGain)
                     help += QStringLiteral(" This lens: %1% of the light.").arg(100 * c.veilingGlare, 0, 'f', 2);
                 row->setHelp(help);

@@ -1,5 +1,6 @@
 #include "SetupBuilder.h"
 #include "PsfAtlas.h"
+#include "Diffraction.h"
 
 #include "FilmMath.h"
 #include "Filters.h"
@@ -83,6 +84,69 @@ float percentileOf(const std::vector<float> &sorted, float q)
     return sorted[i] * (1 - t) + sorted[std::min(i + 1, sorted.size() - 1)] * t;
 }
 
+
+// Diffraction at the iris for this aperture, focus distance and format
+// (LensDiffractionBlock). One lambda x N, the pattern's unit, is
+// lambda N (1 + m) / pixel pitch, with m the magnification at the focus
+// distance; the lens is the one that frames the picture on this format.
+void fillLensDiffraction(RenderSetup &s, const LensSimulation &l, const PsfSlice &atlas, double formatDiagonalMm,
+                         int width, int height)
+{
+    LensDiffractionBlock &b = s.lensDiffraction;
+    b = {};
+    s.lensDiffractionActive = false;
+    s.lensDiffractionReach = 0;
+    const double core = l.characterGain(&LensSimulation::diffractionGain);
+    const double stars = l.characterGain(&LensSimulation::starGain);
+    if (core <= 0 && stars <= 0) return;
+    const double diagonalPx = std::hypot(double(width), double(height));
+    const double pitch = formatDiagonalMm / diagonalPx; // mm per pixel
+    double focal = atlas.focalLengthMm * formatDiagonalMm / std::max(atlas.diagonalMm, 1e-6);
+    if (l.photoFocal35 > 0) focal = l.photoFocal35 * formatDiagonalMm / std::hypot(36.0, 24.0);
+    const double distance = l.focusMetres * 1000;
+    const double magnification = distance > focal * 1.01 ? focal / (distance - focal) : 0;
+    const double N = l.apertureF * (1 + magnification);
+    const double unit = 587.56e-6 * N / pitch; // px per lambda N in green
+    const LensCharacter &c = atlas.character;
+    const double apodization = c.apodizationF > 0 ? c.apodization * std::pow(c.apodizationF / l.apertureF, 2) : 0;
+    const DiffractionKernel k = diffraction::kernel(c.hasPupil ? c.blades : 0, c.bladeCurvature, 0, c.obstruction,
+                                                    apodization);
+    double used = 0, reach = 0;
+    int rings = 0;
+    if (core * unit * k.rings.front().radius >= 0.05) {
+        for (const auto &ring : k.rings) {
+            b.rings[rings++] = {ring.radius, ring.energy, 0, 0};
+            used += ring.energy;
+        }
+        reach = k.rings.back().radius * core * unit * 1.12;
+    }
+    int bands = 0;
+    if (stars > 0 && k.directions > 0) {
+        double spikes = 0;
+        for (size_t i = 0; i < k.spikes.size() && bands < 24; ++i) {
+            const double r = k.spikes[i].radius * unit;
+            if (r + k.spikeWidths[i] * unit > 0.35 * diagonalPx / 2) break;
+            b.spikes[bands++] = {k.spikes[i].radius, float(k.spikes[i].energy * stars), k.spikeWidths[i], 0};
+            spikes += k.spikes[i].energy * stars * k.directions;
+            reach = std::max(reach, r + k.spikeWidths[i] * unit);
+        }
+        // Brighter stars than the iris allows take their light from the
+        // centre, never more than it has.
+        if (used + spikes > 1) {
+            const double fit = (1 - used) / spikes;
+            for (int i = 0; i < bands; ++i) b.spikes[i].y = float(b.spikes[i].y * fit);
+            spikes = 1 - used;
+        }
+        used += spikes;
+    }
+    if (rings == 0 && bands == 0) return;
+    b.params = {float(unit * core), float(unit), k.rotation, 0};
+    b.channel = {float(656.27 / 587.56), 1, float(486.13 / 587.56), float(std::max(0.0, 1 - used))};
+    b.frame = {float(width), float(height), 0, 0};
+    b.counts = {float(rings), float(bands), float(bands ? k.directions : 0), 0};
+    s.lensDiffractionActive = true;
+    s.lensDiffractionReach = float(reach + 64);
+}
 
 // The lens's image-plane character (LensCharacterBlock). Distortion and
 // lateral colour are fractions of the ideal image height and of the half
@@ -406,6 +470,8 @@ BuiltSetup SetupBuilder::build(const Recipe &recipe, float exposureEV, int width
             s.lens.shading.x = float(l.vignetting / 100 * l.lensAmount / 100);
             s.lens.character.x = float(l.characterGain(&LensSimulation::offAxisGain));
             fillLensCharacter(s, l, s.atlas->character, width, height);
+            fillLensDiffraction(s, l, *s.atlas, lensFormatDiagonal(l, s.atlas->diagonalMm, frameLong, frameShort),
+                                width, height);
         }
     }
 

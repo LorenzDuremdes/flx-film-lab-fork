@@ -425,6 +425,8 @@ def generate(design):
                         for f,r in zip(fields,rim)],
             lateralColour=[[round((r[2]-r[1])/diagonal,7), round((r[0]-r[1])/diagonal,7)] for r in rim],
             veilingGlare=glare, colourCast=cast, coating=design['coating'],
+            pupil=dict(design['pupil'], **({'obstruction': round(options(surfaces[0])['inner']/surfaces[0][4], 4)}
+                                          if options(surfaces[0]).get('inner') else {})),
             method='Distortion and lateral colour (red, blue) from real chief rays at the widest aperture and farthest focus, '
                    'as fractions of the ideal image height and of the half diagonal; veiling glare and colour cast from '
                    'the reflectances of the air-glass surfaces (see docs/optical-profiles.md).')

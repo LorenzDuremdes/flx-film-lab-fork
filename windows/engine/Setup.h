@@ -36,6 +36,15 @@ struct LensBlock {
     Vec4 shading;     // x: vignetting exponent on the profile's relative illumination, y: 1 for final quality (export, loupe), 0 for the light preview
     Vec4 character;   // x: off-axis gain (scales the field position the PSF is read at)
 };
+// Diffraction at the iris (lens_diffraction.comp, Diffraction.h).
+struct LensDiffractionBlock {
+    Vec4 params;      // px per lambda N for the core (with its gain), px per lambda N for the spikes, first spike angle, final quality
+    Vec4 channel;     // wavelength / green per colour, centre weight
+    Vec4 frame;       // whole frame size, tile origin
+    Vec4 counts;      // rings, spike bands, spike directions
+    Vec4 rings[12];   // radius in lambda N, energy
+    Vec4 spikes[24];  // radius in lambda N, energy per direction, band width
+};
 // The image-plane character of a real lens, after its blur and before the
 // film: distortion and lateral colour as a warp, veiling glare, colour cast.
 struct LensCharacterBlock {
@@ -144,6 +153,9 @@ struct RenderSetup {
     LensBlock lens;
     LensCharacterBlock lensCharacter;
     bool lensCharacterActive = false;
+    LensDiffractionBlock lensDiffraction;
+    bool lensDiffractionActive = false;
+    float lensDiffractionReach = 0; // px
     std::shared_ptr<const PsfSlice> atlas;
     FilmBlock film;
     std::vector<Vec4> gradients;    // kGradientVec4s per gradient; one zero set when none

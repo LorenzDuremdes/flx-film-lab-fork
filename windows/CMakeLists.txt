@@ -18,6 +18,7 @@ set(ENGINE_SOURCES
     engine/GpuGraph.cpp
     engine/FilmRenderer.cpp
     engine/PsfAtlas.cpp
+    engine/Diffraction.cpp
     engine/Packs.cpp
     engine/Recipe.cpp
     engine/PrintCurves.cpp
@@ -44,6 +45,7 @@ set(ENGINE_KERNELS
     engine/shaders/lens_highlights.comp
     engine/shaders/lens_reduce.comp
     engine/shaders/lens_bokeh.comp
+    engine/shaders/lens_diffraction.comp
     engine/shaders/lens_character.comp
     engine/shaders/film_expose.comp
     engine/shaders/scatter_mix.comp

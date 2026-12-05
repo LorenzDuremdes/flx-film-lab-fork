@@ -136,6 +136,8 @@ uint64_t FilmRenderer::filmKey(const RenderSetup &s) const
     // the lens's distortion, lateral colour, glare and cast after the blur
     h.value(s.lensCharacter);
     h.value(s.lensCharacterActive);
+    h.value(s.lensDiffraction);
+    h.value(s.lensDiffractionActive);
     if (s.atlas) h.bytes(s.atlas->data.data(), s.atlas->data.size()*sizeof(Vec4));
     h.bytes(s.gradients.data(), s.gradients.size() * sizeof(Vec4));
     h.value(s.develop);
@@ -494,7 +496,7 @@ void FilmRenderer::load(const RenderSetup &s)
     QRhiBuffer *encodeU = uniform(s.encode);
 
     // A profile's vignetting runs the stage even when Blur strength is zero.
-    if (s.lens.aperture.x > 0 || s.lens.shading.x > 0 || s.lensCharacterActive) {
+    if (s.lens.aperture.x > 0 || s.lens.shading.x > 0 || s.lensCharacterActive || s.lensDiffractionActive) {
         LensBlock lens = s.lens;
         if (s.part) {
             lens.frame.z = float(s.part->boxX);
@@ -535,6 +537,33 @@ void FilmRenderer::load(const RenderSetup &s)
                             B::uniformBuffer(2, kCompute, uniform(lens)), level(0), level(1), level(2),
                             level(3), level(4), level(5), B::bufferLoad(9, kCompute, atlas)});
         source = destination;
+        if (s.lensDiffractionActive) {
+            // Diffraction at the iris: the Airy pattern and the blade spikes,
+            // gathered from a pyramid of the blurred light.
+            LensDiffractionBlock diffraction = s.lensDiffraction;
+            diffraction.frame.z = lens.frame.z;
+            diffraction.frame.w = lens.frame.w;
+            diffraction.params.w = lens.shading.y;
+            QRhiTexture *pyramid[6] = {source};
+            for (int i = 1; i < 6; ++i) {
+                const QSize prev = pyramid[i - 1]->pixelSize();
+                m_passSize = QSize((prev.width() + 1) / 2, (prev.height() + 1) / 2);
+                pyramid[i] = texture(QRhiTexture::RGBA32F, m_passSize, true);
+                pass("lens_reduce", {input(0, pyramid[i - 1]), B::imageStore(1, kCompute, pyramid[i], 0)});
+            }
+            m_passSize = m_size;
+            QRhiTexture *diffracted = texture(QRhiTexture::RGBA32F, m_size, true);
+            pass("lens_diffraction", {B::sampledTexture(0, kCompute, source, m_linear),
+                                      B::imageStore(1, kCompute, diffracted, 0),
+                                      B::uniformBuffer(2, kCompute, uniform(diffraction)),
+                                      B::sampledTexture(3, kCompute, pyramid[1], m_linear),
+                                      B::sampledTexture(4, kCompute, pyramid[2], m_linear),
+                                      B::sampledTexture(5, kCompute, pyramid[3], m_linear),
+                                      B::sampledTexture(6, kCompute, pyramid[4], m_linear),
+                                      B::sampledTexture(7, kCompute, pyramid[5], m_linear)});
+            source = diffracted;
+            destination = diffracted;
+        }
         if (s.lensCharacterActive) {
             // The lens's image-plane character, still before the film. The
             // local glare reads a level about a quarter of its radius per texel.

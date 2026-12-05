@@ -102,7 +102,7 @@ struct LensSimulation {
     // all of them together, Vignetting included; the effective gain is
     // gain x Amount / 100. Profiles without data for a characteristic leave it out.
     double lensAmount = 100, bokehGain = 100, offAxisGain = 100, distortionGain = 100, chromaticGain = 100,
-           glareGain = 100, castGain = 100;
+           glareGain = 100, castGain = 100, diffractionGain = 100, starGain = 100;
     double characterGain(double LensSimulation::*gain) const { return this->*gain * lensAmount / 10000; }
     // The format an optical profile is simulated on (lensFormats): empty
     // follows the film format, "native" keeps the profile's own design frame.
@@ -194,6 +194,8 @@ inline constexpr LensControl lensControls[] = {
     {"lensAmount", "Amount", &LensSimulation::lensAmount, 0, 200, 0, " %", "Scale all characteristics of the lens below together, Vignetting included. 100% is the real lens as traced, 0% turns them off, 200% doubles them. Each characteristic's own gain is multiplied by this."},
     {"bokehGain", "Bokeh", &LensSimulation::bokehGain, 0, 200, 0, " %", "Scale the size of the lens's out-of-focus blur. 100% is the real lens at this aperture and distance; lower values blur less, higher values more. The shape of the blur still follows the lens."},
     {"offAxisGain", "Off-axis aberrations", &LensSimulation::offAxisGain, 0, 200, 0, " %", "Scale how much the blur changes toward the corners: coma, astigmatism, cat-eye clipping and the swirl they produce. 100% follows the lens; 0% gives the whole frame the blur of the centre; higher values move the corner blur further inward."},
+    {"diffractionGain", "Diffraction", &LensSimulation::diffractionGain, 0, 200, 0, " %", "Spread every point by diffraction at the iris: the Airy disc and its rings, larger at higher f-numbers and on smaller formats, larger in red than in blue. It softens the whole picture, sharp areas included, and lowers fine contrast. 100% is the physical size for this lens, aperture, focus distance and format; 0% turns it off, 200% doubles the size."},
+    {"starGain", "Diffraction stars", &LensSimulation::starGain, 0, 200, 0, " %", "Draw the spikes that the iris blades' straight edges diffract around bright points: as many spikes as blades for an even count, twice as many for an odd count, weaker for rounded blades, longer at higher f-numbers. 100% is the physical strength for this lens's iris; 0% turns them off, higher values make them brighter. A round iris or a mirror lens has none."},
     {"distortionGain", "Distortion", &LensSimulation::distortionGain, 0, 200, 0, " %", "Bend straight lines as the traced lens does: outward toward the corners for pincushion, inward for barrel distortion. 100% is the real lens, 0% keeps lines straight, higher values bend them more. The picture is scaled so the frame stays filled."},
     {"chromaticGain", "Lateral colour", &LensSimulation::chromaticGain, 0, 200, 0, " %", "Shift red and blue against green toward the corners, as the traced lens does: colour fringes along edges far from the centre. 100% is the real lens, 0% turns it off, higher values widen the fringes."},
     {"glareGain", "Lens bloom", &LensSimulation::glareGain, 0, 200, 0, " %", "Spread a share of the light over the frame as veiling glare from reflections between the lens surfaces, before the light reaches the film. It lifts the shadows and lowers contrast, most around bright areas; uncoated lenses show more of it. 100% is the estimate for this lens, 0% turns it off. Separate from the film's Bloom and Glow."},

@@ -351,7 +351,12 @@
     ],
     "nominalFocalTolerance": 0.01,
     "description": "A lens of 1902 by Paul Rudolph for Carl Zeiss. Known as the \"eagle eye\": four elements in three groups giving crisp, contrasty images. Its layout became one of the most copied lens designs of the 20th century.",
-    "coating": "none"
+    "coating": "none",
+    "pupil": {
+      "blades": 0,
+      "curvature": 1,
+      "source": "Tessars were sold in many shutters and barrels with irises of different blade counts; modelled as a round iris."
+    }
   },
   "1932-zeiss-sonnar-50": {
     "name": "Sonnar 5 cm f/1.5 (1932)",
@@ -481,7 +486,12 @@
         null
       ]
     ],
-    "coating": "none"
+    "coating": "none",
+    "pupil": {
+      "blades": 16,
+      "curvature": 0.8,
+      "source": "1932-1934 Contax Sonnar 5 cm f/1.5: circular iris of 16 curved blades (13 from 1935), https://vividlyfading.blogspot.com/2024/02/zeiss-sonnar-50mm-f15-versions-and-specs.html"
+    }
   },
   "1956-nikkor-n-50": {
     "name": "Nikkor-N 5 cm f/1.1 (1956)",
@@ -646,7 +656,12 @@
         null
       ]
     ],
-    "coating": "single"
+    "coating": "single",
+    "pupil": {
+      "blades": 0,
+      "curvature": 1,
+      "source": "Many layered iris blades giving a nearly circular opening; count not published (https://richardhaw.com/2024/03/08/repair-nikkor-n-5cm-f-1-1-external-mount/); modelled round."
+    }
   },
   "1978-minolta-varisoft-85": {
     "name": "Varisoft Rokkor 85 mm f/2.8 (1978)",
@@ -781,7 +796,12 @@
         null
       ]
     ],
-    "coating": "multi"
+    "coating": "multi",
+    "pupil": {
+      "blades": 8,
+      "curvature": 0,
+      "source": "8 aperture blades, https://minolta.su/minolta-85mm-f2-8-varisoft-md3/; blade shape not published, modelled straight."
+    }
   },
   "1983-olympus-reflex-500": {
     "name": "Zuiko Reflex 500 mm f/8 (1983)",
@@ -953,6 +973,11 @@
     "realAim": true,
     "bestFocus": true,
     "taps": 128,
-    "coating": "multi"
+    "coating": "multi",
+    "pupil": {
+      "blades": 0,
+      "curvature": 1,
+      "source": "Fixed f/8 mirror lens without an iris; the central obstruction is the secondary mirror."
+    }
   }
 }

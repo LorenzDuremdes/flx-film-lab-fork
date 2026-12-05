@@ -21,6 +21,7 @@
 #include "AppSettings.h"
 #include "ExportRecovery.h"
 #include "ImageLibrary.h"
+#include "Diffraction.h"
 #include "LensGuides.h"
 #include "Filters.h"
 #include "HEVCLevels.h"
@@ -1169,6 +1170,21 @@ int main(int argc, char **argv)
                 auto otus = psf::slice("builtin:2013-zeiss-otus-55", 1.4, 1);
                 check(otus && otus->character.distortion.empty() && otus->character.veilingGlare > 0,
                       "a lens without a prescription has glare but no warp data");
+                {
+                    // Diffraction: a round iris gives the Airy pattern (84% of the light
+                    // within 1.22 lambda N), an 8-blade iris 8 spikes; all light is kept.
+                    const auto airy = diffraction::kernel(0, 1, 0, 0, 0);
+                    double within = airy.centre, all = airy.centre;
+                    for (const auto &ring : airy.rings) { all += ring.energy; if (ring.radius < 1.25) within += ring.energy; }
+                    check(airy.directions == 0 && std::abs(all - 1) < 1e-3 && within > 0.78 && within < 0.9,
+                          "a round iris diffracts into the Airy pattern");
+                    const auto eight = diffraction::kernel(8, 0, 0, 0, 0), nine = diffraction::kernel(9, 0, 0, 0, 0);
+                    check(eight.directions == 8 && nine.directions == 18 && eight.spikeEnergy > 0.03,
+                          "a bladed iris diffracts into spikes, twice as many for an odd count");
+                    auto varisoft = psf::slice("builtin:1978-minolta-varisoft-85", 8, 2);
+                    check(varisoft && varisoft->character.hasPupil && varisoft->character.blades == 8,
+                          "the Varisoft's 8-blade iris is in its profile");
+                }
                 LensSimulation l;
                 l.enabled = true;
                 l.profileId = "builtin:1956-nikkor-n-50";

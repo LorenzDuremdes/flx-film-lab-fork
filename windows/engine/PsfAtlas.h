@@ -12,6 +12,14 @@ struct LensCharacter {
     std::vector<float> lateralRed, lateralBlue; // radial shift from green, fraction of the half diagonal
     double veilingGlare = 0;       // share of the light spread over the frame
     float cast[3] = {1, 1, 1};     // transmission of red, green, blue relative to green
+    // The iris of the production lens, for diffraction: blade count (0 round),
+    // how far the blades bow toward a circle (0 straight, 1 round), a central
+    // obstruction as a fraction of the radius, and an apodization filter's
+    // intensity exp(-a (r F/N)^2), r the pupil radius, F the f-number it is
+    // defined at.
+    bool hasPupil = false;
+    int blades = 0;
+    double bladeCurvature = 1, obstruction = 0, apodization = 0, apodizationF = 0;
     bool hasCast() const { return cast[0] != 1 || cast[1] != 1 || cast[2] != 1; }
     bool empty() const { return distortion.empty() && lateralRed.empty() && veilingGlare <= 0 && !hasCast(); }
 };

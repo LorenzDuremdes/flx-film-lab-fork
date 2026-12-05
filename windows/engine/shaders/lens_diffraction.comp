@@ -1,0 +1,99 @@
+#version 440
+layout(local_size_x=16, local_size_y=16) in;
+// Diffraction at the lens's iris, after the geometric blur and before the
+// film. The pattern comes from the Fourier transform of the iris
+// (Diffraction.cpp): a round part, the Airy core and its rings, gathered on
+// rings of taps; and the spikes of a bladed iris, gathered along their
+// directions. Radii are in lambda x N and scale with each colour's
+// wavelength; far taps read coarser levels of a pyramid.
+layout(binding=0) uniform sampler2D level0;
+layout(binding=1, rgba32f) uniform writeonly image2D dst;
+layout(std140, binding=2) uniform Diffraction {
+    vec4 params;   // px per lambda N (green) for the core, px per lambda N for the spikes, first spike angle, final quality
+    vec4 channel;  // red, green, blue wavelength / green, centre weight
+    vec4 frame;    // whole frame size, tile origin
+    vec4 counts;   // rings, spike bands, spike directions, 0
+    vec4 rings[12];  // radius in lambda N, energy
+    vec4 spikes[24]; // radius in lambda N, energy per direction, band width in lambda N
+} u;
+layout(binding=3) uniform sampler2D level1;
+layout(binding=4) uniform sampler2D level2;
+layout(binding=5) uniform sampler2D level3;
+layout(binding=6) uniform sampler2D level4;
+layout(binding=7) uniform sampler2D level5;
+const float pi = 3.14159265359;
+
+vec4 bilinear(sampler2D tex, vec2 globalPixel, float stepSize) {
+    vec2 grid = globalPixel / stepSize - 0.5;
+    ivec2 a = ivec2(floor(grid)) - ivec2(u.frame.zw / stepSize);
+    ivec2 hi = textureSize(tex,0)-1;
+    vec2 f = fract(grid);
+    return mix(mix(texelFetch(tex,clamp(a,ivec2(0),hi),0),
+                   texelFetch(tex,clamp(a+ivec2(1,0),ivec2(0),hi),0),f.x),
+               mix(texelFetch(tex,clamp(a+ivec2(0,1),ivec2(0),hi),0),
+                   texelFetch(tex,clamp(a+ivec2(1,1),ivec2(0),hi),0),f.x),f.y);
+}
+vec4 sampleLevel(int level, vec2 p) {
+    if (level == 0) return bilinear(level0,p,1.0);
+    if (level == 1) return bilinear(level1,p,2.0);
+    if (level == 2) return bilinear(level2,p,4.0);
+    if (level == 3) return bilinear(level3,p,8.0);
+    if (level == 4) return bilinear(level4,p,16.0);
+    return bilinear(level5,p,32.0);
+}
+vec4 readLod(float lod, vec2 p) {
+    lod = clamp(lod, 0.0, 5.0);
+    int lo = int(floor(lod));
+    vec4 a = sampleLevel(lo,p);
+    if (fract(lod) < 0.001) return a;
+    return mix(a, sampleLevel(min(lo+1,5),p), fract(lod));
+}
+
+void main() {
+    ivec2 id = ivec2(gl_GlobalInvocationID.xy);
+    if (any(greaterThanEqual(id, imageSize(dst)))) return;
+    vec2 pixel = vec2(id) + 0.5 + u.frame.zw;
+    vec4 here = texelFetch(level0, id, 0);
+    vec3 sum = u.channel.w * here.rgb;
+    bool finalQuality = u.params.w > 0.5;
+    // The round part: rings of taps, each colour at its own scale.
+    int around = finalQuality ? 12 : 6;
+    for (int i = 0; i < int(u.counts.x); ++i) {
+        float w = u.rings[i].y / float(around);
+        for (int j = 0; j < around; ++j) {
+            float angle = (float(j) + 0.5*float(i&1)) * 2.0*pi/float(around);
+            vec2 dir = vec2(cos(angle), sin(angle));
+            vec3 tap;
+            for (int c = 0; c < 3; ++c) {
+                float r = u.rings[i].x * u.params.x * u.channel[c];
+                float lod = log2(max(2.0*pi*r/float(around), 1.0));
+                tap[c] = readLod(lod, pixel + dir*r)[c];
+            }
+            sum += w * tap;
+        }
+    }
+    // The spikes: light along each direction. A band is read at several
+    // points about as far apart as the level they read is coarse, so a
+    // point light draws a continuous line, not a row of dots; far bands
+    // read coarser levels and draw wider, fainter lines. The preview reads
+    // every second band at fewer points.
+    int stride = finalQuality ? 1 : 2;
+    int most = finalQuality ? 8 : 2;
+    float fine = finalQuality ? 4.0 : 8.0; // the widest line before taking more points
+    int directions = int(u.counts.z);
+    for (int d = 0; d < directions; ++d) {
+        float angle = u.params.z + float(d) * 2.0*pi/float(directions);
+        vec2 dir = vec2(cos(angle), sin(angle));
+        for (int b = 0; b < int(u.counts.y); b += stride) {
+            float width = u.spikes[b].z * u.params.y * float(stride);
+            int points = clamp(int(ceil(width / fine)), 1, most);
+            float spacing = width / float(points);
+            float lod = log2(max(spacing, 1.0));
+            float w = u.spikes[b].y * float(stride) / float(points);
+            float r0 = u.spikes[b].x * u.params.y - 0.5*width + 0.5*spacing;
+            for (int k = 0; k < points; ++k)
+                sum += w * readLod(lod, pixel + dir*(r0 + float(k)*spacing)).rgb;
+        }
+    }
+    imageStore(dst, id, vec4(max(sum, vec3(0)), here.a));
+}

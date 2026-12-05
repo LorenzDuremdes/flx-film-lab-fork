@@ -54,6 +54,8 @@ At the top of the panel, **Amount** and one gain per characteristic, each from 0
 - **Distortion**: barrel or pincushion distortion from the traced chief rays, for example −4.3% in the corners of the Nikkor-N and +2.1% for the Sonnar. The picture is scaled so the frame stays filled.
 - **Lateral colour**: red and blue shifted against green toward the corners, from the chief rays at each wavelength.
 - **Lens bloom**: veiling glare from reflections between the lens's air-glass surfaces, estimated per surface from its coating generation: about 4 to 5% for the uncoated Tessar and Sonnar, 1.5% for the single-coated Nikkor-N and 0.1 to 0.3% for multicoated lenses. Half lifts the whole frame by its mean light, half spreads around bright areas. It happens before the film and is separate from Bloom and Glow, which act on the print.
+- **Diffraction**: every point spreads into the Airy pattern of the lens's iris, computed as the Fourier transform of its opening. It grows with the working f-number at the focus distance and with the wavelength, and shrinks relative to the frame on larger formats: on 35 mm at f/22 the Airy disc is about 30 µm across, on 4x5 at f/64 about 86 µm, which is relatively smaller. It softens sharp areas too.
+- **Diffraction stars**: the spikes that straight iris blades diffract around bright points: as many spikes as blades for an even count, twice as many for an odd count, weaker for rounded blades. The blade counts follow the production lenses where published (Sonnar 16 curved, Varisoft 8, STF and Otus 9 rounded); the Tessar and Nikkor-N are modelled round, and the Zuiko Reflex has no iris but diffracts around its central mirror.
 - **Colour cast**: the transmission per colour of uncoated glass, which passes slightly more red than blue.
 - **Vignetting**: the corner falloff the lens predicts at this aperture and distance, from its pupil clipping and the cos⁴ law. **Pupil shading** adds only the light loss beyond it.
 
@@ -69,7 +71,7 @@ Without a profile, **Custom Lens** draws a procedural aperture: round or polygon
 
 ### Preview and export quality
 
-While editing, the preview uses lighter calculations: Custom Lens uses 192 rays per pixel with softer bokeh edges, and a profile reads every second or fourth traced ray. Export and the 100% loupe use full quality: 1,536 rays for Custom Lens and every traced ray for a profile. Bokeh edges are therefore crisper in the export than in the preview.
+While editing, the preview uses lighter calculations: Custom Lens uses 192 rays per pixel with softer bokeh edges, and a profile reads every second or fourth traced ray. Export and the 100% loupe use full quality: 1,536 rays for Custom Lens and every traced ray for a profile. Diffraction reads fewer points in the preview as well. Bokeh edges are therefore crisper in the export than in the preview.
 
 ### Lens simulation resources for contributors
 

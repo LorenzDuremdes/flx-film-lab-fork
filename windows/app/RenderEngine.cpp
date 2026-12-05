@@ -658,6 +658,8 @@ Reach reachOf(const RenderSetup &s)
         const int level = std::clamp(int(std::ceil(std::log2(std::max(lodRadius / 4, 1.0)))), 0, 5);
         reach.film += int(std::ceil(radius)) + 2 * (1 << level);
     }
+    if (s.lensDiffractionActive)
+        reach.film += int(std::ceil(s.lensDiffractionReach));
     if (s.lensCharacterActive) {
         // The warp's largest shift, the fill scale's included, and the
         // local glare's radius with its reduced level's texels.
@@ -748,7 +750,7 @@ void RenderEngine::printPart(PartRenderer &part, const Dump &full, const std::st
     constexpr int kAlign = 64;
     // A lens tile needs its complete footprint. Keep its pyramid anchored
     // to the same 32-pixel grid as the full frame, including right/bottom tiles.
-    const bool optics = s.lens.aperture.x > 0 || s.lensCharacterActive;
+    const bool optics = s.lens.aperture.x > 0 || s.lensCharacterActive || s.lensDiffractionActive;
     const int budgetSide = most;
     if (optics)
         most = std::max(W, H) + 2 * kAlign;

@@ -188,6 +188,9 @@ RELEASES = (
                     "transmission at f/2.8 equals (2.8/4.5)^2. The prescription is not public, so aberrations are not "
                     "modelled. Clear focus at all apertures.",
         character=dict(veilingGlare=0.00106, coating='multi',
+                       pupil=dict(blades=9, curvature=0.7, apodization=round(STF_APODIZATION, 6), apodizationF=2.8,
+                                  source='9 rounded blades in automatic aperture (10 with the manual STF ring), '
+                                         'https://mhohner.de/sony-minolta/onelens/af135f28stf'),
                        method='Veiling glare from 6 groups (12 air-glass surfaces) at 0.4 % reflectance each '
                               '(multicoating); the prescription is not public, so there is no distortion or lateral '
                               'colour data.'))),
@@ -196,6 +199,9 @@ RELEASES = (
         description="A lens of 2013 by Carl Zeiss. Known as one of the most highly corrected 50 mm-class lenses: apochromatic, "
                     "sharp to the corners wide open, with neutral, evenly lit bokeh. Idealized model, no Otus data.",
         character=dict(veilingGlare=0.00304, coating='multi',
+                       pupil=dict(blades=9, curvature=0.7,
+                                  source='9 rounded diaphragm blades, '
+                                         'https://imaging-resource.com/lenses/carl-zeiss/55mm-f1.4-otus-1.455/specifications'),
                        method='Veiling glare from 10 groups (20 air-glass surfaces) at 0.4 % reflectance each '
                               '(multicoating); the prescription is not public, so there is no distortion or lateral '
                               'colour data.'))),
