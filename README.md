@@ -35,9 +35,18 @@ A patent example is the designer's published version of the lens; the production
 
 ### Aperture, focus and format
 
-- **Profile aperture** starts at the same place in the profile lens's range as the photograph's f-number has in the camera lens's range, measured in stops: wide open stays wide open, the smallest aperture stays the smallest. A photograph at f/8 on a lens of f/2.8 to f/22 sits halfway, so on an 8x10 lens of f/4.5 to f/64 it starts at about f/18. The camera lens's range at the focal length used comes from the raw file (LibRaw's lens data and maker notes), so this works for any lens that records it, without a lens list in FLX. Where the file gives no smallest aperture, f/22 stands in; where it gives no range at all, the photograph's own f-number is used, rounded to the nearest third stop. Without an f-number, the lens opens at its widest aperture. Applying a preset does the same, so a preset does not carry its own aperture to another photograph. It moves in third stops (2.8, 3.2, 3.5, 4 ...) up to where lenses for the format usually stop down: f/16 on formats smaller than 35 mm, f/22 on 35 mm, f/32 on medium format and f/64 on 4x5 inch and larger. Beyond the f-numbers sampled in the profile, the blur keeps the shape of the largest one and shrinks as 1/N. A fixed-aperture lens such as the mirror lens stays fixed.
+- **Profile aperture** starts at the same place in the profile lens's range as the photograph's f-number has in the camera lens's range, measured in stops.
+  - Wide open stays wide open, the smallest aperture stays the smallest. Example: f/8 on an f/2.8–f/22 lens sits halfway, so an 8x10 lens of f/4.5–f/64 starts at about f/18.
+  - The camera lens's range at the focal length used comes from the raw file (LibRaw's lens data and maker notes), so no lens list is needed in FLX.
+  - No smallest aperture in the file: f/22 stands in. No range at all: the photograph's own f-number, rounded to the nearest third stop. No f-number: the lens opens wide.
+  - Applying a preset does the same, so a preset does not carry its own aperture to another photograph.
+  - It moves in third stops (2.8, 3.2, 3.5, 4 ...) down to where lenses for the format usually stop: f/16 below 35 mm, f/22 on 35 mm, f/32 on medium format, f/64 on 4x5 inch and larger.
+  - Beyond the f-numbers sampled in the profile, the blur keeps the shape of the largest one and shrinks as 1/N. A fixed-aperture lens such as the mirror lens stays fixed.
 - Under each lens characteristic a line gives its physical value for the chosen lens at the current settings (for example the Airy disc in µm, or the share of light in veiling glare), so a characteristic the lens barely has is not mistaken for a control that does nothing.
-- **Soft focus** (lenses with a soft-focus ring, such as the Varisoft) turns the ring: 0% is its sharp position, 100% its softest, where one widened air space adds spherical aberration and a glow surrounds a sharp core. The glow is strongest wide open and nearly gone from f/5.6. Each ring position is traced from the patent and refocused as the lens does; between the four traced positions the app interpolates. Edits from before this slider keep the softest position.
+- **Soft focus** (lenses with a soft-focus ring, such as the Varisoft) turns the ring. It sits right under the lens description, in a box marked "Only on this lens".
+  - 0% is the sharp position, 100% the softest: one widened air space adds spherical aberration, and a glow surrounds a sharp core.
+  - The glow is strongest wide open and nearly gone from f/5.6.
+  - 0, 33, 67 and 100% are the ring at 0, 1, 2 and 3. Each position is traced from the patent and refocused as the lens does; between them the app interpolates. Edits from before this slider keep the softest position.
 - **Profile focus distance** sets where the lens is focused, from its close focus. Switching lenses keeps its place in the lens's focus range (on a log scale), like the aperture. Lenses with spherical aberration (Sonnar, Nikkor-N, Varisoft) are focused at their sharpest plane for the chosen aperture, as when focusing at the taking aperture, so the sharp area of the focus mask is the sharpest part of the picture.
 - **Background / foreground** places the blur outside the sharp region. Negative values put it behind the subject, positive in front. The default, −0.5, is a background at twice the focus distance; −1 is at infinity.
 - **Lens format** follows the film format under Film & Paper by default (35 mm, 120 as 6x9, or an instant film's frame). Any format from 110 (17 x 13 mm) to 8x10 inch can be chosen, or the profile's own design format. The lens is scaled so the picture keeps its framing, so at the same f-number a larger format blurs more. A link under the menu returns to following the film.
@@ -59,17 +68,80 @@ At the top of the panel, **Amount** and one gain per characteristic, each from 0
 - **Off-axis aberrations**: how much the blur changes toward the corners (coma, astigmatism, cat's-eye clipping and the swirl they produce). 0% gives the whole frame the centre's blur.
 - **Distortion**: barrel or pincushion distortion from the traced chief rays, for example −4.3% in the corners of the Nikkor-N and +2.1% for the Sonnar. The picture is scaled so the frame stays filled.
 - **Lateral colour**: red and blue shifted against green toward the corners, from the chief rays at each wavelength.
-- **Lens bloom**: veiling glare from reflections between the lens's air-glass surfaces, estimated per surface from its coating generation: about 4 to 5% for the uncoated Tessar and Sonnar, 1.5% for the single-coated Nikkor-N and 0.1 to 0.3% for multicoated lenses. Half lifts the whole frame by its mean light, half spreads around bright areas. It happens before the film and is separate from Bloom and Glow, which act on the print.
-- **Diffraction**: every point spreads into the Airy pattern of the lens's iris, computed as the Fourier transform of its opening. It grows with the working f-number at the focus distance and with the wavelength, and shrinks relative to the frame on larger formats: on 35 mm at f/22 the Airy disc is about 30 µm across, on 4x5 at f/64 about 86 µm, which is relatively smaller. It softens sharp areas too.
-- **Diffraction stars**: the spikes that straight iris blades diffract around bright points: as many spikes as blades for an even count, twice as many for an odd count, weaker for rounded blades. The blade counts follow the production lenses where published (Sonnar 16 curved, Varisoft 8, STF and Otus 9 rounded); the Tessar and Nikkor-N are modelled round, and the Zuiko Reflex has no iris but diffracts around its central mirror. A lamp is clipped in a raw file, so its recorded light is far less than it was. At 100% the spikes carry the light each lamp really had, estimated from its clipped radius R. The camera lens spreads a lamp's light in a near halo g(r) = c/r² per pixel; the raw clips out to where that halo still reaches the clipping level, E·g(R) = 1, so the lamp held E = R²/c pixels' worth of clipped light, 1/(πc) times what its clipped area recorded. c follows the photograph's own lens and aperture: c = 0.015·(N_open/N)^1.5 for the near halo of aberrations (15% of the light wide open, about 0.6× per stop closed down, with N_open the camera lens's widest aperture from the raw file), plus its own diffraction tail (λN/p)/(π³R) with p the pixel pitch, which matters for small lamps at small apertures, plus 3.5·10⁻⁴ of far veiling glare (Imatest: 0.3–0.6%). Without an f-number c = 0.015. These are orders of magnitude, not measurements. Mist, snow or a dirty lens widen the halo: with a 1/r² halo the light at 2R is a quarter of the clipping level, and where it is h above that, c is taken as c·4h, so a misty halo lowers the estimate. Counting every clipped pixel as lamp surface made the stars about fifty times too strong, since most of a clipped area is halo. The spikes' share of that light comes from the Fourier transform of the iris, which Lendermann et al. (2018) validated against photographs of a real 7-blade iris. Sources: the research doc "Diffraction stars: physical data and model for FLX" (DOE 2020, KIT, Imatest, Talvala et al. 2007, Spencer et al. 1995, Hullin et al. 2011). The upper bound is a lamp of 50,000 cd/m²: the photograph's f-number, shutter speed and ISO give the scene luminance at which the sensor clips (ISO 12232's saturation-based speed: 78·N²/(0.65·t·ISO) cd/m²), and the lamp's luminance over that is how much more light it had; the Highlight boost's share is taken off. Extra dynamic range lies below the clipping point, so this is the same on every camera. The help of the slider names the number of stops for the photograph. The extra light comes only from the clipped cores of lamps: pixels near the frame's brightest, found at full resolution before the blur, so the glow around a lamp in mist or snow adds none. Without exposure metadata the stars are scaled to stay visible out to a two-hundredth of the half diagonal. A light out of focus draws its stars blurred by its own bokeh disc, as through a real stopped-down lens: the spikes come from the blurred light. The extra core light goes to lamps in focus only: a defocused lamp's bokeh shows the boosted raw light without the clipped part, so its stars carry none either, or they would outshine the disc they come from. **Physical diffraction stars** makes 100% the iris's strength for the recorded, clipped light. Each spike is read at points at most 0.11% of the half diagonal apart, so it stays a thin line however far it reaches.
+- **Lens bloom**: veiling glare from reflections between the lens's air-glass surfaces, estimated per surface from its coating generation.
+  - About 4–5% for the uncoated Tessar and Sonnar, 1.5% for the single-coated Nikkor-N, 0.1–0.3% for multicoated lenses.
+  - Half lifts the whole frame by its mean light, half spreads around bright areas.
+  - It happens before the film and is separate from Bloom and Glow, which act on the print.
+- **Diffraction**: every point spreads into the Airy pattern of the lens's iris, computed as the Fourier transform of its opening.
+  - It grows with the working f-number at the focus distance and with the wavelength, and shrinks relative to the frame on larger formats.
+  - Example: on 35 mm at f/22 the Airy disc is about 30 µm across; on 4x5 at f/64 about 86 µm, which is relatively smaller.
+  - It softens sharp areas too.
+- **Diffraction stars**: the spikes that straight iris blades diffract around bright points. With **Threshold** under it; how the lamps' light is estimated is described in [Diffraction stars in detail](#diffraction-stars-in-detail).
 - **Colour cast**: the transmission per colour of uncoated glass, which passes slightly more red than blue.
 - **Vignetting**: the corner falloff the lens predicts at this aperture and distance, from its pupil clipping and the cos⁴ law. **Pupil shading** adds only the light loss beyond it.
 
 A characteristic a profile has no data for is greyed out.
 
+### Diffraction stars in detail
+
+**Spikes.**
+- As many spikes as blades for an even count, twice as many for an odd count, weaker for rounded blades.
+- Blade counts follow the production lenses where published: Sonnar 16 curved, Varisoft 8, STF and Otus 9 rounded. The Tessar and Nikkor-N are modelled round; the Zuiko Reflex has no iris but diffracts around its central mirror.
+- Each spike is read at points at most 0.11% of the half diagonal apart, so it stays a thin line however far it reaches.
+
+**How much light a lamp had.** A lamp is clipped in a raw file, so its recorded light is far less than it was. At 100% the spikes carry the light each lamp really had, estimated from its clipped radius R (in pixels):
+
+```
+halo around a lamp:      g(r) = c / r²            (per pixel)
+clipping edge:           E · g(R) = 1
+lamp's light:            E = R² / c               = 1/(π c) × what its clipped area recorded
+```
+
+c follows the photograph's own lens and aperture (N the f-number, N_open the camera lens's widest aperture from the raw file, p the pixel pitch, λ = 550 nm):
+
+```
+c = 0.015 · (N_open / N)^1.5      near halo of aberrations: 15% wide open, about 0.6× per stop closed down
+  + (λ N / p) / (π³ R)            the camera lens's own diffraction tail, for small lamps at small apertures
+  + 3.5·10⁻⁴                      far veiling glare (Imatest: 0.3–0.6%)
+```
+
+- Without an f-number, c = 0.015. These are orders of magnitude, not measurements.
+- Mist, snow or a dirty lens widen the halo. With a 1/r² halo the light at 2R is a quarter of the clipping level; where it is h above that, c becomes c · 4h, so a misty halo lowers the estimate.
+- Counting every clipped pixel as lamp surface made the stars about fifty times too strong, since most of a clipped area is halo.
+- The spikes' share of the light is the Fourier transform of the iris, which Lendermann et al. (2018) validated against photographs of a real 7-blade iris.
+
+**Upper bound.** At most a lamp of 50,000 cd/m². The photograph's f-number, shutter time t and ISO give the scene luminance at which the sensor clips (ISO 12232's saturation-based speed):
+
+```
+L_clip = 78 · N² / (0.65 · t · ISO)   cd/m²
+```
+
+The lamp's luminance over L_clip is how much more light it had; the Highlight boost's share is taken off. Extra dynamic range lies below the clipping point, so this is the same on every camera. The slider's help names the number of stops for the photograph.
+
+**Which pixels count as lamps.**
+- Only the clipped cores: pixels near the frame's brightest (the peak is the brightest 0.001% of the unblurred scene), found at full resolution before the blur. The glow around a lamp in mist or snow adds none.
+- **Threshold** (10–95%, 50% by default) sets where that starts: a pixel's lamp weight rises smoothly from T to T + 0.8·(1 − T) of the peak. Lower values give stars to reflections and lit windows too; the iris's own physical spikes do not depend on it.
+
+**Out of focus.** A light out of focus draws its stars blurred by its own bokeh disc, as through a real stopped-down lens. The extra core light goes to lamps in focus only: a defocused lamp's bokeh shows the boosted raw light without the clipped part, so its stars carry none either, or they would outshine the disc they come from.
+
+**Other modes.**
+- Without exposure metadata the stars are scaled to stay visible out to a two-hundredth of the half diagonal.
+- **Physical diffraction stars** makes 100% the iris's strength for the recorded, clipped light.
+
+**Sources.**
+- Research doc "Diffraction stars: physical data and model for FLX"
+- DOE (2020), KIT, Imatest
+- Talvala et al. (2007), Spencer et al. (1995), Hullin et al. (2011), Lendermann et al. (2018)
+
 ### Highlight boost
 
-Before the lens spreads the light, highlights can be lifted so that small light sources form bright discs, as they do on film. **Highlight boost** is one percentage (0–400%, 100% by default) that adapts to the photo: the threshold sits one stop below the brightest 0.1% of the frame and at least 2.5 stops above the median, and at 100% those highlights are lifted until they stand about three stops above the median (at least 0.25, at most 3 stops). Three stops matches DxO Analog Efex's Boost Highlights at 100% once the film and print contrast is taken into account. **Highlight boost follows film and paper** (off by default) scales the lift by how contrasty the chosen film, paper and grade print compared with Portra 400 on Endura, so highlights stand out equally on every stock. **Advanced highlight controls** expose the boost in EV, threshold, knee and saturation.
+Before the lens spreads the light, highlights can be lifted so that small light sources form bright discs, as they do on film.
+
+- **Highlight boost** is one percentage (0–400%, 100% by default) that adapts to the photo.
+- The threshold sits one stop below the brightest 0.1% of the frame, and at least 2.5 stops above the median.
+- At 100% those highlights are lifted until they stand about three stops above the median (lift at least 0.25, at most 3 stops). Three stops matches DxO Analog Efex's Boost Highlights at 100% once the film and print contrast is taken into account.
+- **Highlight boost follows film and paper** (off by default) scales the lift by how contrasty the chosen film, paper and grade print compared with Portra 400 on Endura, so highlights stand out equally on every stock.
+- **Advanced highlight controls** expose the boost in EV, threshold, knee and saturation.
 
 ### Custom Lens
 
@@ -83,22 +155,100 @@ While editing, the preview uses lighter calculations: Custom Lens uses 192 rays 
 
 A lamp in a raw file is clipped: its recorded light stops at the sensor's white, while the real lamp was often hundreds of times brighter. Two effects need that missing light, and both estimate it the same way.
 
-- **Diffraction stars** (above) take it in the lens, before the film. Their **Threshold** (indented under the slider, 10–95%, 50% by default) sets from what share of the frame's brightest pixels a highlight counts as a clipped lamp core: a pixel's lamp weight rises smoothly from the threshold T to T + 0.8·(1 − T) of the peak. The peak is the brightest 0.001% of the unblurred scene. Lower values give stars to reflections and lit windows too; the iris's own physical spikes do not depend on it.
-- **Halation** (Film Character) is the film's own: light passes through the emulsion, reflects off the base and comes back as a red glow, with a strength and spread per stock from spektrafilm (for example 1.5% red and 65 µm for Portra 400, 8% for Superia and Gold). Spread over the recorded, clipped light of a small lamp that is a fraction of a percent of white, which is why halation used to be invisible around lamps even at 4.00. The halation now spreads each lamp's estimated light: a clipped core pixel is raised to 1/(πc) times the peak, with c from the camera lens's halo as for the stars (about 21× at f/2 and without metadata, about 37× at f/8 where diffraction joins in, taking the lamp's clipped radius as 0.05% of the frame's diagonal). Only the light the halation spreads is raised; the exposure itself is what the raw recorded. A pixel the Highlight boost already lifted keeps what it has, so no light is counted twice. **Lamp light** (0–200%, 100% the estimate, 0% the recorded light only) and **Threshold** (as for the stars) sit indented under Halation. It works with the lens off.
-- **Order in the pipeline.** Highlight boost, blur, diffraction and stars, distortion, lateral colour, lens bloom, colour cast and vignetting all happen in the lens, in scene-linear light. Then the film is exposed, then scatter and halation (with the lamp light) on the film's linear irradiance, then the characteristic curve, development, DIR couplers and grain. The print, Viewing glare, Bloom and Glow follow on the print. The thresholds compare against the scene's own peak, so nothing later in the chain changes which pixels count as lamps.
+**Diffraction stars** take it in the lens, before the film; see [Diffraction stars in detail](#diffraction-stars-in-detail).
+
+**Halation** (Film Character) is the film's own: light passes through the emulsion, reflects off the base and comes back as a red glow.
+- Strength and spread per stock come from spektrafilm: for example 1.5% red and 65 µm for Portra 400, 8% for Superia and Gold.
+- Spread over the recorded, clipped light of a small lamp, that is a fraction of a percent of white. That is why halation used to be invisible around lamps, even at 4.00.
+- Halation now spreads each lamp's estimated light. A clipped core pixel is raised to
+
+  ```
+  lamp light = 1/(π c) × peak        (c as for the stars, with R = 0.05% of the frame's diagonal)
+  ```
+
+  about 21× at f/2 or without metadata, about 37× at f/8 where diffraction joins in.
+- Only the light the halation spreads is raised; the exposure itself stays what the raw recorded. A pixel the Highlight boost already lifted keeps what it has, so no light is counted twice.
+- Under Halation, indented: **Lamp light** (0–200%; 100% the estimate, 0% only the recorded light) and **Threshold** (as for the stars).
+- It works with the lens off.
+
+**Order in the pipeline.**
+1. Lens, in scene-linear light: Highlight boost, blur, diffraction and stars, distortion, lateral colour, lens bloom, colour cast, vignetting.
+2. Film: exposure, then scatter and halation (with the lamp light) on the linear irradiance, then the characteristic curve, development, DIR couplers and grain.
+3. Print: the print itself, Viewing glare, Bloom and Glow.
+
+The thresholds compare against the scene's own peak, so nothing later in the chain changes which pixels count as lamps.
 
 ### How the lens is calculated
 
-- **Profiles.** A profile (`.flxpsf`) is a table of point spreads: for each soft-focus position, focus distance, aperture, field position and defocus value it holds the landing points of up to 128 traced rays per wavelength (656, 588 and 486 nm), with their weights. The generator traces real rays through the patent's surfaces (spheres, aspheres and mirrors, real ray aiming to the stop, clear diameters from the stop's marginal ray), refocuses at each aperture where the lens has spherical aberration, and records chief rays for distortion and lateral colour. The renderer interpolates between the nearest table entries and draws each ray as a tap of the blur, prefiltered by the distance to its nearest neighbouring ray, so a tight core stays sharp and a sparse rim does not break into dots.
-- **Blur size.** The traced defocus is projected to the picture: blur radius = the profile's spread per diagonal × the picture's diagonal in pixels × scale, where scale = (fitted diagonal of the chosen format / fitted diagonal of the design format) × (photo focal length in 35 mm terms / design focal length in 35 mm terms)², and above the largest sampled f-number × N_max/N. It is capped at 12% of the long edge. The in-focus rendering scales only with the focal ratio, not with the format, so a lens on 8x10 does not blur the sharp area.
-- **Formats and apertures.** Lens format follows the film or is chosen from 110 (17 × 13 mm), half frame, 35 mm (36 × 24), 6x4.5, 6x6, 6x7, 6x9 (84 × 56), 4x5 inch (120 × 96), 5x7 (170 × 120) and 8x10 inch (245 × 195). Profile aperture stops down to at least f/16 on formats with a diagonal under 35 mm, f/22 up to 60 mm (35 mm), f/32 up to 120 mm (medium format) and f/64 beyond (4x5 to 8x10), in third stops.
-- **Relative aperture.** With the camera lens's range [N_wide, N_small] at the focal length used (from the raw file; f/22 when the smallest is unknown), the photograph's f-number N sits at t = log(N/N_wide) / log(N_small/N_wide), and the profile opens at N_p = N_p,wide · (N_p,limit/N_p,wide)^t, rounded to the nearest third stop. Switching profiles and applying presets keep t.
-- **Relative focus distance.** Switching profiles keeps u = log(d/d_min) / log(d_max/d_min) within each lens's focus range, so close focus stays close focus.
-- **Soft focus.** The Varisoft is traced at four air spaces of its ring (2.44, 4.36, 6.27 and 8.19 mm; the end positions from the patent, the two between evenly spaced), at 0, 33, 67 and 100%; between them the point spreads are interpolated. The slider sits under the lens description in a box marked "Only on this lens".
-- **Diffraction.** The Airy pattern and the blade spikes are the Fourier transform of the iris (blade count and curvature from the production lens), at the working f-number N·(1 + magnification) for the focus distance, scaled by wavelength and by the format: the Airy disc is 2.44·λ·N across.
-- **Vignetting.** The traced transmission at each field position relative to the axis, times cos⁴ of the field angle; the gain is RI^(Vignetting/100).
-- **Lens bloom.** Veiling glare from the sum of reflectance products R_i·R_j over pairs of air-glass surfaces, per coating generation; half lifts the frame by its mean light, half spreads over a disc about 6% of the diagonal.
-- **Preview and export match.** The preview judges ray spacing and prefilter widths in full-resolution pixels, so it shows the same blur as the export, only with fewer rays.
+**Profiles.**
+- A profile (`.flxpsf`) is a table of point spreads: for each soft-focus position, focus distance, aperture, field position and defocus value, the landing points of up to 128 traced rays per wavelength (656, 588 and 486 nm), with their weights.
+- The generator traces real rays through the patent's surfaces: spheres, aspheres and mirrors, real ray aiming to the stop, clear diameters from the stop's marginal ray. It refocuses at each aperture where the lens has spherical aberration, and records chief rays for distortion and lateral colour.
+- The renderer interpolates between the nearest table entries and draws each ray as a tap of the blur, prefiltered by the distance to its nearest neighbouring ray, so a tight core stays sharp and a sparse rim does not break into dots.
+
+**Blur size.**
+
+```
+blur radius = spread per diagonal (profile) × picture diagonal (px) × scale
+
+scale = (fitted diagonal of chosen format / fitted diagonal of design format)
+      × (photo focal length / design focal length)²        both in 35 mm terms
+      × N_max / N                                          only above the largest sampled f-number
+```
+
+- Capped at 12% of the long edge.
+- The in-focus rendering scales only with the focal-length ratio, not with the format, so a lens on 8x10 does not blur the sharp area.
+
+**Formats and apertures.**
+
+| Format | Size (mm) | Smallest aperture offered |
+| --- | --- | --- |
+| 110 | 17 × 13 | f/16 |
+| Half frame | 24 × 18 | f/16 |
+| 35 mm | 36 × 24 | f/22 |
+| 6x4.5, 6x6, 6x7, 6x9 | 56 × 41.5 to 84 × 56 | f/32 |
+| 4x5 inch | 120 × 96 | f/64 |
+| 5x7 inch | 170 × 120 | f/64 |
+| 8x10 inch | 245 × 195 | f/64 |
+
+The limit is set by the format's diagonal (under 35 mm, under 60 mm, under 120 mm, beyond) and is never below the profile's own sampled range. Apertures move in third stops.
+
+**Relative aperture.** With the camera lens's range [N_wide, N_small] at the focal length used (from the raw file; f/22 when the smallest is unknown):
+
+```
+t   = log(N / N_wide) / log(N_small / N_wide)                 place of the photo's f-number, 0..1
+N_p = N_p,wide · (N_p,limit / N_p,wide)^t                     rounded to the nearest third stop
+```
+
+Switching profiles and applying presets keep t.
+
+**Relative focus distance.** Switching profiles keeps u within each lens's focus range, so close focus stays close focus:
+
+```
+u = log(d / d_min) / log(d_max / d_min)
+```
+
+**Soft focus.** The Varisoft is traced at four air spaces of its ring: 2.44, 4.36, 6.27 and 8.19 mm (the end positions from the patent, the two between evenly spaced), at 0, 33, 67 and 100%. Between them the point spreads are interpolated.
+
+**Diffraction.** The Airy pattern and the blade spikes are the Fourier transform of the iris (blade count and curvature from the production lens), scaled by wavelength and format:
+
+```
+working f-number  N_w = N · (1 + magnification)
+Airy disc         Ø = 2.44 · λ · N_w
+```
+
+**Vignetting.** RI is the traced transmission at each field position relative to the axis, times cos⁴ of the field angle:
+
+```
+gain = RI^(Vignetting / 100)
+```
+
+**Lens bloom.** Veiling glare from reflectance products over pairs of air-glass surfaces, per coating generation:
+
+```
+glare = Σ R_i · R_j        half lifts the frame by its mean light, half spreads over a disc of about 6% of the diagonal
+```
+
+**Preview and export match.** The preview judges ray spacing and prefilter widths in full-resolution pixels, so it shows the same blur as the export, only with fewer rays.
 
 ### Lens simulation resources for contributors
 
