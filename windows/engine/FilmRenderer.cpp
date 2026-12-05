@@ -133,6 +133,9 @@ uint64_t FilmRenderer::filmKey(const RenderSetup &s) const
     h.value(m_pitch);
     h.value(s.film);
     h.value(s.lens);
+    // the lens's distortion, lateral colour, glare and cast after the blur
+    h.value(s.lensCharacter);
+    h.value(s.lensCharacterActive);
     if (s.atlas) h.bytes(s.atlas->data.data(), s.atlas->data.size()*sizeof(Vec4));
     h.bytes(s.gradients.data(), s.gradients.size() * sizeof(Vec4));
     h.value(s.develop);
