@@ -163,6 +163,8 @@ struct Recipe {
     double halationAmount = 1, halationScale = 1, scatterAmount = 1, scatterScale = 1;
     // the clipped lamps' light halation spreads, % of the estimate
     double halationLamps = 100;
+    // from what share of the frame's peak a highlight counts as a lamp, %
+    double halationThreshold = 50;
     std::optional<bool> cameraSharpness;
     bool grainEnabled = true;
     double grainAmount = 1, grainScale = 1;

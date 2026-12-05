@@ -53,6 +53,7 @@ Recipe carryingLook(const Recipe &from, double defaultGrade)
     r.halationAmount = from.halationAmount;
     r.halationScale = from.halationScale;
     r.halationLamps = from.halationLamps;
+    r.halationThreshold = from.halationThreshold;
     r.scatterAmount = from.scatterAmount;
     r.scatterScale = from.scatterScale;
     r.cameraSharpness = from.cameraSharpness;
@@ -1296,6 +1297,7 @@ void Document::resetFilmCharacter()
         r.halationAmount = d.halationAmount;
         r.halationScale = d.halationScale;
         r.halationLamps = d.halationLamps;
+        r.halationThreshold = d.halationThreshold;
         r.scatterAmount = d.scatterAmount;
         r.scatterScale = d.scatterScale;
         r.cameraSharpness = d.cameraSharpness;

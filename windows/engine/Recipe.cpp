@@ -219,6 +219,7 @@ Recipe recipeFromJson(const QJsonObject &o)
     read(o, "halationAmount", r.halationAmount);
     read(o, "halationScale", r.halationScale);
     read(o, "halationLamps", r.halationLamps);
+    read(o, "halationThreshold", r.halationThreshold);
     read(o, "scatterAmount", r.scatterAmount);
     read(o, "scatterScale", r.scatterScale);
     if (o.value("cameraSharpness").isBool())
@@ -387,6 +388,7 @@ QJsonObject recipeToJson(const Recipe &r)
         {"halationAmount", r.halationAmount},
         {"halationScale", r.halationScale},
         {"halationLamps", r.halationLamps},
+        {"halationThreshold", r.halationThreshold},
         {"scatterAmount", r.scatterAmount},
         {"scatterScale", r.scatterScale},
         {"grainEnabled", r.grainEnabled},

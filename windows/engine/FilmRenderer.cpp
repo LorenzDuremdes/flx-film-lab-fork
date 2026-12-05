@@ -163,6 +163,7 @@ uint64_t FilmRenderer::filmKey(const RenderSetup &s) const
     h.value(a.renormalize);
     h.value(a.lampGain);
     h.value(a.lampPeak);
+    h.value(a.lampThreshold);
     h.bytes(s.grain.tableDensityMax, sizeof s.grain.tableDensityMax);
     h.bytes(s.grain.cloudUm, sizeof s.grain.cloudUm);
     h.value(s.grain.samples);
@@ -650,7 +651,7 @@ void FilmRenderer::load(const RenderSetup &s)
         QRhiTexture *lamps = nullptr;
         if (s.halation.lampGain > 0 && s.recipe.halationAmount > 0) {
             lamps = texture(QRhiTexture::RGBA32F, m_size, true);
-            const LampsBlock u{{s.halation.lampGain, s.halation.lampPeak, 0, 0}};
+            const LampsBlock u{{s.halation.lampGain, s.halation.lampPeak, s.halation.lampThreshold, 0}};
             pass("halation_lamps", {input(0, source), input(1, raw), B::imageStore(2, kCompute, lamps, 0),
                                     B::uniformBuffer(3, kCompute, uniform(u))});
         }

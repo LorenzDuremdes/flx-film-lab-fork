@@ -595,7 +595,7 @@ void Inspector::buildLens()
                 member == &LensSimulation::offAxisGain || member == &LensSimulation::distortionGain ||
                 member == &LensSimulation::chromaticGain || member == &LensSimulation::glareGain ||
                 member == &LensSimulation::castGain || member == &LensSimulation::diffractionGain ||
-                member == &LensSimulation::starGain;
+                member == &LensSimulation::starGain || member == &LensSimulation::starThreshold;
             bool profileControl = characterControl || member == &LensSimulation::apertureF || member == &LensSimulation::focusMetres ||
                                   member == &LensSimulation::signedDefocus || member == &LensSimulation::pupilShading ||
                                   member == &LensSimulation::vignetting;
@@ -651,7 +651,8 @@ void Inspector::buildLens()
                                 : member == &LensSimulation::chromaticGain ? !c.lateralRed.empty()
                                 : member == &LensSimulation::glareGain ? c.veilingGlare > 0
                                 : member == &LensSimulation::castGain ? c.hasCast()
-                                : member == &LensSimulation::starGain ? c.hasPupil && c.blades >= 3 : true;
+                                : member == &LensSimulation::starGain || member == &LensSimulation::starThreshold
+                                    ? c.hasPupil && c.blades >= 3 : true;
                 // Bokeh only leaves the sharp area as it was: only the blur applies.
                 const bool frameWide = member != &LensSimulation::lensAmount && member != &LensSimulation::bokehGain &&
                                        member != &LensSimulation::offAxisGain;
@@ -1883,6 +1884,11 @@ void Inspector::buildFilmCharacter()
                                           "pixel recorded. Lower values give a weaker red halo around lamps, 0% only "
                                           "what the raw recorded; higher values a stronger one. Other highlights are "
                                           "unaffected.")));
+    body->addWidget(slider(QStringLiteral("Lamp threshold"), 10, 95, 50, 0, QStringLiteral("%"), &Recipe::halationThreshold,
+                           QStringLiteral("How bright a highlight must be, as a share of the frame's brightest pixels, "
+                                          "to count as a clipped lamp whose estimated light the halation spreads. Lower "
+                                          "values include dimmer highlights such as reflections and lit windows; higher "
+                                          "values keep it to the brightest lamp cores.")));
     auto *scatter = slider(QStringLiteral("Scatter"), 0, 4, 1, 2, {}, &Recipe::scatterAmount,
                            QStringLiteral("Scattering inside the emulsion itself, a much tighter effect than halation."));
     body->addWidget(scatter);

@@ -16,7 +16,7 @@ layout(std140, binding=2) uniform Diffraction {
     vec4 params, channel, frame, counts;
     vec4 rings[12];
     vec4 spikes[34];
-    vec4 star; // x: 0 none, 1 uniform extra, 2 per lamp (lens_starscale.comp); y: peak luminance
+    vec4 star; // x: 0 none, 1 uniform extra, 2 per lamp (lens_starscale.comp); y: peak luminance; w: Star threshold
     vec4 halo; // the camera lens's halo: x: aberration + glare constant, y: diffraction coefficient in px
 } u;
 layout(std140, binding=3) uniform Optics {
@@ -46,7 +46,8 @@ void main() {
     if (any(greaterThanEqual(p, imageSize(dst)))) return;
     vec3 colour = texelFetch(src, p, 0).rgb;
     float y = dot(colour, vec3(0.2627, 0.6780, 0.0593));
-    float core = smoothstep(0.5, 0.9, y / max(u.star.y, 1e-6));
+    // from Star threshold (w) of the peak up to four fifths of the way to it
+    float core = smoothstep(u.star.w, u.star.w + 0.8 * (1.0 - u.star.w), y / max(u.star.y, 1e-6));
     // In focus while the blur disc stays within the Airy core or two pixels.
     vec2 pixel = vec2(p) + 0.5 + u.frame.zw;
     float blur = defocus(pixel) * o.aperture.x;

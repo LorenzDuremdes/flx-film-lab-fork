@@ -15,7 +15,7 @@ layout(binding = 0) uniform sampler2D scene;    // the working RGB before filmin
 layout(binding = 1) uniform sampler2D exposed;  // filming.expose's linear irradiance
 layout(binding = 2, rgba32f) uniform writeonly image2D dst;
 layout(std140, binding = 3) uniform Lamps {
-    vec4 lamp; // x: 1 / (pi c), y: the frame's peak luminance
+    vec4 lamp; // x: 1 + (1 / (pi c) - 1) Lamp light, y: the frame's peak luminance, z: Lamp threshold
 } u;
 
 void main()
@@ -25,7 +25,7 @@ void main()
     vec3 e = texelFetch(exposed, p, 0).rgb;
     float y = dot(texelFetch(scene, p, 0).rgb, vec3(0.2627, 0.6780, 0.0593));
     float peak = max(u.lamp.y, 1e-6);
-    float core = smoothstep(0.5, 0.9, y / peak);
+    float core = smoothstep(u.lamp.z, u.lamp.z + 0.8 * (1.0 - u.lamp.z), y / peak);
     float gain = max(1.0, u.lamp.x * peak / max(y, 1e-6));
     imageStore(dst, p, vec4(e * mix(1.0, gain, core), 1.0));
 }

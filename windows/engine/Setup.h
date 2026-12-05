@@ -45,7 +45,7 @@ struct LensDiffractionBlock {
     Vec4 rings[12];   // radius in lambda N, energy
     Vec4 spikes[34];  // radius in lambda N, energy per direction, band width, extra on highlights
     Vec4 star;        // x: extra light beyond the iris: 0 none, 1 uniform (spikes.w), 2 from each lamp's clipped size;
-                      // y: the frame's peak luminance; z: stars / boost / physical part; w: unused
+                      // y: the frame's peak luminance; z: stars / boost / physical part; w: Star threshold, share of the peak
     Vec4 halo;        // the camera lens's halo: x: aberration + glare constant, y: diffraction coefficient in px
 };
 // The image-plane character of a real lens, after its blur and before the
@@ -107,7 +107,7 @@ struct HalationParams {
     bool renormalize = false;
     // The clipped lamps' light the halation spreads (halation_lamps.comp):
     // 1 / (pi c) per clipped pixel, 0 for none; the frame's peak luminance.
-    float lampGain = 0, lampPeak = 1;
+    float lampGain = 0, lampPeak = 1, lampThreshold = 0.5;
 };
 
 // The stock's grain (GrainDefaults); its Selwyn table is RenderSetup::selwyn.
