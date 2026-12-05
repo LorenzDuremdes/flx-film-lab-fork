@@ -447,6 +447,8 @@ void Inspector::buildLens()
         auto *row = new ParamSlider(QString::fromUtf8(p.title), p.low, p.high, LensSimulation{}.*p.member,
                                     p.decimals, QString::fromUtf8(p.unit));
         row->setHelp(QString::fromUtf8(p.help));
+        // every stop as wide as the next
+        if (p.member == &LensSimulation::apertureF) row->setLogarithmic(true);
         body->addWidget(row);
         connect(row, &ParamSlider::valueChanged, this, [this, member = p.member, selected, apertureLimit](double v) {
             if (const PsfInfo *profile = selected(); profile && member == &LensSimulation::apertureF)

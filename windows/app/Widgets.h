@@ -33,6 +33,10 @@ public:
     void setValue(double value);    // no signal
     double value() const { return m_value; }
     void setTint(const QColor &tint);
+    // Equal distances along the track for equal ratios of the value, as for
+    // f-numbers, where every stop is as wide as the next. The arrow keys then
+    // move by a third of a stop: a factor of 2^(1/6) in f-number.
+    void setLogarithmic(bool logarithmic);
     // Its size: the panels' text size when it was made (Theme), or `scale`
     // where it is not in a panel.
     void setScale(double scale);
@@ -56,8 +60,10 @@ protected:
 
 private:
     double valueAt(double x) const;
+    double fraction(double value) const;    // where `value` lies along the track, 0 to 1
     void moveTo(double value);
     double m_low = 0, m_high = 1, m_value = 0;
+    bool m_logarithmic = false;
     double m_scale;
     QColor m_tint;
     bool m_dragging = false;
@@ -74,6 +80,7 @@ public:
     void setTitle(const QString &title);
     void setRange(double low, double high);
     void setDefault(double value);
+    void setLogarithmic(bool logarithmic);  // ValueSlider::setLogarithmic
     void setValue(double value);    // no signal
     double value() const { return m_slider->value(); }
     void setHelp(const QString &help);
