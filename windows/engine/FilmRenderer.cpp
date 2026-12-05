@@ -560,7 +560,8 @@ void FilmRenderer::load(const RenderSetup &s)
                                       B::sampledTexture(4, kCompute, pyramid[2], m_linear),
                                       B::sampledTexture(5, kCompute, pyramid[3], m_linear),
                                       B::sampledTexture(6, kCompute, pyramid[4], m_linear),
-                                      B::sampledTexture(7, kCompute, pyramid[5], m_linear)});
+                                      B::sampledTexture(7, kCompute, pyramid[5], m_linear),
+                                      B::uniformBuffer(8, kCompute, uniform(lens))});
             source = diffracted;
             destination = diffracted;
         }

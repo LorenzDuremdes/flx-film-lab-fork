@@ -12,7 +12,7 @@ layout(std140, binding=2) uniform Diffraction {
     vec4 params;   // px per lambda N (green) for the core, px per lambda N for the spikes, first spike angle, final quality
     vec4 channel;  // red, green, blue wavelength / green, centre weight
     vec4 frame;    // whole frame size, tile origin
-    vec4 counts;   // rings, spike bands, spike directions, 0
+    vec4 counts;   // rings, spike bands, spike directions, all spike energy
     vec4 rings[12];  // radius in lambda N, energy
     vec4 spikes[24]; // radius in lambda N, energy per direction, band width in lambda N
 } u;
@@ -21,7 +21,47 @@ layout(binding=4) uniform sampler2D level2;
 layout(binding=5) uniform sampler2D level3;
 layout(binding=6) uniform sampler2D level4;
 layout(binding=7) uniform sampler2D level5;
+// The lens stage's own block (lens_bokeh.comp): the focus mask, the blur
+// radius and the highlight boost.
+layout(std140, binding=8) uniform Optics {
+    vec4 frame, focus, mask, aperture, profile, field, light, effects, shading, character;
+} o;
 const float pi = 3.14159265359;
+
+vec2 turn(vec2 p, float angle) {
+    float c = cos(angle), s = sin(angle);
+    return vec2(c*p.x-s*p.y, s*p.x+c*p.y);
+}
+// Same focus mask as lens_bokeh.comp; keep the two in step.
+float defocus(vec2 pixel) {
+    if (o.mask.z > 1.5 && o.mask.z < 2.5) return 1.0; // global
+    float shape = o.mask.z > 2.5 ? o.mask.z - 3.0 : o.mask.z;
+    vec2 d = turn(pixel - o.frame.xy * o.focus.xy, -o.mask.x);
+    float axis = min(o.frame.x,o.frame.y) * o.focus.z;
+    vec2 axes = axis * vec2(sqrt(o.focus.w), inversesqrt(o.focus.w));
+    float distanceToCentre = shape > 0.5 ? abs(d.y / axes.y) : length(d / axes);
+    float f = smoothstep(1.0, 1.0 + o.mask.y, distanceToCentre);
+    if (o.mask.w > 0.5) f = 1.0 - f;
+    vec2 offAxis = (pixel - 0.5 * o.frame.xy) / (0.5 * length(o.frame.xy));
+    return clamp(f + o.field.z * min(length(offAxis), 1.0) * f * (1.0-f), 0.0, 1.0);
+}
+// How much of a point's light still forms stars: all of it in focus, less
+// as its blur disc grows past a few spike widths. A blurred light spreads
+// into its bokeh disc instead.
+float starlight(vec2 pixel) {
+    float blur = defocus(pixel) * o.aperture.x;
+    float x = blur / max(8.0 * u.params.y, 1.0);
+    return 1.0 / (1.0 + x*x);
+}
+// The highlight boost of lens_highlights.comp. A clipped lamp in the raw is
+// far dimmer than the real one; the boost restores it, so its stars are as
+// bright as its bokeh would be.
+vec3 boosted(vec3 colour) {
+    float y = dot(colour, vec3(0.2627, 0.6780, 0.0593));
+    float selection = smoothstep(o.light.y, o.light.z, y);
+    vec3 highlight = mix(vec3(y), colour, o.light.w) * exp2(o.light.x);
+    return mix(colour, highlight, selection);
+}
 
 vec4 bilinear(sampler2D tex, vec2 globalPixel, float stepSize) {
     vec2 grid = globalPixel / stepSize - 0.5;
@@ -54,7 +94,9 @@ void main() {
     if (any(greaterThanEqual(id, imageSize(dst)))) return;
     vec2 pixel = vec2(id) + 0.5 + u.frame.zw;
     vec4 here = texelFetch(level0, id, 0);
-    vec3 sum = u.channel.w * here.rgb;
+    // The spikes take their light from the centre only where this point
+    // forms stars.
+    vec3 sum = (u.channel.w + u.counts.w * (1.0 - starlight(pixel))) * here.rgb;
     bool finalQuality = u.params.w > 0.5;
     // The round part: rings of taps, each colour at its own scale.
     int around = finalQuality ? 12 : 6;
@@ -91,8 +133,10 @@ void main() {
             float lod = log2(max(spacing, 1.0));
             float w = u.spikes[b].y * float(stride) / float(points);
             float r0 = u.spikes[b].x * u.params.y - 0.5*width + 0.5*spacing;
-            for (int k = 0; k < points; ++k)
-                sum += w * readLod(lod, pixel + dir*(r0 + float(k)*spacing)).rgb;
+            for (int k = 0; k < points; ++k) {
+                vec2 at = pixel + dir*(r0 + float(k)*spacing);
+                sum += w * starlight(at) * boosted(readLod(lod, at).rgb);
+            }
         }
     }
     imageStore(dst, id, vec4(max(sum, vec3(0)), here.a));

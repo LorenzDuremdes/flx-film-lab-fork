@@ -143,7 +143,9 @@ void fillLensDiffraction(RenderSetup &s, const LensSimulation &l, const PsfSlice
     b.params = {float(unit * core), float(unit), k.rotation, 0};
     b.channel = {float(656.27 / 587.56), 1, float(486.13 / 587.56), float(std::max(0.0, 1 - used))};
     b.frame = {float(width), float(height), 0, 0};
-    b.counts = {float(rings), float(bands), float(bands ? k.directions : 0), 0};
+    double spikeLight = 0;
+    for (int i = 0; i < bands; ++i) spikeLight += b.spikes[i].y * k.directions;
+    b.counts = {float(rings), float(bands), float(bands ? k.directions : 0), float(spikeLight)};
     s.lensDiffractionActive = true;
     s.lensDiffractionReach = float(reach + 64);
 }
