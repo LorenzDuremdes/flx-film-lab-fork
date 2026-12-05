@@ -17,6 +17,7 @@ layout(std140, binding=2) uniform Diffraction {
     vec4 rings[12];
     vec4 spikes[34];
     vec4 star; // x: 0 none, 1 uniform extra, 2 per lamp (lens_starscale.comp); y: peak luminance
+    vec4 halo; // the camera lens's halo: x: aberration + glare constant, y: diffraction coefficient in px
 } u;
 layout(std140, binding=3) uniform Optics {
     vec4 frame, focus, mask, aperture, profile, field, light, effects, shading, character;

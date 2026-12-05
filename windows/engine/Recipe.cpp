@@ -435,6 +435,7 @@ QJsonObject recipeToJson(const Recipe &r)
     saved.scene.reset();
     saved.photoFocal35 = 0;
     saved.photoShutter = saved.photoIso = saved.photoFNumber = 0;
+    saved.photoWidestAperture = saved.photoSensorDiagonalMm = 0;
     saved.printContrastRatio = 0;
     if (saved != LensSimulation{}) {
         QJsonObject lens{{"enabled", r.lens.enabled}, {"mode", r.lens.renderMode()}, {"shape", r.lens.shape},

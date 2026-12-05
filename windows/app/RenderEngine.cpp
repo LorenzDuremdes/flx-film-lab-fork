@@ -257,6 +257,9 @@ try
     m_shutter = picture.mosaic.photo.shutter;
     m_iso = picture.mosaic.exposure.iso;
     m_fNumber = picture.mosaic.photo.aperture;
+    m_widest = picture.mosaic.photo.widestAperture;
+    m_sensorDiagonal = m_focal35 > 0 && picture.mosaic.focalLength > 0
+        ? std::hypot(36.0, 24.0) * double(picture.mosaic.focalLength) / m_focal35 : 0;
     m_exposureReading.reset();
     m_printReading.reset();
     m_meteredArea.reset();
@@ -309,6 +312,8 @@ std::pair<Recipe, Metered> RenderEngine::resolve(const Recipe &recipe, const std
     working.lens.photoShutter = m_shutter;
     working.lens.photoIso = m_iso;
     working.lens.photoFNumber = m_fNumber;
+    working.lens.photoWidestAperture = m_widest;
+    working.lens.photoSensorDiagonalMm = m_sensorDiagonal;
     // Measured in advanced mode too: the advanced sliders' defaults are what
     // the simple boost would do to this picture.
     if (working.lens.active()) {

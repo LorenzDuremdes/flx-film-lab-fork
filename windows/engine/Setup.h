@@ -45,7 +45,8 @@ struct LensDiffractionBlock {
     Vec4 rings[12];   // radius in lambda N, energy
     Vec4 spikes[34];  // radius in lambda N, energy per direction, band width, extra on highlights
     Vec4 star;        // x: extra light beyond the iris: 0 none, 1 uniform (spikes.w), 2 from each lamp's clipped size;
-                      // y: the frame's peak luminance; z: stars / boost / physical part; w: the halo constant c
+                      // y: the frame's peak luminance; z: stars / boost / physical part; w: unused
+    Vec4 halo;        // the camera lens's halo: x: aberration + glare constant, y: diffraction coefficient in px
 };
 // The image-plane character of a real lens, after its blur and before the
 // film: distortion and lateral colour as a warp, veiling glare, colour cast.

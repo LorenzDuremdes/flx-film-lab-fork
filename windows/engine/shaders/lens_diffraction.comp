@@ -16,6 +16,7 @@ layout(std140, binding=2) uniform Diffraction {
     vec4 rings[12];  // radius in lambda N, energy
     vec4 spikes[34]; // radius in lambda N, energy per direction, band width in lambda N, extra on highlights
     vec4 star;       // x: 0 no extra light, 1 uniform, 2 per lamp; y: peak luminance; z, w: see lens_starscale.comp
+    vec4 halo; // the camera lens's halo: x: aberration + glare constant, y: diffraction coefficient in px
 } u;
 layout(binding=3) uniform sampler2D level1;
 layout(binding=4) uniform sampler2D level2;

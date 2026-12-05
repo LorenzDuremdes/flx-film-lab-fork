@@ -132,6 +132,11 @@ struct LensSimulation {
     // saved. Diffraction stars use them to estimate how far a lamp lay above
     // the sensor's clipping point (lensClipLuminance).
     double photoShutter = 0, photoIso = 0, photoFNumber = 0;
+    // The camera lens's widest aperture at the focal length used and the
+    // sensor's diagonal in mm, from the metadata; 0 where unknown. Set by
+    // the renderer; never saved. They set the camera lens's halo
+    // (lensHaloConstants).
+    double photoWidestAperture = 0, photoSensorDiagonalMm = 0;
     // The film and paper's contrast around the picture's middle tones
     // relative to Portra 400 on Endura at the reference grade (print stops
     // per scene stop, divided). Set by the renderer; 0 when unknown; never
@@ -203,6 +208,28 @@ inline constexpr double lensStarLength = 0.005, lensStarLamp = 0.003;
 // wide apertures; an order of magnitude, not a measurement (research doc
 // "Diffraction stars: physical data and model for FLX", 2026-12-05).
 inline constexpr double lensHaloC = 0.015;
+// The camera lens's halo constant c = aberration + diffraction / R + glare,
+// for R in pixels of a frame `diagonalPx` across:
+// - aberrations: 0.015 wide open, about 0.6x per stop closed down (the near
+//   halo of spherical aberration and coma shrinks as the lens stops down);
+// - diffraction: the camera's own Airy tail, (lambda N / p) / (pi^3 R) with p
+//   the pixel pitch, lambda 550 nm;
+// - far veiling glare: 3.5e-4 (Imatest: 0.3-0.6% veiling glare).
+// Returns {aberration + glare, diffraction coefficient in px}. Without an
+// f-number the halo is lensHaloC alone. An order of magnitude, from the
+// research doc "Diffraction stars: physical data and model for FLX".
+struct LensHalo { double constant = lensHaloC, diffraction = 0; };
+inline LensHalo lensHaloConstants(double fNumber, double widest, double sensorDiagonalMm, double diagonalPx)
+{
+    if (!(fNumber > 0)) return {};
+    const double open = widest > 0 ? std::min(widest, fNumber) : fNumber;
+    LensHalo h;
+    h.constant = lensHaloC * std::pow(open / fNumber, 1.5) + 3.5e-4;
+    const double sensor = sensorDiagonalMm > 0 ? sensorDiagonalMm : std::hypot(36.0, 24.0);
+    const double pitch = sensor / std::max(diagonalPx, 1.0); // mm per pixel of this frame
+    h.diffraction = 550e-6 * fNumber / pitch / std::pow(3.14159265358979, 3);
+    return h;
+}
 // The luminance of a typical lamp, cd/m^2, the one assumption behind
 // physically scaled diffraction stars. Light sources span a wide range: a
 // candle flame is about 8,000 and a fluorescent tube about 10,000 cd/m^2
@@ -237,7 +264,7 @@ inline constexpr LensControl lensControls[] = {
     {"bokehGain", "Bokeh", &LensSimulation::bokehGain, 0, 200, 0, " %", "Scale the size of the lens's out-of-focus blur. 100% is the real lens at this aperture and distance; lower values blur less, higher values more. The shape of the blur still follows the lens."},
     {"offAxisGain", "Off-axis aberrations", &LensSimulation::offAxisGain, 0, 200, 0, " %", "Scale how much the blur changes toward the corners: coma, astigmatism, cat-eye clipping and the swirl they produce. 100% follows the lens; 0% gives the whole frame the blur of the centre; higher values move the corner blur further inward."},
     {"diffractionGain", "Diffraction", &LensSimulation::diffractionGain, 0, 200, 0, " %", "Spread every point by diffraction at the iris: the Airy disc and its rings, larger at higher f-numbers and on smaller formats, larger in red than in blue. It softens the whole picture, sharp areas included, and lowers fine contrast. 100% is the physical size for this lens, aperture, focus distance and format; 0% turns it off, 200% doubles the size."},
-    {"starGain", "Diffraction stars", &LensSimulation::starGain, 0, 200, 0, " %", "Draw the spikes that the iris blades' straight edges diffract around bright points in focus: as many spikes as blades for an even count, twice as many for an odd count, weaker for rounded blades, thinner at wider apertures. A lamp is clipped in the raw file, so its recorded light is far less than it was. At 100% the spikes carry the light each lamp really had, estimated from its clipped radius R: the camera lens spreads a lamp's light in a halo falling as c/r^2, and the raw clips where that halo still reaches the clipping level, so the lamp held R^2/c (c = 0.015). A misty or hazy halo lowers the estimate. At most a lamp of 50,000 cd/m2, using the scene luminance at which the sensor clips from the photograph's f-number, shutter speed and ISO. Higher values brighten and lengthen the stars, lower values weaken them, 0% turns them off. The extra light comes only from clipped lamp cores, not from the glow around them. Without exposure metadata the stars are scaled to stay visible a short way from a small lamp. A light out of focus draws its stars as blurred as its bokeh, as a stopped-down lens does, without the extra light, which its bokeh lacks too. With Physical diffraction stars on, 100% is the iris's strength for the recorded, clipped light. A round iris or a mirror lens has none."},
+    {"starGain", "Diffraction stars", &LensSimulation::starGain, 0, 200, 0, " %", "Draw the spikes that the iris blades' straight edges diffract around bright points in focus: as many spikes as blades for an even count, twice as many for an odd count, weaker for rounded blades, thinner at wider apertures. A lamp is clipped in the raw file, so its recorded light is far less than it was. At 100% the spikes carry the light each lamp really had, estimated from its clipped radius R: the camera lens spreads a lamp's light in a halo falling as c/r^2, and the raw clips where that halo still reaches the clipping level, so the lamp held R^2/c. c follows the photograph's own lens: largest wide open, smaller as it was stopped down. A misty or hazy halo lowers the estimate. At most a lamp of 50,000 cd/m2, using the scene luminance at which the sensor clips from the photograph's f-number, shutter speed and ISO. Higher values brighten and lengthen the stars, lower values weaken them, 0% turns them off. The extra light comes only from clipped lamp cores, not from the glow around them. Without exposure metadata the stars are scaled to stay visible a short way from a small lamp. A light out of focus draws its stars as blurred as its bokeh, as a stopped-down lens does, without the extra light, which its bokeh lacks too. With Physical diffraction stars on, 100% is the iris's strength for the recorded, clipped light. A round iris or a mirror lens has none."},
     {"distortionGain", "Distortion", &LensSimulation::distortionGain, 0, 200, 0, " %", "Bend straight lines as the traced lens does: outward toward the corners for pincushion, inward for barrel distortion. 100% is the real lens, 0% keeps lines straight, higher values bend them more. The picture is scaled so the frame stays filled."},
     {"chromaticGain", "Lateral colour", &LensSimulation::chromaticGain, 0, 200, 0, " %", "Shift red and blue against green toward the corners, as the traced lens does: colour fringes along edges far from the centre. 100% is the real lens, 0% turns it off, higher values widen the fringes."},
     {"glareGain", "Lens bloom", &LensSimulation::glareGain, 0, 200, 0, " %", "Spread a share of the light over the frame as veiling glare from reflections between the lens surfaces, before the light reaches the film. It lifts the shadows and lowers contrast, most around bright areas; uncoated lenses show more of it. 100% is the estimate for this lens, 0% turns it off. Separate from the film's Bloom and Glow."},

@@ -211,7 +211,9 @@ void fillLensDiffraction(RenderSetup &s, const LensSimulation &l, const PsfSlice
     b.star = {bands > 0 && starScale > 1 ? (exposureKnown ? 2.0f : 1.0f) : 0.0f,
               float(l.scene ? std::exp2(l.scene->peakEV) : 1.0),
               float(stars * std::exp2(-l.boostEV()) / std::max(physicalPart, 1e-6f)),
-              float(lensHaloC)};
+              0};
+    const LensHalo halo = lensHaloConstants(l.photoFNumber, l.photoWidestAperture, l.photoSensorDiagonalMm, diagonalPx);
+    b.halo = {float(halo.constant), float(halo.diffraction), 0, 0};
     s.lensDiffractionActive = true;
     s.lensDiffractionReach = float(reach + 64);
 }

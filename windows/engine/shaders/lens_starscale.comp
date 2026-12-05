@@ -17,7 +17,8 @@ layout(std140, binding=2) uniform Diffraction {
     vec4 params, channel, frame, counts;
     vec4 rings[12];
     vec4 spikes[34];
-    vec4 star; // x: mode, y: peak luminance, z: stars / boost / iris part, w: the halo constant c
+    vec4 star; // x: mode, y: peak luminance, z: stars / boost / iris part
+    vec4 halo; // the camera lens's halo: x: aberration + glare constant, y: diffraction coefficient in px
 } u;
 layout(binding=3) uniform sampler2D level1;
 layout(binding=4) uniform sampler2D level2;
@@ -78,7 +79,9 @@ void main() {
     for (int i = 1; i < 8; ++i)
         for (int j = i; j > 0 && h[j] < h[j-1]; --j) { float t = h[j]; h[j] = h[j-1]; h[j-1] = t; }
     float halo = 0.25 * (h[0] + h[1] + h[2] + h[3]);
-    float c = u.star.w * max(1.0, 4.0 * halo);
+    // The camera lens's halo: aberrations and veiling glare, plus its own
+    // diffraction tail, which matters for small lamps at small apertures.
+    float c = (u.halo.x + u.halo.y / max(radius, 0.5)) * max(1.0, 4.0 * halo);
     float lamp = max(1.0 / (3.14159265 * c), 1.0);
     float extra = clamp(u.star.z * lamp - 1.0, 0.0, u.spikes[0].w);
     imageStore(dst, id, vec4(here.rgb * extra, here.a));
