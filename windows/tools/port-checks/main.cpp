@@ -1129,7 +1129,7 @@ int main(int argc, char **argv)
             QTemporaryDir opticsDir;
             check(opticsDir.isValid(), "temporary profile library");
             psf::setUserDirectory(opticsDir.filePath("profiles"));
-            const QString example = ":/lens-profiles/02-soap-bubble.flxpsf";
+            const QString example = ":/legacy-lens-profiles/02-soap-bubble.flxpsf";
             const QString imported = psf::importFile(example);
             check(imported.size()==64 && psf::importFile(example)==imported, "idempotent immutable profile import");
             auto external = psf::slice(imported, 4, 2);

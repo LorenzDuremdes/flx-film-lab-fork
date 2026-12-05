@@ -66,7 +66,7 @@ Profile parse(const QByteArray &bytes, const QString &id) {
     };
     Profile p;
     p.info = {id,string("name"),string("category"),string("attribution"),string("source"),string("license"),string("assumptions")};
-    // Optional: release year and what the lens is known for.
+    // Optional: what the lens is known for (the name carries its release year).
     require(!o.contains("description") || (o.value("description").isString() &&
             o.value("description").toString().size() <= 4096), "Invalid profile description.");
     p.info.description = o.value("description").toString().trimmed();

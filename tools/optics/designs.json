@@ -277,7 +277,7 @@
     "nominalFocalTolerance": 0.01
   },
   "1902-zeiss-tessar-75": {
-    "name": "Zeiss Tessar 75 mm (1902)",
+    "name": "Zeiss Tessar 7.5 cm f/5.5 (1902)",
     "category": "patent-simulation",
     "source": "https://patents.google.com/patent/US721240A/en",
     "attribution": "Paul Rudolph, Carl Zeiss, US 721,240 (1903; German patent 1902), numerical example; FLX reconstruction",
@@ -350,14 +350,14 @@
       ]
     ],
     "nominalFocalTolerance": 0.01,
-    "description": "Released 1902 by Carl Zeiss. Known as the \"eagle eye\": four elements in three groups giving crisp, contrasty images. Its layout became one of the most copied lens designs of the 20th century."
+    "description": "Made by Carl Zeiss. Known as the \"eagle eye\": four elements in three groups giving crisp, contrasty images. Its layout became one of the most copied lens designs of the 20th century."
   },
   "1932-zeiss-sonnar-50": {
     "name": "Zeiss Sonnar 5 cm f/1.5 (1932)",
     "category": "patent-simulation",
     "source": "https://patents.google.com/patent/US1975678",
     "attribution": "Ludwig Bertele, Zeiss Ikon, US 1,975,678 (filed 1933, German priority 8 July 1932), numerical example; FLX reconstruction",
-    "description": "Released 1932 for the Contax rangefinder. Known as the fastest lens of its day with few glass-air surfaces: high contrast, a gentle fall-off from focus and some field curvature wide open.",
+    "description": "Made for the Contax rangefinder. Known as the fastest lens of its day with few glass-air surfaces: high contrast, a gentle fall-off from focus and some field curvature wide open.",
     "assumptions": "Patent example f=100 at 1:1.5, picture angle about 42 degrees; its table traces to 96.96 and is scaled to 50 mm. Iris placed midway in the 13.9 air space between L4 and L5 (the patent places it there without a position). Clear diameters pass the full f/1.5 bundle to 45% of the field; beyond that the rims cut it. Cauchy dispersion fitted to nd and Abbe number.",
     "scale": 0.5156764081034215,
     "stop": 6,
@@ -486,7 +486,7 @@
     "category": "patent-simulation",
     "source": "https://patents.google.com/patent/US2828671A",
     "attribution": "Saburo Murakami, Nippon Kogaku, US 2,828,671 (1958, Japanese priority 10 April 1956), numerical example; FLX reconstruction",
-    "description": "Released 1956 for Nikon S rangefinders, one of the fastest lenses of its time. Known for a glowing, low-contrast look wide open, strong cat’s-eye highlights and dark corners at f/1.1.",
+    "description": "Made for Nikon S rangefinders, one of the fastest lenses of its time. Known for a glowing, low-contrast look wide open, strong cat’s-eye highlights and dark corners at f/1.1.",
     "assumptions": "Patent example f=100, F/1.1, 46 degrees, nine elements in six components, scaled to 50 mm. Stop placed midway in the 25.2 air space between components III and IV (the patent gives no stop position). Clear diameters pass the full f/1.1 bundle to 35% of the field; beyond that the rims cut it. Cauchy dispersion fitted to nd and Abbe number.",
     "scale": 0.5,
     "stop": 7,
@@ -650,7 +650,7 @@
     "category": "patent-simulation",
     "source": "https://patents.google.com/patent/US4124276A/en",
     "attribution": "Yukio Okano, Akiyoshi Nakamura, Toshinobu Ogura, Minolta, US 4,124,276 (1978), embodiment 3 in its soft-focus state; FLX reconstruction",
-    "description": "Released 1978. Known for its soft-focus ring: widening one air space adds spherical aberration, so a sharp core sits inside a glow that grows as the aperture opens.",
+    "description": "Known for its soft-focus ring: widening one air space adds spherical aberration, so a sharp core sits inside a glow that grows as the aperture opens.",
     "assumptions": "Embodiment 3 (six elements in five groups, as the production lens): f=100, FNo 2.8, 28 degrees, scaled by 0.85. Soft state with the variable space dB0 at the patent’s 8.19 instead of 2.44; the focal length then becomes 80.8 mm, and FLX refocuses the image plane as the lens does. Stop midway in the 7.39 diaphragm space. Clear diameters pass the full f/2.8 bundle to 60% of the field. The patent quotes a back focal distance of 66.90 where its table traces to 75.80 in the normal state; the focal length matches (100.00).",
     "scale": 0.85,
     "stop": 4,
@@ -784,7 +784,7 @@
     "category": "patent-simulation",
     "source": "https://patents.google.com/patent/US4188091",
     "attribution": "Toru Fujii, Olympus Optical, US 4,188,091 (1980, Japanese priority 22 April 1977), embodiment 1; FLX reconstruction",
-    "description": "Released 1983 as a compact 500 mm for the OM system. Known for the doughnut-shaped out-of-focus highlights of a mirror lens, set by the secondary mirror in front of the primary.",
+    "description": "A compact 500 mm for the OM system. Known for the doughnut-shaped out-of-focus highlights of a mirror lens, set by the secondary mirror in front of the primary.",
     "assumptions": "Embodiment 1, f=100, F/8, 5 degrees, five elements (as the production lens), scaled to 500 mm. The patent links it to no product; the match is by focal length, speed and element count. Fixed aperture. The front element is the stop. The central obstruction equals the diameter of the secondary mirror element and the hole in the primary equals the rear bundle, both sized to pass the full field. Cauchy dispersion fitted to nd and Abbe number.",
     "scale": 5,
     "stop": 0,
