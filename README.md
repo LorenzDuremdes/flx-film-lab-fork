@@ -44,6 +44,7 @@ A patent example is the designer's published version of the lens; the production
   - Applying a preset does the same, so a preset does not carry its own aperture to another photograph.
   - It moves in third stops (2.8, 3.2, 3.5, 4 ...) down to where lenses for the format usually stop: f/16 below 35 mm, f/22 on 35 mm, f/32 on medium format, f/64 on 4x5 inch and larger.
   - Beyond the f-numbers sampled in the profile, the blur keeps the shape of the largest one and shrinks as 1/N. A fixed-aperture lens such as the mirror lens stays fixed.
+- Under the lens description a line gives its **sharpness in focus** at the centre: MTF50, the spatial frequency where contrast falls to half, in line pairs per mm on the chosen format and per picture height. It comes from the traced in-focus spot at the current aperture (and soft-focus position), averaged over eight directions; with Entire image and Diffraction on it is multiplied by the iris's diffraction MTF, 2/π·(acos s − s·√(1 − s²)) with s = ν·λ·N.
 - Under each lens characteristic a line gives its physical value for the chosen lens at the current settings (for example the Airy disc in µm, or the share of light in veiling glare), so a characteristic the lens barely has is not mistaken for a control that does nothing.
 - **Soft focus** (lenses with a soft-focus ring, such as the Varisoft) turns the ring. It sits right under the lens description, in a box marked "Only on this lens".
   - 0% is the sharp position, 100% the softest: one widened air space adds spherical aberration, and a glow surrounds a sharp core.

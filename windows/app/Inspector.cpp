@@ -20,6 +20,7 @@
 #include <QIcon>
 #include <QHBoxLayout>
 #include <QFrame>
+#include <array>
 #include <QLabel>
 #include <QLineEdit>
 #include <QToolButton>
@@ -409,6 +410,17 @@ void Inspector::buildLens()
     });
     body->addWidget(picker);
     body->addWidget(info);
+    // The lens's sharpness in focus, from its traced spot (lensNote).
+    auto *sharpness = new QLabel;
+    sharpness->setFont(theme::panelMono(10));
+    sharpness->setWordWrap(true);
+    body->addWidget(sharpness);
+    m_refreshers.push_back([this, sharpness, selected] {
+        const auto *p = selected();
+        const QString text = p ? lensNote(nullptr, *p) : QString();
+        sharpness->setText(text);
+        sharpness->setVisible(!text.isEmpty());
+    });
     // A control only this lens has, such as the Varisoft's soft-focus ring,
     // sits right under its description, marked with the accent, so it is
     // seen when switching lenses.
@@ -759,6 +771,70 @@ QString Inspector::lensNote(double LensSimulation::*member, const PsfInfo &profi
         const double t = hi > lo ? std::clamp((d - a) / (b - a), 0.0, 1.0) : 0.0;
         return (1 - t) * slice->data[bounds + lo].x + t * slice->data[bounds + hi].x;
     };
+    // No member: the lens's sharpness in focus, under its description. The
+    // traced in-focus spot on axis (green) gives the geometric MTF, averaged
+    // over eight directions; with Entire image the iris's diffraction MTF
+    // multiplies it. MTF50 is where contrast falls to half.
+    if (member == nullptr) {
+        if (taps <= 0) return {};
+        int focus = 0;
+        for (int d = 0; d < nd; ++d) if (std::abs(slice->data[1 + nf + d].x) < 1e-6) focus = d;
+        const size_t base = size_t(slice->data[0].z) + (size_t(focus) * 3 + 1) * size_t(taps);
+        const double formatDiagonal = lensFormatDiagonal(l, slice->diagonalMm, frameLong, frameShort);
+        // mm on the chosen format per unit of the slice's spot coordinates
+        const double toMm = slice->supportPerDiagonal * lensSharpScale(l, slice->diagonalMm, slice->focalLengthMm) *
+                            formatDiagonal;
+        std::vector<std::array<double, 3>> rays;
+        double mass = 0;
+        for (int i = 0; i < taps && base + i < slice->data.size(); ++i) {
+            const Vec4 &v = slice->data[base + i];
+            if (v.z <= 0) continue;
+            rays.push_back({v.x / v.z * toMm, v.y / v.z * toMm, v.z});
+            mass += v.z;
+        }
+        if (mass <= 0) return {};
+        const bool diffraction = l.wholeImage && l.characterGain(&LensSimulation::diffractionGain) > 0;
+        double working = l.apertureF;
+        if (diffraction) {
+            double focal = slice->focalLengthMm * formatDiagonal / std::max(slice->diagonalMm, 1e-6);
+            if (l.photoFocal35 > 0) focal = l.photoFocal35 * formatDiagonal / std::hypot(36.0, 24.0);
+            const double distance = l.focusMetres * 1000;
+            working *= 1 + (distance > focal * 1.01 ? focal / (distance - focal) : 0);
+            working *= l.characterGain(&LensSimulation::diffractionGain);
+        }
+        auto mtf = [&](double nu) { // nu in cycles per mm
+            double sum = 0;
+            for (int k = 0; k < 8; ++k) {
+                const double a = k * 3.14159265358979 / 8, cx = std::cos(a), cy = std::sin(a);
+                double re = 0, im = 0;
+                for (const auto &ray : rays) {
+                    const double phase = 2 * 3.14159265358979 * nu * (ray[0] * cx + ray[1] * cy);
+                    re += ray[2] * std::cos(phase);
+                    im += ray[2] * std::sin(phase);
+                }
+                sum += std::hypot(re, im) / mass;
+            }
+            double value = sum / 8;
+            if (diffraction) {
+                const double cut = nu * 0.000588 * working; // frequency over the cut-off 1/(lambda N)
+                value *= cut >= 1 ? 0 : 2 / 3.14159265358979 * (std::acos(cut) - cut * std::sqrt(1 - cut * cut));
+            }
+            return value;
+        };
+        // the first frequency where contrast drops below half, in steps of 1%
+        double nu = 0.5, last = 1;
+        while (nu < 2000 && (last = mtf(nu)) > 0.5) nu *= 1.01;
+        if (nu >= 2000)
+            return QStringLiteral("Sharpness in focus (centre, f/%1): MTF50 beyond 2000 lp/mm.").arg(num(l.apertureF, 3));
+        const double shortSide = std::min(frameLong, frameShort) * formatDiagonal / std::hypot(frameLong, frameShort);
+        QString text = QStringLiteral("Sharpness in focus (centre, f/%1%2): MTF50 at %3 lp/mm, %4 line pairs per "
+                                      "picture height.")
+                           .arg(num(l.apertureF, 3))
+                           .arg(diffraction ? QStringLiteral(", with diffraction") : QString())
+                           .arg(num(nu, 3)).arg(num(nu * shortSide, 3));
+        if (!l.wholeImage) text += QStringLiteral(" Applies to the sharp area with Apply lens to Entire image.");
+        return text;
+    }
     const double gain = l.characterGain(member);
     if (member == &LensSimulation::bokehGain) {
         if (std::abs(l.signedDefocus) < 1e-6) return QStringLiteral("Background / foreground is 0: no defocus blur.");

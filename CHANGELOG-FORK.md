@@ -1,5 +1,9 @@
 # Windows DNG fork changelog
 
+## Unreleased
+
+- **Sharpness in focus under each lens.** Under the lens description a line gives the lens's sharpness in focus at the centre: MTF50 (where contrast falls to half) in line pairs per mm on the chosen format and in line pairs per picture height, from the traced in-focus spot at the current aperture and soft-focus position. With Entire image and Diffraction on, the iris's diffraction is included. In Bokeh only the line notes that the sharp area is left as it was.
+
 ## 2.2.0.4 (2026-12-05)
 
 The lens simulation with real lenses, built on FLX Film Lab 2.2.0 and the fork's 2.2.0.3. The README section **Lens Simulation** explains each part and how it is calculated.
