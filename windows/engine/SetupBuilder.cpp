@@ -203,14 +203,15 @@ void fillLensDiffraction(RenderSetup &s, const LensSimulation &l, const PsfSlice
     // The extra light beyond the iris stands for a lamp the raw clipped, so
     // it comes from the clipped cores only, found at full resolution: the
     // pixels near the frame's peak, not the glow around them.
-    // With the exposure known, each lamp's light comes from the size of its
-    // clipped area (lens_starscale.comp), up to lensLampLuminance.
+    // With the exposure known, each lamp's light comes from its clipped
+    // radius and the camera lens's halo (lens_starscale.comp), up to
+    // lensLampLuminance.
     const bool exposureKnown = !l.physicalStars && lensClipLuminance(l.photoFNumber, l.photoShutter, l.photoIso) > 0;
     const float physicalPart = float(exposureKnown ? std::min(stars, 1.0) : std::min(starScale, 1.0));
     b.star = {bands > 0 && starScale > 1 ? (exposureKnown ? 2.0f : 1.0f) : 0.0f,
               float(l.scene ? std::exp2(l.scene->peakEV) : 1.0),
               float(stars * std::exp2(-l.boostEV()) / std::max(physicalPart, 1e-6f)),
-              float(lensLampCore * diagonalPx / 2)};
+              float(lensHaloC)};
     s.lensDiffractionActive = true;
     s.lensDiffractionReach = float(reach + 64);
 }

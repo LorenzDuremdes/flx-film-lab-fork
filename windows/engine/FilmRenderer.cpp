@@ -583,7 +583,8 @@ void FilmRenderer::load(const RenderSetup &s)
                                             B::sampledTexture(6, kCompute, extra[4], m_linear),
                                             B::sampledTexture(7, kCompute, extra[5], m_linear),
                                             B::sampledTexture(8, kCompute, extra[6], m_linear),
-                                            B::sampledTexture(9, kCompute, extra[7], m_linear)});
+                                            B::sampledTexture(9, kCompute, extra[7], m_linear),
+                                            B::sampledTexture(10, kCompute, original, m_linear)});
                     reduce(scaled);
                     for (int i = 0; i < 8; ++i) extra[i] = scaled[i];
                 }
