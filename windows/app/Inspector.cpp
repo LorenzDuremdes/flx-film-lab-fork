@@ -748,6 +748,7 @@ QString Inspector::lensNote(double LensSimulation::*member, const PsfInfo &profi
     // the photograph's metadata the renderer fills in (never saved)
     if (const auto &resolved = m_doc.resolvedRecipe()) {
         l.photoFocal35 = resolved->lens.photoFocal35;
+        l.photoShortEdgePx = resolved->lens.photoShortEdgePx;
     }
     const auto slice = psf::slice(QString::fromStdString(l.profileId), l.apertureF, l.focusMetres, l.softFocus / 100);
     if (!slice || slice->data.empty()) return {};
@@ -843,6 +844,23 @@ QString Inspector::lensNote(double LensSimulation::*member, const PsfInfo &profi
             text += QStringLiteral(" A look model: not a real lens's value.");
         else
             text += QStringLiteral(" An idealized model, not a measured value.");
+        // The photo's sensor: its pixels, each the width of its pitch, pass contrast as sinc(pi nu p) and
+        // record nothing finer than the Nyquist limit of half a line pair per pixel. Bayer demosaicing and
+        // any anti-aliasing filter soften it further; not counted.
+        if (l.photoShortEdgePx > 0) {
+            const double nyquist = l.photoShortEdgePx / 2; // line pairs per picture height
+            const double pitch = shortSide / l.photoShortEdgePx; // mm per pixel on the chosen format
+            auto sensor = [&](double f) {
+                const double x = 3.14159265358979 * f * pitch;
+                return x < 1e-9 ? 1.0 : std::abs(std::sin(x) / x);
+            };
+            double both = 0.5;
+            while (both * shortSide < nyquist && both < 2000 && mtf(both) * sensor(both) > 0.5) both *= 1.01;
+            const double withSensor = std::min(both * shortSide, nyquist);
+            text += QStringLiteral(" With this photo's sensor (%1 px high, at most %2 line pairs per picture height): "
+                                   "MTF50 at %3 line pairs per picture height.")
+                        .arg(int(l.photoShortEdgePx)).arg(num(nyquist, 4)).arg(num(withSensor, 3));
+        }
         if (!l.wholeImage) text += QStringLiteral(" Applies to the sharp area with Apply lens to Entire image.");
         return text;
     }

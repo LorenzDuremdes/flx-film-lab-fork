@@ -87,7 +87,7 @@ A characteristic a profile has no data for is greyed out.
 
 ### Sharpness of the lens in focus
 
-The focus area is meant to be sharp, and how sharp is the lens's own character: an Otus renders it crisply, a Varisoft at its softest ring setting puts a glow around it. The line under the lens description says how sharp this lens is in focus, at the centre, at the current aperture (and soft-focus position). It is about the lens alone: film, grain and the camera that took the photograph are not part of it.
+The focus area is meant to be sharp, and how sharp is the lens's own character: an Otus renders it crisply, a Varisoft at its softest ring setting puts a glow around it. The line under the lens description says how sharp this lens is in focus, at the centre, at the current aperture (and soft-focus position). It is about the lens, with diffraction, and then with the sensor that took the photograph; film and grain are not part of it.
 
 **What the number means.** MTF50 is the finest pattern of lines the lens still renders at half its contrast. It is given two ways:
 - in line pairs per mm (lp/mm) on the chosen format, to compare lenses on the same format;
@@ -109,13 +109,15 @@ These bands are a rule of thumb, not a standard.
 - *Aberrations* (the traced spot): Lens format scales the whole lens with the frame, so the spot keeps its size relative to the picture. lp/mm falls on a larger format; line pairs per picture height stay the same. Stopping down usually reduces aberrations, the soft-focus ring adds them.
 - *Diffraction* (with Entire image and Diffraction on): depends only on the f-number and the wavelength. The Airy disc, 2.44·λ·N across, is as many µm on 8x10 as on 35 mm, so relative to the picture it is far smaller on a large format. That is why large-format lenses stop down to f/64: f/64 on 8x10 is about as sharp per picture height as f/8 to f/11 on 35 mm.
 
-The line combines the two as MTF_lens = MTF_aberrations · MTF_diffraction, averaged over eight directions of the traced in-focus spot in green.
+- *Sensor* (the photograph's own pixels): a sensor records at most one line pair per two pixels (the Nyquist limit), so at most half its pixel height in line pairs per picture height: 2,000 for a 24 MP sensor (4,000 px high), 2,750 for 45 MP (5,500 px high). Each pixel also averages the light over its own width, which lowers contrast as sinc(π·ν·p) for pixel pitch p. In practice a sharp lens on a 24 MP sensor gives an MTF50 of about 1,200–1,600 line pairs per picture height; Bayer demosaicing and an anti-aliasing filter lower it a little further, and these are not counted.
+
+The line gives the lens first, as MTF_lens = MTF_aberrations · MTF_diffraction, averaged over eight directions of the traced in-focus spot in green, and its verdict from the table above. It then adds the value with this photograph's sensor, MTF_lens · MTF_pixel, capped at the Nyquist limit. When the lens value is far above the sensor's limit, the sensor decides how sharp the picture can be; when it is far below, the lens does.
 
 **How far to trust it.** The line says so itself:
 - Patent lenses: an estimate from the patent design, with ideal glass and perfect assembly. Production lenses are usually softer; the absolute value may be off by roughly 20–30%, but comparisons between lenses and apertures hold.
 - Otus: an idealized model, since no prescription is public.
 - Petzval, Trioplan and Anamorphic: look models, not real lenses' values.
-- Diffraction is exact physics.
+- Diffraction is exact physics; the sensor's pixel and Nyquist limits are exact, demosaicing is not counted.
 
 ### Diffraction stars in detail
 

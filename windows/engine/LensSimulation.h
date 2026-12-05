@@ -144,6 +144,9 @@ struct LensSimulation {
     // the renderer; never saved. They set the camera lens's halo
     // (lensHaloConstants).
     double photoWidestAperture = 0, photoSensorDiagonalMm = 0;
+    // The full frame's short edge in sensor pixels (the sharpness note's
+    // sensor limit). Set by the renderer; 0 where unknown; never saved.
+    double photoShortEdgePx = 0;
     // The film and paper's contrast around the picture's middle tones
     // relative to Portra 400 on Endura at the reference grade (print stops
     // per scene stop, divided). Set by the renderer; 0 when unknown; never

@@ -261,6 +261,8 @@ try
     // the full frame's long edge, which the preview is a reduced copy of
     m_fullLongEdge = std::max(picture.mosaic.cropWidth > 0 ? picture.mosaic.cropWidth : picture.mosaic.width,
                               picture.mosaic.cropHeight > 0 ? picture.mosaic.cropHeight : picture.mosaic.height);
+    m_fullShortEdge = std::min(picture.mosaic.cropWidth > 0 ? picture.mosaic.cropWidth : picture.mosaic.width,
+                               picture.mosaic.cropHeight > 0 ? picture.mosaic.cropHeight : picture.mosaic.height);
     m_sensorDiagonal = m_focal35 > 0 && picture.mosaic.focalLength > 0
         ? std::hypot(36.0, 24.0) * double(picture.mosaic.focalLength) / m_focal35 : 0;
     m_exposureReading.reset();
@@ -317,6 +319,7 @@ std::pair<Recipe, Metered> RenderEngine::resolve(const Recipe &recipe, const std
     working.lens.photoFNumber = m_fNumber;
     working.lens.photoWidestAperture = m_widest;
     working.lens.photoSensorDiagonalMm = m_sensorDiagonal;
+    working.lens.photoShortEdgePx = m_fullShortEdge;
     // Measured in advanced mode too: the advanced sliders' defaults are what
     // the simple boost would do to this picture.
     if (working.lens.active() || working.halationEnabled) {

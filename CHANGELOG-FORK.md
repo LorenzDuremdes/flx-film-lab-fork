@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- **Sharpness in focus under each lens.** Under the lens description a line gives the lens's sharpness in focus at the centre: MTF50 (where contrast falls to half) in line pairs per mm on the chosen format and in line pairs per picture height, from the traced in-focus spot at the current aperture and soft-focus position. With Entire image and Diffraction on, the iris's diffraction is included. In Bokeh only the line notes that the sharp area is left as it was. It names the result (soft, moderately sharp, sharp, very sharp; bands in the README) and how far to trust it: an estimate from the patent design, an idealized model or a look model.
+- **Sharpness in focus under each lens.** Under the lens description a line gives the lens's sharpness in focus at the centre: MTF50 (where contrast falls to half) in line pairs per mm on the chosen format and in line pairs per picture height, from the traced in-focus spot at the current aperture and soft-focus position. With Entire image and Diffraction on, the iris's diffraction is included. In Bokeh only the line notes that the sharp area is left as it was. It names the result (soft, moderately sharp, sharp, very sharp; bands in the README) and how far to trust it: an estimate from the patent design, an idealized model or a look model. It then gives the value with the photograph's own sensor: its pixel aperture and its Nyquist limit (half its pixel height in line pairs per picture height). Film and grain are left out.
 
 ## 2.2.0.4 (2026-12-05)
 
