@@ -1198,6 +1198,28 @@ int main(int argc, char **argv)
             applyLensPreset(kept, 3);
             check(kept.highlightBoost == 150 && !kept.advancedHighlights && kept.boostEV() == 1.5,
                   "lens presets keep the chosen highlight boost");
+            {
+                const auto older = recipeFromJson(QJsonObject{{"lensSimulation", QJsonObject{
+                    {"enabled", true}, {"profileId", "builtin:06-modern-apo"}, {"amount", 30}}}}).lens;
+                check(older.advancedBlur && older.format == "native" && older.strength() == 30,
+                      "edits from before the lens format keep their blur strength and the profile's own format");
+                LensSimulation physical;
+                physical.enabled = true;
+                physical.profileId = "builtin:06-modern-apo";
+                physical.amount = 0;
+                check(physical.physical() && physical.active() && physical.strength() == 100 &&
+                      std::abs(physical.pixels(6000, 4000) - 6000 * LensSimulation::simpleRadiusCap / 100) < 1e-9,
+                      "a profile without advanced blur controls applies its physical blur");
+                physical.format = "6x9";
+                Recipe formatted;
+                formatted.lens = physical;
+                check(recipeFromJson(recipeToJson(formatted)).lens == physical, "the lens format round trips");
+                check(std::abs(fittedDiagonal(36, 24, 6000, 4000) - std::hypot(36.0, 24.0)) < 1e-9 &&
+                      std::abs(fittedDiagonal(84, 56, 4000, 6000) - std::hypot(84.0, 56.0)) < 1e-9 &&
+                      std::abs(fittedDiagonal(56, 56, 6000, 4000) - std::hypot(56.0, 56.0 * 2 / 3)) < 1e-9,
+                      "a picture's diagonal on a format, as large as it fits");
+                check(lensFormat("8x10") && !lensFormat("9x12"), "lens formats are looked up by key");
+            }
         }
         nameChecks();
         compressionChecks();

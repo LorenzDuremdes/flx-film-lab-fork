@@ -77,6 +77,15 @@ struct LensSimulation {
     double diffusion = 0;
     std::string profileId; // empty selects procedural Custom Lens
     double apertureF = 4, focusMetres = 1.5, signedDefocus = 1, pupilShading = 0;
+    // The format an optical profile is simulated on (lensFormats): empty
+    // follows the film format, "native" keeps the profile's own design frame.
+    std::string format;
+    // With a profile, simple mode applies the physical blur (Blur strength
+    // 100 %, limited only by simpleRadiusCap). Advanced mode exposes Blur
+    // strength and Maximum radius. Edits from before this switch open in
+    // advanced mode on the profile's own format, so their look is unchanged.
+    bool advancedBlur = false;
+    static constexpr double simpleRadiusCap = 12; // % of the long edge
     // Measured by the renderer for the simple Highlight boost; never saved.
     std::optional<LensSceneLight> scene;
 
@@ -106,9 +115,11 @@ struct LensSimulation {
     static constexpr double defaultThreshold = -0.5, defaultKnee = 1, targetHeadroom = 4, minimumHighlightStops = 2;
     // The renderer and older sidecars encode whole-image coverage as mode 2.
     int renderMode() const { return wholeImage ? 2 : mode; }
-    bool active() const { return enabled && amount > 0 && radius > 0; }
+    bool physical() const { return !profileId.empty() && !advancedBlur; }
+    bool active() const { return enabled && (physical() || (amount > 0 && radius > 0)); }
+    double strength() const { return physical() ? 100 : amount; }
     double pixels(int width, int height) const {
-        return std::max(width, height) * (radius / 100) * (amount / 100);
+        return std::max(width, height) * ((physical() ? simpleRadiusCap : radius) / 100) * (strength() / 100);
     }
     bool operator==(const LensSimulation &) const = default;
 };
@@ -154,6 +165,37 @@ inline constexpr LensControl lensControls[] = {
     {"diffusion", "Optical diffusion", &LensSimulation::diffusion, 0, 100, 0, " %", "Add a soft spread of light around blurred detail."},
 };
 
+// Formats an optical profile can be simulated on, image area long side by
+// short side in mm. The profile's lens is scaled with the format so that the
+// photograph keeps its framing, as an equivalent lens would: at the same
+// f-number and subject distance the blur grows with the frame's diagonal.
+struct LensFormat { const char *key, *name; double longMM, shortMM; };
+inline constexpr LensFormat lensFormats[] = {
+    {"110", "110 (17 x 13 mm)", 17, 13},
+    {"half-frame", "Half frame (24 x 18 mm)", 24, 18},
+    {"35mm", "35 mm (36 x 24 mm)", 36, 24},
+    {"645", "6x4.5 (56 x 41.5 mm)", 56, 41.5},
+    {"6x6", "6x6 (56 x 56 mm)", 56, 56},
+    {"6x7", "6x7 (70 x 56 mm)", 70, 56},
+    {"6x9", "6x9 (84 x 56 mm)", 84, 56},
+    {"4x5", "4x5 inch (120 x 96 mm)", 120, 96},
+    {"5x7", "5x7 inch (170 x 120 mm)", 170, 120},
+    {"8x10", "8x10 inch (245 x 195 mm)", 245, 195},
+};
+inline const LensFormat *lensFormat(const std::string &key)
+{
+    for (const auto &f : lensFormats) if (key == f.key) return &f;
+    return nullptr;
+}
+// The diagonal a picture of `width` x `height` covers when laid on a frame as
+// large as it fits, mm.
+inline double fittedDiagonal(double frameLong, double frameShort, int width, int height)
+{
+    const double l = std::max(width, height), s = std::max(1, std::min(width, height));
+    const double scale = std::min(std::max(frameLong, frameShort) / l, std::min(frameLong, frameShort) / s);
+    return scale * std::hypot(l, s);
+}
+
 inline constexpr const char *lensPresets[] = {
     "Neutral Modern", "Smooth Medium Format", "Vintage Soft Portrait",
     "Trioplan-inspired Soap Bubble", "Petzval-inspired Swirl", "Anamorphic",
@@ -180,6 +222,8 @@ inline void applyLensPreset(LensSimulation &l, int index)
     // Preset EV values below apply in advanced mode.
     l.advancedHighlights = saved.advancedHighlights;
     l.highlightBoost = saved.highlightBoost;
+    l.format = saved.format;
+    l.advancedBlur = saved.advancedBlur;
     switch (index) {
     case 1: l.center = 75; l.soft = 55; l.amount = 45; break;
     case 2: l.diffusion = 35; l.aberration = -50; l.cat = 35; break;

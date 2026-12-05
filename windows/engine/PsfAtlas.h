@@ -7,6 +7,7 @@ struct PsfSlice {
     std::vector<Vec4> data;
     int taps = 0;
     double supportPerDiagonal = 0;
+    double diagonalMm = 0; // the image diagonal the profile was designed for
 };
 struct PsfInfo {
     QString id, name, category, attribution, source, license, assumptions;

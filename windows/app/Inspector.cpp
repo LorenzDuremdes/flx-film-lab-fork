@@ -366,6 +366,46 @@ void Inspector::buildLens()
         if (p.member == &LensSimulation::radius)
             choice("Aperture shape", &LensSimulation::shape, {"Round", "Polygonal"});
         if (p.member == &LensSimulation::cx || p.member == &LensSimulation::cy) continue;
+        if (p.member == &LensSimulation::apertureF) {
+            auto *format = new Choice(QStringLiteral("Lens format"));
+            format->addItem(QStringLiteral("Follow film format"), QString());
+            for (const LensFormat &f : lensFormats)
+                format->addItem(QString::fromUtf8(f.name), QString::fromUtf8(f.key));
+            format->addItem(QStringLiteral("Profile's own design format"), QStringLiteral("native"));
+            format->setHelp(QStringLiteral(
+                "The frame the optical profile is simulated on. By default it follows the film format under Film & "
+                "Paper. The lens is scaled with the format so the picture keeps its framing, as an equivalent lens "
+                "would: at the same f-number and focus distance a larger format blurs more."));
+            body->addWidget(format);
+            connect(format, &Choice::chosen, this, [this](const QVariant &v) {
+                edit([&](Recipe &r) { r.lens.format = v.toString().toStdString(); });
+            });
+            m_refreshers.push_back([this, format, selected] {
+                format->setVisible(selected() != nullptr);
+                format->setCurrent(QString::fromStdString(m_doc.recipe().lens.format));
+            });
+        }
+        if (p.member == &LensSimulation::amount) {
+            auto *advanced = new ToggleRow(QStringLiteral("Advanced blur controls"));
+            advanced->setHelp(QStringLiteral(
+                "With an optical profile the blur follows the lens, aperture and format physically. Turn this on "
+                "to scale it with Blur strength and limit it with Maximum radius."));
+            body->addWidget(advanced);
+            connect(advanced, &ToggleRow::toggled, this, [this](bool on) {
+                edit([&](Recipe &r) {
+                    // start where the physical blur was
+                    if (on && !r.lens.advancedBlur) {
+                        r.lens.amount = 100;
+                        r.lens.radius = 3;
+                    }
+                    r.lens.advancedBlur = on;
+                });
+            });
+            m_refreshers.push_back([this, advanced, selected] {
+                advanced->setVisible(selected() != nullptr);
+                advanced->setChecked(m_doc.recipe().lens.advancedBlur);
+            });
+        }
         if (p.member == &LensSimulation::highlightBoost) {
             auto *advanced = new ToggleRow(QStringLiteral("Advanced highlight controls"));
             advanced->setHelp(QStringLiteral("Set the highlight boost in EV and adjust its threshold, knee and saturation by hand."));
@@ -415,9 +455,10 @@ void Inspector::buildLens()
             const bool advancedLight = member == &LensSimulation::boost || member == &LensSimulation::threshold ||
                                        member == &LensSimulation::knee || member == &LensSimulation::saturation;
             const bool simpleLight = member == &LensSimulation::highlightBoost;
+            const bool blurControl = member == &LensSimulation::amount || member == &LensSimulation::radius;
             row->setVisible((!profileControl || profile) && (!customControl || !profile) &&
                             (!maskControl || !l.wholeImage) && (!advancedLight || l.advancedHighlights) &&
-                            (!simpleLight || !l.advancedHighlights));
+                            (!simpleLight || !l.advancedHighlights) && (!blurControl || !profile || l.advancedBlur));
             if (profile && (member == &LensSimulation::apertureF || member == &LensSimulation::focusMetres)) {
                 const bool f = member == &LensSimulation::apertureF;
                 const double lo = f ? profile->apertureMin : profile->focusMin;

@@ -39,7 +39,7 @@ struct Profile {
     std::vector<double> focus, aperture, azimuth, field, defocus, wave;
     int taps;
     bool sensorCoordinates, preserveCore;
-    double supportPerDiagonal;
+    double supportPerDiagonal, diagonalMm;
     QByteArray payload;
 };
 std::vector<double> axis(const QJsonObject &o, const char *key, double lo, double hi) {
@@ -71,7 +71,8 @@ Profile parse(const QByteArray &bytes, const QString &id) {
             o.value("fieldDegrees").toDouble()>0 && o.value("fieldDegrees").toDouble()<90,"Invalid optical scale.");
     const double halfDiagonal = o.value("focalLengthMm").toDouble() *
         std::tan(o.value("fieldDegrees").toDouble() * 0.0174532925199433);
-    p.supportPerDiagonal = o.value("supportMm").toDouble() / (2 * halfDiagonal);
+    p.diagonalMm = 2 * halfDiagonal;
+    p.supportPerDiagonal = o.value("supportMm").toDouble() / p.diagonalMm;
     require(std::isfinite(p.supportPerDiagonal) && p.supportPerDiagonal > 0, "Invalid profile image scale.");
     p.focus=axis(o,"focusM",0.001,1e6); p.aperture=axis(o,"aperture",0.1,512);
     p.field=axis(o,"field",0,1); p.defocus=axis(o,"signedDefocus",-1,1); p.wave=axis(o,"wavelengthNm",350,800);
@@ -129,6 +130,7 @@ std::shared_ptr<const PsfSlice> sample(const Profile &p,double fno,double metres
     auto result=std::make_shared<PsfSlice>();
     result->taps=p.taps;
     result->supportPerDiagonal=p.supportPerDiagonal;
+    result->diagonalMm=p.diagonalMm;
     auto &data=result->data;
     const auto nf=p.field.size(), nd=p.defocus.size(), nw=p.wave.size();
     const size_t na=p.azimuth.size();
