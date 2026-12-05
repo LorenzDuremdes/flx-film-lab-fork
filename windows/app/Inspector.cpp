@@ -832,6 +832,13 @@ QString Inspector::lensNote(double LensSimulation::*member, const PsfInfo &profi
                            .arg(num(l.apertureF, 3))
                            .arg(diffraction ? QStringLiteral(", with diffraction") : QString())
                            .arg(num(nu, 3)).arg(num(nu * shortSide, 3));
+        // how far to trust the number
+        if (profile.category == QStringLiteral("patent-simulation"))
+            text += QStringLiteral(" An estimate from the patent design: production lenses are usually softer.");
+        else if (profile.category == QStringLiteral("artistic"))
+            text += QStringLiteral(" A look model: not a real lens's value.");
+        else
+            text += QStringLiteral(" An idealized model, not a measured value.");
         if (!l.wholeImage) text += QStringLiteral(" Applies to the sharp area with Apply lens to Entire image.");
         return text;
     }
