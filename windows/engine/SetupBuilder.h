@@ -1,5 +1,7 @@
 #pragma once
 
+#include <functional>
+
 #include "Mat3.h"
 #include "Packs.h"
 #include "Recipe.h"
@@ -96,6 +98,12 @@ public:
     PackLibrary &packs() { return m_packs; }
     // How many stops of highlight the stock holds above a mid-grey exposure.
     float highlightHeadroomStops(const ProfilePack &film);
+    // How much the film and paper steepen a neutral tone around `sceneEV`
+    // (log2 of linear scene light): print stops per scene stop, 0 where it
+    // cannot be read; and that against Portra 400 on Endura at the
+    // reference grade, for the simple Highlight boost.
+    double printContrast(const Recipe &recipe, double sceneEV);
+    double printContrastRatio(const Recipe &recipe, double sceneEV);
 
 private:
 
@@ -105,6 +113,8 @@ private:
                           float3 filters);
     std::vector<float> filmDensitySpectral(const ProfilePack &film, float3 rgb, float exposureEV, float gamma,
                                            const LensFilterRef *lensFilter);
+    std::function<float(float3)> printPath(const ProfilePack &film, const BuiltSetup &probe,
+                                           const std::vector<float> &lut, float exposureScale, bool scanFilm);
     std::optional<FrameMetering> meterFrame(const Dump &picture, const ProfilePack &film, const BuiltSetup &probe,
                                             float exposureEV, bool scanFilm);
     double autoGrade(const FrameMetering &m, const BuiltSetup &probe, const ProfilePack &film,

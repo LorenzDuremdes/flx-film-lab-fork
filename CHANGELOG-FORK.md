@@ -14,7 +14,7 @@
 
 ## Windows Stills highlight boost (unreleased)
 
-- **Highlight boost** is now one percentage slider, on at 100% for new lens edits. It adapts to each picture: the threshold follows the brightest 0.1% of the frame, only light at least two stops above the median is lifted, and the lift depends on how far those highlights stand above the median. At 100% the highlights are lifted to about three stops above the median, which matches DxO Analog Efex's Boost Highlights at 100% once the film and print contrast is taken into account. The EV, threshold, knee and saturation controls move under **Advanced highlight controls**. Lens presets keep your highlight boost. Existing edits open in advanced mode and render as before.
+- **Highlight boost** is now one percentage slider, on at 100% for new lens edits. It adapts to each picture: the threshold follows the brightest 0.1% of the frame, only light at least two stops above the median is lifted, and the lift depends on how far those highlights stand above the median. At 100% the highlights are lifted to about three stops above the median, which matches DxO Analog Efex's Boost Highlights at 100% once the film and print contrast is taken into account. **Highlight boost follows film and paper** (off by default) scales that lift by how contrasty the chosen film, paper and Contrast print compared with Portra 400 on Endura at the reference grade, so bokeh highlights stand out about equally on every stock. The EV, threshold, knee and saturation controls move under **Advanced highlight controls**. Lens presets keep your highlight boost. Existing edits open in advanced mode and render as before.
 
 ## Windows Stills in-focus lens character (2026-12-05)
 

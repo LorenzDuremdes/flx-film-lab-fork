@@ -232,6 +232,23 @@ void instantChecks(PackLibrary &packs)
     check(std::abs(at70.setup.pixelSizeUm - pixelSizeUm(3000, 2400, 117.5, 88.9)) < 1e-6f,
           "the pixel pitch is the 4x5 frame's: " + std::to_string(at70.setup.pixelSizeUm) + " um");
     check(at70.setup.curves.floats != at55.setup.curves.floats, "cold processing gives the setup its own curves");
+    {
+        // The print contrast a Highlight boost that follows the print reads.
+        Recipe portraEndura;
+        const double reference = builder.printContrast(portraEndura, std::log2(0.18));
+        std::printf("print contrast, Portra 400 on Endura at grade 115: %.3f print stops per scene stop\n", reference);
+        check(reference > 0.5 && reference < 4, "Portra 400 on Endura has a plausible print contrast");
+        check(std::abs(builder.printContrastRatio(portraEndura, std::log2(0.18)) - 1) < 1e-6,
+              "Portra 400 on Endura at the reference grade is the reference");
+        Recipe harder = portraEndura;
+        harder.grade = 60;
+        Recipe softer = portraEndura;
+        softer.grade = 160;
+        const double hard = builder.printContrastRatio(harder, std::log2(0.18));
+        const double soft = builder.printContrastRatio(softer, std::log2(0.18));
+        std::printf("print contrast against the reference: grade 60 %.3f, grade 160 %.3f\n", hard, soft);
+        check(hard > 1 && soft < 1, "a harder grade prints more contrast, a softer one less");
+    }
 
     Recipe stillsLook;
     stillsLook.filmStock = "polaroid_polacolor_559";
@@ -1244,6 +1261,26 @@ int main(int argc, char **argv)
                 adaptive.boost = 0.5;
                 check(adaptive.boostEV() == 0.5 && adaptive.thresholdEV() == adaptive.threshold,
                       "advanced highlight controls ignore the frame's reading");
+                adaptive.advancedHighlights = false;
+                adaptive.highlightBoost = 100;
+                adaptive.scene = light;
+                adaptive.printContrastRatio = 2;
+                const double fixedLift = adaptive.boostEV();
+                check(std::abs(fixedLift - (3 + std::log2(0.18))) < 1e-4, "by default the boost ignores the print");
+                adaptive.highlightFollowsPrint = true;
+                adaptive.scene = LensSceneLight{-1, -3};
+                check(std::abs(adaptive.boostEV() - 0) < 1e-9,
+                      "a print twice as contrasty takes a stop off the boost");
+                adaptive.printContrastRatio = 0.5;
+                check(std::abs(adaptive.boostEV() - 2) < 1e-9, "a print half as contrasty adds a stop");
+                adaptive.printContrastRatio = 0;
+                check(std::abs(adaptive.boostEV() - 1) < 1e-9, "an unread print leaves the boost as it is");
+                Recipe following;
+                following.lens.highlightFollowsPrint = true;
+                following.lens.printContrastRatio = 1.7;
+                const auto followingBack = recipeFromJson(recipeToJson(following)).lens;
+                check(followingBack.highlightFollowsPrint && followingBack.printContrastRatio == 0,
+                      "following the print is saved; the print's reading is not");
                 Recipe measured;
                 measured.lens.scene = light;
                 check(!recipeToJson(measured).contains("lensSimulation"), "the frame's reading is never saved");

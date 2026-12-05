@@ -23,6 +23,7 @@
 #endif
 
 #include <algorithm>
+#include <exception>
 #include <cmath>
 #include "DisplayColour.h"
 
@@ -311,22 +312,46 @@ std::pair<Recipe, Metered> RenderEngine::resolve(const Recipe &recipe, const std
         }
         working.lens.scene = m_lensLight->second;
     }
-    if (!working.autoDensity && !working.autoGrade)
+    if (!working.autoDensity && !working.autoGrade) {
+        readPrintContrast(working);
         return {working, metered};
+    }
     const PrintReadingKey key{working.filmStock, working.printStock, working.lensFilter, working.scanFilm,
                               working.exposureEV, working.filterShiftY, working.filterShiftM,
                               working.densityCurveGamma, geometry};
     if (!m_printReading || m_printReading->first != key)
         m_printReading.emplace(key, m_builder->readPrint(working, meteredArea(geometry),
                                                          float(working.exposureEV)));
-    if (!m_printReading->second)
+    if (!m_printReading->second) {
+        readPrintContrast(working);
         return {working, metered};
+    }
     Recipe resolved = m_builder->applyAuto(working, *m_printReading->second);
+    readPrintContrast(resolved);
     if (resolved.autoDensity)
         metered.brightness = resolved.brightness;
     if (resolved.autoGrade)
         metered.grade = resolved.grade;
     return {resolved, metered};
+}
+
+void RenderEngine::readPrintContrast(Recipe &resolved)
+{
+    const LensSimulation &l = resolved.lens;
+    if (!l.active() || l.advancedHighlights || !l.highlightFollowsPrint || !l.scene)
+        return;
+    const PrintContrastKey key{resolved.filmStock, resolved.printStock, resolved.lensFilter, resolved.scanFilm,
+                               resolved.processingTemperature, resolved.exposureEV, resolved.filterShiftY,
+                               resolved.filterShiftM, resolved.densityCurveGamma, resolved.grade, l.scene->medianEV};
+    if (!m_printContrast || m_printContrast->first != key) {
+        double ratio = 0;
+        try {
+            ratio = m_builder->printContrastRatio(resolved, l.scene->medianEV);
+        } catch (const std::exception &) {
+        }
+        m_printContrast.emplace(key, ratio);
+    }
+    resolved.lens.printContrastRatio = m_printContrast->second;
 }
 
 BuiltSetup RenderEngine::setupFor(const Recipe &resolved, int width, int height, const std::string &fileName, bool finalQuality)

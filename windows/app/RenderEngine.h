@@ -213,4 +213,16 @@ private:
         bool operator==(const PrintReadingKey &) const = default;
     };
     std::optional<std::pair<PrintReadingKey, std::optional<SetupBuilder::PrintReading>>> m_printReading;
+    // The film and paper's contrast against Portra 400 on Endura, for a
+    // Highlight boost that follows the print; read again when one of these moves.
+    struct PrintContrastKey {
+        std::string film, paper;
+        std::optional<std::string> lensFilter;
+        std::optional<bool> scanFilm;
+        std::optional<double> processingTemperature;
+        double exposureEV = 0, filterY = 0, filterM = 0, gamma = 0, grade = 0, medianEV = 0;
+        bool operator==(const PrintContrastKey &) const = default;
+    };
+    std::optional<std::pair<PrintContrastKey, double>> m_printContrast;
+    void readPrintContrast(Recipe &resolved);
 };

@@ -419,6 +419,21 @@ void Inspector::buildLens()
             });
         }
         if (p.member == &LensSimulation::highlightBoost) {
+            auto *follows = new ToggleRow(QStringLiteral("Highlight boost follows film and paper"));
+            follows->setHelp(QStringLiteral(
+                "Off, Highlight boost is a fixed lift in scene light, and the film, paper and Contrast that "
+                "follow the lens make small lights brighter or softer as they steepen or flatten the picture. "
+                "On, the lift is scaled by how contrasty the film and paper print compared with Portra 400 on "
+                "Endura at the reference grade, so bokeh highlights stand out about equally on every stock. "
+                "Brightness, Shadows and Highlights are not taken into account."));
+            body->addWidget(follows);
+            connect(follows, &ToggleRow::toggled, this, [this](bool on) {
+                edit([&](Recipe &r) { r.lens.highlightFollowsPrint = on; });
+            });
+            m_refreshers.push_back([this, follows] {
+                follows->setVisible(!m_doc.recipe().lens.advancedHighlights);
+                follows->setChecked(m_doc.recipe().lens.highlightFollowsPrint);
+            });
             auto *advanced = new ToggleRow(QStringLiteral("Advanced highlight controls"));
             advanced->setHelp(QStringLiteral("Set the highlight boost in EV and adjust its threshold, knee and saturation by hand."));
             body->addWidget(advanced);
@@ -430,7 +445,10 @@ void Inspector::buildLens()
                     // percentage as it was.
                     if (on && !r.lens.advancedHighlights && !r.lens.advancedHighlightsSet) {
                         LensSimulation simple = r.lens;
-                        if (const auto &resolved = m_doc.resolvedRecipe()) simple.scene = resolved->lens.scene;
+                        if (const auto &resolved = m_doc.resolvedRecipe()) {
+                            simple.scene = resolved->lens.scene;
+                            simple.printContrastRatio = resolved->lens.printContrastRatio;
+                        }
                         r.lens.boost = std::clamp(simple.boostEV(), 0.0, 4.0);
                         r.lens.threshold = std::clamp(simple.thresholdEV(), -6.0, 6.0);
                         r.lens.knee = simple.kneeEV();
@@ -511,7 +529,10 @@ void Inspector::buildLens()
                 LensSimulation simple = l;
                 simple.advancedHighlights = false;
                 simple.highlightBoost = 100;
-                if (const auto &resolved = m_doc.resolvedRecipe()) simple.scene = resolved->lens.scene;
+                if (const auto &resolved = m_doc.resolvedRecipe()) {
+                    simple.scene = resolved->lens.scene;
+                    simple.printContrastRatio = resolved->lens.printContrastRatio;
+                }
                 row->setDefault(member == &LensSimulation::boost ? std::clamp(simple.boostEV(), 0.0, 4.0)
                                 : member == &LensSimulation::threshold ? std::clamp(simple.thresholdEV(), -6.0, 6.0)
                                                                        : simple.kneeEV());

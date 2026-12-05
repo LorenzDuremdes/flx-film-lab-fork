@@ -261,6 +261,7 @@ Recipe recipeFromJson(const QJsonObject &o)
     if (!lens.isEmpty() && !lens.contains("highlightBoost") && !lens.contains("advancedHighlights"))
         r.lens.advancedHighlights = true;
     read(lens, "advancedHighlights", r.lens.advancedHighlights);
+    read(lens, "highlightFollowsPrint", r.lens.highlightFollowsPrint);
     // Edits from before the lens format keep their Blur strength, Maximum
     // radius and the profile's own format.
     if (!lens.isEmpty() && !lens.contains("advancedBlur")) {
@@ -432,10 +433,12 @@ QJsonObject recipeToJson(const Recipe &r)
     LensSimulation saved = r.lens;
     saved.scene.reset();
     saved.photoFocal35 = 0;
+    saved.printContrastRatio = 0;
     if (saved != LensSimulation{}) {
         QJsonObject lens{{"enabled", r.lens.enabled}, {"mode", r.lens.renderMode()}, {"shape", r.lens.shape},
                          {"inverted", r.lens.inverted}, {"guides", r.lens.guides}, {"preset", r.lens.preset},
                          {"advancedHighlights", r.lens.advancedHighlights},
+                         {"highlightFollowsPrint", r.lens.highlightFollowsPrint},
                          {"advancedBlur", r.lens.advancedBlur},
                          {"advancedBlurSet", r.lens.advancedBlurSet},
                          {"advancedHighlightsSet", r.lens.advancedHighlightsSet}};

@@ -50,6 +50,12 @@ struct LensSimulation {
     // highlightBoost existed open in advanced mode so their look is unchanged.
     bool advancedHighlights = false;
     double highlightBoost = 100;
+    // Off (the default), the simple boost is a fixed lift in scene light: a
+    // harder film, paper or grade then makes small lights brighter. On, the
+    // lift is scaled by how much the film and paper steepen the picture
+    // compared with Portra 400 on Endura at the reference grade, so bokeh
+    // highlights look about the same on every stock.
+    bool highlightFollowsPrint = false;
     int mode = 0, shape = 0, preset = 0;
     double amount = 30;
     double boost = 0;
@@ -98,6 +104,11 @@ struct LensSimulation {
     // The photograph's focal length in 35 mm terms, from its metadata; 0
     // where the file has none. Set by the renderer; never saved.
     double photoFocal35 = 0;
+    // The film and paper's contrast around the picture's middle tones
+    // relative to Portra 400 on Endura at the reference grade (print stops
+    // per scene stop, divided). Set by the renderer; 0 when unknown; never
+    // saved.
+    double printContrastRatio = 0;
 
     // Simple mode adapts to the picture. The selection is centred one stop
     // below the brightest 0.1 % of the frame, but never closer than
@@ -114,7 +125,11 @@ struct LensSimulation {
     // Without a measurement 100 % is +1 EV above the default transition.
     double boostEV() const {
         if (advancedHighlights) return boost;
-        const double lift = scene ? std::clamp(targetHeadroom - (scene->highlightEV - scene->medianEV), 0.25, 3.0) : 1.0;
+        double lift = scene ? std::clamp(targetHeadroom - (scene->highlightEV - scene->medianEV), 0.25, 3.0) : 1.0;
+        // A print twice as contrasty doubles how far a disc stands out, so
+        // following the print takes that factor off the boost's gain.
+        if (highlightFollowsPrint && printContrastRatio > 0)
+            lift = std::clamp(lift - std::log2(printContrastRatio), 0.0, 3.0);
         return std::min(lift * highlightBoost / 100, 4.0);
     }
     double thresholdEV() const {
@@ -304,6 +319,7 @@ inline void applyLensPreset(LensSimulation &l, int index)
     // Preset EV values below apply in advanced mode.
     l.advancedHighlights = saved.advancedHighlights;
     l.highlightBoost = saved.highlightBoost;
+    l.highlightFollowsPrint = saved.highlightFollowsPrint;
     l.format = saved.format;
     l.advancedBlur = saved.advancedBlur;
     l.advancedBlurSet = saved.advancedBlurSet;
