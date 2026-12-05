@@ -156,6 +156,18 @@ vec3 profileRadiance(vec2 pixel,vec2 radial,float fieldRadius,float focusWeight,
             vec2 q=ray.xy/ray.z;
             vec2 delta=(basis*q.x+tangent*q.y)*vec2(stretch,1.0/stretch);
             delta=turn(delta,u.aperture.w);
+            // The PSF belongs to the light's source, not to this pixel: a
+            // gather oriented by this pixel's azimuth twists each disc into a
+            // pinwheel once the blur is large next to its distance from the
+            // centre. Orient each ray by the azimuth of the point it reads
+            // from (one fixed-point step).
+            if (atlas.node[1].z <= 0.5) {
+                vec2 source=pixel-radius*delta-0.5*u.frame.xy;
+                if (dot(source,source) > 1.0) {
+                    vec2 b=normalize(source);
+                    delta=turn((b*q.x+vec2(-b.y,b.x)*q.y)*vec2(stretch,1.0/stretch),u.aperture.w);
+                }
+            }
             // Do not prefilter the sharp core at the broad halo's mip level.
             float tapLod=lod;
             if (atlas.node[1].w > 0.5)
