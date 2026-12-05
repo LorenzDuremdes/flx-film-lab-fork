@@ -34,7 +34,7 @@ struct LensBlock {
     Vec4 light;       // boost EV, linear knee bounds, saturation
     Vec4 effects;     // diffusion, profile taps, signed defocus, pupil shading
     Vec4 shading;     // x: vignetting exponent on the profile's relative illumination, y: 1 for final quality (export, loupe), 0 for the light preview
-    Vec4 character;   // x: off-axis gain (scales the field position the PSF is read at)
+    Vec4 character;   // x: off-axis gain (scales the field position the PSF is read at), y: Bokeh gain
 };
 // Diffraction at the iris (lens_diffraction.comp, Diffraction.h).
 struct LensDiffractionBlock {
@@ -44,6 +44,7 @@ struct LensDiffractionBlock {
     Vec4 counts;      // rings, spike bands, spike directions
     Vec4 rings[12];   // radius in lambda N, energy
     Vec4 spikes[34];  // radius in lambda N, energy per direction, band width, extra on highlights
+    Vec4 star;        // x: the adaptive star length in px, over which a light's stars fade as its blur grows
 };
 // The image-plane character of a real lens, after its blur and before the
 // film: distortion and lateral colour as a warp, veiling glare, colour cast.

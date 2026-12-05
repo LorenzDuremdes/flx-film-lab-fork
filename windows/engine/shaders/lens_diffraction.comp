@@ -15,6 +15,7 @@ layout(std140, binding=2) uniform Diffraction {
     vec4 counts;   // rings, spike bands, spike directions, all spike energy
     vec4 rings[12];  // radius in lambda N, energy
     vec4 spikes[34]; // radius in lambda N, energy per direction, band width in lambda N, extra on highlights
+    vec4 star;       // x: star length in px
 } u;
 layout(binding=3) uniform sampler2D level1;
 layout(binding=4) uniform sampler2D level2;
@@ -45,13 +46,16 @@ float defocus(vec2 pixel) {
     vec2 offAxis = (pixel - 0.5 * o.frame.xy) / (0.5 * length(o.frame.xy));
     return clamp(f + o.field.z * min(length(offAxis), 1.0) * f * (1.0-f), 0.0, 1.0);
 }
-// How much of a point's light still forms stars: all of it in focus, less
-// as its blur disc grows past a few spike widths. A blurred light spreads
-// into its bokeh disc instead.
+// How much of a point's light still forms stars: all of it in focus,
+// fading smoothly to none as its blur disc grows to half the star's length.
+// A defocused light spreads its spikes over its bokeh disc, so they vanish
+// into it; the boosted extra light must not reach blurred lights either, or
+// it would spread as a haze over everything out of focus.
 float starlight(vec2 pixel) {
     float blur = defocus(pixel) * o.aperture.x;
-    float x = blur / max(8.0 * u.params.y, 1.0);
-    return 1.0 / (1.0 + x*x);
+    float reach = max(0.5 * u.star.x, 4.0 * u.params.y);
+    float x = clamp(blur / max(reach, 1.0), 0.0, 1.0);
+    return (1.0 - x) * (1.0 - x);
 }
 // The highlight boost of lens_highlights.comp. A clipped lamp in the raw is
 // far dimmer than the real one; the boost restores it, so its stars are as

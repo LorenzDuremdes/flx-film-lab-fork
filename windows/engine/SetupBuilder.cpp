@@ -187,6 +187,7 @@ void fillLensDiffraction(RenderSetup &s, const LensSimulation &l, const PsfSlice
     double spikeLight = 0; // the part taken from the centre
     for (int i = 0; i < bands; ++i) spikeLight += b.spikes[i].y * k.directions;
     b.counts = {float(rings), float(bands), float(bands ? k.directions : 0), float(spikeLight)};
+    b.star = {float(2 * lensStarFade * diagonalPx / 2), 0, 0, 0};
     s.lensDiffractionActive = true;
     s.lensDiffractionReach = float(reach + 64);
 }
@@ -507,10 +508,11 @@ BuiltSetup SetupBuilder::build(const Recipe &recipe, float exposureEV, int width
                                                frameLong, frameShort, width, height);
             const double projected = s.atlas->supportPerDiagonal * std::hypot(double(width),double(height)) * scale;
             // Bokeh scales the physical blur like the lens's other characteristics.
-            const double bokeh = l.characterGain(&LensSimulation::bokehGain);
+            const double bokeh = std::max(l.characterGain(&LensSimulation::bokehGain), 0.01);
             s.lens.aperture.x = float(std::min(l.pixels(width,height), projected*l.strength()/100) * bokeh);
             s.lens.field = {}; // aberrations follow the traced profile
             s.lens.character.x = float(l.characterGain(&LensSimulation::offAxisGain));
+            s.lens.character.y = float(bokeh);
             // Bokeh only leaves the sharp area as it was: only the blur
             // outside it. The lens's other characteristics (vignetting,
             // distortion, lateral colour, bloom, cast, diffraction and its

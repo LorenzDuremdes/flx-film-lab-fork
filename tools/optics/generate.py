@@ -208,11 +208,15 @@ def aim_at_stop(rows, stop, slope, vergence, wave, x0, tx, ty, gain):
     return x, y
 
 
-def best_focus(design, surfaces, free, stop, focal, v, sensor, pupil):
-    """Image plane of the sharpest on-axis green core wide open, where the
-    photographer focuses. With spherical aberration it lies short of the
-    paraxial focus, and stopping down then shifts focus as on the real lens."""
-    rs = abs(paraxial(surfaces,stop,1,0,WAVES[1])[0])*focal/(2*design['apertures'][0])
+def best_focus(design, surfaces, free, stop, focal, v, sensor, pupil, fno=None):
+    """Image plane of the sharpest on-axis green core at f/`fno` (wide open
+    by default), where the photographer focuses. With spherical aberration
+    it lies short of the paraxial focus. The atlas focuses at each aperture,
+    as when focusing at the taking aperture, so the sharp area of the focus
+    mask is the sharpest part of the picture; focusing wide open and then
+    stopping down would leave the sharpest plane slightly behind or in front
+    of it (focus shift)."""
+    rs = abs(paraxial(surfaces,stop,1,0,WAVES[1])[0])*focal/(2*(fno or design['apertures'][0]))
     ah = paraxial(surfaces,stop,1,v,WAVES[1])[0]
     x0 = real_chief(free,stop,0,v,WAVES[1],rs) if design.get('realAim') else 0
     rays = []
@@ -345,10 +349,11 @@ def generate(design):
     for distance in focus:
         v = 1/(1000*distance)
         hp,sp = paraxial(surfaces,len(surfaces),1,v,WAVES[1])
-        sensor = vertex-hp/sp
-        if design.get('bestFocus'):
-            sensor = best_focus(design, surfaces, free, stop, focal, v, sensor, pupil)
+        paraxialSensor = vertex-hp/sp
         for fno in design['apertures']:
+            sensor = paraxialSensor
+            if design.get('bestFocus'):
+                sensor = best_focus(design, surfaces, free, stop, focal, v, paraxialSensor, pupil, fno)
             astop = paraxial(surfaces,stop,1,0,WAVES[1])[0]
             rs = abs(astop)*focal/(2*fno)
             for field in fields:

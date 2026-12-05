@@ -110,7 +110,8 @@ float cellSupport(ivec4 k,vec4 weights) {
 }
 vec3 profileRadiance(vec2 pixel,vec2 radial,float fieldRadius,float focusWeight,vec3 sharp) {
     ivec4 header=ivec4(atlas.node[0]);
-    vec3 f=bracket(1,header.x,fieldRadius);
+    // Off-axis aberrations scales where in the field the PSF is read.
+    vec3 f=bracket(1,header.x,min(fieldRadius*u.character.x,1.0));
     vec3 d=bracket(1+header.x,header.y,focusWeight*u.effects.z);
     ivec4 cells=ivec4(int(f.x)*header.y+int(d.x),int(f.x)*header.y+int(d.y),
                       int(f.y)*header.y+int(d.x),int(f.y)*header.y+int(d.y));
@@ -127,7 +128,9 @@ vec3 profileRadiance(vec2 pixel,vec2 radial,float fieldRadius,float focusWeight,
     float support=cellSupport(bounds+firstCells,weights);
     if (angles>1) support=mix(support,cellSupport(bounds+nextCells,weights),az.z);
     float stretch=sqrt(u.profile.w);
-    float radius=u.aperture.x;
+    // Bokeh scales the blur that defocus adds, not the lens's in-focus
+    // rendering: the sharp area keeps the PSF at its physical size.
+    float radius=u.aperture.x*mix(1.0/max(u.character.y,0.01),1.0,clamp(focusWeight,0.0,1.0));
     // Export and the 100% loupe read every traced ray. The preview reads
     // every second (or fourth, of 128) pair of antipodal rays: the pairs run
     // outward over equal areas of the pupil, so a stride still covers it
