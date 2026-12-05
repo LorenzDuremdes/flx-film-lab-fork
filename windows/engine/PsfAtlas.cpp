@@ -66,6 +66,10 @@ Profile parse(const QByteArray &bytes, const QString &id) {
     };
     Profile p;
     p.info = {id,string("name"),string("category"),string("attribution"),string("source"),string("license"),string("assumptions")};
+    // Optional: release year and what the lens is known for.
+    require(!o.contains("description") || (o.value("description").isString() &&
+            o.value("description").toString().size() <= 4096), "Invalid profile description.");
+    p.info.description = o.value("description").toString().trimmed();
     require(QStringList{"measured","patent-simulation","generic-design","artistic"}.contains(p.info.category),
             "Unknown provenance category.");
     require(o.value("supportMm").toDouble()>0 && o.value("focalLengthMm").toDouble()>0 &&
@@ -248,7 +252,14 @@ void psf::setUserDirectory(const QString &path) {
 }
 
 bool psf::isLegacy(const QString &id) {
-    return id == "builtin:tronnier-50" || id == "builtin:litten-triplet" || id == "builtin:crown-singlet";
+    // Earlier menu entries stay readable for edits that reference them. The
+    // current menu lists real lenses (and three labelled look models) instead.
+    static const QStringList legacy = {
+        "builtin:tronnier-50", "builtin:litten-triplet", "builtin:crown-singlet",
+        "builtin:01-apodized-stf", "builtin:02-soap-bubble", "builtin:03-petzval", "builtin:04-ultra-fast",
+        "builtin:05-soft-focus", "builtin:06-modern-apo", "builtin:07-anamorphic", "builtin:08-mirror",
+        "builtin:09-sonnar", "builtin:10-tessar"};
+    return legacy.contains(id);
 }
 
 std::vector<PsfInfo> psf::catalog(const QString &currentLegacy) {

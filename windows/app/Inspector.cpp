@@ -365,7 +365,8 @@ void Inspector::buildLens()
             {"measured", "Measured physical lens profile"}, {"patent-simulation", "Patent-derived optical design"},
             {"generic-design", "Generic optical design family"}, {"artistic", "Artistically inspired approximation"}
         };
-        info->setText(p ? origin.value(p->category) + " · " + p->attribution : id.isEmpty() ?
+        info->setText(p ? (p->description.isEmpty() ? QString() : p->description + "\n") +
+                          origin.value(p->category) + " · " + p->attribution : id.isEmpty() ?
                       QStringLiteral("Artistically inspired procedural approximation") :
                       QStringLiteral("Profile unavailable. Using Custom Lens. Import the original profile to restore it."));
         info->setToolTip(p ? p->source.toHtmlEscaped() + "<br>" + p->license.toHtmlEscaped() +
@@ -389,9 +390,18 @@ void Inspector::buildLens()
             connect(format, &Choice::chosen, this, [this](const QVariant &v) {
                 edit([&](Recipe &r) { r.lens.format = v.toString().toStdString(); });
             });
-            m_refreshers.push_back([this, format, selected] {
+            // As with the film's reference paper: a link back to following
+            // the film format, shown only while another format is chosen.
+            auto *followFilm = new LinkButton(QStringLiteral("Follow the film format"));
+            body->addWidget(followFilm);
+            connect(followFilm, &QPushButton::clicked, this, [this] {
+                edit([&](Recipe &r) { r.lens.format.clear(); });
+            });
+            m_refreshers.push_back([this, format, followFilm, selected] {
+                const auto &l = m_doc.recipe().lens;
                 format->setVisible(selected() != nullptr);
-                format->setCurrent(QString::fromStdString(m_doc.recipe().lens.format));
+                format->setCurrent(QString::fromStdString(l.format));
+                followFilm->setVisible(selected() != nullptr && !l.format.empty());
             });
         }
         if (p.member == &LensSimulation::amount) {

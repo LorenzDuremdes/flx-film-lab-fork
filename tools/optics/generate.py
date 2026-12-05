@@ -8,7 +8,7 @@ import re
 import struct
 from pathlib import Path
 
-from basis import FAMILIES, generate_family
+from basis import FAMILIES, RELEASES, generate_family
 
 HERE = Path(__file__).resolve().parent
 WAVES = [486.13, 587.56, 656.27]
@@ -25,43 +25,122 @@ def index(nd, abbe, wave):
     return nd + b*(wave**-2 - WAVES[1]**-2)
 
 
+def options(row):
+    return row[5] if len(row) > 5 else {}
+
+
 def paraxial(surfaces, stop, height, slope, wave):
-    """Transport a paraxial ray up to the specified vertex plane."""
+    """Transport a paraxial ray up to the specified vertex plane.
+
+    Indices carry the direction of travel: after a mirror they change sign,
+    and gaps are negative while light runs back towards the object, so the
+    usual y-nu transfer holds for catadioptric designs too.
+    """
     n = 1
-    for radius, gap, nd, abbe, _ in surfaces[:stop]:
-        after = index(nd, abbe, wave)
+    for row in surfaces[:stop]:
+        radius, gap, nd, abbe = row[:4]
+        if options(row).get('mirror'):
+            after = -n
+        else:
+            after = math.copysign(index(nd, abbe, wave), n)
         slope = (n*slope - ((after-n)/radius if radius else 0)*height)/after
         height += gap*slope
         n = after
     return height, slope
 
 
-def trace(surfaces, stop, stop_radius, h, k, dx, dy, wave, image_z):
+def sag_point(x, y, z, dx, dy, dz, vertex, r, opt):
+    """Intersect a ray with an even asphere by Newton iteration on the sag."""
+    k = opt.get('conic', 0)
+    coeffs = opt.get('aspheric', [])
+    c = 1/r if r else 0
+    t = (vertex-z)/dz
+    for _ in range(30):
+        px, py, pz = x+t*dx, y+t*dy, z+t*dz
+        h2 = px*px+py*py
+        root = 1-(1+k)*c*c*h2
+        if root <= 0:
+            return None
+        sag = c*h2/(1+math.sqrt(root)) + sum(a*h2**(i+2) for i, a in enumerate(coeffs))
+        # dsag/d(h2)
+        slope = c/(2*math.sqrt(root)) + sum((i+2)*a*h2**(i+1) for i, a in enumerate(coeffs))
+        f = pz-vertex-sag
+        df = dz - 2*slope*(px*dx+py*dy)
+        step = f/df
+        t -= step
+        if abs(step) < 1e-12:
+            px, py = x+t*dx, y+t*dy
+            g = -2*slope
+            nx, ny, nz = g*px, g*py, 1
+            norm = math.sqrt(nx*nx+ny*ny+1)
+            return t, (-nx/norm, -ny/norm, -nz/norm)
+    return None
+
+
+def trace(surfaces, stop, stop_radius, h, k, dx, dy, wave, image_z, heights=None, at_stop=None):
     # Begin ahead of all spherical caps. The incoming ray crosses z=0 at h,k.
     iz = -50
     length = math.sqrt(1+dx*dx+dy*dy)
     x,y,z = h+iz*dx,k+iz*dy,iz
     dx,dy,dz = dx/length,dy/length,1/length
     vertex, n = 0, 1
-    for j,(r,gap,nd,abbe,clear) in enumerate(surfaces):
-        if r:
+    weight = 1
+    for j,row in enumerate(surfaces):
+        r,gap,nd,abbe,clear = row[:5]
+        opt = options(row)
+        normal = None
+        if 'conic' in opt or 'aspheric' in opt:
+            hit = sag_point(x, y, z, dx, dy, dz, vertex, r, opt)
+            if hit is None:
+                return None
+            t, normal = hit
+        elif r:
             oz = z-vertex-r
             b = x*dx+y*dy+oz*dz
             disc = b*b - (x*x+y*y+oz*oz-r*r)
             if disc <= 0:
                 return None
-            t = -b-math.copysign(math.sqrt(disc),r)
+            if dz > 0:
+                t = -b-math.copysign(math.sqrt(disc),r)
+            else:
+                # Travelling back towards the object: take the root on the
+                # cap next to the vertex.
+                roots = (-b-math.sqrt(disc), -b+math.sqrt(disc))
+                t = min(roots, key=lambda u: abs(z+u*dz-vertex))
         else:
             t = (vertex-z)/dz
         if t < -1e-7:
             return None
         x,y,z = x+t*dx,y+t*dy,z+t*dz
-        if x*x+y*y > (min(clear,stop_radius) if j==stop else clear)**2:
+        rho2 = x*x+y*y
+        if heights is not None:
+            heights[j] = max(heights[j], math.sqrt(rho2))
+        if at_stop is not None and j == stop:
+            at_stop.append((x, y))
+        if clear is not None and rho2 > (min(clear,stop_radius) if j==stop else clear)**2:
             return None
+        if j == stop and clear is None and rho2 > stop_radius**2:
+            return None
+        if opt.get('inner') and rho2 < opt['inner']**2:
+            return None
+        if j == stop and 'apodization' in opt:
+            # Radial amplitude transmission of an apodizing element at the stop.
+            weight *= math.exp(-rho2/(stop_radius*opt['apodization'])**2)
+        if opt.get('mirror'):
+            if normal is None:
+                normal = (x/r,y/r,(z-vertex-r)/r) if r else (0,0,-1)
+            dot = dx*normal[0]+dy*normal[1]+dz*normal[2]
+            dx,dy,dz = dx-2*dot*normal[0],dy-2*dot*normal[1],dz-2*dot*normal[2]
+            vertex += gap
+            continue
         after = index(nd,abbe,wave)
         if n != after:
-            nx,ny,nz = (x/r,y/r,(z-vertex-r)/r) if r else (0,0,-1)
+            if normal is None:
+                normal = (x/r,y/r,(z-vertex-r)/r) if r else (0,0,-1)
+            nx,ny,nz = normal
             cosine = -(dx*nx+dy*ny+dz*nz)
+            if dz < 0 and cosine < 0:
+                nx,ny,nz,cosine = -nx,-ny,-nz,-cosine
             ratio = n/after
             discr = 1-ratio*ratio*(1-cosine*cosine)
             if discr <= 0 or cosine <= 0:
@@ -71,13 +150,132 @@ def trace(surfaces, stop, stop_radius, h, k, dx, dy, wave, image_z):
         vertex += gap
         n = after
     travel = (image_z-z)/dz
+    if weight != 1:
+        return x+travel*dx,y+travel*dy,weight
     return x+travel*dx,y+travel*dy
+
+
+def real_chief(rows, stop, slope, vergence, wave, rs):
+    """Entrance height of the real chief ray, which crosses the centre of the
+    stop. Paraxial aiming misses it in fast wide lenses, and the stop would
+    then clip a stopped-down bundle."""
+    free = [r[:4]+(None,)+({k:v for k,v in options(r).items() if k != 'inner'},) for r in rows]
+    ah = paraxial(free,stop,1,vergence,wave)[0]
+    x0 = -paraxial(free,stop,0,slope,wave)[0]/ah
+    def miss(x):
+        hit = []
+        trace(free,stop,1e9,x,0,slope+x*vergence,0,wave,1e9,at_stop=hit)
+        return hit[0][0] if hit else None
+    a, fa = x0, miss(x0)
+    b = x0+.01*rs
+    fb = miss(b)
+    for _ in range(20):
+        if fa is None or fb is None or fb == fa:
+            return x0
+        a, fa, b = b, fb, b-fb*(b-a)/(fb-fa)
+        fb = miss(b)
+        if fb is not None and abs(fb) < 1e-9*rs:
+            return b
+    return b if fb is not None else x0
+
+
+def aim_at_stop(rows, stop, slope, vergence, wave, x0, tx, ty, gain):
+    """Entrance point of the ray that crosses the stop at (tx, ty), so the
+    sampled bundle fills the real stop off axis as well (pupil aberration)."""
+    free = [r[:4]+(None,)+({k:v for k,v in options(r).items() if k != 'inner'},) for r in rows]
+    def at(x, y):
+        hit = []
+        trace(free,stop,1e9,x,y,slope+x*vergence,y*vergence,wave,1e9,at_stop=hit)
+        return hit[0] if hit else None
+    x, y = x0+tx*(1/gain if gain else 0), ty*(1/gain if gain else 0)
+    for _ in range(12):
+        p = at(x, y)
+        if p is None:
+            return x, y
+        ex, ey = p[0]-tx, p[1]-ty
+        if abs(ex)+abs(ey) < 1e-9*(abs(tx)+abs(ty)+1):
+            break
+        e = 1e-6*(abs(x)+abs(y)+1)
+        px, py = at(x+e, y), at(x, y+e)
+        if px is None or py is None:
+            break
+        a, b = (px[0]-p[0])/e, (py[0]-p[0])/e
+        c, d = (px[1]-p[1])/e, (py[1]-p[1])/e
+        det = a*d-b*c
+        if not det:
+            break
+        x, y = x-(d*ex-b*ey)/det, y-(-c*ex+a*ey)/det
+    return x, y
+
+
+def best_focus(design, surfaces, free, stop, focal, v, sensor, pupil):
+    """Image plane of the sharpest on-axis green core wide open, where the
+    photographer focuses. With spherical aberration it lies short of the
+    paraxial focus, and stopping down then shifts focus as on the real lens."""
+    rs = abs(paraxial(surfaces,stop,1,0,WAVES[1])[0])*focal/(2*design['apertures'][0])
+    ah = paraxial(surfaces,stop,1,v,WAVES[1])[0]
+    x0 = real_chief(free,stop,0,v,WAVES[1],rs) if design.get('realAim') else 0
+    rays = []
+    for u, w in pupil:
+        x, y = (aim_at_stop(free,stop,0,v,WAVES[1],x0,rs*u,rs*w,ah) if design.get('realAim')
+                else (rs*u/ah, rs*w/ah))
+        hit = []
+        # Record the ray at two planes to get its line near the image.
+        a = trace(surfaces,stop,rs,x,y,x*v,y*v,WAVES[1],sensor)
+        b = trace(surfaces,stop,rs,x,y,x*v,y*v,WAVES[1],sensor+1)
+        if a and b:
+            rays.append((a[0],a[1],b[0]-a[0],b[1]-a[1]))
+    def rms(dz):
+        # Median distance from the on-axis point: the sharp core the eye
+        # focuses on, not a halo of marginal rays.
+        dist = sorted(math.hypot(x+dx*dz, y+dy*dz) for x,y,dx,dy in rays)
+        return dist[len(dist)//2]
+    lo, hi = -0.05*focal, 0.05*focal
+    for _ in range(80):
+        m1, m2 = lo+(hi-lo)/3, hi-(hi-lo)/3
+        lo, hi = (lo, m2) if rms(m1) < rms(m2) else (m1, hi)
+    return sensor+(lo+hi)/2
+
+
+def auto_clear(surfaces, stop, rs, slope_max, fraction, wave, stopped=0):
+    """Clear semi-diameters that pass the whole widest-aperture bundle out to
+    the given fraction of the field, as a designer sizes the elements.
+
+    Patents rarely list element diameters. Beyond that field the rims cut
+    the bundle, which is the lens's mechanical vignetting (cat's eye).
+    """
+    open_rows = [tuple(r[:4])+(None,)+tuple(r[5:]) for r in surfaces]
+    heights = [0]*len(surfaces)
+    grid = [(u/8, w/8) for u in range(-8, 9) for w in range(-8, 9) if u*u+w*w <= 64]
+    for step in range(0, 11):
+        slope = slope_max*fraction*step/10
+        ah = paraxial(open_rows, stop, 1, 0, wave)[0]
+        x0 = real_chief(open_rows, stop, slope, 0, wave, rs)
+        for u, w in grid:
+            x, y = aim_at_stop(open_rows, stop, slope, 0, wave, x0, rs*u, rs*w, ah)
+            trace(open_rows, stop, rs, x, y, slope, 0, wave, 1e9, heights)
+    # Stopped down, the whole bundle reaches the corner of the frame.
+    if stopped:
+        ah = paraxial(open_rows, stop, 1, 0, wave)[0]
+        x0 = real_chief(open_rows, stop, slope_max, 0, wave, rs)
+        for u, w in grid:
+            x, y = aim_at_stop(open_rows, stop, slope_max, 0, wave, x0, stopped*u, stopped*w, ah)
+            trace(open_rows, stop, rs, x, y, slope_max, 0, wave, 1e9, heights)
+    # The chief ray reaches the corner of the frame.
+    for step in range(0, 11):
+        slope = slope_max*step/10
+        trace(open_rows, stop, rs, real_chief(open_rows, stop, slope, 0, wave, rs), 0, slope, 0, wave, 1e9, heights)
+    return heights
 
 
 def generate(design):
     scale = design['scale']
-    surfaces = [(r*scale,d*scale,n,v,a) for r,d,n,v,a in design['surfaces']]
+    surfaces = [(r[0]*scale,r[1]*scale)+tuple(r[2:5])+tuple(r[5:]) for r in design['surfaces']]
     stop = design['stop']
+    taps = design.get('taps', TAPS)
+    fields = design.get('field', FIELDS)
+    defocus = design.get('signedDefocus', DEFOCUS)
+    focus = design.get('focusM', FOCUS)
     vertex = sum(row[1] for row in surfaces)
     a,c = paraxial(surfaces,len(surfaces),1,0,WAVES[1])
     focal, bfl = -1/c,-a/c
@@ -85,31 +283,55 @@ def generate(design):
         raise ValueError(f'Unexpected paraxial focal length {focal}')
     if 'backFocalMm' in design and abs(bfl/design['backFocalMm']-1) > .006:
         raise ValueError(f'Unexpected back focal length {bfl}')
-    raw, support, least = [], 0, TAPS
+    if any(row[4] is None for row in surfaces):
+        rs = abs(paraxial(surfaces,stop,1,0,WAVES[1])[0])*focal/(2*design['apertures'][0])
+        heights = auto_clear(surfaces, stop, rs, math.tan(math.radians(design['fieldDegrees'])),
+                             design['clearField'], WAVES[1],
+                             rs*design['apertures'][0]/design.get('clearStopF', 8))
+        surfaces = [r[:4]+((heights[j]*1.0001 if r[4] is None else r[4]),)+r[5:] for j,r in enumerate(surfaces)]
+        # A rim that blocks the centre (secondary mirror, hole in the primary)
+        # takes its size from the surface that sets it.
+        surfaces = [r[:5]+(dict(options(r), inner=surfaces[options(r)['innerFrom']][4]),)
+                    if 'innerFrom' in options(r) else r for r in surfaces]
+    # The chief ray sets the shared origin; a central obstruction must not
+    # block it.
+    unobstructed = [r[:5]+({k:v for k,v in options(r).items() if k != 'inner'},) if len(r) > 5 else r
+                    for r in surfaces]
+    free = surfaces
+    raw, support, least = [], 0, taps
     # Fixed antipodal pupil labels retain correspondence between all nodes.
     pupil = []
-    for i in range(TAPS//2):
-        r = math.sqrt((i+.5)/(TAPS//2))
+    for i in range(taps//2):
+        r = math.sqrt((i+.5)/(taps//2))
         t = i*math.pi*(3-math.sqrt(5))
         x,y = r*math.cos(t),r*math.sin(t)
         pupil.extend([(x,y),(-x,-y)])
-    for distance in FOCUS:
+    for distance in focus:
         v = 1/(1000*distance)
         hp,sp = paraxial(surfaces,len(surfaces),1,v,WAVES[1])
         sensor = vertex-hp/sp
+        if design.get('bestFocus'):
+            sensor = best_focus(design, surfaces, free, stop, focal, v, sensor, pupil)
         for fno in design['apertures']:
             astop = paraxial(surfaces,stop,1,0,WAVES[1])[0]
             rs = abs(astop)*focal/(2*fno)
-            for field in FIELDS:
+            for field in fields:
                 slope = math.tan(math.radians(design['fieldDegrees']*field))
-                for signed in DEFOCUS:
+                for signed in defocus:
                     vergence = (1+signed)*v
-                    def aim(u,w,wave):
-                        ah = paraxial(surfaces,stop,1,vergence,wave)[0]
-                        offset = paraxial(surfaces,stop,0,slope,wave)[0]
-                        x,y = (rs*u-offset)/ah,rs*w/ah
-                        return trace(surfaces,stop,rs,x,y,slope+x*vergence,y*vergence,wave,sensor)
-                    chief = aim(0,0,WAVES[1])
+                    shift = {}
+                    def aim(u,w,wave,rows=surfaces):
+                        ah = paraxial(rows,stop,1,vergence,wave)[0]
+                        offset = paraxial(rows,stop,0,slope,wave)[0]
+                        if design.get('realAim'):
+                            if wave not in shift:
+                                shift[wave] = real_chief(free,stop,slope,vergence,wave,rs)
+                            x,y = aim_at_stop(free,stop,slope,vergence,wave,shift[wave],
+                                              rs*u,rs*w,ah)
+                        else:
+                            x,y = (rs*u-offset)/ah,rs*w/ah
+                        return trace(rows,stop,rs,x,y,slope+x*vergence,y*vergence,wave,sensor)
+                    chief = aim(0,0,WAVES[1],unobstructed)
                     if chief is None:
                         raise ValueError('Green chief ray misses the sensor')
                     for wave in WAVES:
@@ -121,20 +343,25 @@ def generate(design):
                                 continue
                             x,y = point[0]-chief[0],point[1]-chief[1]
                             support = max(support, math.hypot(x,y))
-                            raw.append((x,y,1))
+                            raw.append((x,y,point[2] if len(point) > 2 else 1))
                             live += 1
                         least = min(least,live)
-    if least < TAPS//4 or support <= 0:
-        raise ValueError(f'Insufficient pupil coverage ({least}/{TAPS})')
+    if least < design.get('minRays', taps//4) or support <= 0:
+        raise ValueError(f"{design['name']}: insufficient pupil coverage ({least}/{taps})")
     packed = b''.join(struct.pack('<hhH',round(32767*x/support),round(32767*y/support),
-                                  round(65535*w/TAPS)) for x,y,w in raw)
-    return dict(format='flx-psf-atlas',version=1,name=design['name'],category=design['category'],
+                                  round(65535*w/taps)) for x,y,w in raw)
+    profile = dict(format='flx-psf-atlas',version=1,name=design['name'],category=design['category'],
                 source=design['source'],attribution=design['attribution'],license='GPL-3.0-only (FLX-generated atlas)',
                 assumptions=design['assumptions'],opticalDesign=design,fieldDegrees=design['fieldDegrees'],
-                focalLengthMm=round(focal,8),backFocalMm=round(bfl,8),supportMm=round(support,8),field=FIELDS,signedDefocus=DEFOCUS,
-                aperture=design['apertures'],focusM=FOCUS,wavelengthNm=WAVES,taps=TAPS,
+                focalLengthMm=round(focal,8),backFocalMm=round(bfl,8),supportMm=round(support,8),field=fields,signedDefocus=defocus,
+                aperture=design['apertures'],focusM=focus,wavelengthNm=WAVES,taps=taps,
                 minRays=least,payloadSha256=hashlib.sha256(packed).hexdigest(),
                 payload=base64.b64encode(packed).decode())
+    if 'description' in design:
+        profile['description'] = design['description']
+    if 'clearField' in design:
+        profile['clearSemiDiametersMm'] = [round(r[4],4) for r in surfaces]
+    return profile
 
 
 def main():
@@ -147,7 +374,8 @@ def main():
     candidates = ((key, generate(design)) for key,design in json.loads(args.designs.read_text(encoding='utf8')).items())
     if args.designs.resolve() == (HERE/'designs.json').resolve():
         from itertools import chain
-        candidates = chain(candidates, ((m.key, generate_family(m)) for m in FAMILIES))
+        candidates = chain(candidates, ((m.key, generate_family(m)) for m in FAMILIES),
+                           ((key or m.key, generate_family(m, meta)) for m,key,meta in RELEASES))
     for key,profile in candidates:
         if not re.fullmatch(r'[a-z0-9-]{1,60}',key):
             raise ValueError('Invalid design ID')

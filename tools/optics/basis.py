@@ -103,6 +103,8 @@ def node(model, distance, aperture, field, signed, wavelength):
             weight *= max(0, min(1, (1.04-edge)/0.08))
         if model.key == "01-apodized-stf":
             weight *= math.exp(-3.2*(r*opening)**2)
+        elif model.key == "1999-minolta-stf-135":
+            weight *= math.exp(-STF_APODIZATION*(r*opening)**2)
         elif model.key == "02-soap-bubble":
             # Transport energy into a finite bright rim with a filled interior.
             rim = 0.77*opening**2*(0.78-0.22*signed)
@@ -121,7 +123,9 @@ def node(model, distance, aperture, field, signed, wavelength):
         yield dx, dy, weight
 
 
-def generate_family(model):
+def generate_family(model, release=None):
+    """release: (key, name, description, extra metadata) of a current menu
+    entry that reuses a legacy model; None for the legacy file itself."""
     distances = (6, 20) if model.key == "08-mirror" else DISTANCES
     samples = [tap for focus in distances for aperture in model.stops for field in FIELD
                for signed in DEFOCUS for wave in WAVES
@@ -142,4 +146,61 @@ def generate_family(model):
         profile['offsetFrame'] = 'sensor'
     if model.key == "05-soft-focus":
         profile['preserveCore'] = True
+    if release:
+        profile.update(release)
     return profile
+
+
+def _stf_apodization(transmission):
+    """Gaussian coefficient a whose pupil mean (1-exp(-a))/a equals the
+    transmission between the marked f-number and the T-number."""
+    lo, hi = 1e-6, 20
+    for _ in range(80):
+        mid = (lo+hi)/2
+        lo, hi = (mid, hi) if (1-math.exp(-mid))/mid > transmission else (lo, mid)
+    return (lo+hi)/2
+
+
+# Minolta STF 135 mm f/2.8 [T4.5]: the apodization element passes
+# (2.8/4.5)^2 = 38.7% of the light at full aperture.
+STF_APODIZATION = _stf_apodization((2.8/4.5)**2)
+
+STF = Family("1999-minolta-stf-135", "Minolta STF 135 mm f/2.8 [T4.5] (1999)", 135, (2.8, 4, 5.6, 8),
+             "https://en.wikipedia.org/wiki/Minolta_STF_135mm_f/2.8_T4.5", "Minolta STF 135 mm f/2.8 [T4.5]",
+             "An ideal pupil with a Gaussian apodization filter whose strength follows from the lens's published "
+             "f/2.8 and T4.5: it passes 38.7% of the light wide open and weakens as the iris closes.",
+             "generic-design")
+OTUS = Family("2013-zeiss-otus-55", "Zeiss Otus 1.4/55 (2013)", 55, (1.4, 2, 2.8, 4, 8),
+              "https://www.zeiss.com/consumer-products/int/photography/otus/otus-1455.html", "Zeiss Otus 1.4/55",
+              "An ideal, fully corrected circular pupil with coincident RGB responses. No Otus prescription is "
+              "public; this models the correction the lens is known for, not its data.", "generic-design")
+
+# Current menu entries built on the original pupil models, oldest first;
+# the legacy keys stay readable for existing edits.
+LEGACY_KEYS = {m.key for m in FAMILIES}
+RELEASES = (
+    (STF, None, dict(
+        attribution="FLX Film Lab fork | Minolta STF 135 mm f/2.8 [T4.5], apodization fitted to its published T-number",
+        description="Released 1999. Known for its apodization filter, a grey element whose density rises toward the rim, "
+                    "so out-of-focus highlights fade smoothly instead of ending in a hard edge. Marked f/2.8, it passes "
+                    "light like a T4.5 lens.",
+        assumptions="Ideal circular pupil. Gaussian amplitude filter at the stop fitted so that its pupil-averaged "
+                    "transmission at f/2.8 equals (2.8/4.5)^2. The prescription is not public, so aberrations are not "
+                    "modelled. Clear focus at all apertures.")),
+    (OTUS, None, dict(
+        attribution="FLX Film Lab fork | Zeiss Otus 1.4/55 (reference)",
+        description="Released 2013. Known as one of the most highly corrected 50 mm-class lenses: apochromatic, "
+                    "sharp to the corners wide open, with neutral, evenly lit bokeh. Idealized model, no Otus data.")),
+    (FAMILIES[2], "art-1-petzval", dict(
+        name="Petzval portrait look (artistic)",
+        description="Based on Joseph Petzval's portrait lens of 1840, the first fast portrait lens. Known for "
+                    "swirling background blur from field curvature and astigmatism. Original look model, not a traced design.")),
+    (FAMILIES[1], "art-2-trioplan", dict(
+        name="Trioplan soap-bubble look (artistic)",
+        description="Based on the Meyer-Optik Trioplan triplets, known for soap-bubble highlights: a bright rim "
+                    "around a filled disc, strongest behind the subject. Original look model, not a traced design.")),
+    (FAMILIES[6], "art-3-anamorphic", dict(
+        name="Anamorphic 2x look (artistic)",
+        description="Based on 2x anamorphic cinema lenses such as CinemaScope (1953). Known for vertical oval "
+                    "highlights in the desqueezed image. Original look model; flare and desqueeze are not included.")),
+)

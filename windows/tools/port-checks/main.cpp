@@ -1148,9 +1148,22 @@ int main(int argc, char **argv)
             check(profiles.size() == 11, "ten current profiles plus the imported test profile");
             check(psf::catalog("builtin:tronnier-50").size() == 12 && psf::slice("builtin:tronnier-50",4,2),
                   "an old recipe still resolves its original lens without offering it to new pictures");
+            {
+                // The menu lists real lenses from oldest to newest, then the look models.
+                QStringList order;
+                for (const auto &entry : profiles) if (entry.id.startsWith("builtin:")) order << entry.id;
+                check(order.value(0) == "builtin:1902-zeiss-tessar-75" && order.value(6) == "builtin:2013-zeiss-otus-55" &&
+                      order.value(9) == "builtin:art-3-anamorphic", "lens menu runs from old to new");
+                auto open = psf::slice("builtin:1956-nikkor-n-50", 1.1, 1), stopped = psf::slice("builtin:1956-nikkor-n-50", 8, 1);
+                check(open && stopped && open->cornerEV < stopped->cornerEV - 0.8,
+                      "the traced f/1.1 lens vignettes far more wide open than stopped down");
+                auto ring = psf::slice("builtin:1983-olympus-reflex-500", 8, 10);
+                check(ring && ring->taps == 64, "the traced mirror lens loads");
+            }
             for (const auto &entry : profiles) {
                 if (!entry.id.startsWith("builtin:")) continue;
                 check(!psf::isLegacy(entry.id), "legacy lens is absent from the starter menu");
+                check(!entry.description.isEmpty(), "every built-in lens names its release and what it is known for");
                 auto sliced = psf::slice(entry.id, 3.25, 2.1);
                 check(sliced && sliced->taps >= 64 && sliced->supportPerDiagonal > 0, "interpolated pupil atlas");
                 if (sliced) {
@@ -1181,7 +1194,7 @@ int main(int argc, char **argv)
                         check(entry.defaultPupilShading == 0, "Vignetting, not Pupil shading, carries built-in edge falloff");
                 auto stf = psf::slice("builtin:01-apodized-stf", 2.8, 1.5);
                 check(stf && stf->cornerEV > -0.15, "a uniform transmission loss is not vignetting");
-                QFile source(":/lens-profiles/06-modern-apo.flxpsf");
+                QFile source(":/legacy-lens-profiles/06-modern-apo.flxpsf");
                 check(source.open(QIODevice::ReadOnly), "profile for relative illumination");
                 QJsonObject o = QJsonDocument::fromJson(source.readAll()).object();
                 const QJsonArray curve{1.0, 0.8, 0.5};

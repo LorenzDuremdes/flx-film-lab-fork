@@ -15,6 +15,7 @@ struct PsfSlice {
 };
 struct PsfInfo {
     QString id, name, category, attribution, source, license, assumptions;
+    QString description; // release year and what the lens is known for; may be empty
     double apertureMin = 0, apertureMax = 0, focusMin = 0, focusMax = 0, defaultPupilShading = 0;
     double diagonalMm = 0; // the image diagonal the profile was designed for
 };
