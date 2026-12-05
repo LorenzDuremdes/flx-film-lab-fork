@@ -44,7 +44,7 @@ A patent example is the designer's published version of the lens; the production
   - Applying a preset does the same, so a preset does not carry its own aperture to another photograph.
   - It moves in third stops (2.8, 3.2, 3.5, 4 ...) down to where lenses for the format usually stop: f/16 below 35 mm, f/22 on 35 mm, f/32 on medium format, f/64 on 4x5 inch and larger.
   - Beyond the f-numbers sampled in the profile, the blur keeps the shape of the largest one and shrinks as 1/N. A fixed-aperture lens such as the mirror lens stays fixed.
-- Under the lens description a line gives its **sharpness in focus** at the centre: MTF50, the spatial frequency where contrast falls to half, in line pairs per mm on the chosen format and per picture height. It comes from the traced in-focus spot at the current aperture (and soft-focus position), averaged over eight directions; with Entire image and Diffraction on it is multiplied by the iris's diffraction MTF, 2/π·(acos s − s·√(1 − s²)) with s = ν·λ·N.
+- Under the lens description a line gives its **sharpness in focus** at the centre: MTF50, the spatial frequency where contrast falls to half, in line pairs per mm on the chosen format and per picture height. It comes from the traced in-focus spot at the current aperture (and soft-focus position), averaged over eight directions; with Entire image and Diffraction on it is multiplied by the iris's diffraction MTF, 2/π·(acos s − s·√(1 − s²)) with s = ν·λ·N. How it combines with the film, grain, sensor and export is in [Sharpness and what it depends on](#sharpness-and-what-it-depends-on).
 - Under each lens characteristic a line gives its physical value for the chosen lens at the current settings (for example the Airy disc in µm, or the share of light in veiling glare), so a characteristic the lens barely has is not mistaken for a control that does nothing.
 - **Soft focus** (lenses with a soft-focus ring, such as the Varisoft) turns the ring. It sits right under the lens description, in a box marked "Only on this lens".
   - 0% is the sharp position, 100% the softest: one widened air space adds spherical aberration, and a glow surrounds a sharp core.
@@ -62,6 +62,26 @@ The sharp area is an ellipse or a band drawn on the photo, with a fall-off to fu
 - **Bokeh only** blurs what lies outside the mask and leaves the sharp area exactly as it was. With a profile only **Bokeh** and **Off-axis aberrations** apply; the other characteristics are greyed out.
 - **Entire image** keeps the mask for where the blur goes, and also gives the sharp area the lens's in-focus point spread from the trace: its sharpness or softness, such as the Varisoft's glow, without blurring what should be sharp. The lens's other characteristics apply to the whole frame: diffraction and its stars, distortion, lateral colour, lens bloom, colour cast and vignetting. The Custom Lens has no in-focus rendering and blurs the whole frame.
  Light from the sharp subject is kept out of the blur gathered around it, so bright edges do not leave a halo in the background.
+
+### Sharpness and what it depends on
+
+Sharpness is measured by the **MTF** (modulation transfer function). It tells how much of a pattern's contrast is kept at each fineness. Fineness is counted in line pairs: one dark and one light line.
+
+- **MTF50** is the fineness where half of the contrast is left. It is a common single number for how sharp something looks.
+- **lp/mm** (line pairs per mm) is measured on the film or sensor itself. **Line pairs per picture height** is measured against the whole frame, so it says what you see in the final picture, whatever the format.
+
+Every link in the chain has its own MTF, and the picture's MTF is their product. The picture is therefore softer than its softest link.
+
+| Link | Has an lp/mm value? | What it depends on |
+|---|---|---|
+| Lens aberrations | Yes. In FLX it is the line under the lens description. | Lens design, aperture and focus. The lens is scaled with the format, so its spot keeps its size relative to the frame. On a larger format, lp/mm drops and line pairs per picture height stay the same. |
+| Diffraction | Yes. Cut-off at 1 / (λ·N). A perfect lens reaches MTF50 at 0.404 of that. | The f-number only, not the format. At f/8 MTF50 is about 86 lp/mm, at f/16 about 43 and at f/64 about 11. Relative to the frame, a large format suffers far less: f/64 on 8x10 (about 2,200 lp per picture height) is as sharp as f/8 on 35 mm (about 2,100). |
+| Film | Yes. Datasheets plot the MTF in cycles per mm, and FLX fits each stock's scatter and edge effects to that curve (*Black and white*, *What is new*). | The emulsion. Its lp/mm is fixed, so a larger film format gives more line pairs per picture height. 120 is sharper than 35 mm in the picture. |
+| Grain | No. Grain is noise, not blur. Datasheets give it as RMS granularity or Kodak's Print Grain Index (*Grain*). | The emulsion and the enlargement. Grain does limit how much fine, low-contrast detail can still be told apart. The **resolving power** that older datasheets give in lines per mm (a test chart, read by eye) contains both the MTF and the grain. |
+| Sensor | Yes. Its limit is the Nyquist frequency, 1 / (2 × pixel pitch). The pixels' own area keeps about 64% contrast there, an anti-aliasing filter less. | The pixel pitch for lp/mm and the pixel count for line pairs per picture height. A 24 MP full-frame sensor (6 µm pixels) reaches 83 lp/mm, about 2,000 line pairs per picture height. |
+| Export | Yes, in line pairs per picture height: at most half the export's height in pixels. | The export size. |
+
+In FLX, the simulated lens works on a photograph that was already taken through a real lens and sensor. Their sharpness is already in the raw file. The simulation can make the picture softer or change how its softness looks, but it cannot add detail the raw file does not hold. The MTF50 line under the lens description describes the simulated lens alone, without the camera, the film or the export. **Sharpness** under Film & Paper, set to Camera, leaves the film's scatter out, so the picture keeps the raw file's detail.
 
 ### Lens character
 
