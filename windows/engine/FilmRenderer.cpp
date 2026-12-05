@@ -516,8 +516,8 @@ void FilmRenderer::load(const RenderSetup &s)
 
         // Box-filter the boosted radiance before aperture sampling. The small
         // levels avoid sparse dots from a single hot pixel at large radii.
-        QRhiTexture *levels[6] = {radiance};
-        for (int i = 1; i < 6; ++i) {
+        QRhiTexture *levels[8] = {radiance};
+        for (int i = 1; i < 8; ++i) {
             levels[i] = levels[i - 1];
             const float maxFootprint = lens.effects.x > 0 ? lens.aperture.x * 3.2f :
                 lens.aperture.x * std::max(std::sqrt(lens.profile.w), 1.0f / std::sqrt(lens.profile.w))
@@ -530,13 +530,13 @@ void FilmRenderer::load(const RenderSetup &s)
             pass("lens_reduce", {input(0, levels[i - 1]), B::imageStore(1, kCompute, levels[i], 0)});
         }
         m_passSize = m_size;
-        auto level = [&](int i) { return B::sampledTexture(3 + i, kCompute, levels[i], m_linear); };
+        auto level = [&](int i) { return B::sampledTexture(i < 6 ? 3 + i : 4 + i, kCompute, levels[i], m_linear); };
         const Vec4 empty{};
         auto *atlas = s.atlas ? storage(s.atlas->data.data(), s.atlas->data.size()*sizeof(Vec4))
                              : storage(&empty, sizeof(empty));
         pass("lens_bokeh", {input(0, source), B::imageStore(1, kCompute, destination, 0),
                             B::uniformBuffer(2, kCompute, uniform(lens)), level(0), level(1), level(2),
-                            level(3), level(4), level(5), B::bufferLoad(9, kCompute, atlas)});
+                            level(3), level(4), level(5), B::bufferLoad(9, kCompute, atlas), level(6), level(7)});
         source = destination;
         if (s.lensDiffractionActive) {
             // Diffraction at the iris: the Airy pattern and the blade spikes,
