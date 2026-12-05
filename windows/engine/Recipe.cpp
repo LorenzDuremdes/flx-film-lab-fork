@@ -262,6 +262,7 @@ Recipe recipeFromJson(const QJsonObject &o)
         r.lens.advancedHighlights = true;
     read(lens, "advancedHighlights", r.lens.advancedHighlights);
     read(lens, "highlightFollowsPrint", r.lens.highlightFollowsPrint);
+    read(lens, "physicalStars", r.lens.physicalStars);
     // Edits from before the lens format keep their Blur strength, Maximum
     // radius and the profile's own format.
     if (!lens.isEmpty() && !lens.contains("advancedBlur")) {
@@ -439,6 +440,7 @@ QJsonObject recipeToJson(const Recipe &r)
                          {"inverted", r.lens.inverted}, {"guides", r.lens.guides}, {"preset", r.lens.preset},
                          {"advancedHighlights", r.lens.advancedHighlights},
                          {"highlightFollowsPrint", r.lens.highlightFollowsPrint},
+                         {"physicalStars", r.lens.physicalStars},
                          {"advancedBlur", r.lens.advancedBlur},
                          {"advancedBlurSet", r.lens.advancedBlurSet},
                          {"advancedHighlightsSet", r.lens.advancedHighlightsSet}};

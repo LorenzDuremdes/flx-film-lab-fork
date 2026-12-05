@@ -103,6 +103,9 @@ struct LensSimulation {
     // gain x Amount / 100. Profiles without data for a characteristic leave it out.
     double lensAmount = 100, bokehGain = 100, offAxisGain = 100, distortionGain = 100, chromaticGain = 100,
            glareGain = 100, castGain = 100, diffractionGain = 100, starGain = 100;
+    // Diffraction stars at the physical iris's strength instead of scaled to
+    // the picture so they are visible (fillLensDiffraction).
+    bool physicalStars = false;
     double characterGain(double LensSimulation::*gain) const { return this->*gain * lensAmount / 10000; }
     // The format an optical profile is simulated on (lensFormats): empty
     // follows the film format, "native" keeps the profile's own design frame.
@@ -182,6 +185,9 @@ struct LensSimulation {
 inline constexpr double lensGlareRadius = 0.06;
 // How far diffraction stars reach, as a fraction of the half diagonal.
 inline constexpr double lensStarReach = 0.1;
+// Adaptive diffraction stars at 100 % stay visible this far, as a fraction
+// of the half diagonal, around a lamp this wide.
+inline constexpr double lensStarLength = 0.05, lensStarLamp = 0.003;
 
 // Shared ranges keep sidecars and sliders in the same units. Size is a
 // percentage of the short edge, maximum blur a percentage of the long edge.
@@ -197,13 +203,13 @@ inline constexpr LensControl lensControls[] = {
     {"bokehGain", "Bokeh", &LensSimulation::bokehGain, 0, 200, 0, " %", "Scale the size of the lens's out-of-focus blur. 100% is the real lens at this aperture and distance; lower values blur less, higher values more. The shape of the blur still follows the lens."},
     {"offAxisGain", "Off-axis aberrations", &LensSimulation::offAxisGain, 0, 200, 0, " %", "Scale how much the blur changes toward the corners: coma, astigmatism, cat-eye clipping and the swirl they produce. 100% follows the lens; 0% gives the whole frame the blur of the centre; higher values move the corner blur further inward."},
     {"diffractionGain", "Diffraction", &LensSimulation::diffractionGain, 0, 200, 0, " %", "Spread every point by diffraction at the iris: the Airy disc and its rings, larger at higher f-numbers and on smaller formats, larger in red than in blue. It softens the whole picture, sharp areas included, and lowers fine contrast. 100% is the physical size for this lens, aperture, focus distance and format; 0% turns it off, 200% doubles the size."},
-    {"starGain", "Diffraction stars", &LensSimulation::starGain, 0, 1000, 0, " %", "Draw the spikes that the iris blades' straight edges diffract around bright points in focus: as many spikes as blades for an even count, twice as many for an odd count, weaker for rounded blades, longer at higher f-numbers. 100% is the physical strength for this lens's iris; 0% turns them off. A lamp is clipped in the raw file and so far dimmer than it was, even after Highlight boost, so its physical stars are faint: values up to 1000% make up for that. A round iris or a mirror lens has none."},
+    {"starGain", "Diffraction stars", &LensSimulation::starGain, 0, 200, 0, " %", "Draw the spikes that the iris blades' straight edges diffract around bright points in focus: as many spikes as blades for an even count, twice as many for an odd count, weaker for rounded blades, thinner at wider apertures. A lamp is clipped in the raw file and so far dimmer than it was, so its physical stars are faint; this slider therefore follows the picture: at 100% the spikes of a small lamp stay visible to about a twentieth of the half diagonal from it, and higher values make them longer and brighter, lower values shorter. The extra light comes only from the boosted highlights. 0% turns them off. With Physical diffraction stars on, 100% is the physical strength of this lens's iris instead. A round iris or a mirror lens has none."},
     {"distortionGain", "Distortion", &LensSimulation::distortionGain, 0, 200, 0, " %", "Bend straight lines as the traced lens does: outward toward the corners for pincushion, inward for barrel distortion. 100% is the real lens, 0% keeps lines straight, higher values bend them more. The picture is scaled so the frame stays filled."},
     {"chromaticGain", "Lateral colour", &LensSimulation::chromaticGain, 0, 200, 0, " %", "Shift red and blue against green toward the corners, as the traced lens does: colour fringes along edges far from the centre. 100% is the real lens, 0% turns it off, higher values widen the fringes."},
     {"glareGain", "Lens bloom", &LensSimulation::glareGain, 0, 200, 0, " %", "Spread a share of the light over the frame as veiling glare from reflections between the lens surfaces, before the light reaches the film. It lifts the shadows and lowers contrast, most around bright areas; uncoated lenses show more of it. 100% is the estimate for this lens, 0% turns it off. Separate from the film's Bloom and Glow."},
     {"castGain", "Colour cast", &LensSimulation::castGain, 0, 200, 0, " %", "Tint the light by the lens's transmission per colour; uncoated glass passes slightly more red than blue. 100% is the estimate for this lens, 0% neutral, higher values tint more."},
     {"vignetting", "Vignetting", &LensSimulation::vignetting, 0, 200, 0, " %", "Darken the frame toward the corners as the lens predicts at this aperture. 100% follows the profile, 0% turns it off, 200% doubles the falloff in stops. It also applies to sharp areas. Amount scales it too."},
-    {"apertureF", "Profile aperture", &LensSimulation::apertureF, 0.1, 512, 2, " f/N", "Set the lens's f-number. Lower numbers open the aperture: more blur and usually darker corners. Higher numbers stop it down: less blur."},
+    {"apertureF", "Profile aperture", &LensSimulation::apertureF, 0.1, 512, 2, " f/N", "Set the lens's f-number. Lower numbers open the aperture: more blur and usually darker corners. Higher numbers stop it down: less blur. A profile and a preset start at the same place in this lens's range as the photograph's f-number has in the camera lens's range, in stops, as the raw file gives that range (f/22 where it gives no smallest aperture)."},
     {"focusMetres", "Profile focus distance", &LensSimulation::focusMetres, 0.001, 1000000, 3, " m", "Set the subject distance the optical profile is focused at, in metres. Closer distances usually give more blur at the same aperture, farther distances less."},
     {"signedDefocus", "Background / foreground", &LensSimulation::signedDefocus, -1, 1, 2, "", "Choose where the blur outside the sharp region lies. Negative places it behind the subject, positive in front, zero at the focus distance. The further from zero, the stronger the defocus. At -0.5, the default, the background lies at twice the focus distance; at -1 it is at infinity."},
     {"pupilShading", "Pupil shading", &LensSimulation::pupilShading, 0, 100, 0, " %", "Darken the image where the profile predicts that the lens blocks incoming light. Higher values darken more; 0% turns it off."},
@@ -326,6 +332,25 @@ inline double nearestApertureStop(double f, double lo, double hi)
     return best;
 }
 
+// The profile aperture for a photograph taken at f/`taken` with a lens that
+// opens to f/`widest` and closes to f/`smallest` at that focal length: the
+// same place in the profile's range [lo, hi], measured in stops. Wide open
+// stays wide open, the smallest aperture the smallest, halfway halfway.
+// Where the file does not give the smallest aperture, f/22 stands in, as
+// most interchangeable lenses close to it; where it gives neither, the
+// photograph's own f-number is used as far as the profile reaches. Without
+// an f-number the profile opens wide open.
+inline double lensMatchingAperture(double taken, double widest, double smallest, double lo, double hi)
+{
+    if (!(taken > 0) || !std::isfinite(taken)) return lo;
+    if (!(hi > lo)) return lo;
+    if (!(widest > 0)) return nearestApertureStop(taken, lo, hi);
+    widest = std::min(widest, taken);
+    smallest = std::max(smallest > 0 ? smallest : 22.0, taken);
+    const double t = smallest > widest * 1.0001 ? std::log(taken / widest) / std::log(smallest / widest) : 0;
+    return nearestApertureStop(lo * std::pow(hi / lo, std::clamp(t, 0.0, 1.0)), lo, hi);
+}
+
 inline constexpr const char *lensPresets[] = {
     "Neutral Modern", "Smooth Medium Format", "Vintage Soft Portrait",
     "Trioplan-inspired Soap Bubble", "Petzval-inspired Swirl", "Anamorphic",
@@ -353,6 +378,7 @@ inline void applyLensPreset(LensSimulation &l, int index)
     l.advancedHighlights = saved.advancedHighlights;
     l.highlightBoost = saved.highlightBoost;
     l.highlightFollowsPrint = saved.highlightFollowsPrint;
+    l.physicalStars = saved.physicalStars;
     l.format = saved.format;
     l.advancedBlur = saved.advancedBlur;
     l.advancedBlurSet = saved.advancedBlurSet;

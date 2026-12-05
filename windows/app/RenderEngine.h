@@ -84,6 +84,8 @@ public:
         QString camera;
         // as the file says: mm, seconds, ISO, f-number; 0 where it does not
         float focalLength = 0, shutter = 0, iso = 0, aperture = 0;
+        // the camera lens's f-number range at that focal length; 0 where unknown
+        float widestAperture = 0, smallestAperture = 0;
     };
     // The picture `key` names, decoded at its size. Throws std::runtime_error.
     DecodedPicture decode(const DecodeKey &key);

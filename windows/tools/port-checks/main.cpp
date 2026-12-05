@@ -234,6 +234,28 @@ void instantChecks(PackLibrary &packs)
           "the pixel pitch is the 4x5 frame's: " + std::to_string(at70.setup.pixelSizeUm) + " um");
     check(at70.setup.curves.floats != at55.setup.curves.floats, "cold processing gives the setup its own curves");
     {
+        // Diffraction stars follow the picture: at 100% a lamp's spikes are
+        // lifted far beyond the physical iris, from the highlights only; with
+        // Physical diffraction stars 100% is the iris itself.
+        Recipe night = r;
+        night.lens.enabled = true;
+        night.lens.profileId = "builtin:1978-minolta-varisoft-85";
+        night.lens.apertureF = 11;
+        night.lens.focusMetres = 2;
+        night.lens.scene = LensSceneLight{0, -6, {0.02, 0.02, 0.02}};
+        const BuiltSetup adaptive = builder.build(night, 0, 3000, 2400);
+        night.lens.physicalStars = true;
+        const BuiltSetup physical = builder.build(night, 0, 3000, 2400);
+        night.lens.physicalStars = false;
+        night.lens.starGain = 200;
+        const BuiltSetup longer = builder.build(night, 0, 3000, 2400);
+        const auto &a = adaptive.setup.lensDiffraction, &p = physical.setup.lensDiffraction;
+        check(adaptive.setup.lensDiffractionActive && a.counts.y > 0 && a.spikes[0].w > 100 && p.spikes[0].w == 0 &&
+                  a.spikes[0].y == p.spikes[0].y && longer.setup.lensDiffraction.spikes[0].w > a.spikes[0].w * 2,
+              "adaptive diffraction stars add highlight light beyond the physical iris: x" +
+                  std::to_string(a.spikes[0].w + 1));
+    }
+    {
         // The print contrast a Highlight boost that follows the print reads.
         Recipe portraEndura;
         const double reference = builder.printContrast(portraEndura, std::log2(0.18));

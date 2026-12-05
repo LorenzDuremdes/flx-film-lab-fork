@@ -121,29 +121,68 @@ void fillLensDiffraction(RenderSetup &s, const LensSimulation &l, const PsfSlice
         reach = k.rings.back().radius * core * unit * 1.12;
     }
     int bands = 0;
+    double starScale = 0; // the spikes' light relative to the physical iris
     if (stars > 0 && k.directions > 0) {
-        double spikes = 0;
-        for (size_t i = 0; i < k.spikes.size() && bands < 24; ++i) {
-            const double r = k.spikes[i].radius * unit;
-            // Spikes fall off as 1/r^2; past a tenth of the half diagonal they
-            // are too faint to see on a clipped light, and a longer reach
-            // made the loupe's tiles too large.
-            if (r + k.spikeWidths[i] * unit > lensStarReach * diagonalPx / 2) break;
-            b.spikes[bands++] = {k.spikes[i].radius, float(k.spikes[i].energy * stars), k.spikeWidths[i], 0};
-            spikes += k.spikes[i].energy * stars * k.directions;
-            reach = std::max(reach, r + k.spikeWidths[i] * unit);
+        // Spikes fall off as 1/r^2; past a tenth of the half diagonal they
+        // are too faint to see, and a longer reach made the loupe's tiles
+        // too large.
+        const double halfDiagonal = diagonalPx / 2;
+        while (bands < 24 && size_t(bands) < k.spikes.size() &&
+               (k.spikes[bands].radius + k.spikeWidths[bands]) * unit <= lensStarReach * halfDiagonal)
+            ++bands;
+        starScale = stars;
+        if (!l.physicalStars && bands > 0) {
+            // Adaptive: a lamp is clipped in the raw file and so far dimmer
+            // than it was, so its physical stars are faint. Scale them so a
+            // small lamp (lensStarLamp of the half diagonal across), as bright
+            // as the frame's boosted highlights, draws spikes that stay
+            // brighter than the median plus minimumHighlightStops, the level
+            // at which the Highlight boost calls light a highlight, out to
+            // lensStarLength x the slider. Never weaker than the physical iris.
+            const double lastRadius = k.spikes[bands - 1].radius;
+            const double length = std::min(lensStarLength * stars * halfDiagonal / unit, lastRadius);
+            // the light per lambda N along one spike at that length, from the
+            // bands by log-log interpolation
+            double density = k.spikes[0].energy / k.spikeWidths[0];
+            for (int i = 1; i < bands; ++i) {
+                if (k.spikes[i].radius < length) {
+                    density = k.spikes[i].energy / k.spikeWidths[i];
+                    continue;
+                }
+                const double r0 = k.spikes[i - 1].radius, r1 = k.spikes[i].radius;
+                const double d0 = std::max(1e-12, double(k.spikes[i - 1].energy / k.spikeWidths[i - 1]));
+                const double d1 = std::max(1e-12, double(k.spikes[i].energy / k.spikeWidths[i]));
+                const double t = std::clamp(std::log(length / r0) / std::log(r1 / r0), 0.0, 1.0);
+                density = std::exp(std::log(d0) + t * (std::log(d1) - std::log(d0)));
+                break;
+            }
+            const double highlightEV = l.scene ? l.scene->highlightEV : 0;
+            const double medianEV = l.scene ? l.scene->medianEV : -3;
+            const double lamp = std::exp2(highlightEV + l.boostEV());
+            const double visible = std::exp2(medianEV + LensSimulation::minimumHighlightStops);
+            const double line = std::max(density, 1e-12) / unit * (lensStarLamp * halfDiagonal) * lamp;
+            starScale = std::clamp(visible / line, stars, 1e5);
         }
-        // Up to 100 % the spikes take their light from the centre, as the
-        // iris does. Beyond, they stand for light the raw clipped and add it.
-        used += spikes * std::min(1.0, 1 / std::max(stars, 1e-9));
+        // Up to the physical strength the spikes take their light from the
+        // centre, as the iris does, and draw it from every point. Beyond,
+        // they stand for light the raw clipped: the extra is drawn from the
+        // boosted highlights only and adds light.
+        const double physical = std::min(starScale, 1.0);
+        const double extra = starScale / std::max(physical, 1e-9) - 1;
+        double spikes = 0;
+        for (int i = 0; i < bands; ++i) {
+            b.spikes[i] = {k.spikes[i].radius, float(k.spikes[i].energy * physical), k.spikeWidths[i], float(extra)};
+            spikes += k.spikes[i].energy * physical * k.directions;
+            reach = std::max(reach, (k.spikes[i].radius + k.spikeWidths[i]) * unit);
+        }
+        used += spikes;
     }
     if (rings == 0 && bands == 0) return;
     b.params = {float(unit * core), float(unit), k.rotation, 0};
     b.channel = {float(656.27 / 587.56), 1, float(486.13 / 587.56), float(std::max(0.0, 1 - used))};
     b.frame = {float(width), float(height), 0, 0};
-    double spikeLight = 0;
+    double spikeLight = 0; // the part taken from the centre
     for (int i = 0; i < bands; ++i) spikeLight += b.spikes[i].y * k.directions;
-    spikeLight /= std::max(stars, 1.0); // the part taken from the centre
     b.counts = {float(rings), float(bands), float(bands ? k.directions : 0), float(spikeLight)};
     s.lensDiffractionActive = true;
     s.lensDiffractionReach = float(reach + 64);

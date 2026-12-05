@@ -53,6 +53,9 @@ struct RawMosaic {
         int focalLength35 = 0;              // mm
         // EXIF's LensInfo: the lens's focal range and its widest apertures there
         float minFocal = 0, maxFocal = 0, maxApertureAtMin = 0, maxApertureAtMax = 0;
+        // The lens's widest and smallest f-numbers at the focal length used,
+        // from the maker notes where they give them: 0 where unknown
+        float widestAperture = 0, smallestAperture = 0;
         long long taken = 0;                // when, seconds since 1970 as LibRaw reads the date (local time)
         std::string artist, description;
         bool gps = false;                   // a position read

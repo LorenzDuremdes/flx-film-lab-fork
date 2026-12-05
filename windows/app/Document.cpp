@@ -6,6 +6,7 @@
 #include "Thumbnails.h"
 #include "AppleRendering.h"
 #include "DisplayColour.h"
+#include "PsfAtlas.h"
 
 #include <QApplication>
 #include <QColorSpace>
@@ -511,7 +512,8 @@ void Document::adopt(const RenderEngine::Source &source, const DecodeKey &key)
         m_selected.clear();
     }
     m_loaded = Loaded{key, source.id, source.width, source.height, source.camera,
-                      source.focalLength, source.shutter, source.iso, source.aperture};
+                      source.focalLength, source.shutter, source.iso, source.aperture,
+                      source.widestAperture, source.smallestAperture};
     m_status = statusLine();
     syncLoupe();
     // the incoming edits may want a decode of their own
@@ -641,7 +643,24 @@ void Document::applyPreset(const Preset &preset)
         emit changed();
         return;
     }
-    m_history->named("Apply Preset", [&] { put(preset.look); });
+    // A preset's optical profile opens at the aperture matching this
+    // photograph's (lensMatchingAperture), as choosing the profile does, not
+    // at the preset's own.
+    Look look = preset.look;
+    LensSimulation &lens = look.recipe.lens;
+    const double taken = photoAperture();
+    if (!lens.profileId.empty() && taken > 0 && std::isfinite(taken)) {
+        const QString id = QString::fromStdString(lens.profileId);
+        for (const PsfInfo &p : psf::catalog(psf::isLegacy(id) ? id : QString()))
+            if (p.id == id) {
+                const double limit = lensApertureLimit(
+                    p.apertureMin, p.apertureMax,
+                    lensFormatDiagonal(lens, p.diagonalMm, look.recipe.frameLongMM(), look.recipe.frameShortMM()));
+                lens.apertureF = lensMatchingAperture(taken, photoWidestAperture(), photoSmallestAperture(),
+                                                      p.apertureMin, std::max(limit, p.apertureMin));
+            }
+    }
+    m_history->named("Apply Preset", [&] { put(look); });
 }
 
 void Document::deletePreset(const QString &name)

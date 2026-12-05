@@ -14,7 +14,7 @@ layout(std140, binding=2) uniform Diffraction {
     vec4 frame;    // whole frame size, tile origin
     vec4 counts;   // rings, spike bands, spike directions, all spike energy
     vec4 rings[12];  // radius in lambda N, energy
-    vec4 spikes[24]; // radius in lambda N, energy per direction, band width in lambda N
+    vec4 spikes[24]; // radius in lambda N, energy per direction, band width in lambda N, extra on highlights
 } u;
 layout(binding=3) uniform sampler2D level1;
 layout(binding=4) uniform sampler2D level2;
@@ -56,11 +56,13 @@ float starlight(vec2 pixel) {
 // The highlight boost of lens_highlights.comp. A clipped lamp in the raw is
 // far dimmer than the real one; the boost restores it, so its stars are as
 // bright as its bokeh would be.
-vec3 boosted(vec3 colour) {
+// Beyond the physical iris the spikes stand for light the raw clipped, so
+// that extra comes from the selected highlights only.
+vec3 boosted(vec3 colour, float extra) {
     float y = dot(colour, vec3(0.2627, 0.6780, 0.0593));
     float selection = smoothstep(o.light.y, o.light.z, y);
     vec3 highlight = mix(vec3(y), colour, o.light.w) * exp2(o.light.x);
-    return mix(colour, highlight, selection);
+    return mix(colour, highlight, selection) * (1.0 + extra * selection);
 }
 
 vec4 bilinear(sampler2D tex, vec2 globalPixel, float stepSize) {
@@ -135,7 +137,7 @@ void main() {
             float r0 = u.spikes[b].x * u.params.y - 0.5*width + 0.5*spacing;
             for (int k = 0; k < points; ++k) {
                 vec2 at = pixel + dir*(r0 + float(k)*spacing);
-                sum += w * starlight(at) * boosted(readLod(lod, at).rgb);
+                sum += w * starlight(at) * boosted(readLod(lod, at).rgb, u.spikes[b].w);
             }
         }
     }

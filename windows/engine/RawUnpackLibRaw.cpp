@@ -5,6 +5,7 @@
 
 #include <libraw/libraw.h>
 
+#include <algorithm>
 #include <cmath>
 #include <memory>
 #include <stdexcept>
@@ -60,6 +61,30 @@ void readMetadata(const libraw_data_t &d, RawMosaic &m)
     m.photo.maxFocal = d.lens.MaxFocal;
     m.photo.maxApertureAtMin = d.lens.MaxAp4MinFocal;
     m.photo.maxApertureAtMax = d.lens.MaxAp4MaxFocal;
+    {
+        // The lens's aperture range at this focal length: the maker notes'
+        // own values, else interpolated over the zoom range (in stops, over
+        // the focal length's logarithm), else the lens's overall limits.
+        const libraw_makernotes_lens_t &n = d.lens.makernotes;
+        const float focal = d.other.focal_len;
+        auto along = [&](float atMin, float atMax, float minFocal, float maxFocal) -> float {
+            if (atMin <= 0 || atMax <= 0) return std::max(atMin, atMax);
+            if (focal <= 0 || maxFocal <= minFocal || minFocal <= 0) return atMin;
+            const float t = std::clamp(std::log(focal / minFocal) / std::log(maxFocal / minFocal), 0.0f, 1.0f);
+            return std::exp(std::log(atMin) + t * (std::log(atMax) - std::log(atMin)));
+        };
+        auto sane = [](float f) { return std::isfinite(f) && f >= 0.5f && f <= 256 ? f : 0.0f; };
+        float widest = sane(n.MaxAp4CurFocal);
+        if (!widest) widest = sane(along(d.lens.MaxAp4MinFocal, d.lens.MaxAp4MaxFocal, d.lens.MinFocal, d.lens.MaxFocal));
+        if (!widest) widest = sane(along(n.MaxAp4MinFocal, n.MaxAp4MaxFocal, n.MinFocal, n.MaxFocal));
+        if (!widest) widest = sane(d.lens.EXIF_MaxAp);
+        if (!widest) widest = sane(n.MaxAp);
+        float smallest = sane(n.MinAp4CurFocal);
+        if (!smallest) smallest = sane(along(n.MinAp4MinFocal, n.MinAp4MaxFocal, n.MinFocal, n.MaxFocal));
+        if (!smallest) smallest = sane(n.MinAp);
+        m.photo.widestAperture = widest;
+        m.photo.smallestAperture = smallest > widest ? smallest : 0;
+    }
     m.photo.taken = static_cast<long long>(d.other.timestamp);
     m.photo.artist = trimmed(d.other.artist);
     m.photo.description = trimmed(d.other.desc);

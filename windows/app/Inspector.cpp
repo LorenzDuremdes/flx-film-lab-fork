@@ -272,9 +272,10 @@ void Inspector::buildLens()
         for (const auto &p : *profiles) if (p.id == id) return &p;
         return nullptr;
     };
-    // A profile opens at the aperture the photograph was taken at, as far as
-    // the profile reaches; without one in the file, at the lens wide open
-    // (the first node of the profile's aperture axis, PsfInfo::apertureMin).
+    // A profile opens at the aperture matching the photograph's: its place in
+    // the camera lens's range, in stops, mapped onto the profile's range
+    // (lensMatchingAperture). Without an f-number in the file, at the lens
+    // wide open (the first node of the profile's aperture axis, PsfInfo::apertureMin).
     // Profile aperture runs from the lens's widest aperture to as far as
     // lenses for the format stop down (lensApertureLimit), in third stops.
     auto apertureLimit = [this](const PsfInfo &p) {
@@ -283,9 +284,8 @@ void Inspector::buildLens()
                                  lensFormatDiagonal(r.lens, p.diagonalMm, r.frameLongMM(), r.frameShortMM()));
     };
     auto defaultAperture = [this, apertureLimit](const PsfInfo &p) {
-        const double taken = m_doc.photoAperture();
-        return taken > 0 && std::isfinite(taken) ? nearestApertureStop(taken, p.apertureMin, apertureLimit(p))
-                                                 : p.apertureMin;
+        return lensMatchingAperture(m_doc.photoAperture(), m_doc.photoWidestAperture(), m_doc.photoSmallestAperture(),
+                                    p.apertureMin, std::max(apertureLimit(p), p.apertureMin));
     };
     auto choice = [&](const char *name, int LensSimulation::*member, const QStringList &names) {
         auto *row = new Choice(QString::fromUtf8(name));
@@ -516,6 +516,23 @@ void Inspector::buildLens()
                                                "Applied before the light reaches the film."));
             body->addWidget(heading);
             m_refreshers.push_back([selected, heading] { heading->setVisible(selected() != nullptr); });
+        }
+        if (p.member == &LensSimulation::distortionGain) {
+            // right under Diffraction stars
+            auto *physicalStars = new ToggleRow(QStringLiteral("Physical diffraction stars"));
+            physicalStars->setHelp(QStringLiteral(
+                "Off, Diffraction stars follow the picture so that a lamp's spikes are visible at 100%. On, 100% "
+                "is the physical strength of this lens's iris for the clipped raw values, which usually leaves "
+                "the stars faint."));
+            body->addWidget(physicalStars);
+            connect(physicalStars, &ToggleRow::toggled, this, [this](bool on) {
+                edit([&](Recipe &r) { r.lens.physicalStars = on; });
+            });
+            m_refreshers.push_back([this, physicalStars, selected] {
+                const auto *profile = selected();
+                physicalStars->setVisible(profile && profile->character.hasPupil && profile->character.blades >= 3);
+                physicalStars->setChecked(m_doc.recipe().lens.physicalStars);
+            });
         }
         if (p.member == &LensSimulation::size) {
             choice("Focus mask shape", &LensSimulation::mode, {"Elliptical", "Linear"});
