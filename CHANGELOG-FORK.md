@@ -1,10 +1,8 @@
 # Windows DNG fork changelog
 
-## 2.2.0.3 (2026-12-05)
+## Lens simulation: real lenses and lamp light (unreleased)
 
-The first release of the Windows DNG fork, built on FLX Film Lab 2.2.0. It installs as **FLX Film Lab DNG** and contains this entry and the earlier fork entries below: PureRAW 6 DNG import, tiled export with GPU recovery, and the lens simulation.
-
-### Lens
+Built on 2.2.0.3. Everything below is on the lens branch and merged to main; the README section **Lens Simulation** explains each part and how it is calculated.
 
 - **Real lenses.** The optical profile menu now lists real lenses from oldest to newest: Tessar 75 mm (1902), Sonnar 5 cm f/1.5 (1932), Nikkor-N 5 cm f/1.1 (1956), Varisoft Rokkor 85 mm f/2.8 (1978) and Zuiko Reflex 500 mm f/8 (1983) are ray-traced from their patent prescriptions. The STF 135 mm f/2.8 [T4.5] (1999) has its apodization fitted to its T4.5, and the Otus 55 mm f/1.4 (2013) is an idealized model because no prescription is public. Petzval, Trioplan and anamorphic remain as labelled look models after them. Each name ends with the year the lens came out, and the text under the menu says what it is known for. Edits that use an earlier profile keep it. Sources are listed in docs/optical-profiles.md.
 - **Blur strength** for Custom Lens gives most of its track to low values: 1% sits at about a sixth of the slider and 18% at the middle, and it shows tenths of a percent, so subtle blur is easy to set. The value means the same as before, so edits look the same.
@@ -35,8 +33,15 @@ The first release of the Windows DNG fork, built on FLX Film Lab 2.2.0. It insta
 - **Lens character in the preview.** Changing Distortion, Lateral colour, Lens bloom or Colour cast now redraws the preview at once; the film stage's cache used to keep the previous picture.
 - **Lens Simulation in the README.** A separate section explains every step of the lens: the lens list with year, level of accuracy and what each is known for, how to add your own profiles, aperture and format rules, the focus area, the characteristics, highlight boost and the preview and export quality.
 - **Follow the film format.** While Lens format is set to another format, a link under it returns to following the film format, like the link to the film's reference paper.
-
 - **Profile aperture** starts at the same place in the profile lens's range as the photograph's f-number has in the camera lens's range, in stops (f/8 on an f/2.8–f/22 lens is halfway, so about f/18 on an 8x10 lens of f/4.5 to f/64). The camera lens's range comes from the raw file, so any lens that records it works; f/22 stands in for a missing smallest aperture, and without a range the photograph's own f-number is used. Without an f-number it opens at the widest aperture of the lens the profile represents. Applying a preset does the same instead of keeping the preset's aperture. Profile aperture moves in third stops (2.8, 3.2, 3.5, 4 ...) and reaches as far as lenses for the format usually stop down: f/16 on small formats, f/22 on 35 mm, f/32 on medium format and f/64 on 4x5 and larger. Every stop is equally wide on the slider, and the arrow keys move a third of a stop (Shift: a full stop). Beyond the profile's sampled f-numbers, the blur keeps the shape of the largest one and shrinks as 1/N.
+
+## 2.2.0.3 (2026-12-05)
+
+The first release of the Windows DNG fork, built on FLX Film Lab 2.2.0. It installs as **FLX Film Lab DNG** and contains this entry and the earlier fork entries below: PureRAW 6 DNG import, tiled export with GPU recovery, and the lens simulation.
+
+### Lens
+
+- **Profile aperture** starts at the photograph's f-number from its metadata, rounded to the nearest third stop. Without one it opens at the widest aperture of the lens the profile represents. Profile aperture moves in third stops (2.8, 3.2, 3.5, 4 ...) and reaches as far as lenses for the format usually stop down: f/16 on small formats, f/22 on 35 mm, f/32 on medium format and f/64 on 4x5 and larger. Every stop is equally wide on the slider, and the arrow keys move a third of a stop (Shift: a full stop). Beyond the profile's sampled f-numbers, the blur keeps the shape of the largest one and shrinks as 1/N.
 - **Lens format** follows the film format under Film & Paper by default (35 mm, 120 as 6x9, or an instant film's frame). You can choose a format from 110 up to 8x10 inch, or the profile's own design format. The lens is scaled so the picture keeps its framing, so at the same f-number a larger format blurs more.
 - With an optical profile the blur is physical by default: the lens, aperture, format and focus distance set it, limited to 12% of the long edge. **Blur strength** and **Maximum radius** move behind **Advanced blur controls**. Edits made before this change open in advanced mode on the profile's own format, so they look as before.
 - The blur follows the photograph's focal length from its metadata. At the same f-number and distance, blur relative to the frame goes with the square of the focal length, so a 50 mm photograph is no longer blurred as if it were taken with the 135 mm the profile was designed for.
