@@ -249,8 +249,8 @@ ToggleRow *Inspector::toggle(const QString &title, bool Recipe::*value, const QS
 
 void Inspector::buildLens()
 {
-    auto *section = new Section(QStringLiteral("Lens Simulation"),
-        QStringLiteral("Simulates the camera lens: defocus blur, bokeh and vignetting. This happens before light reaches the film. Drag the focus guides on the picture to place the sharp area. With Custom Lens the preview draws bokeh edges softer while editing; the export and the 100% loupe show full quality."), false);
+    auto *section = new Section(QStringLiteral("Lens"),
+        QStringLiteral("Shape light before it reaches the film: defocus blur, bokeh and vignetting. Drag the focus guides on the picture to place the sharp area. With Custom Lens the preview draws bokeh edges softer while editing; the export and the 100% loupe show full quality."), false);
     m_content->layout()->addWidget(section);
     auto *body = section->body();
     auto toggleLens = [&](const char *name, bool LensSimulation::*member) {
@@ -297,8 +297,8 @@ void Inspector::buildLens()
                 row->setVisible(!selected());
         });
     };
-    toggleLens("Enable lens simulation", &LensSimulation::enabled);
-    auto *scope = new Choice(QStringLiteral("Apply lens simulation to"));
+    toggleLens("Enable lens", &LensSimulation::enabled);
+    auto *scope = new Choice(QStringLiteral("Apply lens to"));
     scope->addItem(QStringLiteral("Bokeh only"), false);
     scope->addItem(QStringLiteral("Entire image"), true);
     scope->setHelp(QStringLiteral("Bokeh only keeps the sharp area defined by the focus mask untouched. Entire image also gives it the lens's in-focus character with an optical profile; the Custom Lens blurs the whole frame."));
@@ -354,7 +354,7 @@ void Inspector::buildLens()
         const auto *p = selected();
         picker->setCurrent(p ? id : QString());
         static const QHash<QString, QString> origin = {
-            {"measured", "Measured physical lens profile"}, {"patent-simulation", "Patent-derived optical simulation"},
+            {"measured", "Measured physical lens profile"}, {"patent-simulation", "Patent-derived optical design"},
             {"generic-design", "Generic optical design family"}, {"artistic", "Artistically inspired approximation"}
         };
         info->setText(p ? origin.value(p->category) + " · " + p->attribution : id.isEmpty() ?
@@ -374,7 +374,7 @@ void Inspector::buildLens()
                 format->addItem(QString::fromUtf8(f.name), QString::fromUtf8(f.key));
             format->addItem(QStringLiteral("Profile's own design format"), QStringLiteral("native"));
             format->setHelp(QStringLiteral(
-                "The frame the optical profile is simulated on. By default it follows the film format under Film & "
+                "The frame the lens is used on. By default it follows the film format under Film & "
                 "Paper. The lens is scaled with the format so the picture keeps its framing, as an equivalent lens "
                 "would: at the same f-number and focus distance a larger format blurs more."));
             body->addWidget(format);
