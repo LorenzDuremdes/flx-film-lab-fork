@@ -658,6 +658,19 @@ Reach reachOf(const RenderSetup &s)
         const int level = std::clamp(int(std::ceil(std::log2(std::max(lodRadius / 4, 1.0)))), 0, 5);
         reach.film += int(std::ceil(radius)) + 2 * (1 << level);
     }
+    if (s.lensCharacterActive) {
+        // The warp's largest shift, the fill scale's included, and the
+        // local glare's radius with its reduced level's texels.
+        const LensCharacterBlock &c = s.lensCharacter;
+        double shift = 1 - double(c.geometry.y);
+        for (int i = 0; i < int(c.geometry.z); ++i)
+            shift = std::max(shift, std::abs(double(c.gains.x * c.nodes[i].y)) + 1 - double(c.geometry.y) +
+                                    std::abs(double(c.gains.y)) * std::max(std::abs(double(c.nodes[i].z)),
+                                                                          std::abs(double(c.nodes[i].w))));
+        reach.film += int(std::ceil(shift * c.geometry.x)) + 2;
+        if (c.gains.z > 0)
+            reach.film += int(std::ceil(c.geometry.w)) + 64;
+    }
     if (s.stages.halation) {
         const float scatterAmount = r.cameraSharpness ? 0 : float(r.scatterAmount);
         const float core = meanOf(h.scatterCoreUm, 3) * float(r.scatterScale) / pitch;
@@ -735,7 +748,7 @@ void RenderEngine::printPart(PartRenderer &part, const Dump &full, const std::st
     constexpr int kAlign = 64;
     // A lens tile needs its complete footprint. Keep its pyramid anchored
     // to the same 32-pixel grid as the full frame, including right/bottom tiles.
-    const bool optics = s.lens.aperture.x > 0;
+    const bool optics = s.lens.aperture.x > 0 || s.lensCharacterActive;
     const int budgetSide = most;
     if (optics)
         most = std::max(W, H) + 2 * kAlign;

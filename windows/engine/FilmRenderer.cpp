@@ -491,7 +491,7 @@ void FilmRenderer::load(const RenderSetup &s)
     QRhiBuffer *encodeU = uniform(s.encode);
 
     // A profile's vignetting runs the stage even when Blur strength is zero.
-    if (s.lens.aperture.x > 0 || s.lens.shading.x > 0) {
+    if (s.lens.aperture.x > 0 || s.lens.shading.x > 0 || s.lensCharacterActive) {
         LensBlock lens = s.lens;
         if (s.part) {
             lens.frame.z = float(s.part->boxX);
@@ -532,6 +532,28 @@ void FilmRenderer::load(const RenderSetup &s)
                             B::uniformBuffer(2, kCompute, uniform(lens)), level(0), level(1), level(2),
                             level(3), level(4), level(5), B::bufferLoad(9, kCompute, atlas)});
         source = destination;
+        if (s.lensCharacterActive) {
+            // The lens's image-plane character, still before the film. The
+            // local glare reads a level about a quarter of its radius per texel.
+            LensCharacterBlock character = s.lensCharacter;
+            character.frame.z = lens.frame.z;
+            character.frame.w = lens.frame.w;
+            QRhiTexture *glare = destination;
+            const float reach = character.geometry.w;
+            for (int i = 1; i < 6 && character.gains.z > 0 && reach > 4.0f * float(1 << i); ++i) {
+                const QSize prev = glare->pixelSize();
+                m_passSize = QSize((prev.width() + 1) / 2, (prev.height() + 1) / 2);
+                QRhiTexture *next = texture(QRhiTexture::RGBA32F, m_passSize, true);
+                pass("lens_reduce", {input(0, glare), B::imageStore(1, kCompute, next, 0)});
+                glare = next;
+            }
+            m_passSize = m_size;
+            QRhiTexture *shaped = texture(QRhiTexture::RGBA32F, m_size, true);
+            pass("lens_character", {input(0, destination), B::imageStore(1, kCompute, shaped, 0),
+                                    B::uniformBuffer(2, kCompute, uniform(character)),
+                                    B::sampledTexture(3, kCompute, glare, m_linear)});
+            source = shaped;
+        }
     }
     // 1 - filming.expose
     pass("film_expose", {input(0, source), B::imageStore(1, kCompute, raw, 0), input(2, tcLut),

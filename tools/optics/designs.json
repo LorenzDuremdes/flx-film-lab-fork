@@ -350,7 +350,8 @@
       ]
     ],
     "nominalFocalTolerance": 0.01,
-    "description": "A lens of 1902 by Paul Rudolph for Carl Zeiss. Known as the \"eagle eye\": four elements in three groups giving crisp, contrasty images. Its layout became one of the most copied lens designs of the 20th century."
+    "description": "A lens of 1902 by Paul Rudolph for Carl Zeiss. Known as the \"eagle eye\": four elements in three groups giving crisp, contrasty images. Its layout became one of the most copied lens designs of the 20th century.",
+    "coating": "none"
   },
   "1932-zeiss-sonnar-50": {
     "name": "Sonnar 5 cm f/1.5 (1932)",
@@ -479,7 +480,8 @@
         0,
         null
       ]
-    ]
+    ],
+    "coating": "none"
   },
   "1956-nikkor-n-50": {
     "name": "Nikkor-N 5 cm f/1.1 (1956)",
@@ -643,7 +645,8 @@
         0,
         null
       ]
-    ]
+    ],
+    "coating": "single"
   },
   "1978-minolta-varisoft-85": {
     "name": "Varisoft Rokkor 85 mm f/2.8 (1978)",
@@ -777,7 +780,8 @@
         0,
         null
       ]
-    ]
+    ],
+    "coating": "multi"
   },
   "1983-olympus-reflex-500": {
     "name": "Zuiko Reflex 500 mm f/8 (1983)",
@@ -948,6 +952,7 @@
     ],
     "realAim": true,
     "bestFocus": true,
-    "taps": 128
+    "taps": 128,
+    "coating": "multi"
   }
 }

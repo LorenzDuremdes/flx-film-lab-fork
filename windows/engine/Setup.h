@@ -34,6 +34,17 @@ struct LensBlock {
     Vec4 light;       // boost EV, linear knee bounds, saturation
     Vec4 effects;     // diffusion, profile taps, signed defocus, pupil shading
     Vec4 shading;     // x: vignetting exponent on the profile's relative illumination, y: 1 for final quality (export, loupe), 0 for the light preview
+    Vec4 character;   // x: off-axis gain (scales the field position the PSF is read at)
+};
+// The image-plane character of a real lens, after its blur and before the
+// film: distortion and lateral colour as a warp, veiling glare, colour cast.
+struct LensCharacterBlock {
+    Vec4 gains;    // distortion gain, lateral colour gain, veiling glare share, local share of the glare
+    Vec4 frame;    // whole frame size, tile origin
+    Vec4 geometry; // half diagonal px, fill scale, field nodes, local glare radius px
+    Vec4 cast;     // rgb transmission, already raised to its gain
+    Vec4 mean;     // rgb mean of the whole frame's light, for the uniform part of the glare
+    Vec4 nodes[16]; // field, distortion, lateral red, lateral blue
 };
 struct FilmBlock {
     Vec4 rgbToXYZ[3];               // columns
@@ -131,6 +142,8 @@ struct RenderSetup {
     int height = 0;
 
     LensBlock lens;
+    LensCharacterBlock lensCharacter;
+    bool lensCharacterActive = false;
     std::shared_ptr<const PsfSlice> atlas;
     FilmBlock film;
     std::vector<Vec4> gradients;    // kGradientVec4s per gradient; one zero set when none

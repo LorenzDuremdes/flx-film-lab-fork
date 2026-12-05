@@ -1159,6 +1159,23 @@ int main(int argc, char **argv)
                       "the traced f/1.1 lens vignettes far more wide open than stopped down");
                 auto ring = psf::slice("builtin:1983-olympus-reflex-500", 8, 10);
                 check(ring && ring->taps == 128, "the traced mirror lens loads with 128 rays per node");
+                // Distortion and lateral colour come from the traced chief rays.
+                auto nikkor = psf::slice("builtin:1956-nikkor-n-50", 1.1, 1);
+                auto sonnar = psf::slice("builtin:1932-zeiss-sonnar-50", 1.5, 1);
+                check(nikkor && nikkor->character.distortion.size() == nikkor->character.field.size() &&
+                      nikkor->character.distortion.back() < -0.03f, "the f/1.1 lens shows barrel distortion");
+                check(sonnar && sonnar->character.distortion.back() > 0.01f && sonnar->character.veilingGlare > 0.03 &&
+                      sonnar->character.hasCast(), "the uncoated Sonnar shows pincushion, glare and a cast");
+                auto otus = psf::slice("builtin:2013-zeiss-otus-55", 1.4, 1);
+                check(otus && otus->character.distortion.empty() && otus->character.veilingGlare > 0,
+                      "a lens without a prescription has glare but no warp data");
+                LensSimulation l;
+                l.enabled = true;
+                l.profileId = "builtin:1956-nikkor-n-50";
+                l.distortionGain = 200;
+                l.lensAmount = 50;
+                check(std::abs(l.characterGain(&LensSimulation::distortionGain) - 1) < 1e-9,
+                      "a characteristic's gain is scaled by Amount");
             }
             for (const auto &entry : profiles) {
                 if (!entry.id.startsWith("builtin:")) continue;

@@ -186,11 +186,19 @@ RELEASES = (
                     "light like a T4.5 lens.",
         assumptions="Ideal circular pupil. Gaussian amplitude filter at the stop fitted so that its pupil-averaged "
                     "transmission at f/2.8 equals (2.8/4.5)^2. The prescription is not public, so aberrations are not "
-                    "modelled. Clear focus at all apertures.")),
+                    "modelled. Clear focus at all apertures.",
+        character=dict(veilingGlare=0.00106, coating='multi',
+                       method='Veiling glare from 6 groups (12 air-glass surfaces) at 0.4 % reflectance each '
+                              '(multicoating); the prescription is not public, so there is no distortion or lateral '
+                              'colour data.'))),
     (OTUS, None, dict(
         attribution="FLX Film Lab fork | Zeiss Otus 1.4/55 (reference)",
         description="A lens of 2013 by Carl Zeiss. Known as one of the most highly corrected 50 mm-class lenses: apochromatic, "
-                    "sharp to the corners wide open, with neutral, evenly lit bokeh. Idealized model, no Otus data.")),
+                    "sharp to the corners wide open, with neutral, evenly lit bokeh. Idealized model, no Otus data.",
+        character=dict(veilingGlare=0.00304, coating='multi',
+                       method='Veiling glare from 10 groups (20 air-glass surfaces) at 0.4 % reflectance each '
+                              '(multicoating); the prescription is not public, so there is no distortion or lateral '
+                              'colour data.'))),
     (FAMILIES[2], "art-1-petzval", dict(
         name="Petzval portrait look (artistic)",
         description="Based on Joseph Petzval's portrait lens of 1840, the first fast portrait lens. Known for "

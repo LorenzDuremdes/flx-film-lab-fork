@@ -14,6 +14,9 @@
 struct LensSceneLight {
     double highlightEV = 0; // the brightest 0.1 % of the frame begins here
     double medianEV = 0;
+    // The frame's mean linear light per channel: the uniform part of a lens's
+    // veiling glare spreads this over the whole frame.
+    double mean[3] = {0, 0, 0};
     bool operator==(const LensSceneLight &) const = default;
 };
 
@@ -26,8 +29,14 @@ inline std::optional<LensSceneLight> measureLensSceneLight(const float *values, 
     const size_t step = std::max<size_t>(1, pixels / 1'000'000);
     std::vector<float> luminance;
     luminance.reserve(pixels / step + 1);
+    double sum[3] = {0, 0, 0};
+    size_t counted = 0;
     for (size_t i = 0; i < pixels; i += step) {
         const float *p = values + i * size_t(channels);
+        if (std::isfinite(p[0]) && std::isfinite(p[1]) && std::isfinite(p[2])) {
+            for (int c = 0; c < 3; ++c) sum[c] += std::max(0.0f, p[c]);
+            ++counted;
+        }
         const float y = 0.2627f * p[0] + 0.6780f * p[1] + 0.0593f * p[2];
         if (std::isfinite(y) && y > 1e-6f)
             luminance.push_back(y);
@@ -40,7 +49,9 @@ inline std::optional<LensSceneLight> measureLensSceneLight(const float *values, 
         return double(*n);
     };
     const double median = at(0.5), highlight = at(0.999);
-    return LensSceneLight{std::log2(highlight), std::log2(median)};
+    LensSceneLight light{std::log2(highlight), std::log2(median)};
+    for (int c = 0; c < 3; ++c) light.mean[c] = sum[c] / double(std::max<size_t>(counted, 1));
+    return light;
 }
 
 struct LensSimulation {
@@ -86,6 +97,13 @@ struct LensSimulation {
     // Percent of the profile's predicted relative illumination. Sidecars
     // written before this control existed read as 0 (see Recipe.cpp).
     double vignetting = 100;
+    // The real lens's characteristics, each as a share of what the profile
+    // predicts (100 % = the real lens, 0 % off, 200 % double). Amount scales
+    // all of them together, Vignetting included; the effective gain is
+    // gain x Amount / 100. Profiles without data for a characteristic leave it out.
+    double lensAmount = 100, bokehGain = 100, offAxisGain = 100, distortionGain = 100, chromaticGain = 100,
+           glareGain = 100, castGain = 100;
+    double characterGain(double LensSimulation::*gain) const { return this->*gain * lensAmount / 10000; }
     // The format an optical profile is simulated on (lensFormats): empty
     // follows the film format, "native" keeps the profile's own design frame.
     std::string format;
@@ -150,7 +168,7 @@ struct LensSimulation {
     bool usesFocusMask() const { return !wholeImage || !profileId.empty(); }
     bool physical() const { return !profileId.empty() && !advancedBlur; }
     bool active() const {
-        return enabled && (physical() || (amount > 0 && radius > 0) || (!profileId.empty() && vignetting > 0));
+        return enabled && (physical() || (amount > 0 && radius > 0) || (!profileId.empty() && lensAmount > 0));
     }
     double strength() const { return physical() ? 100 : amount; }
     double pixels(int width, int height) const {
@@ -158,6 +176,10 @@ struct LensSimulation {
     }
     bool operator==(const LensSimulation &) const = default;
 };
+
+// The radius over which the local part of a lens's veiling glare spreads, as
+// a fraction of the half diagonal. The other half of the glare is uniform.
+inline constexpr double lensGlareRadius = 0.06;
 
 // Shared ranges keep sidecars and sliders in the same units. Size is a
 // percentage of the short edge, maximum blur a percentage of the long edge.
@@ -169,11 +191,18 @@ struct LensControl {
     const char *unit, *help;
 };
 inline constexpr LensControl lensControls[] = {
+    {"lensAmount", "Amount", &LensSimulation::lensAmount, 0, 200, 0, " %", "Scale all characteristics of the lens below together, Vignetting included. 100% is the real lens as traced, 0% turns them off, 200% doubles them. Each characteristic's own gain is multiplied by this."},
+    {"bokehGain", "Bokeh", &LensSimulation::bokehGain, 0, 200, 0, " %", "Scale the size of the lens's out-of-focus blur. 100% is the real lens at this aperture and distance; lower values blur less, higher values more. The shape of the blur still follows the lens."},
+    {"offAxisGain", "Off-axis aberrations", &LensSimulation::offAxisGain, 0, 200, 0, " %", "Scale how much the blur changes toward the corners: coma, astigmatism, cat-eye clipping and the swirl they produce. 100% follows the lens; 0% gives the whole frame the blur of the centre; higher values move the corner blur further inward."},
+    {"distortionGain", "Distortion", &LensSimulation::distortionGain, 0, 200, 0, " %", "Bend straight lines as the traced lens does: outward toward the corners for pincushion, inward for barrel distortion. 100% is the real lens, 0% keeps lines straight, higher values bend them more. The picture is scaled so the frame stays filled."},
+    {"chromaticGain", "Lateral colour", &LensSimulation::chromaticGain, 0, 200, 0, " %", "Shift red and blue against green toward the corners, as the traced lens does: colour fringes along edges far from the centre. 100% is the real lens, 0% turns it off, higher values widen the fringes."},
+    {"glareGain", "Lens bloom", &LensSimulation::glareGain, 0, 200, 0, " %", "Spread a share of the light over the frame as veiling glare from reflections between the lens surfaces, before the light reaches the film. It lifts the shadows and lowers contrast, most around bright areas; uncoated lenses show more of it. 100% is the estimate for this lens, 0% turns it off. Separate from the film's Bloom and Glow."},
+    {"castGain", "Colour cast", &LensSimulation::castGain, 0, 200, 0, " %", "Tint the light by the lens's transmission per colour; uncoated glass passes slightly more red than blue. 100% is the estimate for this lens, 0% neutral, higher values tint more."},
+    {"vignetting", "Vignetting", &LensSimulation::vignetting, 0, 200, 0, " %", "Darken the frame toward the corners as the lens predicts at this aperture. 100% follows the profile, 0% turns it off, 200% doubles the falloff in stops. It also applies to sharp areas. Amount scales it too."},
     {"apertureF", "Profile aperture", &LensSimulation::apertureF, 0.1, 512, 2, " f/N", "Set the lens's f-number. Lower numbers open the aperture: more blur and usually darker corners. Higher numbers stop it down: less blur."},
     {"focusMetres", "Profile focus distance", &LensSimulation::focusMetres, 0.001, 1000000, 3, " m", "Set the subject distance the optical profile is focused at, in metres. Closer distances usually give more blur at the same aperture, farther distances less."},
     {"signedDefocus", "Background / foreground", &LensSimulation::signedDefocus, -1, 1, 2, "", "Choose where the blur outside the sharp region lies. Negative places it behind the subject, positive in front, zero at the focus distance. The further from zero, the stronger the defocus. At -0.5, the default, the background lies at twice the focus distance; at -1 it is at infinity."},
     {"pupilShading", "Pupil shading", &LensSimulation::pupilShading, 0, 100, 0, " %", "Darken the image where the profile predicts that the lens blocks incoming light. Higher values darken more; 0% turns it off."},
-    {"vignetting", "Vignetting", &LensSimulation::vignetting, 0, 200, 0, " %", "Darken the frame toward the corners as the lens predicts at this aperture. 100% follows the profile, 0% turns it off, 200% doubles the falloff in stops. It also applies to sharp areas."},
     {"amount", "Blur strength", &LensSimulation::amount, 0, 100, 0, " %", "Scale the spread of out-of-focus light. Higher values blur more; at zero no blur is applied. With Custom Lens the preview uses a lighter blur with softer bokeh edges; the export and the 100% loupe use full quality."},
     {"highlightBoost", "Highlight boost", &LensSimulation::highlightBoost, 0, 400, 0, " %", "Brighten the brightest parts of the picture before the lens spreads their light, so small light sources form bright bokeh discs. The threshold and strength adapt to the picture: at 100 % its brightest highlights are lifted well above the middle tones. Higher values brighten more; 0 % turns it off. Turn on Advanced highlight controls for exact EV, threshold and knee."},
     {"boost", "Boost highlights (EV)", &LensSimulation::boost, 0, 4, 2, " EV", "Brighten highlights before the lens spreads their light. Higher values give brighter bokeh highlights; one EV doubles the light above the soft transition, 0 EV turns it off."},

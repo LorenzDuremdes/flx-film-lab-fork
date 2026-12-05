@@ -97,6 +97,36 @@ Profile parse(const QByteArray &bytes, const QString &id) {
     require(!o.contains("preserveCore") || o.value("preserveCore").isBool(), "Invalid PSF core flag.");
     p.preserveCore = o.value("preserveCore").toBool();
     p.fieldDegrees = o.value("fieldDegrees").toDouble();
+    if (o.contains("character")) {
+        const auto c = o.value("character").toObject();
+        require(o.value("character").isObject(), "Invalid lens character.");
+        auto &lc = p.info.character;
+        auto perField = [&](const QJsonArray &values, int column, std::vector<float> &out, double limit) {
+            require(size_t(values.size()) == p.field.size(), "Lens character needs one value per field node.");
+            for (const auto &v : values) {
+                const QJsonValue n = column < 0 ? v : v.toArray().at(column);
+                require(n.isDouble() && std::abs(n.toDouble()) <= limit, "Invalid lens character value.");
+                out.push_back(float(n.toDouble()));
+            }
+        };
+        if (c.contains("distortion")) perField(c.value("distortion").toArray(), -1, lc.distortion, 0.5);
+        if (c.contains("lateralColour")) {
+            perField(c.value("lateralColour").toArray(), 0, lc.lateralRed, 0.05);
+            perField(c.value("lateralColour").toArray(), 1, lc.lateralBlue, 0.05);
+        }
+        if (!lc.distortion.empty() || !lc.lateralRed.empty())
+            for (double v : p.field) lc.field.push_back(float(v));
+        lc.veilingGlare = c.value("veilingGlare").toDouble(0);
+        require(lc.veilingGlare >= 0 && lc.veilingGlare <= 0.5, "Invalid veiling glare.");
+        if (c.contains("colourCast")) {
+            const auto cast = c.value("colourCast").toArray();
+            require(cast.size() == 3, "Colour cast needs red, green and blue.");
+            for (int i = 0; i < 3; ++i) {
+                lc.cast[i] = float(cast.at(i).toDouble());
+                require(lc.cast[i] >= 0.5f && lc.cast[i] <= 1.5f, "Invalid colour cast.");
+            }
+        }
+    }
     if (o.contains("relativeIllumination")) {
         const auto focusRows = o.value("relativeIllumination").toArray();
         require(size_t(focusRows.size()) == p.focus.size(), "Invalid relative illumination.");
@@ -158,6 +188,7 @@ std::shared_ptr<const PsfSlice> sample(const Profile &p,double fno,double metres
     result->diagonalMm=p.diagonalMm;
     result->focalLengthMm=p.focalLengthMm;
     result->apertureMax=p.aperture.back();
+    result->character=p.info.character;
     auto &data=result->data;
     const auto nf=p.field.size(), nd=p.defocus.size(), nw=p.wave.size();
     const size_t na=p.azimuth.size();

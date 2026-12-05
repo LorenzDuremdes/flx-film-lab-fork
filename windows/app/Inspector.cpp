@@ -484,6 +484,15 @@ void Inspector::buildLens()
             });
             m_refreshers.push_back([this, advanced] { advanced->setChecked(m_doc.recipe().lens.advancedHighlights); });
         }
+        if (p.member == &LensSimulation::lensAmount) {
+            auto *heading = new QLabel(QStringLiteral("Lens character"));
+            heading->setFont(theme::panelLabel());
+            heading->setToolTip(QStringLiteral("What the chosen lens does to the light besides its focus, each as a "
+                                               "share of the traced lens: 100% is the real lens, 0% off, 200% double. "
+                                               "Applied before the light reaches the film."));
+            body->addWidget(heading);
+            m_refreshers.push_back([selected, heading] { heading->setVisible(selected() != nullptr); });
+        }
         if (p.member == &LensSimulation::size) {
             choice("Focus mask shape", &LensSimulation::mode, {"Elliptical", "Linear"});
             toggleLens("Invert focus mask", &LensSimulation::inverted);
@@ -503,7 +512,11 @@ void Inspector::buildLens()
         m_refreshers.push_back([this, row, member = p.member, baseHelp = p.help, selected, defaultAperture, apertureLimit] {
             const LensSimulation &l = m_doc.recipe().lens;
             const auto *profile = selected();
-            bool profileControl = member == &LensSimulation::apertureF || member == &LensSimulation::focusMetres ||
+            const bool characterControl = member == &LensSimulation::lensAmount || member == &LensSimulation::bokehGain ||
+                member == &LensSimulation::offAxisGain || member == &LensSimulation::distortionGain ||
+                member == &LensSimulation::chromaticGain || member == &LensSimulation::glareGain ||
+                member == &LensSimulation::castGain;
+            bool profileControl = characterControl || member == &LensSimulation::apertureF || member == &LensSimulation::focusMetres ||
                                   member == &LensSimulation::signedDefocus || member == &LensSimulation::pupilShading ||
                                   member == &LensSimulation::vignetting;
             bool customControl = member == &LensSimulation::blades || member == &LensSimulation::curve ||
@@ -548,6 +561,22 @@ void Inspector::buildLens()
             }
             if (profile && member == &LensSimulation::pupilShading)
                 row->setDefault(profile->defaultPupilShading);
+            if (profile && characterControl) {
+                // A characteristic the profile has no data for stays off.
+                const LensCharacter &c = profile->character;
+                const bool data = member == &LensSimulation::distortionGain ? !c.distortion.empty()
+                                : member == &LensSimulation::chromaticGain ? !c.lateralRed.empty()
+                                : member == &LensSimulation::glareGain ? c.veilingGlare > 0
+                                : member == &LensSimulation::castGain ? c.hasCast() : true;
+                row->setEnabled(data);
+                QString help = QString::fromUtf8(baseHelp);
+                if (!data) help += QStringLiteral(" This profile has no data for it, so it has no effect.");
+                else if (member == &LensSimulation::distortionGain)
+                    help += QStringLiteral(" This lens: %1% in the corners.").arg(100 * c.distortion.back(), 0, 'f', 2);
+                else if (member == &LensSimulation::glareGain)
+                    help += QStringLiteral(" This lens: %1% of the light.").arg(100 * c.veilingGlare, 0, 'f', 2);
+                row->setHelp(help);
+            }
             if (advancedLight && member != &LensSimulation::saturation) {
                 // what the simple boost at 100 % does to this picture
                 LensSimulation simple = l;

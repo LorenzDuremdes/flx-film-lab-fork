@@ -95,6 +95,25 @@ class OpticsChecks(unittest.TestCase):
         center = variance(spot('10-tessar',signed=0),0)
         self.assertGreater(variance(spot('10-tessar',signed=0,field=2),0),2*center)
 
+    def test_lens_character(self):
+        root = HERE.parent.parent/'windows/engine/data/lens-profiles'
+        load = lambda k: json.loads((root/(k+'.flxpsf')).read_bytes())
+        traced = ['1902-zeiss-tessar-75','1932-zeiss-sonnar-50','1956-nikkor-n-50',
+                  '1978-minolta-varisoft-85','1983-olympus-reflex-500']
+        for key in traced:
+            c = load(key)['character']
+            self.assertEqual(len(c['distortion']), len(load(key)['field']), key)
+            self.assertEqual(c['distortion'][0], 0, key)
+            # Lateral colour of real lenses: well under a percent of the half diagonal.
+            self.assertLess(max(abs(v) for row in c['lateralColour'] for v in row), .002, key)
+        self.assertLess(load('1956-nikkor-n-50')['character']['distortion'][-1], -.03)
+        self.assertGreater(load('1932-zeiss-sonnar-50')['character']['distortion'][-1], .01)
+        # Uncoated lenses scatter far more than multicoated ones.
+        self.assertGreater(load('1932-zeiss-sonnar-50')['character']['veilingGlare'],
+                           20*load('1978-minolta-varisoft-85')['character']['veilingGlare'])
+        self.assertNotIn('character', load('10-tessar'))
+        self.assertNotIn('distortion', load('2013-zeiss-otus-55')['character'])
+
     def test_real_lenses(self):
         root = HERE.parent.parent/'windows/engine/data/lens-profiles'
         menu = sorted(p.stem for p in root.glob('*.flxpsf') if not (p.stem[:2].isdigit() and p.stem[2] == '-')

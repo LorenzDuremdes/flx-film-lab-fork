@@ -268,6 +268,39 @@ def auto_clear(surfaces, stop, rs, slope_max, fraction, wave, stopped=0):
     return heights
 
 
+COATING_REFLECTANCE = {'single': .015, 'multi': .004}
+
+
+def lens_character(design, surfaces):
+    """Veiling glare and colour cast from the air-glass surfaces.
+
+    Every pair of reflecting surfaces sends a fraction R_i*R_j of the light
+    back towards the sensor as an unfocused ghost; the sum is the share of
+    light spread over the frame as veiling glare. Uncoated surfaces use the
+    Fresnel reflectance of the glass at each wavelength, which also gives the
+    small colour cast of the transmitted light. Coated surfaces use one
+    reflectance for their coating generation and add no cast. Bulk absorption
+    of the glass is not modelled.
+    """
+    coating = design['coating']
+    glare, transmit = 0, []
+    for wave in WAVES:
+        before, reflect = 1, []
+        for row in surfaces:
+            if options(row).get('mirror'):
+                continue
+            after = index(row[2], row[3], wave)
+            if (before == 1) != (after == 1):
+                n = max(before, after)
+                reflect.append(COATING_REFLECTANCE.get(coating, ((n-1)/(n+1))**2))
+            before = after
+        if wave == WAVES[1]:
+            glare = sum(a*b for i,a in enumerate(reflect) for b in reflect[i+1:])
+        transmit.append(math.prod(1-r for r in reflect))
+    cast = [round(t/transmit[1], 5) for t in (transmit[2], transmit[1], transmit[0])]
+    return round(glare, 5), cast
+
+
 def generate(design):
     scale = design['scale']
     surfaces = [(r[0]*scale,r[1]*scale)+tuple(r[2:5])+tuple(r[5:]) for r in design['surfaces']]
@@ -299,6 +332,9 @@ def generate(design):
                     for r in surfaces]
     free = surfaces
     raw, support, least = [], 0, taps
+    # Profiles with character data keep only the blur in the PSF: distortion
+    # and lateral colour are read from the chief rays and applied as a warp.
+    centred, rim = 'coating' in design, []
     # Fixed antipodal pupil labels retain correspondence between all nodes.
     pupil = []
     for i in range(taps//2):
@@ -334,7 +370,14 @@ def generate(design):
                     chief = aim(0,0,WAVES[1],unobstructed)
                     if chief is None:
                         raise ValueError('Green chief ray misses the sensor')
+                    chiefs = {wave: aim(0,0,wave,unobstructed) or chief for wave in WAVES}
+                    if centred and signed == 0 and fno == design['apertures'][0] and distance == focus[-1]:
+                        rim.append([chiefs[wave][0] for wave in WAVES])
                     for wave in WAVES:
+                        if centred:
+                            # Lateral colour moves to the warp; each
+                            # wavelength's PSF sits on its own chief ray.
+                            chief = chiefs[wave]
                         live = 0
                         for u,w in pupil:
                             point = aim(u,w,wave)
@@ -359,6 +402,32 @@ def generate(design):
                 payload=base64.b64encode(packed).decode())
     if 'description' in design:
         profile['description'] = design['description']
+    if centred:
+        # Ideal image height grows with tan(field angle); the real green chief
+        # at a small angle fixes the scale, including finite focus.
+        slope = math.tan(math.radians(design['fieldDegrees']*1e-3))
+        v = 1/(1000*focus[-1])
+        hp,sp = paraxial(surfaces,len(surfaces),1,v,WAVES[1])
+        sensor = vertex-hp/sp
+        if design.get('bestFocus'):
+            sensor = best_focus(design, surfaces, free, stop, focal, v, sensor, pupil)
+        rs = abs(paraxial(surfaces,stop,1,0,WAVES[1])[0])*focal/(2*design['apertures'][0])
+        if design.get('realAim'):
+            x0 = real_chief(free,stop,slope,v,WAVES[1],rs)
+        else:
+            x0 = -paraxial(unobstructed,stop,0,slope,WAVES[1])[0]/paraxial(unobstructed,stop,1,v,WAVES[1])[0]
+        small = trace(unobstructed,stop,rs,x0,0,slope+x0*v,0,WAVES[1],sensor)[0]
+        scale = small/slope
+        diagonal = scale*math.tan(math.radians(design['fieldDegrees']))
+        glare, cast = lens_character(design, surfaces)
+        profile['character'] = dict(
+            distortion=[0 if not f else round(r[1]/(scale*math.tan(math.radians(design['fieldDegrees']*f)))-1,6)
+                        for f,r in zip(fields,rim)],
+            lateralColour=[[round((r[2]-r[1])/diagonal,7), round((r[0]-r[1])/diagonal,7)] for r in rim],
+            veilingGlare=glare, colourCast=cast, coating=design['coating'],
+            method='Distortion and lateral colour (red, blue) from real chief rays at the widest aperture and farthest focus, '
+                   'as fractions of the ideal image height and of the half diagonal; veiling glare and colour cast from '
+                   'the reflectances of the air-glass surfaces (see docs/optical-profiles.md).')
     if 'clearField' in design:
         profile['clearSemiDiametersMm'] = [round(r[4],4) for r in surfaces]
     return profile

@@ -83,6 +83,39 @@ float percentileOf(const std::vector<float> &sorted, float q)
     return sorted[i] * (1 - t) + sorted[std::min(i + 1, sorted.size() - 1)] * t;
 }
 
+
+// The lens's image-plane character (LensCharacterBlock). Distortion and
+// lateral colour are fractions of the ideal image height and of the half
+// diagonal; the warp fills the frame by scaling the source in by the
+// largest barrel compression.
+void fillLensCharacter(RenderSetup &s, const LensSimulation &l, const LensCharacter &c, int width, int height)
+{
+    LensCharacterBlock &b = s.lensCharacter;
+    b = {};
+    const double distortion = l.characterGain(&LensSimulation::distortionGain);
+    const double lateral = l.characterGain(&LensSimulation::chromaticGain);
+    const double glare = c.veilingGlare * l.characterGain(&LensSimulation::glareGain);
+    const double cast = l.characterGain(&LensSimulation::castGain);
+    const size_t nodes = std::min<size_t>(c.field.size(), 16);
+    double fill = 1;
+    for (size_t i = 0; i < nodes; ++i) {
+        const float d = i < c.distortion.size() ? c.distortion[i] : 0;
+        b.nodes[i] = {c.field[i], d, i < c.lateralRed.size() ? c.lateralRed[i] : 0,
+                      i < c.lateralBlue.size() ? c.lateralBlue[i] : 0};
+        fill = std::min(fill, 1 + distortion * d);
+    }
+    const double halfDiagonal = 0.5 * std::hypot(double(width), double(height));
+    b.gains = {float(distortion), float(lateral), float(std::clamp(glare, 0.0, 0.9)), 0.5f};
+    b.frame = {float(width), float(height), 0, 0};
+    b.geometry = {float(halfDiagonal), float(std::max(fill, 0.5)), float(nodes), float(lensGlareRadius * halfDiagonal)};
+    b.cast = {float(std::pow(double(c.cast[0]), cast)), float(std::pow(double(c.cast[1]), cast)),
+              float(std::pow(double(c.cast[2]), cast)), 1};
+    if (l.scene) b.mean = {float(l.scene->mean[0]), float(l.scene->mean[1]), float(l.scene->mean[2]), 1};
+    const bool warp = nodes > 0 && (distortion != 0 || lateral != 0);
+    const bool tint = cast != 0 && c.hasCast();
+    s.lensCharacterActive = warp || b.gains.z > 0 || tint;
+}
+
 } // namespace
 
 float2 tcCoordinate(float3 xyz, float b, const Mat3 &matrix, bool monochrome)
@@ -357,7 +390,6 @@ BuiltSetup SetupBuilder::build(const Recipe &recipe, float exposureEV, int width
         s.atlas = psf::slice(QString::fromStdString(l.profileId), l.apertureF, l.focusMetres);
         if (s.atlas) {
             s.lens.effects = {0, float(s.atlas->taps), float(l.signedDefocus), float(l.pupilShading / 100)};
-            s.lens.shading.x = float(l.vignetting / 100);
             // Entire image keeps the focus mask with a profile: 3 or 4 tell the
             // shader to give the sharp area the in-focus PSF instead of the
             // original pixels. The procedural lens has none and keeps mode 2.
@@ -367,8 +399,13 @@ BuiltSetup SetupBuilder::build(const Recipe &recipe, float exposureEV, int width
             const double scale = lensBlurScale(l, s.atlas->diagonalMm, s.atlas->focalLengthMm, s.atlas->apertureMax,
                                                frameLong, frameShort, width, height);
             const double projected = s.atlas->supportPerDiagonal * std::hypot(double(width),double(height)) * scale;
-            s.lens.aperture.x = float(std::min(l.pixels(width,height), projected*l.strength()/100));
+            // Bokeh scales the physical blur like the lens's other characteristics.
+            const double bokeh = l.characterGain(&LensSimulation::bokehGain);
+            s.lens.aperture.x = float(std::min(l.pixels(width,height), projected*l.strength()/100) * bokeh);
             s.lens.field = {}; // aberrations follow the traced profile
+            s.lens.shading.x = float(l.vignetting / 100 * l.lensAmount / 100);
+            s.lens.character.x = float(l.characterGain(&LensSimulation::offAxisGain));
+            fillLensCharacter(s, l, s.atlas->character, width, height);
         }
     }
 
@@ -771,7 +808,7 @@ BuiltSetup SetupBuilder::prepare(Recipe recipe, const Dump &picture, const std::
         recipe.exposureEV = double(autoExposureEV(picture, film));
     const float exposureEV = float(recipe.exposureEV);
 
-    if (recipe.lens.active() && !recipe.lens.advancedHighlights && picture.floats.size() >= picture.count())
+    if (recipe.lens.active() && picture.floats.size() >= picture.count())
         recipe.lens.scene = measureLensSceneLight(picture.floats.data(), size_t(picture.width) * picture.height,
                                                   picture.channels);
     Recipe resolved = recipe;

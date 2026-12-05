@@ -3,6 +3,18 @@
 #include <QStringList>
 #include <memory>
 
+// Image-plane character from the trace, besides the blur: distortion and
+// lateral colour per field node, veiling glare and colour cast. All optional;
+// an empty curve or zero glare leaves that characteristic out.
+struct LensCharacter {
+    std::vector<float> field;      // field nodes, fractions of the half diagonal
+    std::vector<float> distortion; // real / ideal image height - 1, per node
+    std::vector<float> lateralRed, lateralBlue; // radial shift from green, fraction of the half diagonal
+    double veilingGlare = 0;       // share of the light spread over the frame
+    float cast[3] = {1, 1, 1};     // transmission of red, green, blue relative to green
+    bool hasCast() const { return cast[0] != 1 || cast[1] != 1 || cast[2] != 1; }
+    bool empty() const { return distortion.empty() && lateralRed.empty() && veilingGlare <= 0 && !hasCast(); }
+};
 struct PsfSlice {
     std::vector<Vec4> data;
     int taps = 0;
@@ -12,12 +24,14 @@ struct PsfSlice {
     // Corner illumination relative to the centre at this aperture and focus,
     // in stops (negative or zero). Each field cell's .y holds the curve.
     double cornerEV = 0;
+    LensCharacter character;
 };
 struct PsfInfo {
     QString id, name, category, attribution, source, license, assumptions;
     QString description; // release year and what the lens is known for; may be empty
     double apertureMin = 0, apertureMax = 0, focusMin = 0, focusMax = 0, defaultPupilShading = 0;
     double diagonalMm = 0; // the image diagonal the profile was designed for
+    LensCharacter character;
 };
 namespace psf {
 // Set at startup when --library supplies an isolated application directory.
