@@ -87,7 +87,7 @@ A characteristic a profile has no data for is greyed out.
 
 ### Sharpness of the lens in focus
 
-The focus area is meant to be sharp, and how sharp is the lens's own character: an Otus renders it crisply, a Varisoft at its softest ring setting puts a glow around it. The line under the lens description says how sharp this lens is in focus, at the centre, at the current aperture (and soft-focus position). It is about the lens, with diffraction, and then with the sensor that took the photograph; film and grain are not part of it.
+The focus area is meant to be sharp, and how sharp is the lens's own character: an Otus renders it crisply, a Varisoft at its softest ring setting puts a glow around it. The line under the lens description says how sharp this lens is in focus, at the centre, at the current aperture (and soft-focus position). It is a product of the lens's aberrations, the iris's diffraction and the sensor that took the photograph (their MTFs multiply); film and grain are not part of it.
 
 **What the number means.** MTF50 is the finest pattern of lines the lens still renders at half its contrast. It is given two ways:
 - in line pairs per mm (lp/mm) on the chosen format, to compare lenses on the same format;
