@@ -503,6 +503,10 @@ void Inspector::buildLens()
         row->setHelp(QString::fromUtf8(p.help));
         // every stop as wide as the next
         if (p.member == &LensSimulation::apertureF) row->setLogarithmic(true);
+        // The blur radius grows linearly with Blur strength, but the track
+        // gives most of its length to small values so subtle bokeh is easy
+        // to set: 1% sits at 16% of the track, 18% at the middle.
+        if (p.member == &LensSimulation::amount) row->setExponent(2.5);
         body->addWidget(row);
         connect(row, &ParamSlider::valueChanged, this, [this, member = p.member, selected, apertureLimit](double v) {
             if (const PsfInfo *profile = selected(); profile && member == &LensSimulation::apertureF)
