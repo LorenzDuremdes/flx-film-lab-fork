@@ -14,10 +14,10 @@
 struct LensSceneLight {
     double highlightEV = 0; // the brightest 0.1 % of the frame begins here
     double medianEV = 0;
-    double peakEV = 0; // the brightest pixels: a clipped lamp sits here
     // The frame's mean linear light per channel: the uniform part of a lens's
     // veiling glare spreads this over the whole frame.
     double mean[3] = {0, 0, 0};
+    double peakEV = 0; // the brightest pixels: a clipped lamp sits here
     bool operator==(const LensSceneLight &) const = default;
 };
 
@@ -50,7 +50,8 @@ inline std::optional<LensSceneLight> measureLensSceneLight(const float *values, 
         return double(*n);
     };
     const double median = at(0.5), highlight = at(0.999), peak = at(0.99999);
-    LensSceneLight light{std::log2(highlight), std::log2(median), std::log2(std::max(peak, highlight))};
+    LensSceneLight light{std::log2(highlight), std::log2(median)};
+    light.peakEV = std::log2(std::max(peak, highlight));
     for (int c = 0; c < 3; ++c) light.mean[c] = sum[c] / double(std::max<size_t>(counted, 1));
     return light;
 }
