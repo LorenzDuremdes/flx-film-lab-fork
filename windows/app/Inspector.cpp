@@ -404,10 +404,12 @@ void Inspector::buildLens()
                 edit([&](Recipe &r) {
                     // Start exactly where the physical blur was, so the picture
                     // does not change: full strength, the physical limit.
-                    if (on && !r.lens.advancedBlur) {
+                    // Only the first time: after that it brings back what you had.
+                    if (on && !r.lens.advancedBlur && !r.lens.advancedBlurSet) {
                         r.lens.amount = 100;
                         r.lens.radius = LensSimulation::simpleRadiusCap;
                     }
+                    if (on) r.lens.advancedBlurSet = true;
                     r.lens.advancedBlur = on;
                 });
             });
@@ -422,11 +424,11 @@ void Inspector::buildLens()
             body->addWidget(advanced);
             connect(advanced, &ToggleRow::toggled, this, [this](bool on) {
                 edit([&](Recipe &r) {
-                    // Start the advanced controls at exactly what the simple
+                    // The first time, start the advanced controls at exactly what the simple
                     // boost does to this picture, so the picture does not
                     // change. Leaving advanced mode returns to the simple
                     // percentage as it was.
-                    if (on && !r.lens.advancedHighlights) {
+                    if (on && !r.lens.advancedHighlights && !r.lens.advancedHighlightsSet) {
                         LensSimulation simple = r.lens;
                         if (const auto &resolved = m_doc.resolvedRecipe()) simple.scene = resolved->lens.scene;
                         r.lens.boost = std::clamp(simple.boostEV(), 0.0, 4.0);
@@ -434,6 +436,7 @@ void Inspector::buildLens()
                         r.lens.knee = simple.kneeEV();
                         r.lens.saturation = simple.boostSaturation();
                     }
+                    if (on) r.lens.advancedHighlightsSet = true;
                     r.lens.advancedHighlights = on;
                 });
             });
