@@ -1876,6 +1876,13 @@ void Inspector::buildFilmCharacter()
                                           "back: the red bloom around bright edges.")));
     body->addWidget(slider(QStringLiteral("Halation"), 0, 4, 1, 2, {}, &Recipe::halationAmount));
     body->addWidget(slider(QStringLiteral("Halation size"), 0.2, 4, 1, 2, {}, &Recipe::halationScale));
+    body->addWidget(slider(QStringLiteral("Lamp light"), 0, 200, 100, 0, QStringLiteral("%"), &Recipe::halationLamps,
+                           QStringLiteral("How much of a clipped lamp's estimated real light the halation spreads. "
+                                          "The raw clips a lamp far below its real brightness; 100% restores the "
+                                          "estimate from the camera lens's halo, about 20-40 times what each clipped "
+                                          "pixel recorded. Lower values give a weaker red halo around lamps, 0% only "
+                                          "what the raw recorded; higher values a stronger one. Other highlights are "
+                                          "unaffected.")));
     auto *scatter = slider(QStringLiteral("Scatter"), 0, 4, 1, 2, {}, &Recipe::scatterAmount,
                            QStringLiteral("Scattering inside the emulsion itself, a much tighter effect than halation."));
     body->addWidget(scatter);

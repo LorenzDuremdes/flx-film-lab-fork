@@ -98,6 +98,7 @@ std::vector<std::string> recipeChangeNames(const Recipe &a, const Recipe &b, Voc
     add(a.couplersDiffusion != b.couplersDiffusion, silver ? "Edge Width" : "Coupler Diffusion");
     add(a.halationEnabled != b.halationEnabled || a.halationAmount != b.halationAmount, "Halation");
     add(a.halationScale != b.halationScale, "Halation Size");
+    add(a.halationLamps != b.halationLamps, "Halation Lamp Light");
     add(a.scatterAmount != b.scatterAmount || a.scatterScale != b.scatterScale, "Scatter");
     add(a.cameraSharpness != b.cameraSharpness, "Sharpness");
     add(a.grainEnabled != b.grainEnabled || a.grainAmount != b.grainAmount, "Grain");

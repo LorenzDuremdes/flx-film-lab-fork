@@ -161,6 +161,8 @@ struct Recipe {
     double couplersAmount = 1, couplersDiffusion = 1;
     bool halationEnabled = true;
     double halationAmount = 1, halationScale = 1, scatterAmount = 1, scatterScale = 1;
+    // the clipped lamps' light halation spreads, % of the estimate
+    double halationLamps = 100;
     std::optional<bool> cameraSharpness;
     bool grainEnabled = true;
     double grainAmount = 1, grainScale = 1;
