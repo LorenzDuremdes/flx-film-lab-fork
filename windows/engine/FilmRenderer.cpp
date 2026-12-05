@@ -503,6 +503,7 @@ void FilmRenderer::load(const RenderSetup &s)
             lens.frame.w = float(s.part->boxY);
         }
         QRhiTexture *radiance = source;
+        QRhiTexture *original = source; // before the boost and the blur
         QRhiTexture *destination = m_printedMap; // free until the print stage
         // A focus mask needs the premultiplied radiance even without a boost:
         // it keeps the sharp region out of the blur gathered around it.
@@ -552,6 +553,22 @@ void FilmRenderer::load(const RenderSetup &s)
                 pass("lens_reduce", {input(0, pyramid[i - 1]), B::imageStore(1, kCompute, pyramid[i], 0)});
             }
             m_passSize = m_size;
+            // The clipped lamp cores' extra light and its pyramid, deep
+            // enough to blur it as far as the widest bokeh.
+            QRhiTexture *extra[8] = {source, source, source, source, source, source, source, source};
+            if (diffraction.star.x > 0.5f) {
+                extra[0] = texture(QRhiTexture::RGBA32F, m_size, true);
+                pass("lens_starsource", {input(0, original), B::imageStore(1, kCompute, extra[0], 0),
+                                         B::uniformBuffer(2, kCompute, uniform(diffraction)),
+                                         B::uniformBuffer(3, kCompute, uniform(lens))});
+                for (int i = 1; i < 8; ++i) {
+                    const QSize prev = extra[i - 1]->pixelSize();
+                    m_passSize = QSize((prev.width() + 1) / 2, (prev.height() + 1) / 2);
+                    extra[i] = texture(QRhiTexture::RGBA32F, m_passSize, true);
+                    pass("lens_reduce", {input(0, extra[i - 1]), B::imageStore(1, kCompute, extra[i], 0)});
+                }
+                m_passSize = m_size;
+            }
             QRhiTexture *diffracted = texture(QRhiTexture::RGBA32F, m_size, true);
             pass("lens_diffraction", {B::sampledTexture(0, kCompute, source, m_linear),
                                       B::imageStore(1, kCompute, diffracted, 0),
@@ -561,7 +578,15 @@ void FilmRenderer::load(const RenderSetup &s)
                                       B::sampledTexture(5, kCompute, pyramid[3], m_linear),
                                       B::sampledTexture(6, kCompute, pyramid[4], m_linear),
                                       B::sampledTexture(7, kCompute, pyramid[5], m_linear),
-                                      B::uniformBuffer(8, kCompute, uniform(lens))});
+                                      B::uniformBuffer(8, kCompute, uniform(lens)),
+                                      B::sampledTexture(9, kCompute, extra[0], m_linear),
+                                      B::sampledTexture(10, kCompute, extra[1], m_linear),
+                                      B::sampledTexture(11, kCompute, extra[2], m_linear),
+                                      B::sampledTexture(12, kCompute, extra[3], m_linear),
+                                      B::sampledTexture(13, kCompute, extra[4], m_linear),
+                                      B::sampledTexture(14, kCompute, extra[5], m_linear),
+                                      B::sampledTexture(15, kCompute, extra[6], m_linear),
+                                      B::sampledTexture(16, kCompute, extra[7], m_linear)});
             source = diffracted;
             destination = diffracted;
         }

@@ -14,6 +14,7 @@
 struct LensSceneLight {
     double highlightEV = 0; // the brightest 0.1 % of the frame begins here
     double medianEV = 0;
+    double peakEV = 0; // the brightest pixels: a clipped lamp sits here
     // The frame's mean linear light per channel: the uniform part of a lens's
     // veiling glare spreads this over the whole frame.
     double mean[3] = {0, 0, 0};
@@ -48,8 +49,8 @@ inline std::optional<LensSceneLight> measureLensSceneLight(const float *values, 
         std::nth_element(luminance.begin(), n, luminance.end());
         return double(*n);
     };
-    const double median = at(0.5), highlight = at(0.999);
-    LensSceneLight light{std::log2(highlight), std::log2(median)};
+    const double median = at(0.5), highlight = at(0.999), peak = at(0.99999);
+    LensSceneLight light{std::log2(highlight), std::log2(median), std::log2(std::max(peak, highlight))};
     for (int c = 0; c < 3; ++c) light.mean[c] = sum[c] / double(std::max<size_t>(counted, 1));
     return light;
 }
@@ -191,9 +192,9 @@ inline constexpr double lensGlareRadius = 0.06;
 // How far diffraction stars reach, as a fraction of the half diagonal.
 inline constexpr double lensStarReach = 0.1;
 // Adaptive diffraction stars at 100 % stay visible this far, as a fraction
-// of the half diagonal, around a lamp this wide. A light's stars fade out
-// as its blur disc grows to lensStarFade of the half diagonal.
-inline constexpr double lensStarLength = 0.005, lensStarLamp = 0.003, lensStarFade = 0.02;
+// of the half diagonal, around a lamp this wide. A defocused light's stars
+// are blurred by its own bokeh, as through a real stopped-down lens.
+inline constexpr double lensStarLength = 0.005, lensStarLamp = 0.003;
 // The luminance of a typical lamp, cd/m^2, the one assumption behind
 // physically scaled diffraction stars. Light sources span a wide range: a
 // candle flame is about 8,000 and a fluorescent tube about 10,000 cd/m^2
@@ -228,7 +229,7 @@ inline constexpr LensControl lensControls[] = {
     {"bokehGain", "Bokeh", &LensSimulation::bokehGain, 0, 200, 0, " %", "Scale the size of the lens's out-of-focus blur. 100% is the real lens at this aperture and distance; lower values blur less, higher values more. The shape of the blur still follows the lens."},
     {"offAxisGain", "Off-axis aberrations", &LensSimulation::offAxisGain, 0, 200, 0, " %", "Scale how much the blur changes toward the corners: coma, astigmatism, cat-eye clipping and the swirl they produce. 100% follows the lens; 0% gives the whole frame the blur of the centre; higher values move the corner blur further inward."},
     {"diffractionGain", "Diffraction", &LensSimulation::diffractionGain, 0, 200, 0, " %", "Spread every point by diffraction at the iris: the Airy disc and its rings, larger at higher f-numbers and on smaller formats, larger in red than in blue. It softens the whole picture, sharp areas included, and lowers fine contrast. 100% is the physical size for this lens, aperture, focus distance and format; 0% turns it off, 200% doubles the size."},
-    {"starGain", "Diffraction stars", &LensSimulation::starGain, 0, 200, 0, " %", "Draw the spikes that the iris blades' straight edges diffract around bright points in focus: as many spikes as blades for an even count, twice as many for an odd count, weaker for rounded blades, thinner at wider apertures. A lamp is clipped in the raw file, so its recorded light is far less than it was. At 100% the spikes carry the light a typical lamp (50,000 cd/m2) really had, estimated from the photograph's f-number, shutter speed and ISO: those set the scene luminance at which the sensor clips. Higher values brighten and lengthen the stars, lower values weaken them, 0% turns them off. Without exposure metadata the stars are scaled to stay visible a short way from a small lamp. Stars fade as a light goes out of focus. With Physical diffraction stars on, 100% is the iris's strength for the recorded, clipped light. A round iris or a mirror lens has none."},
+    {"starGain", "Diffraction stars", &LensSimulation::starGain, 0, 200, 0, " %", "Draw the spikes that the iris blades' straight edges diffract around bright points in focus: as many spikes as blades for an even count, twice as many for an odd count, weaker for rounded blades, thinner at wider apertures. A lamp is clipped in the raw file, so its recorded light is far less than it was. At 100% the spikes carry the light a typical lamp (50,000 cd/m2) really had, estimated from the photograph's f-number, shutter speed and ISO: those set the scene luminance at which the sensor clips. Higher values brighten and lengthen the stars, lower values weaken them, 0% turns them off. The extra light comes only from clipped lamp cores, not from the glow around them. Without exposure metadata the stars are scaled to stay visible a short way from a small lamp. A light out of focus draws its stars as blurred as its bokeh, as a stopped-down lens does. With Physical diffraction stars on, 100% is the iris's strength for the recorded, clipped light. A round iris or a mirror lens has none."},
     {"distortionGain", "Distortion", &LensSimulation::distortionGain, 0, 200, 0, " %", "Bend straight lines as the traced lens does: outward toward the corners for pincushion, inward for barrel distortion. 100% is the real lens, 0% keeps lines straight, higher values bend them more. The picture is scaled so the frame stays filled."},
     {"chromaticGain", "Lateral colour", &LensSimulation::chromaticGain, 0, 200, 0, " %", "Shift red and blue against green toward the corners, as the traced lens does: colour fringes along edges far from the centre. 100% is the real lens, 0% turns it off, higher values widen the fringes."},
     {"glareGain", "Lens bloom", &LensSimulation::glareGain, 0, 200, 0, " %", "Spread a share of the light over the frame as veiling glare from reflections between the lens surfaces, before the light reaches the film. It lifts the shadows and lowers contrast, most around bright areas; uncoated lenses show more of it. 100% is the estimate for this lens, 0% turns it off. Separate from the film's Bloom and Glow."},

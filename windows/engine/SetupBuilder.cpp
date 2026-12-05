@@ -196,7 +196,10 @@ void fillLensDiffraction(RenderSetup &s, const LensSimulation &l, const PsfSlice
     double spikeLight = 0; // the part taken from the centre
     for (int i = 0; i < bands; ++i) spikeLight += b.spikes[i].y * k.directions;
     b.counts = {float(rings), float(bands), float(bands ? k.directions : 0), float(spikeLight)};
-    b.star = {float(2 * lensStarFade * diagonalPx / 2), 0, 0, 0};
+    // The extra light beyond the iris stands for a lamp the raw clipped, so
+    // it comes from the clipped cores only, found at full resolution: the
+    // pixels near the frame's peak, not the glow around them.
+    b.star = {bands > 0 && starScale > 1 ? 1.0f : 0.0f, float(l.scene ? std::exp2(l.scene->peakEV) : 1.0), 0, 0};
     s.lensDiffractionActive = true;
     s.lensDiffractionReach = float(reach + 64);
 }

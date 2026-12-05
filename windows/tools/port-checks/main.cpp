@@ -252,6 +252,7 @@ void instantChecks(PackLibrary &packs)
         const BuiltSetup longer = builder.build(night, 0, 3000, 2400);
         const auto &a = adaptive.setup.lensDiffraction, &p = physical.setup.lensDiffraction;
         check(adaptive.setup.lensDiffractionActive && a.counts.y > 0 && a.spikes[0].w > 100 && p.spikes[0].w == 0 &&
+                  a.star.x == 1 && p.star.x == 0 &&
                   a.spikes[0].y == p.spikes[0].y && longer.setup.lensDiffraction.spikes[0].w > a.spikes[0].w * 2,
               "adaptive diffraction stars add highlight light beyond the physical iris: x" +
                   std::to_string(a.spikes[0].w + 1));

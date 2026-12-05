@@ -1,0 +1,29 @@
+#version 440
+layout(local_size_x=16, local_size_y=16) in;
+// The light that diffraction stars add beyond the physical iris. A lamp in
+// the raw is clipped and far dimmer than it was; its spikes carry the rest
+// of its light. Only the clipped cores stand for such a lamp, found here at
+// full resolution in the picture before the blur: the pixels near the
+// frame's peak. The glow around a lamp, in mist or snow, is as bright as it
+// looks and adds no extra light.
+layout(binding=0) uniform sampler2D src;
+layout(binding=1, rgba32f) uniform writeonly image2D dst;
+layout(std140, binding=2) uniform Diffraction {
+    vec4 params, channel, frame, counts;
+    vec4 rings[12];
+    vec4 spikes[34];
+    vec4 star; // x: extra light on, y: the frame's peak luminance
+} u;
+layout(std140, binding=3) uniform Optics {
+    vec4 frame, focus, mask, aperture, profile, field, light, effects, shading, character;
+} o;
+
+void main() {
+    ivec2 p = ivec2(gl_GlobalInvocationID.xy);
+    if (any(greaterThanEqual(p, imageSize(dst)))) return;
+    vec3 colour = texelFetch(src, p, 0).rgb;
+    float y = dot(colour, vec3(0.2627, 0.6780, 0.0593));
+    float core = smoothstep(0.5, 0.9, y / max(u.star.y, 1e-6));
+    vec3 highlight = mix(vec3(y), colour, o.light.w) * exp2(o.light.x);
+    imageStore(dst, p, vec4(max(highlight * (core * u.spikes[0].w), vec3(0)), 1.0));
+}

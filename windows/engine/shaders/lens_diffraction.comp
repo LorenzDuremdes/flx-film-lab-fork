@@ -15,7 +15,7 @@ layout(std140, binding=2) uniform Diffraction {
     vec4 counts;   // rings, spike bands, spike directions, all spike energy
     vec4 rings[12];  // radius in lambda N, energy
     vec4 spikes[34]; // radius in lambda N, energy per direction, band width in lambda N, extra on highlights
-    vec4 star;       // x: star length in px
+    vec4 star;       // x: 1 when the lamp cores add light beyond the iris, y: peak luminance
 } u;
 layout(binding=3) uniform sampler2D level1;
 layout(binding=4) uniform sampler2D level2;
@@ -27,6 +27,16 @@ layout(binding=7) uniform sampler2D level5;
 layout(std140, binding=8) uniform Optics {
     vec4 frame, focus, mask, aperture, profile, field, light, effects, shading, character;
 } o;
+// The extra light of the clipped lamp cores (lens_starsource.comp), sharp,
+// and its pyramid; read at each lamp's own blur.
+layout(binding=9) uniform sampler2D extra0;
+layout(binding=10) uniform sampler2D extra1;
+layout(binding=11) uniform sampler2D extra2;
+layout(binding=12) uniform sampler2D extra3;
+layout(binding=13) uniform sampler2D extra4;
+layout(binding=14) uniform sampler2D extra5;
+layout(binding=15) uniform sampler2D extra6;
+layout(binding=16) uniform sampler2D extra7;
 const float pi = 3.14159265359;
 
 vec2 turn(vec2 p, float angle) {
@@ -46,29 +56,6 @@ float defocus(vec2 pixel) {
     vec2 offAxis = (pixel - 0.5 * o.frame.xy) / (0.5 * length(o.frame.xy));
     return clamp(f + o.field.z * min(length(offAxis), 1.0) * f * (1.0-f), 0.0, 1.0);
 }
-// How much of a point's light still forms stars: all of it in focus,
-// fading smoothly to none as its blur disc grows to half the star's length.
-// A defocused light spreads its spikes over its bokeh disc, so they vanish
-// into it; the boosted extra light must not reach blurred lights either, or
-// it would spread as a haze over everything out of focus.
-float starlight(vec2 pixel) {
-    float blur = defocus(pixel) * o.aperture.x;
-    float reach = max(0.5 * u.star.x, 4.0 * u.params.y);
-    float x = clamp(blur / max(reach, 1.0), 0.0, 1.0);
-    return (1.0 - x) * (1.0 - x);
-}
-// The highlight boost of lens_highlights.comp. A clipped lamp in the raw is
-// far dimmer than the real one; the boost restores it, so its stars are as
-// bright as its bokeh would be.
-// Beyond the physical iris the spikes stand for light the raw clipped, so
-// that extra comes from the selected highlights only.
-vec3 boosted(vec3 colour, float extra) {
-    float y = dot(colour, vec3(0.2627, 0.6780, 0.0593));
-    float selection = smoothstep(o.light.y, o.light.z, y);
-    vec3 highlight = mix(vec3(y), colour, o.light.w) * exp2(o.light.x);
-    return mix(colour, highlight, selection) * (1.0 + extra * selection);
-}
-
 vec4 bilinear(sampler2D tex, vec2 globalPixel, float stepSize) {
     vec2 grid = globalPixel / stepSize - 0.5;
     ivec2 a = ivec2(floor(grid)) - ivec2(u.frame.zw / stepSize);
@@ -87,6 +74,26 @@ vec4 sampleLevel(int level, vec2 p) {
     if (level == 4) return bilinear(level4,p,16.0);
     return bilinear(level5,p,32.0);
 }
+vec4 sampleExtra(int level, vec2 p) {
+    if (level == 0) return bilinear(extra0,p,1.0);
+    if (level == 1) return bilinear(extra1,p,2.0);
+    if (level == 2) return bilinear(extra2,p,4.0);
+    if (level == 3) return bilinear(extra3,p,8.0);
+    if (level == 4) return bilinear(extra4,p,16.0);
+    if (level == 5) return bilinear(extra5,p,32.0);
+    if (level == 6) return bilinear(extra6,p,64.0);
+    return bilinear(extra7,p,128.0);
+}
+// The extra light at p, spread over about the bokeh disc of the light there:
+// a defocused lamp draws its stars as blurred as its disc.
+vec3 readExtra(float lod, vec2 p) {
+    float blur = 2.0 * defocus(p) * o.aperture.x;
+    lod = clamp(max(lod, log2(max(blur, 1.0))), 0.0, 7.0);
+    int lo = int(floor(lod));
+    vec3 a = sampleExtra(lo,p).rgb;
+    if (fract(lod) < 0.001) return a;
+    return mix(a, sampleExtra(min(lo+1,7),p).rgb, fract(lod));
+}
 vec4 readLod(float lod, vec2 p) {
     lod = clamp(lod, 0.0, 5.0);
     int lo = int(floor(lod));
@@ -100,9 +107,11 @@ void main() {
     if (any(greaterThanEqual(id, imageSize(dst)))) return;
     vec2 pixel = vec2(id) + 0.5 + u.frame.zw;
     vec4 here = texelFetch(level0, id, 0);
-    // The spikes take their light from the centre only where this point
-    // forms stars.
-    vec3 sum = (u.channel.w + u.counts.w * (1.0 - starlight(pixel))) * here.rgb;
+    // The spikes take their light from the centre, as the iris does. A
+    // defocused light's spikes come from its blurred disc, so they are as
+    // blurred as its bokeh.
+    vec3 sum = u.channel.w * here.rgb;
+    bool extraLight = u.star.x > 0.5;
     bool finalQuality = u.params.w > 0.5;
     // The round part: rings of taps, each colour at its own scale.
     int around = finalQuality ? 12 : 6;
@@ -154,7 +163,10 @@ void main() {
                 }
                 float w = density * step / unit;
                 vec2 at = pixel + dir*mid;
-                sum += w * starlight(at) * boosted(readLod(log2(max(step, 1.0)), at).rgb, u.spikes[b].w);
+                float lod = log2(max(step, 1.0));
+                vec3 tap = readLod(lod, at).rgb;
+                if (extraLight) tap += readExtra(lod, at);
+                sum += w * tap;
                 r += step;
             }
         }
