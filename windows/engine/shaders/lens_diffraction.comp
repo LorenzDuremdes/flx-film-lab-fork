@@ -27,8 +27,8 @@ layout(binding=7) uniform sampler2D level5;
 layout(std140, binding=8) uniform Optics {
     vec4 frame, focus, mask, aperture, profile, field, light, effects, shading, character;
 } o;
-// The extra light of the clipped lamp cores (lens_starsource.comp), sharp,
-// and its pyramid; read at each lamp's own blur.
+// The extra light of the clipped lamp cores in focus (lens_starsource.comp)
+// and its pyramid.
 layout(binding=9) uniform sampler2D extra0;
 layout(binding=10) uniform sampler2D extra1;
 layout(binding=11) uniform sampler2D extra2;
@@ -84,11 +84,9 @@ vec4 sampleExtra(int level, vec2 p) {
     if (level == 6) return bilinear(extra6,p,64.0);
     return bilinear(extra7,p,128.0);
 }
-// The extra light at p, spread over about the bokeh disc of the light there:
-// a defocused lamp draws its stars as blurred as its disc.
+// The extra light of in-focus lamp cores at p, at the spacing's level.
 vec3 readExtra(float lod, vec2 p) {
-    float blur = 2.0 * defocus(p) * o.aperture.x;
-    lod = clamp(max(lod, log2(max(blur, 1.0))), 0.0, 7.0);
+    lod = clamp(lod, 0.0, 7.0);
     int lo = int(floor(lod));
     vec3 a = sampleExtra(lo,p).rgb;
     if (fract(lod) < 0.001) return a;
