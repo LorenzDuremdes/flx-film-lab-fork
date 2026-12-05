@@ -181,7 +181,7 @@ LEGACY_KEYS = {m.key for m in FAMILIES}
 RELEASES = (
     (STF, None, dict(
         attribution="FLX Film Lab fork | Minolta STF 135 mm f/2.8 [T4.5], apodization fitted to its published T-number",
-        description="Known for its apodization filter, a grey element whose density rises toward the rim, "
+        description="A lens of 1999. Known for its apodization filter, a grey element whose density rises toward the rim, "
                     "so out-of-focus highlights fade smoothly instead of ending in a hard edge. Marked f/2.8, it passes "
                     "light like a T4.5 lens.",
         assumptions="Ideal circular pupil. Gaussian amplitude filter at the stop fitted so that its pupil-averaged "
@@ -189,7 +189,7 @@ RELEASES = (
                     "modelled. Clear focus at all apertures.")),
     (OTUS, None, dict(
         attribution="FLX Film Lab fork | Zeiss Otus 1.4/55 (reference)",
-        description="Known as one of the most highly corrected 50 mm-class lenses: apochromatic, "
+        description="A lens of 2013. Known as one of the most highly corrected 50 mm-class lenses: apochromatic, "
                     "sharp to the corners wide open, with neutral, evenly lit bokeh. Idealized model, no Otus data.")),
     (FAMILIES[2], "art-1-petzval", dict(
         name="Petzval portrait look (artistic)",
