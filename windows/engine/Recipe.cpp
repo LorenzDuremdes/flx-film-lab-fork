@@ -268,6 +268,11 @@ Recipe recipeFromJson(const QJsonObject &o)
         r.lens.format = "native";
     }
     read(lens, "advancedBlur", r.lens.advancedBlur);
+    // Edits saved in advanced mode before these flags keep their values.
+    r.lens.advancedBlurSet = r.lens.advancedBlur;
+    r.lens.advancedHighlightsSet = r.lens.advancedHighlights;
+    read(lens, "advancedBlurSet", r.lens.advancedBlurSet);
+    read(lens, "advancedHighlightsSet", r.lens.advancedHighlightsSet);
     read(lens, "format", r.lens.format);
     if (r.lens.format != "native" && !lensFormat(r.lens.format)) r.lens.format.clear();
     read(lens, "profileId", r.lens.profileId);
@@ -431,7 +436,9 @@ QJsonObject recipeToJson(const Recipe &r)
         QJsonObject lens{{"enabled", r.lens.enabled}, {"mode", r.lens.renderMode()}, {"shape", r.lens.shape},
                          {"inverted", r.lens.inverted}, {"guides", r.lens.guides}, {"preset", r.lens.preset},
                          {"advancedHighlights", r.lens.advancedHighlights},
-                         {"advancedBlur", r.lens.advancedBlur}};
+                         {"advancedBlur", r.lens.advancedBlur},
+                         {"advancedBlurSet", r.lens.advancedBlurSet},
+                         {"advancedHighlightsSet", r.lens.advancedHighlightsSet}};
         if (!r.lens.format.empty()) lens.insert("format", QString::fromStdString(r.lens.format));
         for (const LensControl &p : lensControls)
             lens.insert(p.key, r.lens.*p.member);

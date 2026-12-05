@@ -88,6 +88,10 @@ struct LensSimulation {
     // strength and Maximum radius. Edits from before this switch open in
     // advanced mode on the profile's own format, so their look is unchanged.
     bool advancedBlur = false;
+    // Whether the advanced blur and highlight values have been set up once.
+    // Turning advanced mode on starts at the simple mode's values only the
+    // first time; after that it brings back what you had.
+    bool advancedBlurSet = false, advancedHighlightsSet = false;
     static constexpr double simpleRadiusCap = 12; // % of the long edge
     // Measured by the renderer for the simple Highlight boost; never saved.
     std::optional<LensSceneLight> scene;
@@ -299,6 +303,8 @@ inline void applyLensPreset(LensSimulation &l, int index)
     l.highlightBoost = saved.highlightBoost;
     l.format = saved.format;
     l.advancedBlur = saved.advancedBlur;
+    l.advancedBlurSet = saved.advancedBlurSet;
+    l.advancedHighlightsSet = saved.advancedHighlightsSet;
     switch (index) {
     case 1: l.center = 75; l.soft = 55; l.amount = 45; break;
     case 2: l.diffusion = 35; l.aberration = -50; l.cat = 35; break;
