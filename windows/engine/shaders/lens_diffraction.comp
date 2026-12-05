@@ -121,14 +121,15 @@ void main() {
     // pyramid level as coarse as that spacing. The line stays about as thin
     // as the cap however far it reaches; a coarser level per band drew far
     // spikes as wide bars. The light per lambda N along a spike comes from
-    // the bands by log-log interpolation between their centres. The preview
-    // takes wider steps.
+    // the bands by log-log interpolation between their centres.
     int directions = int(u.counts.z);
     int bands = int(u.counts.y);
     if (directions > 0 && bands > 0) {
         float unit = u.params.y;
-        float growth = finalQuality ? 0.06 : 0.15;
-        float widest = finalQuality ? 4.0 : 8.0;
+        // Relative to the frame, so the preview at any size draws the lines
+        // as thin as the export: 4 px on a 24 MP frame.
+        float growth = 0.06;
+        float widest = max(0.5, 0.0011 * 0.5 * length(u.frame.xy));
         float rStart = max((u.spikes[0].x - 0.5*u.spikes[0].z) * unit, 0.5);
         float rEnd = (u.spikes[bands-1].x + 0.5*u.spikes[bands-1].z) * unit;
         for (int d = 0; d < directions; ++d) {
