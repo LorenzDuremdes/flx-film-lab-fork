@@ -363,16 +363,8 @@ BuiltSetup SetupBuilder::build(const Recipe &recipe, float exposureEV, int width
             if (l.wholeImage) s.lens.mask.z = float(3 + l.mode);
             // The profile's lens scaled to the chosen format (LensFormat):
             // relative to the frame, the blur grows with the diagonal.
-            double scale = 1;
-            if (l.format != "native" && s.atlas->diagonalMm > 0) {
-                const LensFormat *f = lensFormat(l.format);
-                const double formatLong = f ? f->longMM : frameLong, formatShort = f ? f->shortMM : frameShort;
-                // the profile's design frame, taken as 3:2
-                const double designLong = s.atlas->diagonalMm * 3 / std::sqrt(13.0);
-                const double designShort = s.atlas->diagonalMm * 2 / std::sqrt(13.0);
-                scale = fittedDiagonal(formatLong, formatShort, width, height) /
-                        fittedDiagonal(designLong, designShort, width, height);
-            }
+            const double scale = lensBlurScale(l, s.atlas->diagonalMm, s.atlas->focalLengthMm, s.atlas->apertureMax,
+                                               frameLong, frameShort, width, height);
             const double projected = s.atlas->supportPerDiagonal * std::hypot(double(width),double(height)) * scale;
             s.lens.aperture.x = float(std::min(l.pixels(width,height), projected*l.strength()/100));
             s.lens.field = {}; // aberrations follow the traced profile

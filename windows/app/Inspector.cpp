@@ -464,7 +464,18 @@ void Inspector::buildLens()
             if (profile && (member == &LensSimulation::apertureF || member == &LensSimulation::focusMetres)) {
                 const bool f = member == &LensSimulation::apertureF;
                 const double lo = f ? profile->apertureMin : profile->focusMin;
-                const double hi = f ? profile->apertureMax : profile->focusMax;
+                double hi = f ? profile->apertureMax : profile->focusMax;
+                if (f) {
+                    // Larger formats stop down further: extend the range with the
+                    // format, as for a 3:2 picture, focal length aside.
+                    LensSimulation formatOnly = l;
+                    formatOnly.photoFocal35 = 0;
+                    formatOnly.apertureF = 0;
+                    const Recipe &r = m_doc.recipe();
+                    hi = lensApertureLimit(profile->apertureMax,
+                                           lensBlurScale(formatOnly, profile->diagonalMm, 0, 0, r.frameLongMM(),
+                                                         r.frameShortMM(), 3, 2));
+                }
                 row->setRange(lo, std::max(lo + 0.001, hi));
                 row->setEnabled(lo < hi);
                 row->setDefault(f ? defaultAperture(*profile) : profile->focusMin);

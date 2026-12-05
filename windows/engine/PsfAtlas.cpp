@@ -39,7 +39,7 @@ struct Profile {
     std::vector<double> focus, aperture, azimuth, field, defocus, wave;
     int taps;
     bool sensorCoordinates, preserveCore;
-    double supportPerDiagonal, diagonalMm, fieldDegrees;
+    double supportPerDiagonal, diagonalMm, fieldDegrees, focalLengthMm;
     std::vector<double> illumination; // optional, focus x aperture x field
     QByteArray payload;
 };
@@ -73,6 +73,7 @@ Profile parse(const QByteArray &bytes, const QString &id) {
     const double halfDiagonal = o.value("focalLengthMm").toDouble() *
         std::tan(o.value("fieldDegrees").toDouble() * 0.0174532925199433);
     p.diagonalMm = 2 * halfDiagonal;
+    p.focalLengthMm = o.value("focalLengthMm").toDouble();
     p.supportPerDiagonal = o.value("supportMm").toDouble() / p.diagonalMm;
     require(std::isfinite(p.supportPerDiagonal) && p.supportPerDiagonal > 0, "Invalid profile image scale.");
     p.focus=axis(o,"focusM",0.001,1e6); p.aperture=axis(o,"aperture",0.1,512);
@@ -80,6 +81,7 @@ Profile parse(const QByteArray &bytes, const QString &id) {
     p.azimuth = o.contains("azimuthDeg") ? axis(o,"azimuthDeg",0,360) : std::vector<double>{0};
     require(p.azimuth.back()<360, "Azimuth nodes wrap at 360 degrees.");
     p.info.apertureMin=p.aperture.front(); p.info.apertureMax=p.aperture.back();
+    p.info.diagonalMm=p.diagonalMm;
     p.info.focusMin=p.focus.front(); p.info.focusMax=p.focus.back();
     p.info.defaultPupilShading = o.value("defaultPupilShading").toDouble(0);
     require(!o.contains("defaultPupilShading") || (o.value("defaultPupilShading").isDouble() &&
@@ -150,6 +152,8 @@ std::shared_ptr<const PsfSlice> sample(const Profile &p,double fno,double metres
     result->taps=p.taps;
     result->supportPerDiagonal=p.supportPerDiagonal;
     result->diagonalMm=p.diagonalMm;
+    result->focalLengthMm=p.focalLengthMm;
+    result->apertureMax=p.aperture.back();
     auto &data=result->data;
     const auto nf=p.field.size(), nd=p.defocus.size(), nw=p.wave.size();
     const size_t na=p.azimuth.size();

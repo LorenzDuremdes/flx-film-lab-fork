@@ -8,6 +8,7 @@ struct PsfSlice {
     int taps = 0;
     double supportPerDiagonal = 0;
     double diagonalMm = 0; // the image diagonal the profile was designed for
+    double focalLengthMm = 0, apertureMax = 0; // the design's focal length; its largest sampled f-number
     // Corner illumination relative to the centre at this aperture and focus,
     // in stops (negative or zero). Each field cell's .y holds the curve.
     double cornerEV = 0;
@@ -15,6 +16,7 @@ struct PsfSlice {
 struct PsfInfo {
     QString id, name, category, attribution, source, license, assumptions;
     double apertureMin = 0, apertureMax = 0, focusMin = 0, focusMax = 0, defaultPupilShading = 0;
+    double diagonalMm = 0; // the image diagonal the profile was designed for
 };
 namespace psf {
 // Set at startup when --library supplies an isolated application directory.

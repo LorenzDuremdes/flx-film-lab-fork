@@ -7,7 +7,7 @@
 ## Windows Stills in-focus lens character (2026-12-05)
 
 - **Entire image** with an optical profile now keeps the focus mask. Sharp areas get the profile's in-focus point spread instead of being blurred, and the area outside the mask gets the chosen defocus. Custom Lens still blurs the whole frame.
-- **Background / foreground** defaults to −1, behind the subject. Saved edits keep their value. Older Entire image edits with a profile and a non-zero value now show their stored mask.
+- **Background / foreground** defaults to −0.5, a background at twice the focus distance. Saved edits keep their value. Older Entire image edits with a profile and a non-zero value now show their stored mask.
 
 ## Windows Stills lens profiles and coverage (2026-12-04)
 

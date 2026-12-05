@@ -426,6 +426,7 @@ QJsonObject recipeToJson(const Recipe &r)
     // The simple Highlight boost's reading of the frame is runtime-only.
     LensSimulation saved = r.lens;
     saved.scene.reset();
+    saved.photoFocal35 = 0;
     if (saved != LensSimulation{}) {
         QJsonObject lens{{"enabled", r.lens.enabled}, {"mode", r.lens.renderMode()}, {"shape", r.lens.shape},
                          {"inverted", r.lens.inverted}, {"guides", r.lens.guides}, {"preset", r.lens.preset},
