@@ -40,12 +40,13 @@ class OpticsChecks(unittest.TestCase):
             raw=base64.b64decode(p['payload'],validate=True)
             self.assertEqual(hashlib.sha256(raw).hexdigest(),p['payloadSha256'])
             total=math.prod(len(p[axis]) for axis in ['aperture','focusM','signedDefocus','field','wavelengthNm'])
-            self.assertEqual(len(raw),6*TAPS*total)
+            n=d.get('taps',TAPS)
+            self.assertEqual(len(raw),6*n*total)
             taps=list(struct.iter_unpack('<hhH',raw))
-            for start in range(0,len(taps),TAPS):
-                node=taps[start:start+TAPS]
+            for start in range(0,len(taps),n):
+                node=taps[start:start+n]
                 self.assertGreater(sum(t[2] for t in node),.25*65535)
-                self.assertLessEqual(sum(t[2] for t in node),65535+TAPS)
+                self.assertLessEqual(sum(t[2] for t in node),65535+n)
                 self.assertLessEqual(max(math.hypot(x,y) for x,y,_ in node),32768)
 
     def test_starter_pupils(self):

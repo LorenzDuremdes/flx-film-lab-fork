@@ -316,6 +316,10 @@ void Inspector::buildLens()
     });
     m_refreshers.push_back([this, scope] { scope->setCurrent(m_doc.recipe().lens.wholeImage); });
     auto *picker = new Choice(QStringLiteral("Optical profile"));
+    picker->setHelp(QStringLiteral(
+        "A lens traced from its patent, or a labelled look model. The preview reads a quarter (of 128) or half "
+        "(of 64 or 96) of the profile's traced rays per channel, so its bokeh is a little softer; export and the "
+        "100% loupe read all of them."));
     auto *info = new QLabel;
     info->setWordWrap(true);
     info->setTextFormat(Qt::PlainText);

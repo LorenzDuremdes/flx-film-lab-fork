@@ -366,6 +366,7 @@
     "minRays": 1,
     "realAim": true,
     "bestFocus": true,
+    "taps": 128,
     "clearField": 0.45,
     "apertures": [
       1.5,
@@ -493,6 +494,7 @@
     "fieldDegrees": 23.396501672,
     "realAim": true,
     "bestFocus": true,
+    "taps": 128,
     "clearField": 0.35,
     "minRays": 8,
     "apertures": [
@@ -656,6 +658,7 @@
     "fieldDegrees": 14.279161127,
     "realAim": true,
     "bestFocus": true,
+    "taps": 128,
     "clearField": 0.6,
     "apertures": [
       2.8,

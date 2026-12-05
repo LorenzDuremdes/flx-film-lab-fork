@@ -1158,7 +1158,7 @@ int main(int argc, char **argv)
                 check(open && stopped && open->cornerEV < stopped->cornerEV - 0.8,
                       "the traced f/1.1 lens vignettes far more wide open than stopped down");
                 auto ring = psf::slice("builtin:1983-olympus-reflex-500", 8, 10);
-                check(ring && ring->taps == 64, "the traced mirror lens loads");
+                check(ring && ring->taps == 128, "the traced mirror lens loads with 128 rays per node");
             }
             for (const auto &entry : profiles) {
                 if (!entry.id.startsWith("builtin:")) continue;
