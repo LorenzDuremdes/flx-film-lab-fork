@@ -116,28 +116,41 @@ void main() {
             sum += w * tap;
         }
     }
-    // The spikes: light along each direction. A band is read at several
-    // points about as far apart as the level they read is coarse, so a
-    // point light draws a continuous line, not a row of dots; far bands
-    // read coarser levels and draw wider, fainter lines. The preview reads
-    // every second band at fewer points.
-    int stride = finalQuality ? 1 : 2;
-    int most = finalQuality ? 8 : 2;
-    float fine = finalQuality ? 4.0 : 8.0; // the widest line before taking more points
+    // The spikes: light along each direction, read at points whose spacing
+    // grows with the distance and is capped at a few pixels, each from the
+    // pyramid level as coarse as that spacing. The line stays about as thin
+    // as the cap however far it reaches; a coarser level per band drew far
+    // spikes as wide bars. The light per lambda N along a spike comes from
+    // the bands by log-log interpolation between their centres. The preview
+    // takes wider steps.
     int directions = int(u.counts.z);
-    for (int d = 0; d < directions; ++d) {
-        float angle = u.params.z + float(d) * 2.0*pi/float(directions);
-        vec2 dir = vec2(cos(angle), sin(angle));
-        for (int b = 0; b < int(u.counts.y); b += stride) {
-            float width = u.spikes[b].z * u.params.y * float(stride);
-            int points = clamp(int(ceil(width / fine)), 1, most);
-            float spacing = width / float(points);
-            float lod = log2(max(spacing, 1.0));
-            float w = u.spikes[b].y * float(stride) / float(points);
-            float r0 = u.spikes[b].x * u.params.y - 0.5*width + 0.5*spacing;
-            for (int k = 0; k < points; ++k) {
-                vec2 at = pixel + dir*(r0 + float(k)*spacing);
-                sum += w * starlight(at) * boosted(readLod(lod, at).rgb, u.spikes[b].w);
+    int bands = int(u.counts.y);
+    if (directions > 0 && bands > 0) {
+        float unit = u.params.y;
+        float growth = finalQuality ? 0.06 : 0.15;
+        float widest = finalQuality ? 4.0 : 8.0;
+        float rStart = max((u.spikes[0].x - 0.5*u.spikes[0].z) * unit, 0.5);
+        float rEnd = (u.spikes[bands-1].x + 0.5*u.spikes[bands-1].z) * unit;
+        for (int d = 0; d < directions; ++d) {
+            float angle = u.params.z + float(d) * 2.0*pi/float(directions);
+            vec2 dir = vec2(cos(angle), sin(angle));
+            float r = rStart;
+            int b = 0;
+            for (int k = 0; k < 512 && r < rEnd; ++k) {
+                float step = clamp(r * growth, 0.5, widest);
+                float mid = r + 0.5*step;
+                float lambda = mid / unit;
+                while (b < bands-2 && u.spikes[b+1].x < lambda) ++b;
+                float density = u.spikes[b].y / u.spikes[b].z;
+                if (bands > 1) {
+                    float d1 = u.spikes[b+1].y / u.spikes[b+1].z;
+                    float t = clamp(log(lambda/u.spikes[b].x) / log(u.spikes[b+1].x/u.spikes[b].x), 0.0, 1.0);
+                    density = exp(mix(log(max(density, 1e-30)), log(max(d1, 1e-30)), t));
+                }
+                float w = density * step / unit;
+                vec2 at = pixel + dir*mid;
+                sum += w * starlight(at) * boosted(readLod(log2(max(step, 1.0)), at).rgb, u.spikes[b].w);
+                r += step;
             }
         }
     }

@@ -239,6 +239,7 @@ void instantChecks(PackLibrary &packs)
         // Physical diffraction stars 100% is the iris itself.
         Recipe night = r;
         night.lens.enabled = true;
+        night.lens.wholeImage = true; // stars come with Entire image
         night.lens.profileId = "builtin:1978-minolta-varisoft-85";
         night.lens.apertureF = 11;
         night.lens.focusMetres = 2;
@@ -254,6 +255,11 @@ void instantChecks(PackLibrary &packs)
                   a.spikes[0].y == p.spikes[0].y && longer.setup.lensDiffraction.spikes[0].w > a.spikes[0].w * 2,
               "adaptive diffraction stars add highlight light beyond the physical iris: x" +
                   std::to_string(a.spikes[0].w + 1));
+        night.lens.wholeImage = false;
+        const BuiltSetup bokehOnly = builder.build(night, 0, 3000, 2400);
+        check(!bokehOnly.setup.lensDiffractionActive && !bokehOnly.setup.lensCharacterActive &&
+                  bokehOnly.setup.lens.shading.x == 0 && bokehOnly.setup.lens.aperture.x > 0,
+              "Bokeh only applies the blur alone and leaves the sharp area as it was");
     }
     {
         // The print contrast a Highlight boost that follows the print reads.

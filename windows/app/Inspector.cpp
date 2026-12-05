@@ -309,7 +309,13 @@ void Inspector::buildLens()
     auto *scope = new Choice(QStringLiteral("Apply lens to"));
     scope->addItem(QStringLiteral("Bokeh only"), false);
     scope->addItem(QStringLiteral("Entire image"), true);
-    scope->setHelp(QStringLiteral("Bokeh only keeps the sharp area defined by the focus mask untouched. Entire image also gives it the lens's in-focus character with an optical profile; the Custom Lens blurs the whole frame."));
+    scope->setHelp(QStringLiteral(
+        "Bokeh only blurs what lies outside the focus mask and leaves the sharp area exactly as it was: with an "
+        "optical profile only Bokeh and Off-axis aberrations apply. Entire image keeps the focus mask for where the "
+        "blur goes, and also gives the sharp area the lens's in-focus rendering (its sharpness or softness, from "
+        "the traced point spread) and applies the lens's other characteristics to the whole frame: diffraction "
+        "and its stars, distortion, lateral colour, lens bloom, colour cast and vignetting. The Custom Lens has "
+        "no in-focus rendering and blurs the whole frame."));
     body->addWidget(scope);
     connect(scope, &Choice::chosen, this, [this](const QVariant &value) {
         edit([&](Recipe &r) { r.lens.wholeImage = value.toBool(); });
@@ -532,6 +538,7 @@ void Inspector::buildLens()
                 const auto *profile = selected();
                 physicalStars->setVisible(profile && profile->character.hasPupil && profile->character.blades >= 3);
                 physicalStars->setChecked(m_doc.recipe().lens.physicalStars);
+                physicalStars->setEnabled(m_doc.recipe().lens.wholeImage);
             });
         }
         if (p.member == &LensSimulation::size) {
@@ -589,12 +596,14 @@ void Inspector::buildLens()
                 row->setEnabled(lo < hi);
                 row->setDefault(f ? defaultAperture(*profile) : profile->focusMin);
             }
+            if (profile && member == &LensSimulation::vignetting) row->setEnabled(l.wholeImage);
             if (profile && member == &LensSimulation::vignetting) {
                 // Name the lens's own prediction so 100% has a concrete meaning.
                 const auto slice = psf::slice(QString::fromStdString(l.profileId), l.apertureF, l.focusMetres);
                 QString help = QString::fromUtf8(baseHelp);
                 if (slice) help += QStringLiteral(" At f/%1 this profile predicts %2 EV in the corners.")
                                        .arg(l.apertureF, 0, 'g', 3).arg(slice->cornerEV, 0, 'f', 2);
+                if (!l.wholeImage) help += QStringLiteral(" Applies only with Apply lens to Entire image.");
                 row->setHelp(help);
             }
             // Each slider's default, the value a reset returns to and the dot
@@ -615,9 +624,14 @@ void Inspector::buildLens()
                                 : member == &LensSimulation::glareGain ? c.veilingGlare > 0
                                 : member == &LensSimulation::castGain ? c.hasCast()
                                 : member == &LensSimulation::starGain ? c.hasPupil && c.blades >= 3 : true;
-                row->setEnabled(data);
+                // Bokeh only leaves the sharp area as it was: only the blur applies.
+                const bool frameWide = member != &LensSimulation::lensAmount && member != &LensSimulation::bokehGain &&
+                                       member != &LensSimulation::offAxisGain;
+                const bool applies = !frameWide || l.wholeImage;
+                row->setEnabled(data && applies);
                 QString help = QString::fromUtf8(baseHelp);
                 if (!data) help += QStringLiteral(" This profile has no data for it, so it has no effect.");
+                else if (!applies) help += QStringLiteral(" Applies only with Apply lens to Entire image.");
                 else if (member == &LensSimulation::distortionGain)
                     help += QStringLiteral(" This lens: %1% in the corners.").arg(100 * c.distortion.back(), 0, 'f', 2);
                 else if (member == &LensSimulation::starGain)

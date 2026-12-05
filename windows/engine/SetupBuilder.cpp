@@ -510,11 +510,19 @@ BuiltSetup SetupBuilder::build(const Recipe &recipe, float exposureEV, int width
             const double bokeh = l.characterGain(&LensSimulation::bokehGain);
             s.lens.aperture.x = float(std::min(l.pixels(width,height), projected*l.strength()/100) * bokeh);
             s.lens.field = {}; // aberrations follow the traced profile
-            s.lens.shading.x = float(l.vignetting / 100 * l.lensAmount / 100);
             s.lens.character.x = float(l.characterGain(&LensSimulation::offAxisGain));
-            fillLensCharacter(s, l, s.atlas->character, width, height);
-            fillLensDiffraction(s, l, *s.atlas, lensFormatDiagonal(l, s.atlas->diagonalMm, frameLong, frameShort),
-                                width, height);
+            // Bokeh only leaves the sharp area as it was: only the blur
+            // outside it. The lens's other characteristics (vignetting,
+            // distortion, lateral colour, bloom, cast, diffraction and its
+            // stars) touch the whole frame, so they come with Entire image.
+            s.lensCharacterActive = false;
+            s.lensDiffractionActive = false;
+            if (l.wholeImage) {
+                s.lens.shading.x = float(l.vignetting / 100 * l.lensAmount / 100);
+                fillLensCharacter(s, l, s.atlas->character, width, height);
+                fillLensDiffraction(s, l, *s.atlas, lensFormatDiagonal(l, s.atlas->diagonalMm, frameLong, frameShort),
+                                    width, height);
+            }
         }
     }
 
