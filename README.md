@@ -103,6 +103,12 @@ So lp/mm compares lenses on the same format; line pairs per picture height compa
 
 **Film.** Film has an MTF as well, published on most datasheets as response against cycles per mm. FLX models what shapes it: light scattered inside the emulsion (Scatter) and reflected back from the base (Halation), which lower contrast at fine detail, and the DIR couplers' edge effects, which raise it at medium frequencies. **Grain** is noise rather than a loss of resolution: it does not lower the MTF, but it hides fine detail of low contrast. A single lp/mm for film can be read off its MTF curve, but it depends on the exposure and development; FLX does not show one yet.
 
+**How accurate these numbers are.**
+- *Diffraction* is exact physics.
+- *Lens* values come from the patent design with ideal glass and perfect assembly; production lenses (tolerances, decentring, coatings) are usually softer, and 64 to 128 traced rays per point make the high-frequency MTF coarse. Read the line as what the design can reach, not as a laboratory measurement.
+- *Sensor*: Nyquist is exact from the pixel pitch; the real MTF50 after the anti-aliasing filter and demosaicing is usually 50 to 70% of Nyquist, a rule of thumb rather than a per-camera measurement.
+- *Film*: only from the datasheet's MTF curve, which depends on exposure and development, so any single value is an estimate.
+
 **Print and screen.** The output size and the viewing distance decide which frequencies are visible at all; the loupe at 100% shows the file's own pixels.
 
 ### Diffraction stars in detail
