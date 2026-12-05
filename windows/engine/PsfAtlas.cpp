@@ -217,6 +217,7 @@ std::shared_ptr<const PsfSlice> sample(const Profile &p,double fno,double metres
     std::vector<double> cellMass(na*nf*nd);
     for (size_t cell=0;cell<na*nf*nd;++cell) {
         float reach=0, reachX=0, reachY=0;
+        const size_t first=data.size();
         for (double lambda : {630., 550., 460.}) {
             const auto w=bracket(p.wave,lambda);
             for (int tap=0;tap<p.taps;++tap) {
@@ -240,6 +241,24 @@ std::shared_ptr<const PsfSlice> sample(const Profile &p,double fno,double metres
                 }
                 data.push_back(value);
                 cellMass[cell]+=value.z/3;
+            }
+        }
+        // Each ray's distance to its nearest neighbour (same colour), in
+        // support units, in .w: the shader prefilters each tap only as wide
+        // as the rays lie apart there. A pure defocus disc has evenly spread
+        // rays; an aberrated PSF packs many into a bright core and spreads
+        // the rest into a halo, and the core must stay sharp.
+        for (int channel=0;channel<3;++channel) {
+            Vec4 *rays=data.data()+first+size_t(channel)*p.taps;
+            for (int i=0;i<p.taps;++i) {
+                if (rays[i].z<=0) continue;
+                const float xi=rays[i].x/rays[i].z, yi=rays[i].y/rays[i].z;
+                float nearest=2;
+                for (int j=0;j<p.taps;++j) {
+                    if (j==i || rays[j].z<=0) continue;
+                    nearest=std::min(nearest,std::hypot(rays[j].x/rays[j].z-xi,rays[j].y/rays[j].z-yi));
+                }
+                rays[i].w=nearest*rays[i].z;   // mass-weighted like x and y, so cell mixing works
             }
         }
         // For a fixed cylindrical pupil the narrow axis sets the isotropic

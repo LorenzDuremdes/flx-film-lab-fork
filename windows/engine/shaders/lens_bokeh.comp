@@ -107,9 +107,9 @@ vec3 periodicBracket(int start,int count,float angle) {
     }
     return bracket(start,count,angle);
 }
-vec3 mixRays(ivec4 k,vec4 weights) {
-    return weights.x*atlas.node[k.x].xyz+weights.y*atlas.node[k.y].xyz+
-           weights.z*atlas.node[k.z].xyz+weights.w*atlas.node[k.w].xyz;
+vec4 mixRays(ivec4 k,vec4 weights) {
+    return weights.x*atlas.node[k.x]+weights.y*atlas.node[k.y]+
+           weights.z*atlas.node[k.z]+weights.w*atlas.node[k.w];
 }
 float cellSupport(ivec4 k,vec4 weights) {
     return dot(weights,vec4(atlas.node[k.x].x,atlas.node[k.y].x,atlas.node[k.z].x,atlas.node[k.w].x));
@@ -177,16 +177,19 @@ vec3 profileRadiance(vec2 pixel,vec2 radial,float fieldRadius,float focusWeight,
     // A disc whose rays would lie more than 16 px apart (at full size) reads
     // every ray in the preview too: sparse rays drew the pupil's sampling spiral.
     if (toFull*radius*support*max(stretch,1.0/stretch)/(4.0*sqrt(float(header.w/stride)/64.0)) > 16.0) stride=1;
-    float used=float(header.w/stride);
-    float spacing=4.0*sqrt(used/64.0);
-    float lod=log2(max(radius*support*max(stretch,1.0/stretch)/spacing,1.0));
-    // A profile has a fixed set of rays (96 to 128 per colour) laid out on a
-    // golden-angle spiral over the pupil. In a very large disc they lie tens
-    // of pixels apart, and a prefilter as wide as their spacing still showed
-    // the spiral as a pinwheel. Beyond 8 px apart (at full size), widen it up to about three times the
+    // Each tap is prefiltered at a mip level as wide as the rays lie apart
+    // where it lands (the atlas stores every ray's nearest-neighbour
+    // distance): an aberrated PSF packs many rays into a bright core, which
+    // stays sharp, and spreads the rest into a halo, which is smoothed. The
+    // preview's stride spreads the rays it reads by about sqrt(stride).
+    // 1.25: a nearest neighbour lies about 0.8 of the mean spacing away.
+    float spread=1.25*radius*max(stretch,1.0/stretch)*sqrt(float(stride));
+    // A profile has a fixed set of rays (64 to 128 per colour). In a very
+    // large disc they lie tens of pixels apart, and a prefilter only as wide
+    // as their spacing still showed the sampling pattern as a pinwheel.
+    // Beyond 8 px apart (at full size), widen it up to about three times the
     // spacing so the rays merge; smaller discs keep their crisp edge.
-    float fullLod=lod+log2(toFull);
-    lod=clamp(lod+clamp((fullLod-3.0)*0.75,0.0,1.5),0.0,7.0);
+    float fullShift=log2(toFull);
     vec3 sum=vec3(0),mass=vec3(0),seen=vec3(0);
     float reachScale=lookFocus/max(support*max(stretch,1.0/stretch),0.000001);
     // A cylindrical pupil is fixed to the sensor even as field azimuth changes.
@@ -198,16 +201,14 @@ vec3 profileRadiance(vec2 pixel,vec2 radial,float fieldRadius,float focusWeight,
         for (int i=0;i<header.w;++i) {
             if (((i>>1)%stride)!=0) continue;
             int offset=channel*header.w+i;
-            vec3 ray=mixRays(bases+offset,weights);
+            vec4 ray=mixRays(bases+offset,weights);
             if (angles>1) ray=mix(ray,mixRays(nextBases+offset,weights),az.z);
             if (ray.z<=0.0) continue;
             vec2 q=ray.xy/ray.z;
             vec2 delta=(basis*q.x+tangent*q.y)*vec2(stretch,1.0/stretch);
             delta=turn(delta,u.aperture.w);
-            // Do not prefilter the sharp core at the broad halo's mip level.
-            float tapLod=lod;
-            if (atlas.node[1].w > 0.5)
-                tapLod=min(lod,log2(max(radius*length(delta)/spacing,1.0)));
+            float tapLod=log2(max(spread*ray.w/ray.z,1.0));
+            tapLod=clamp(tapLod+clamp((tapLod+fullShift-3.0)*0.75,0.0,1.5),0.0,7.0);
             vec2 at=pixel-radius*delta;
             vec4 tap=readLod(tapLod,at);
             float w=float(stride)*ray.z*coverage(at,min(length(delta)*reachScale,lookFocus));
