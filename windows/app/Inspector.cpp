@@ -420,19 +420,30 @@ void Inspector::buildLens()
         }
         if (p.member == &LensSimulation::highlightBoost) {
             auto *follows = new ToggleRow(QStringLiteral("Highlight boost follows film and paper"));
-            follows->setHelp(QStringLiteral(
+            const QString followsHelp = QStringLiteral(
                 "Off, Highlight boost is a fixed lift in scene light, and the film, paper and Contrast that "
                 "follow the lens make small lights brighter or softer as they steepen or flatten the picture. "
                 "On, the lift is scaled by how contrasty the film and paper print compared with Portra 400 on "
                 "Endura at the reference grade, so bokeh highlights stand out about equally on every stock. "
-                "Brightness, Shadows and Highlights are not taken into account."));
+                "Brightness, Shadows and Highlights are not taken into account.");
+            follows->setHelp(followsHelp);
             body->addWidget(follows);
             connect(follows, &ToggleRow::toggled, this, [this](bool on) {
                 edit([&](Recipe &r) { r.lens.highlightFollowsPrint = on; });
             });
-            m_refreshers.push_back([this, follows] {
+            m_refreshers.push_back([this, follows, followsHelp] {
                 follows->setVisible(!m_doc.recipe().lens.advancedHighlights);
                 follows->setChecked(m_doc.recipe().lens.highlightFollowsPrint);
+                // Name the correction for this picture, so the switch's effect can be read.
+                QString help = followsHelp;
+                if (const auto &resolved = m_doc.resolvedRecipe(); resolved && resolved->lens.printContrastRatio > 0) {
+                    const double ratio = resolved->lens.printContrastRatio;
+                    help += QStringLiteral(" Here the film and paper print %1x the contrast of Portra 400 on Endura, "
+                                           "so on it changes the boost by %2 EV (before the percentage).")
+                                .arg(ratio, 0, 'f', 2)
+                                .arg(-std::log2(ratio), 0, 'f', 2);
+                }
+                follows->setHelp(help);
             });
             auto *advanced = new ToggleRow(QStringLiteral("Advanced highlight controls"));
             advanced->setHelp(QStringLiteral("Set the highlight boost in EV and adjust its threshold, knee and saturation by hand."));

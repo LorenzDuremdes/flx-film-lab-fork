@@ -338,7 +338,8 @@ std::pair<Recipe, Metered> RenderEngine::resolve(const Recipe &recipe, const std
 void RenderEngine::readPrintContrast(Recipe &resolved)
 {
     const LensSimulation &l = resolved.lens;
-    if (!l.active() || l.advancedHighlights || !l.highlightFollowsPrint || !l.scene)
+    // read with the switch off too: its help names the correction it would make
+    if (!l.active() || l.advancedHighlights || !l.scene)
         return;
     const PrintContrastKey key{resolved.filmStock, resolved.printStock, resolved.lensFilter, resolved.scanFilm,
                                resolved.processingTemperature, resolved.exposureEV, resolved.filterShiftY,
