@@ -272,6 +272,13 @@ void Inspector::buildLens()
         for (const auto &p : *profiles) if (p.id == id) return &p;
         return nullptr;
     };
+    // A profile opens at the aperture the photograph was taken at, as far as
+    // the profile reaches; without one in the file, at the lens wide open
+    // (the first node of the profile's aperture axis, PsfInfo::apertureMin).
+    auto defaultAperture = [this](const PsfInfo &p) {
+        const double taken = m_doc.photoAperture();
+        return taken > 0 && std::isfinite(taken) ? std::clamp(taken, p.apertureMin, p.apertureMax) : p.apertureMin;
+    };
     auto choice = [&](const char *name, int LensSimulation::*member, const QStringList &names) {
         auto *row = new Choice(QString::fromUtf8(name));
         for (int i = 0; i < names.size(); ++i) row->addItem(names[i], i);
@@ -314,11 +321,11 @@ void Inspector::buildLens()
         for (const auto &profile : *profiles) picker->addItem(profile.name, profile.id);
     };
     populate();
-    auto chooseProfile = [this,profiles](QString id) {
+    auto chooseProfile = [this,profiles,defaultAperture](QString id) {
         edit([&](Recipe &r) {
             r.lens.profileId = id.toStdString();
             for (const auto &p : *profiles) if (p.id == id) {
-                r.lens.apertureF = p.apertureMin;
+                r.lens.apertureF = defaultAperture(p);
                 r.lens.focusMetres = p.focusMin;
                 r.lens.pupilShading = p.defaultPupilShading;
                 r.lens.enabled = true;
@@ -392,7 +399,7 @@ void Inspector::buildLens()
         connect(row, &ParamSlider::valueChanged, this, [this, member = p.member](double v) {
             edit([&](Recipe &r) { r.lens.*member = v; r.lens.preset = 8; });
         });
-        m_refreshers.push_back([this, row, member = p.member, selected] {
+        m_refreshers.push_back([this, row, member = p.member, selected, defaultAperture] {
             const LensSimulation &l = m_doc.recipe().lens;
             const auto *profile = selected();
             bool profileControl = member == &LensSimulation::apertureF || member == &LensSimulation::focusMetres ||
@@ -417,6 +424,7 @@ void Inspector::buildLens()
                 const double hi = f ? profile->apertureMax : profile->focusMax;
                 row->setRange(lo, std::max(lo + 0.001, hi));
                 row->setEnabled(lo < hi);
+                row->setDefault(f ? defaultAperture(*profile) : profile->focusMin);
             }
             row->setValue(l.*member);
             const bool polygon = member == &LensSimulation::blades || member == &LensSimulation::curve

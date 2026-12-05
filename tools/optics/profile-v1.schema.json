@@ -91,6 +91,7 @@
       }
     },
     "aperture": {
+      "description": "Sampled f-numbers, increasing. The first is the widest aperture of the lens the profile represents: FLX opens the profile there when the photograph's metadata gives no f-number.",
       "type": "array",
       "minItems": 1,
       "maxItems": 16,

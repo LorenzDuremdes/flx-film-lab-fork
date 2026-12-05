@@ -261,7 +261,7 @@ try
     ++m_sourceID;
     QString camera = QString::fromStdString(picture.mosaic.make + " " + picture.mosaic.model).trimmed();
     return {m_sourceID, m_picture.width, m_picture.height, camera, picture.mosaic.focalLength,
-            picture.mosaic.photo.shutter, picture.mosaic.exposure.iso};
+            picture.mosaic.photo.shutter, picture.mosaic.exposure.iso, picture.mosaic.photo.aperture};
 } catch (const GpuError &) {
     resetDevice();
     throw;
