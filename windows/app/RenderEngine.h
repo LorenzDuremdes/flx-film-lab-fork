@@ -152,7 +152,7 @@ private:
     // only the ones whose geometry moved: dragging a mask's exposure or
     // contrast reweights coverages already drawn.
     void updateMasks(const std::vector<LocalMask> &masks);
-    BuiltSetup setupFor(const Recipe &resolved, int width, int height, const std::string &fileName);
+    BuiltSetup setupFor(const Recipe &resolved, int width, int height, const std::string &fileName, bool finalQuality = true);
 
     AppData m_data;
     std::unique_ptr<QRhi> m_rhi;

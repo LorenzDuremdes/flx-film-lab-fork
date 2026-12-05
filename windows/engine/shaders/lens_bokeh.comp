@@ -220,14 +220,24 @@ void main() {
     }
     vec2 tangent = vec2(-radial.y,radial.x);
     float squeeze = sqrt(u.profile.w);
-    float footprint = max(squeeze,1.0/squeeze) * radius;
-    float lod = clamp(log2(max(footprint / 4.0, 1.0)), 0.0, 5.0);
+    // Edge softness feathers the rim symmetrically about the nominal radius:
+    // half the transition lies inside, half outside, so the blur keeps its
+    // size. Fading only inward shrank the disc and made the image sharper.
+    float feather = max(0.0001, 0.25*u.profile.z);
+    float footprint = max(squeeze,1.0/squeeze) * radius * (1.0+feather);
+    // Final quality (export, 100% loupe) prefilters four times less and
+    // takes eight times the taps: bokeh edges about 3.5x crisper. The
+    // preview keeps 192 taps, so its bokeh edges look softer.
+    bool finalQuality = u.shading.y > 0.5;
+    int taps = finalQuality ? 1536 : 192;
+    float lod = clamp(log2(max(footprint / (finalQuality ? 16.0 : 4.0), 1.0)), 0.0, 5.0);
     int lo = int(floor(lod)), hi = min(lo+1, 5);
     float blend = fract(lod);
     vec3 sum = vec3(0);
     float total = 0.0, seen = 0.0;
-    for (int i=0; i<96; ++i) {
-        float r = sqrt((float(i)+0.5) / 96.0);
+    // At 96 taps the spacing between taps showed as dots in bright discs.
+    for (int i=0; i<taps; ++i) {
+        float r = sqrt((float(i)+0.5) / float(taps));
         float angle = float(i) * 2.39996323;
         float limit = 1.0;
         if (u.aperture.y > 2.0) {
@@ -235,18 +245,19 @@ void main() {
             limit = mix(cos(halfSector) / cos(mod(angle + halfSector,2.0*halfSector)-halfSector),
                         1.0, u.aperture.z);
         }
-        vec2 pupil = turn(r * limit * vec2(cos(angle),sin(angle)), u.aperture.w);
+        vec2 aperturePoint = turn(r * limit * vec2(cos(angle),sin(angle)), u.aperture.w);
+        vec2 pupil = aperturePoint * (1.0+feather);
         float rim = smoothstep(0.75,1.0,r);
         float core = (1.0-r*r);
         float opticalWeight = (1.0 + u.profile.x * rim*rim + u.profile.y * core*core)
                             * exp2(2.0*u.field.w*(2.0*r*r-1.0));
-        opticalWeight *= 1.0 - smoothstep(1.0-max(0.0001,0.5*u.profile.z),1.0,r);
+        opticalWeight *= 1.0 - smoothstep(1.0-feather,1.0+feather,r*(1.0+feather));
         float weight = limit*limit * opticalWeight;
         vec2 offset = pupil * vec2(squeeze,1.0/squeeze);
         float radialPos = dot(offset,radial);
         float tangentialPos = dot(offset,tangent);
         if (u.field.x > 0.0)
-            weight *= 1.0 - smoothstep(1.0,1.04,length(pupil + radial*(0.8*u.field.x*fieldRadius)));
+            weight *= 1.0 - smoothstep(1.0,1.04,length(aperturePoint + radial*(0.8*u.field.x*fieldRadius)));
         offset = radial*radialPos*(1.0-0.8*u.field.y*fieldRadius)
                  + tangent*tangentialPos;
         vec2 at = pixel + radius*offset;

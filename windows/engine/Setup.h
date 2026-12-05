@@ -33,7 +33,7 @@ struct LensBlock {
     Vec4 field;       // cat-eye, swirl, field curvature, spherical aberration
     Vec4 light;       // boost EV, linear knee bounds, saturation
     Vec4 effects;     // diffusion, profile taps, signed defocus, pupil shading
-    Vec4 shading;     // x: vignetting exponent on the profile's relative illumination
+    Vec4 shading;     // x: vignetting exponent on the profile's relative illumination, y: 1 for final quality (export, loupe), 0 for the light preview
 };
 struct FilmBlock {
     Vec4 rgbToXYZ[3];               // columns

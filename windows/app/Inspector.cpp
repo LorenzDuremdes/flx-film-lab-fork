@@ -250,7 +250,7 @@ ToggleRow *Inspector::toggle(const QString &title, bool Recipe::*value, const QS
 void Inspector::buildLens()
 {
     auto *section = new Section(QStringLiteral("Lens Simulation"),
-        QStringLiteral("Shape light before it reaches the film. Drag the focus guides on the picture."), false);
+        QStringLiteral("Simulates the camera lens: defocus blur, bokeh and vignetting. This happens before light reaches the film. Drag the focus guides on the picture to place the sharp area. With Custom Lens the preview draws bokeh edges softer while editing; the export and the 100% loupe show full quality."), false);
     m_content->layout()->addWidget(section);
     auto *body = section->body();
     auto toggleLens = [&](const char *name, bool LensSimulation::*member) {

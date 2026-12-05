@@ -324,9 +324,12 @@ std::pair<Recipe, Metered> RenderEngine::resolve(const Recipe &recipe, const std
     return {resolved, metered};
 }
 
-BuiltSetup RenderEngine::setupFor(const Recipe &resolved, int width, int height, const std::string &fileName)
+BuiltSetup RenderEngine::setupFor(const Recipe &resolved, int width, int height, const std::string &fileName, bool finalQuality)
 {
     BuiltSetup built = m_builder->build(resolved, float(resolved.exposureEV), width, height);
+    // The export and the 100% loupe gather bokeh with many more taps for
+    // crisp edges; the interactive preview stays light while editing.
+    built.setup.lens.shading.y = finalQuality ? 1.0f : 0.0f;
     // the effects' sizes follow the frame, so the preview blooms as the export does
     built.setup.effects = effectsFor(resolved.effects, std::max(width, height));
     built.setup.fileSeed = fnv1a(fileName);
@@ -395,7 +398,7 @@ try
     std::tie(out.resolved, out.metered) = resolve(recipe, metering);
     const double tResolve = double(clock.nsecsElapsed()) / 1e6;
     out.map = GeometryMap(out.resolved.geometry, m_picture.width, m_picture.height, wholeFrame);
-    BuiltSetup built = setupFor(out.resolved, m_picture.width, m_picture.height, m_fileName);
+    BuiltSetup built = setupFor(out.resolved, m_picture.width, m_picture.height, m_fileName, false);
     // while the crop is drawn, the corners levelling leaves empty are transparent
     shape(built.setup, out.map, wholeFrame);
     // blue first, the screen image's own byte order (QImage::Format_RGB32 on

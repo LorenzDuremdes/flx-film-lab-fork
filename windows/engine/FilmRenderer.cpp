@@ -514,7 +514,8 @@ void FilmRenderer::load(const RenderSetup &s)
         for (int i = 1; i < 6; ++i) {
             levels[i] = levels[i - 1];
             const float maxFootprint = lens.effects.x > 0 ? lens.aperture.x * 3.2f :
-                lens.aperture.x * std::max(std::sqrt(lens.profile.w), 1.0f / std::sqrt(lens.profile.w));
+                lens.aperture.x * std::max(std::sqrt(lens.profile.w), 1.0f / std::sqrt(lens.profile.w))
+                    * (1.0f + 0.25f * lens.profile.z); // the feathered rim
             if (maxFootprint <= 4.0f * float(1 << (i - 1)))
                 continue;
             const QSize prev = levels[i - 1]->pixelSize();
