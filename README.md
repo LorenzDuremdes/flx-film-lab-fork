@@ -49,7 +49,7 @@ A patent example is the designer's published version of the lens; the production
   - 0, 33, 67 and 100% are the ring at 0, 1, 2 and 3. Each position is traced from the patent and refocused as the lens does; between them the app interpolates. Edits from before this slider keep the softest position.
 - **Profile focus distance** sets where the lens is focused, from its close focus. Switching lenses keeps its place in the lens's focus range (on a log scale), like the aperture. Lenses with spherical aberration (Sonnar, Nikkor-N, Varisoft) are focused at their sharpest plane for the chosen aperture, as when focusing at the taking aperture, so the sharp area of the focus mask is the sharpest part of the picture.
 - **Background / foreground** places the blur outside the sharp region. Negative values put it behind the subject, positive in front. The default, −0.5, is a background at twice the focus distance; −1 is at infinity.
-- **Lens format** follows the film format under Film & Paper by default (35 mm, 120 as 6x9, or an instant film's frame). Any format from 110 (17 x 13 mm) to 8x10 inch can be chosen, or the profile's own design format. The lens is scaled so the picture keeps its framing, so at the same f-number a larger format blurs more. A link under the menu returns to following the film.
+- **Lens format** follows the film format under Film & Paper by default (35 mm, 120 as 6x9, or an instant film's frame). Any format from 110 (17 x 13 mm) to 8x10 inch can be chosen, or the profile's own design format. The lens is scaled so the picture keeps its framing, so at the same f-number a larger format blurs more. After you choose another format, the link **Follow the film format** under the menu switches back to the film's format, as **Use this film's reference paper** does for the paper.
 - **Physical blur.** With a profile, the lens, aperture, format, focus distance and the photograph's focal length from its metadata set the blur size. At the same f-number and distance, blur relative to the frame grows with the square of the focal length. It is limited to 12% of the long edge. **Advanced blur controls** expose Blur strength and Maximum radius.
 
 ### Focus area
@@ -70,7 +70,7 @@ At the top of the panel, **Amount** and one gain per characteristic, each from 0
 - **Lateral colour**: red and blue shifted against green toward the corners, from the chief rays at each wavelength.
 - **Lens bloom**: veiling glare from reflections between the lens's air-glass surfaces, estimated per surface from its coating generation.
   - About 4–5% for the uncoated Tessar and Sonnar, 1.5% for the single-coated Nikkor-N, 0.1–0.3% for multicoated lenses.
-  - Half lifts the whole frame by its mean light, half spreads around bright areas.
+  - One half lifts the whole frame by its mean light; the other spreads around bright areas.
   - It happens before the film and is separate from Bloom and Glow, which act on the print.
 - **Diffraction**: every point spreads into the Airy pattern of the lens's iris, computed as the Fourier transform of its opening.
   - It grows with the working f-number at the focus distance and with the wavelength, and shrinks relative to the frame on larger formats.
@@ -105,8 +105,8 @@ c = 0.015 · (N_open / N)^1.5      near halo of aberrations: 15% wide open, abou
   + 3.5·10⁻⁴                      far veiling glare (Imatest: 0.3–0.6%)
 ```
 
-- Without an f-number, c = 0.015. These are orders of magnitude, not measurements.
-- Mist, snow or a dirty lens widen the halo. With a 1/r² halo the light at 2R is a quarter of the clipping level; where it is h above that, c becomes c · 4h, so a misty halo lowers the estimate.
+- Without an f-number in the photograph's metadata, c = 0.015. All of these values are estimates, not measurements of the camera lens.
+- Mist, snow or a dirty lens widen the halo. That matters because a wider halo clips a larger area around the same lamp, so R grows and E = R²/c would overestimate the lamp: a street lamp in fog would get far brighter stars than the same lamp on a clear night. To correct for it, the halo is measured at 2R: a clean 1/r² halo is a quarter of the clipping level there. Where it is h instead, with h above a quarter, c becomes c · 4h, which lowers the estimate by the same factor the halo widened.
 - Counting every clipped pixel as lamp surface made the stars about fifty times too strong, since most of a clipped area is halo.
 - The spikes' share of the light is the Fourier transform of the iris, which Lendermann et al. (2018) validated against photographs of a real 7-blade iris.
 
@@ -139,7 +139,7 @@ Before the lens spreads the light, highlights can be lifted so that small light 
 
 - **Highlight boost** is one percentage (0–400%, 100% by default) that adapts to the photo.
 - The threshold sits one stop below the brightest 0.1% of the frame, and at least 2.5 stops above the median.
-- At 100% those highlights are lifted until they stand about three stops above the median (lift at least 0.25, at most 3 stops). Three stops matches DxO Analog Efex's Boost Highlights at 100% once the film and print contrast is taken into account.
+- At 100% those highlights are lifted until they stand about three stops above the median (lift at least 0.25, at most 3 stops).
 - **Highlight boost follows film and paper** (off by default) scales the lift by how contrasty the chosen film, paper and grade print compared with Portra 400 on Endura, so highlights stand out equally on every stock.
 - **Advanced highlight controls** expose the boost in EV, threshold, knee and saturation.
 
@@ -245,21 +245,23 @@ gain = RI^(Vignetting / 100)
 **Lens bloom.** Veiling glare from reflectance products over pairs of air-glass surfaces, per coating generation:
 
 ```
-glare = Σ R_i · R_j        half lifts the frame by its mean light, half spreads over a disc of about 6% of the diagonal
+glare = Σ R_i · R_j        one half lifts the frame by its mean light, the other spreads over a disc of about 6% of the diagonal
 ```
 
 **Preview and export match.** The preview judges ray spacing and prefilter widths in full-resolution pixels, so it shows the same blur as the export, only with fewer rays.
 
-### Lens simulation resources for contributors
+### Sources for more custom lens simulations
 
-Start with the [FLX contributor guide](docs/optical-profiles.md#extending-the-lens-simulation) for the offline generator, atlas format, GPU integration and tests. The [source audit](docs/optical-profiles.md#source-and-redistribution-audit) records the revisions reviewed, code and data licenses, and the sources used to build the included profiles.
+To add a lens of your own, start with the [FLX contributor guide](docs/optical-profiles.md#extending-the-lens-simulation): it covers the offline generator, the profile format, the GPU side and the tests. The [source audit](docs/optical-profiles.md#source-and-redistribution-audit) lists the code and data licences and the sources behind the included profiles.
 
-| What you want to explore | Projects |
+| What you need | Where to find it |
 | --- | --- |
-| Trace prescriptions and compare optical designs | [DeepLens](https://github.com/vccimaging/DeepLens), [LensSim](https://github.com/yumcyaWiz/LensSim), [Optiland](https://github.com/optiland/optiland), [LensVisualizer](https://github.com/ronbuening/LensVisualizer), [instaOptics](https://github.com/Oneptica/instaOptics) |
-| Study compound-camera ray tracing, pupil bounds and example prescriptions | [PBRT v4](https://github.com/mmp/pbrt-v4), [PBRT v4 scenes](https://github.com/mmp/pbrt-v4-scenes) |
-| Explore spatially varying lens blur, calibration and defocus synthesis | [Learning Lens Blur Fields](https://github.com/estherlin/learning-lens-blur-fields), [CLDefocus](https://github.com/lykelee/CLDefocus) |
-| Look up distortion, lateral chromatic aberration and vignetting corrections | [Lensfun](https://github.com/lensfun/lensfun) |
+| A lens's prescription (radii, thicknesses, glasses, stop) | Patents, searchable at [Google Patents](https://patents.google.com); each included profile names its patent and embodiment in [docs/optical-profiles.md](docs/optical-profiles.md#shipped-profiles) |
+| Turning a prescription into an FLX profile | [tools/optics/generate.py](tools/optics/generate.py) with the surface table in [designs.json](tools/optics/designs.json); `pack_raster.py` for measured or simulated PSF images |
+| Checking a prescription by tracing and comparing it | [DeepLens](https://github.com/vccimaging/DeepLens), [LensSim](https://github.com/yumcyaWiz/LensSim), [Optiland](https://github.com/optiland/optiland), [LensVisualizer](https://github.com/ronbuening/LensVisualizer), [instaOptics](https://github.com/Oneptica/instaOptics) |
+| Ray tracing through compound camera lenses, pupil bounds, example prescriptions | [PBRT v4](https://github.com/mmp/pbrt-v4), [PBRT v4 scenes](https://github.com/mmp/pbrt-v4-scenes) |
+| Lens blur that varies across the frame, calibration from photographs, defocus synthesis | [Learning Lens Blur Fields](https://github.com/estherlin/learning-lens-blur-fields), [CLDefocus](https://github.com/lykelee/CLDefocus) |
+| Measured distortion, lateral colour and vignetting of production lenses (for comparison; its CC BY-SA data cannot be shipped in this GPL project) | [Lensfun](https://github.com/lensfun/lensfun) |
 
 <img src="docs/images/icon.png" width="128" alt="The FLX Film Lab icon">
 
