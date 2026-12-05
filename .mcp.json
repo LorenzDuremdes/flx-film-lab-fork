@@ -2,7 +2,10 @@
   "mcpServers": {
     "jcodemunch": {
       "command": "uvx",
-      "args": ["jcodemunch-mcp"]
+      "args": ["jcodemunch-mcp"],
+      "env": {
+        "JCODEMUNCH_EXTRA_EXTENSIONS": ".comp:cpp,.metal:cpp"
+      }
     }
   }
 }
