@@ -151,15 +151,18 @@ vec3 profileRadiance(vec2 pixel,vec2 radial,float fieldRadius,float focusWeight,
     // outward over equal areas of the pupil, so a stride still covers it
     // evenly. Fewer rays sit further apart, so they read a coarser mip level.
     int stride=u.shading.y > 0.5 ? 1 : (header.w >= 128 ? 4 : (header.w >= 64 ? 2 : 1));
+    // A disc whose rays would lie more than 16 px apart reads every ray in
+    // the preview too: sparse rays drew the pupil's sampling spiral.
+    if (radius*support*max(stretch,1.0/stretch)/(4.0*sqrt(float(header.w/stride)/64.0)) > 16.0) stride=1;
     float used=float(header.w/stride);
     float spacing=4.0*sqrt(used/64.0);
     float lod=log2(max(radius*support*max(stretch,1.0/stretch)/spacing,1.0));
     // A profile has a fixed set of rays (96 to 128 per colour) laid out on a
     // golden-angle spiral over the pupil. In a very large disc they lie tens
     // of pixels apart, and a prefilter as wide as their spacing still showed
-    // the spiral as a pinwheel. Beyond 8 px apart, widen it up to twice the
+    // the spiral as a pinwheel. Beyond 8 px apart, widen it up to about three times the
     // spacing so the rays merge; smaller discs keep their crisp edge.
-    lod=clamp(lod+clamp((lod-3.0)*0.5,0.0,1.0),0.0,7.0);
+    lod=clamp(lod+clamp((lod-3.0)*0.75,0.0,1.5),0.0,7.0);
     vec3 sum=vec3(0),mass=vec3(0),seen=vec3(0);
     float reachScale=lookFocus/max(support*max(stretch,1.0/stretch),0.000001);
     // A cylindrical pupil is fixed to the sensor even as field azimuth changes.
