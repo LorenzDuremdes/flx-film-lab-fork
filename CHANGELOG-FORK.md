@@ -8,6 +8,7 @@
 - The blur follows the photograph's focal length from its metadata. At the same f-number and distance, blur relative to the frame goes with the square of the focal length, so a 50 mm photograph is no longer blurred as if it were taken with the 135 mm the profile was designed for.
 - **Vignetting** darkens the frame toward the corners as the profile predicts at each aperture. It starts at 100% for a new profile choice and 0% for older edits. While Vignetting is on, Pupil shading no longer counts the pupil clipping a second time. Ultra-fast Vintage no longer starts at 85% Pupil shading.
 - **Less halo** around the focus mask. The sharp subject is no longer gathered into the blurred surroundings, so bright edges stay clean. The preview draws bokeh with fewer samples for speed, and export and the 100% loupe use full quality. The bokeh radius now accounts for the soft edge. Help texts on the lens sliders are longer.
+- The **Lens Simulation** panel is now called **Lens**: **Enable lens**, **Apply lens to**. The word simulation no longer appears in the app.
 - **The lens in the export comment.** Exported pictures name the lens next to the film and paper, by its name alone: "lens: Soft Focus Portrait", or the Custom Lens preset. Switch it off under Settings, Comment in Exported Files, Lens.
 
 ## Windows Stills highlight boost (unreleased)
