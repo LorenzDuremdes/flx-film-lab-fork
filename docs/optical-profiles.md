@@ -10,41 +10,43 @@ Blur strength scales the modeled image-plane displacement. Maximum radius caps t
 
 | Profile | Corner falloff wide open | Stopped down |
 | --- | --- | --- |
-| Apodized / Smooth Trans Focus | −0.07 EV at f/2.8 | −0.07 EV at f/8 |
-| Trioplan / Soap Bubble | −0.13 EV at f/2.8 | −0.13 EV at f/8 |
-| Classic Petzval | −0.41 EV at f/2.2 | −0.22 EV at f/8 |
-| Ultra-fast Vintage | −1.65 EV at f/1 | −0.69 EV at f/4 |
-| Soft Focus Portrait | −0.07 EV at f/2.8 | −0.07 EV at f/8 |
-| Modern APO / Neutral | −0.18 EV at f/1.4 | −0.18 EV at f/8 |
-| Anamorphic Cinema | −0.50 EV at f/2 | −0.50 EV at f/8 |
-| Catadioptric / Mirror Lens | −0.01 EV at f/8 | — |
-| Classic Sonnar | −0.28 EV at f/2 | −0.19 EV at f/8 |
-| Classic Tessar | −0.25 EV at f/5.5 | −0.23 EV at f/11 |
+| Zeiss Tessar 75 mm (1902) | −0.25 EV at f/5.5 | −0.23 EV at f/11 |
+| Zeiss Sonnar 5 cm f/1.5 (1932) | −1.85 EV at f/1.5 | −0.50 EV at f/8 |
+| Nikkor-N 5 cm f/1.1 (1956) | −2.00 EV at f/1.1 | −0.50 EV at f/8 |
+| Minolta Varisoft Rokkor 85 mm f/2.8 (1978) | −0.48 EV at f/2.8 | −0.18 EV at f/11 |
+| Olympus Zuiko Reflex 500 mm f/8 (1983) | −0.67 EV at f/8 | — |
+| Minolta STF 135 mm f/2.8 [T4.5] (1999) | −0.07 EV at f/2.8 | −0.07 EV at f/8 |
+| Zeiss Otus 1.4/55 (2013) | −0.42 EV at f/1.4 | −0.42 EV at f/8 |
+| Petzval portrait look (artistic) | −0.41 EV at f/2.2 | −0.22 EV at f/8 |
+| Trioplan soap-bubble look (artistic) | −0.13 EV at f/2.8 | −0.13 EV at f/8 |
+| Anamorphic 2x look (artistic) | −0.50 EV at f/2 | −0.50 EV at f/8 |
 
-Values at the nearest focus node. Only the Petzval, Ultra-fast, Sonnar and Tessar data contain pupil clipping. The other models have an unclipped pupil, so only the cos⁴ term remains and the value does not change with aperture. Measured lenses typically show more falloff wide open. Supply those measurements through `relativeIllumination`.
+Values at the nearest focus node. The traced lenses (Tessar, Sonnar, Nikkor, Varisoft, Zuiko Reflex) get their pupil clipping from the element rims, so their falloff deepens wide open. On the Zuiko Reflex it also includes the central obstruction moving off axis. The STF, Otus and the Anamorphic look have an unclipped pupil, so only the cos⁴ term remains and the value does not change with aperture. Patents rarely state element diameters (see [Generation](#generation)), so measured lenses can differ. Supply those measurements through `relativeIllumination`.
 
 ## Shipped profiles
 
-The ten profiles below ship in menu order. The aperture column gives the actual atlas samples. FLX interpolates between adjacent values. The named lenses and manufacturers provide references for the intended appearance. Only Classic Tessar uses a historical surface prescription. The package contains no laboratory measurements of production lenses.
+The menu lists seven real lenses from oldest to newest, then three look models. Each profile's description, shown under the menu, gives the year the lens was released and what it is known for. The aperture column gives the atlas samples; FLX interpolates between them. A profile file carries its own source, attribution and assumptions, and the generator input [designs.json](../tools/optics/designs.json) keeps the transcribed prescriptions.
 
-| Profile | f-numbers | Provenance | What to look for |
+| Profile | f-numbers | Provenance | Source |
 | --- | --- | --- | --- |
-| Apodized / Smooth Trans Focus | 2.8, 4, 8 | Generic graded pupil, inspired by the Minolta 135 mm STF | The edge of a defocused highlight fades gradually while a focused point stays sharp. [STF principle](https://www.sony.com/electronics/support/articles/00347982) |
-| Trioplan / Soap Bubble | 2.8, 4, 8 | Artistic approximation | Bright outer rim around a filled disc, strongest in the background wide open. [Meyer-Optik Trioplan](https://www.meyer-optik-goerlitz.com/en/stories-friends/tips/trioplan-100-f2.8-ii-how-the-soap-bubble-bokeh-is-created) |
-| Classic Petzval | 2.2, 4, 8 | Artistic approximation | Field curvature and tangentially elongated edge highlights create a swirl around the image centre. [Petzval effect](https://www.lomography.com/school/what-is-the-petzval-effect-fa-redda2e5) |
-| Ultra-fast Vintage | 1, 2, 4 | Artistic approximation | Strong cat-eye clipping, off-axis falloff, coma and residual colour at f/1. [Leica lens families](https://leica-camera.com/en-US/photography/understanding-leica-lenses) |
-| Soft Focus Portrait | 2.8, 4, 8 | Artistic approximation | A focused point retains a sharp core inside a broad halo. Use **Entire image**, set **Background / foreground** to **0**, and start at f/2.8. [Canon EF 135 mm Soft Focus](https://global.canon/en/c-museum/product/ef268.html) |
-| Modern APO / Neutral | 1.4, 2.8, 8 | Generic idealized corrected pupil | Sharp focus, neutral circular defocus and coincident RGB responses. A reference for comparing the other looks. [Zeiss Otus](https://www.zeiss.com/photonics-and-optics/en/photography/products/lenses-for-slr-cameras/otus-lenses.html) |
-| Anamorphic Cinema | 2, 4, 8 | Generic 2× pupil | Vertical ovals keep their orientation across a desqueezed image. This profile models anisotropic blur. Horizontal flare and image desqueeze are outside its scope. [Cooke on anamorphic lenses](https://cookeoptics.com/news-and-events/an-introduction-to-anamorphic-lenses/) |
-| Catadioptric / Mirror Lens | 8 (fixed) | Generic annular pupil | A central obstruction produces a hollow ring. The model uses a 52% obstruction by diameter and samples focus at 6 and 20 m. [Nikon Reflex 500 mm](https://imaging.nikon.com/imaging/information/story/0013/index.html) |
-| Classic Sonnar | 2, 4, 8 | Artistic approximation | Moderate spherical undercorrection softens the background rim, with mild off-axis coma. [Zeiss on Sonnar](https://lenspire.zeiss.com/photo/en/article/distagon-sonnar-tessar) |
-| Classic Tessar | 5.5, 8, 11 | Patent-derived simulation | Four elements from Paul Rudolph’s 1903 example, scaled to 75 mm. The actual field response follows the refracting surfaces and assumed clear apertures. [US 721,240, numerical example](https://patents.google.com/patent/US721240A/en) |
+| Zeiss Tessar 75 mm (1902) | 5.5, 8, 11 | Patent-derived: Paul Rudolph's numerical example, four elements, scaled to 75 mm | [US 721,240](https://patents.google.com/patent/US721240A/en) |
+| Zeiss Sonnar 5 cm f/1.5 (1932) | 1.5 to 8 (6 nodes) | Patent-derived: Ludwig Bertele's f/1.5 example (f=100, seven lenses in three groups), traced to 96.96 and scaled to 50 mm | [US 1,975,678](https://patents.google.com/patent/US1975678) |
+| Nikkor-N 5 cm f/1.1 (1956) | 1.1 to 8 (6 nodes) | Patent-derived: Saburo Murakami's F/1.1 example (nine elements in six components, 46°), scaled to 50 mm. Nikon names him as the designer and dates the application to 1957. | [US 2,828,671](https://patents.google.com/patent/US2828671A) · [Nikon, Thousand and One Nights No. 7](https://imaging.nikon.com/imaging/information/story/0007/index.html) |
+| Minolta Varisoft Rokkor 85 mm f/2.8 (1978) | 2.8 to 11 (5 nodes) | Patent-derived: embodiment 3 (six elements in five groups, as the production lens) in the patent's soft-focus state, air space dB0 = 8.19 | [US 4,124,276](https://patents.google.com/patent/US4124276A/en) |
+| Olympus Zuiko Reflex 500 mm f/8 (1983) | 8 (fixed) | Patent-derived: Toru Fujii's catadioptric embodiment 1 (f=100, F/8, five elements), scaled to 500 mm. The patent names no product; the match is by focal length, speed and element count ([lens-db](https://lens-db.com/olympus-zuiko-500mm-f8-reflex-1983)). | [US 4,188,091](https://patents.google.com/patent/US4188091) |
+| Minolta STF 135 mm f/2.8 [T4.5] (1999) | 2.8, 4, 5.6, 8 | Idealized pupil with a Gaussian apodization filter fitted to the published f/2.8 and T4.5: 38.7% transmission wide open. No prescription is public. | [Minolta STF 135 mm](https://en.wikipedia.org/wiki/Minolta_STF_135mm_f/2.8_T4.5) |
+| Zeiss Otus 1.4/55 (2013) | 1.4 to 8 (5 nodes) | Idealized, fully corrected pupil. No Otus prescription is public; this models the correction the lens is known for. | [Zeiss Otus 1.4/55](https://www.zeiss.com/consumer-products/int/photography/otus/otus-1455.html) |
+| Petzval portrait look (artistic) | 2.2, 4, 8 | Original look model of field curvature and swirl | [Petzval effect](https://www.lomography.com/school/what-is-the-petzval-effect-fa-redda2e5) |
+| Trioplan soap-bubble look (artistic) | 2.8, 4, 8 | Original look model of a bright-rimmed disc | [Meyer-Optik Trioplan](https://www.meyer-optik-goerlitz.com/en/stories-friends/tips/trioplan-100-f2.8-ii-how-the-soap-bubble-bokeh-is-created) |
+| Anamorphic 2x look (artistic) | 2, 4, 8 | Original 2:1 pupil model | [Cooke on anamorphic lenses](https://cookeoptics.com/news-and-events/an-introduction-to-anamorphic-lenses/) |
 
-![Comparison of ten optical profiles on point highlights](images/lens-basis.png)
+A patent example is the designer's published version of the lens. The production lens may differ in glass, spacing or coatings. No laboratory measurements of production lenses are included.
 
-Each row shows the same synthetic highlight rendered with the Windows lens shader on an RX 6700 XT. The columns sample an on-axis background point, an off-axis background point and an on-axis point at the focus distance. Each lens is wide open with neutral pupil shading. The background radius is scaled per row to compare shapes. The focus column has its own display gain. Brightness in this chart is unsuitable for comparing exposure or T-stops.
+![Comparison of optical profiles on point highlights](images/lens-basis.png)
 
-**Existing edits.** Tronnier double Gauss, Litten-Aklin-Altman triplet and symmetric crown singlet remain available when an existing edit references their IDs. New edits list the ten profiles above and any user imports. Earlier procedural edits retain their saved aperture settings in Custom Lens. Historical prescription references include the [Tronnier patent](https://patents.google.com/patent/US2673491A/en) and the [triplet patent](https://patents.google.com/patent/US2503751A/en).
+The chart shows the profiles shipped before the real lenses and has not been redrawn yet. Each row shows the same synthetic highlight rendered with the Windows lens shader on an RX 6700 XT. The columns sample an on-axis background point, an off-axis background point and an on-axis point at the focus distance.
+
+**Existing edits.** Edits that use an earlier profile keep it: Apodized / Smooth Trans Focus, Trioplan / Soap Bubble, Classic Petzval, Ultra-fast Vintage, Soft Focus Portrait, Modern APO / Neutral, Anamorphic Cinema, Catadioptric / Mirror Lens, Classic Sonnar, Classic Tessar, Tronnier double Gauss, Litten-Aklin-Altman triplet and symmetric crown singlet. They are no longer offered for new edits. Earlier procedural edits retain their saved aperture settings in Custom Lens. Historical prescription references include the [Tronnier patent](https://patents.google.com/patent/US2673491A/en) and the [triplet patent](https://patents.google.com/patent/US2503751A/en).
 
 ## Generation
 
@@ -52,9 +54,19 @@ Run `python tools/optics/generate.py` from the repository root. Add `--check` to
 
 Surface rows are [signed spherical radius, axial distance to the next vertex, refractive index after the surface, Abbe number, clear semi-diameter in mm]. The design scale multiplies the first two columns. Zero radius denotes a plane. The designated stop has a clear opening set by the paraxial entrance pupil at each f-number. Rays are aimed using paraxial transport, then traced in 3D with spherical or plane intersections, Snell refraction and rejection at stops and clear apertures. Image focus is set paraxially for each nominal object distance. The chief green ray supplies a shared origin across wavelengths. The remaining angular and chromatic spread preserves geometric coma, astigmatism, spherical aberration, field curvature, pupil clipping and chromatic displacement to the accuracy of the prescription. Transmitted rays sample the exit bundle implicitly. The format does not store a separate surveyed exit-pupil contour.
 
-Classic Tessar uses three field radii, five signed defocus values, three apertures, two focus distances (1.5 and 4 m) and the F/d/C wavelengths. Each node traces 64 equal-area pupil samples. The reconstructed effective focal length is 74.4388 mm on the 75 mm scale (0.75% difference). The stop location, radii, spacings and D/F indices come from the numerical patent example. Clear diameters and field coverage are assumptions. The two-term Cauchy model approximates the d-line index with the published D-line index.
+The traced lenses use the F, d and C wavelengths and 64 equal-area pupil samples per node. The Tessar keeps its original sampling: three field radii, five signed defocus values and focus at 1.5 and 4 m. Its reconstructed focal length is 74.4388 mm on the 75 mm scale (0.75% difference). The lenses added later use seven field radii (0, 0.25, 0.5, 0.65, 0.8, 0.9, 1), nine signed defocus values and three focus distances from the lens's close focus. Their reconstructed focal lengths match the patents: Sonnar 96.96 (scaled to 50 mm), Nikkor 99.85, Varisoft 100.00 in the normal state and Zuiko Reflex 99.98, each on the patent's f=100 scale.
 
-The other nine profiles use [original geometric pupil models](../tools/optics/basis.py), evaluated offline with 96 samples per node, the same field and defocus axes and 460, 550 and 630 nm. A thin-lens defocus displacement combines with profile-specific pupil weighting, obstruction, directional stretch or geometric aberration terms. Their focal lengths, strengths and assumed transmission describe the FLX look. These models do not supply measured exit-pupil geometry, diffraction, coating flare, depth occlusion or commercial lens calibration.
+Several steps keep the traced lenses close to the real ones:
+
+- **Real ray aiming.** Each pupil sample is aimed so that it crosses the stop at its intended point, solved by Newton iteration on the real ray. Paraxial aiming misses the stop in fast wide lenses, and the stop would then clip a stopped-down bundle that the real lens passes.
+- **Clear diameters.** Patents rarely give element diameters. Where they are missing, each surface is made just large enough for the whole widest-aperture bundle out to a stated fraction of the field, and for the whole f/8 bundle and the chief ray to the corner. The fraction is 35% for the Nikkor, 45% for the Sonnar, 60% for the Varisoft and 100% for the Zuiko Reflex. Beyond that fraction the rims cut the bundle, which gives the cat's-eye highlights and wide-open falloff. The resulting diameters are stored in each profile as `clearSemiDiametersMm`.
+- **Focus.** The image plane sits where the on-axis green core is sharpest wide open, as a photographer focuses. With spherical aberration this lies short of the paraxial focus, so stopping down shifts focus as on the real lens.
+- **Mirrors.** Mirror surfaces reflect and reverse the direction of travel. Indices change sign after a reflection, and gaps are negative while light runs back towards the object. The Zuiko Reflex's central obstruction equals the secondary-mirror element and the hole in the primary equals the rear bundle.
+- **Stop positions.** Where the patent marks the stop only by the gap it sits in, it is placed midway. This applies to the Sonnar, Nikkor and Varisoft.
+
+The [generator](../tools/optics/generate.py) also accepts even aspheres (conic and polynomial terms) and an apodizing transmission at the stop, for future prescriptions.
+
+The STF, Otus and the three look models use [pupil models](../tools/optics/basis.py) evaluated offline with 96 samples per node at 460, 550 and 630 nm. A thin-lens defocus displacement combines with profile-specific pupil weighting, obstruction, directional stretch or geometric aberration terms. These models do not supply measured exit-pupil geometry, diffraction, coating flare, depth occlusion or commercial lens calibration.
 
 ## File format and import
 
@@ -64,6 +76,7 @@ A `.flxpsf` file is one UTF-8 JSON object. Import from the Lens panel. The progr
 | --- | --- |
 | `format`, `version` | `flx-psf-atlas`, integer 1 |
 | `name`, `category`, `source`, `attribution`, `license`, `assumptions` | Required strings. Category is one of `measured`, `patent-simulation`, `generic-design`, `artistic`. For measured data, include calibration method, units, sampling, capture conditions and permission in the source metadata. Categories on user files are supplier declarations. |
+| `description` | Optional string, shown under the profile menu. Built-in profiles give the year the lens was released and what it is known for. |
 | `fieldDegrees`, `focalLengthMm`, `supportMm` | Positive half-diagonal angle in degrees (<90), effective focal length in mm, maximum sensor-plane offset in mm. Generated files additionally embed the optical design. |
 | `focusM`, `aperture`, `field`, `signedDefocus`, `wavelengthNm` | Increasing finite axes in this order; 1–16 nodes each. Focus distance in metres, f-number, normalized field radius [0,1], signed defocus [−1,1], wavelength in nm. For an object at the focus distance D, object vergence is (1+s)/D. A singleton represents a fixed calibration. Values outside measured coverage clamp to the nearest node. |
 | `relativeIllumination` | Optional. Vignetting at the focus plane relative to the axis, one value in (0,1] per field node, nested `[focus][aperture][field]`. It includes natural and mechanical vignetting and replaces the built-in estimate. FLX interpolates it like the other axes. Measured corner falloff in EV converts as 2^EV. |
@@ -87,7 +100,7 @@ With a finite 3×3 point source, Anamorphic Cinema produced vertical-to-horizont
 
 ## Extending the lens simulation
 
-1. **Start with the optical source.** Record the design or calibration, revision or patent example, dimensions, wavelengths, focus distances and rights to the data. Use the category and metadata fields in the [format contract](#file-format-and-import). The patent source for Classic Tessar is linked under [shipped profiles](#shipped-profiles). Lensfun correction coefficients alone cannot establish a bokeh PSF.
+1. **Start with the optical source.** Record the design or calibration, revision or patent example, dimensions, wavelengths, focus distances and rights to the data. Use the category and metadata fields in the [format contract](#file-format-and-import). The patent sources for the traced lenses are linked under [shipped profiles](#shipped-profiles). Lensfun correction coefficients alone cannot establish a bokeh PSF.
 2. **Generate an atlas offline.** For a spherical prescription, use the surface conventions in [Generation](#generation) and [designs.json](../tools/optics/designs.json). To try your own design outside the built-in set, run `python tools/optics/generate.py --designs my-designs.json --output my-atlases`. For calibrated raster kernels, run `python tools/optics/pack_raster.py my-kernels.json my-lens.flxpsf`. The [packer](../tools/optics/pack_raster.py) defines the input grid, pixel pitch and shared channel origin. For a single lens, import the resulting file directly from the Lens panel.
 3. **Ship a built-in profile.** Add the prescription to the design catalog, an original pupil model to the family generator, or a reproducible calibrated atlas. Register the resulting file in [the Windows resource list](../windows/CMakeLists.txt). Check known focal or back-focal lengths where available. For measured profiles, compare the reconstructed spot size and centroid against calibration kernels at several field positions and defocus settings.
 4. **Change runtime behaviour.** [PsfAtlas.cpp](../windows/engine/PsfAtlas.cpp) reads the atlas and interpolates its CPU-side axes. [FilmRenderer.cpp](../windows/engine/FilmRenderer.cpp) schedules the [linear highlight pass](../windows/engine/shaders/lens_highlights.comp) before the [GPU bokeh pass](../windows/engine/shaders/lens_bokeh.comp). Keep full-frame coordinates and the tile overlap consistent when changing the sampling footprint.
@@ -95,7 +108,7 @@ With a finite 3×3 point source, Anamorphic Cinema produced vertical-to-horizont
 
 ## Source and redistribution audit
 
-Reviewed 3–4 December 2026. A repository's software license and upstream rights in prescriptions, measurements, images and weights were evaluated separately. For this feature the redistributed files are FLX-authored code, independently transcribed numerical parameters and newly simulated PSFs. FLX's GPL-3.0 license covers this contribution. No third-party PDF, illustration, source implementation, catalog or model weights were imported. The Rudolph, Tronnier and Litten-Aklin-Altman patents are historical numerical references. The manufacturer pages linked above describe optical behaviour. Their images, plots and advertising text are excluded from the package. The reuse decision covers these design facts and the new computation; public availability by itself supplies no blanket license for content. [US Copyright Office on facts and expression](https://www.copyright.gov/help/faq/faq-protect.html) · [USPTO website terms](https://www.uspto.gov/terms-use-uspto-websites)
+Reviewed 3–5 December 2026. The real-lens prescriptions (Sonnar, Nikkor, Varisoft, Zuiko Reflex) were transcribed on 5 December 2026 from the patent scans served by Google Patents and checked by tracing their focal lengths. A repository's software license and upstream rights in prescriptions, measurements, images and weights were evaluated separately. For this feature the redistributed files are FLX-authored code, independently transcribed numerical parameters and newly simulated PSFs. FLX's GPL-3.0 license covers this contribution. No third-party PDF, illustration, source implementation, catalog or model weights were imported. The Rudolph, Tronnier and Litten-Aklin-Altman patents are historical numerical references. The manufacturer pages linked above describe optical behaviour. Their images, plots and advertising text are excluded from the package. The reuse decision covers these design facts and the new computation; public availability by itself supplies no blanket license for content. [US Copyright Office on facts and expression](https://www.copyright.gov/help/faq/faq-protect.html) · [USPTO website terms](https://www.uspto.gov/terms-use-uspto-websites)
 
 | Project at audited revision | Software | Data and use |
 | --- | --- | --- |
