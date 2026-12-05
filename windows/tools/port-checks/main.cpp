@@ -270,8 +270,9 @@ void instantChecks(PackLibrary &packs)
             const double clip = lensClipLuminance(2.8, 1.0 / 80, 800);
             const BuiltSetup physicalScale = builder.build(exposed, 0, 3000, 2400);
             const float x = physicalScale.setup.lensDiffraction.spikes[0].w + 1;
-            check(std::abs(clip - 94.08) < 0.1 && std::abs(x - lensLampLuminance / clip) < 1,
-                  "diffraction stars from the exposure carry a typical lamp's light: x" + std::to_string(x));
+            check(std::abs(clip - 94.08) < 0.1 && std::abs(x - lensLampLuminance / clip) < 1 &&
+                      physicalScale.setup.lensDiffraction.star.x == 2,
+                  "diffraction stars from the exposure: per lamp, at most a typical lamp's light: x" + std::to_string(x));
         }
         night.lens.wholeImage = false;
         const BuiltSetup bokehOnly = builder.build(night, 0, 3000, 2400);

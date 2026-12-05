@@ -16,7 +16,7 @@ layout(std140, binding=2) uniform Diffraction {
     vec4 params, channel, frame, counts;
     vec4 rings[12];
     vec4 spikes[34];
-    vec4 star; // x: extra light on, y: the frame's peak luminance
+    vec4 star; // x: 0 none, 1 uniform extra, 2 per lamp (lens_starscale.comp); y: peak luminance
 } u;
 layout(std140, binding=3) uniform Optics {
     vec4 frame, focus, mask, aperture, profile, field, light, effects, shading, character;
@@ -51,5 +51,8 @@ void main() {
     float blur = defocus(pixel) * o.aperture.x;
     core *= 1.0 - smoothstep(0.0, max(2.0, 2.44 * u.params.x), blur);
     vec3 highlight = mix(vec3(y), colour, o.light.w) * exp2(o.light.x);
-    imageStore(dst, p, vec4(max(highlight * (core * u.spikes[0].w), vec3(0)), 1.0));
+    // Per lamp, lens_starscale.comp sets the extra from the core's size; it
+    // reads the core's coverage in alpha.
+    float extra = u.star.x > 1.5 ? 1.0 : u.spikes[0].w;
+    imageStore(dst, p, vec4(max(highlight * (core * extra), vec3(0)), core));
 }

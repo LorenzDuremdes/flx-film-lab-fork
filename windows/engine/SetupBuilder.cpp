@@ -179,7 +179,11 @@ void fillLensDiffraction(RenderSetup &s, const LensSimulation &l, const PsfSlice
         // centre, as the iris does, and draw it from every point. Beyond,
         // they stand for light the raw clipped: the extra is drawn from the
         // boosted highlights only and adds light.
-        const double physical = std::min(starScale, 1.0);
+        // With the exposure known the lamps' light is set per lamp in the
+        // shader, so only the slider sets the iris's part; starScale is then
+        // the upper bound, a lamp of lensLampLuminance.
+        const bool perLamp = !l.physicalStars && lensClipLuminance(l.photoFNumber, l.photoShutter, l.photoIso) > 0;
+        const double physical = perLamp ? std::min(stars, 1.0) : std::min(starScale, 1.0);
         const double extra = starScale / std::max(physical, 1e-9) - 1;
         double spikes = 0;
         for (int i = 0; i < bands; ++i) {
@@ -199,7 +203,14 @@ void fillLensDiffraction(RenderSetup &s, const LensSimulation &l, const PsfSlice
     // The extra light beyond the iris stands for a lamp the raw clipped, so
     // it comes from the clipped cores only, found at full resolution: the
     // pixels near the frame's peak, not the glow around them.
-    b.star = {bands > 0 && starScale > 1 ? 1.0f : 0.0f, float(l.scene ? std::exp2(l.scene->peakEV) : 1.0), 0, 0};
+    // With the exposure known, each lamp's light comes from the size of its
+    // clipped area (lens_starscale.comp), up to lensLampLuminance.
+    const bool exposureKnown = !l.physicalStars && lensClipLuminance(l.photoFNumber, l.photoShutter, l.photoIso) > 0;
+    const float physicalPart = float(exposureKnown ? std::min(stars, 1.0) : std::min(starScale, 1.0));
+    b.star = {bands > 0 && starScale > 1 ? (exposureKnown ? 2.0f : 1.0f) : 0.0f,
+              float(l.scene ? std::exp2(l.scene->peakEV) : 1.0),
+              float(stars * std::exp2(-l.boostEV()) / std::max(physicalPart, 1e-6f)),
+              float(lensLampCore * diagonalPx / 2)};
     s.lensDiffractionActive = true;
     s.lensDiffractionReach = float(reach + 64);
 }

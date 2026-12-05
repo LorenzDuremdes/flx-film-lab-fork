@@ -642,7 +642,7 @@ void Inspector::buildLens()
                         const auto &r = resolved->lens;
                         const double clip = lensClipLuminance(r.photoFNumber, r.photoShutter, r.photoIso);
                         if (clip > 0)
-                            help += QStringLiteral(" This photograph clips at %1 cd/m2, so a typical lamp lay %2 stops above it.")
+                            help += QStringLiteral(" This photograph clips at %1 cd/m2, so a lamp of 50,000 cd/m2, the upper bound, lay %2 stops above it.")
                                         .arg(clip, 0, 'g', 3).arg(std::log2(lensLampLuminance / clip), 0, 'f', 1);
                     }
                 }

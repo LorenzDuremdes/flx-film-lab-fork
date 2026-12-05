@@ -561,13 +561,32 @@ void FilmRenderer::load(const RenderSetup &s)
                 pass("lens_starsource", {input(0, original), B::imageStore(1, kCompute, extra[0], 0),
                                          B::uniformBuffer(2, kCompute, uniform(diffraction)),
                                          B::uniformBuffer(3, kCompute, uniform(lens))});
-                for (int i = 1; i < 8; ++i) {
-                    const QSize prev = extra[i - 1]->pixelSize();
-                    m_passSize = QSize((prev.width() + 1) / 2, (prev.height() + 1) / 2);
-                    extra[i] = texture(QRhiTexture::RGBA32F, m_passSize, true);
-                    pass("lens_reduce", {input(0, extra[i - 1]), B::imageStore(1, kCompute, extra[i], 0)});
+                auto reduce = [&](QRhiTexture **chain) {
+                    for (int i = 1; i < 8; ++i) {
+                        const QSize prev = chain[i - 1]->pixelSize();
+                        m_passSize = QSize((prev.width() + 1) / 2, (prev.height() + 1) / 2);
+                        chain[i] = texture(QRhiTexture::RGBA32F, m_passSize, true);
+                        pass("lens_reduce", {input(0, chain[i - 1]), B::imageStore(1, kCompute, chain[i], 0)});
+                    }
+                    m_passSize = m_size;
+                };
+                reduce(extra);
+                if (diffraction.star.x > 1.5f) {
+                    // Each lamp's light from the size of its clipped area.
+                    QRhiTexture *scaled[8] = {texture(QRhiTexture::RGBA32F, m_size, true)};
+                    pass("lens_starscale", {B::sampledTexture(0, kCompute, extra[0], m_linear),
+                                            B::imageStore(1, kCompute, scaled[0], 0),
+                                            B::uniformBuffer(2, kCompute, uniform(diffraction)),
+                                            B::sampledTexture(3, kCompute, extra[1], m_linear),
+                                            B::sampledTexture(4, kCompute, extra[2], m_linear),
+                                            B::sampledTexture(5, kCompute, extra[3], m_linear),
+                                            B::sampledTexture(6, kCompute, extra[4], m_linear),
+                                            B::sampledTexture(7, kCompute, extra[5], m_linear),
+                                            B::sampledTexture(8, kCompute, extra[6], m_linear),
+                                            B::sampledTexture(9, kCompute, extra[7], m_linear)});
+                    reduce(scaled);
+                    for (int i = 0; i < 8; ++i) extra[i] = scaled[i];
                 }
-                m_passSize = m_size;
             }
             QRhiTexture *diffracted = texture(QRhiTexture::RGBA32F, m_size, true);
             pass("lens_diffraction", {B::sampledTexture(0, kCompute, source, m_linear),
