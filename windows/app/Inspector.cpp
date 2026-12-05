@@ -829,8 +829,8 @@ QString Inspector::lensNote(double LensSimulation::*member, const PsfInfo &profi
         const double shortSide = std::min(frameLong, frameShort) * formatDiagonal / std::hypot(frameLong, frameShort);
         // rough bands in line pairs per picture height (README, Sharpness of the lens in focus)
         const double perHeight = nu * shortSide;
-        const QString verdict = perHeight < 300 ? QStringLiteral("soft") : perHeight < 700 ? QStringLiteral("moderately sharp")
-                              : perHeight < 1200 ? QStringLiteral("sharp") : QStringLiteral("very sharp");
+        const QString verdict = perHeight < 500 ? QStringLiteral("soft") : perHeight < 1000 ? QStringLiteral("moderately sharp")
+                              : perHeight < 1500 ? QStringLiteral("sharp") : QStringLiteral("very sharp");
         QString text = QStringLiteral("Sharpness in focus (centre, f/%1%2): %3. MTF50 at %4 lp/mm, %5 line pairs per "
                                       "picture height.")
                            .arg(num(l.apertureF, 3))

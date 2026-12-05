@@ -97,11 +97,12 @@ The focus area is meant to be sharp, and how sharp is the lens's own character: 
 
 | Line pairs per picture height | lp/mm on 35 mm | Looks |
 | --- | --- | --- |
-| under 300 | under 12 | soft: a glow or haze over fine detail, as with soft-focus lenses |
-| 300 – 700 | 12 – 30 | moderately sharp: fine for portraits and prints up to A4, soft at 100% |
-| 700 – 1,200 | 30 – 50 | sharp: crisp detail in a large print |
-| over 1,200 | over 50 | very sharp: detail holds at 100% on a 24 MP file |
+| under 500 | under 21 | soft: visibly unsharp on a 4K screen or an A4 print; soft-focus and look lenses wide open |
+| 500 – 1,000 | 21 – 42 | moderately sharp: good on screen and in small prints, just short of crisp in A4 at reading distance |
+| 1,000 – 1,500 | 42 – 63 | sharp: a 4K screen (2,160 px high, at most 1,080 line pairs) or an A4 print seen at 25 cm (the eye resolves about 5 lp/mm) shows no difference |
+| over 1,500 | over 63 | very sharp: the difference shows only in large prints or when zooming in |
 
+For comparison, a good modern lens reaches about 60–90 lp/mm at the centre at f/5.6 on 35 mm; old lenses wide open are often well below.
 These bands are a rule of thumb, not a standard.
 
 **What it depends on.**
