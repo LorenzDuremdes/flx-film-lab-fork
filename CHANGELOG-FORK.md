@@ -1,6 +1,10 @@
 # Windows DNG fork changelog
 
-## Windows Stills lens simulation test build (unreleased)
+## 2.2.0.3 (2026-12-05)
+
+The first release of the Windows DNG fork, built on FLX Film Lab 2.2.0. It installs as **FLX Film Lab DNG** and contains this entry and the earlier fork entries below: PureRAW 6 DNG import, tiled export with GPU recovery, and the lens simulation.
+
+### Lens
 
 - **Profile aperture** starts at the photograph's f-number from its metadata, rounded to the nearest third stop. Without one it opens at the widest aperture of the lens the profile represents. Profile aperture moves in third stops (2.8, 3.2, 3.5, 4 ...) and reaches as far as lenses for the format usually stop down: f/16 on small formats, f/22 on 35 mm, f/32 on medium format and f/64 on 4x5 and larger. Every stop is equally wide on the slider, and the arrow keys move a third of a stop (Shift: a full stop). Beyond the profile's sampled f-numbers, the blur keeps the shape of the largest one and shrinks as 1/N.
 - **Lens format** follows the film format under Film & Paper by default (35 mm, 120 as 6x9, or an instant film's frame). You can choose a format from 110 up to 8x10 inch, or the profile's own design format. The lens is scaled so the picture keeps its framing, so at the same f-number a larger format blurs more.
@@ -12,11 +16,11 @@
 - The **Lens Simulation** panel is now called **Lens**: **Enable lens**, **Apply lens to**. The word simulation no longer appears in the app.
 - **The lens in the export comment.** Exported pictures name the lens next to the film and paper, by its name alone: "lens: Soft Focus Portrait", or the Custom Lens preset. Switch it off under Settings, Comment in Exported Files, Lens.
 
-## Windows Stills highlight boost (unreleased)
+### Highlight boost
 
-- **Highlight boost** is now one percentage slider, on at 100% for new lens edits. It adapts to each picture: the threshold follows the brightest 0.1% of the frame, only light at least two stops above the median is lifted, and the lift depends on how far those highlights stand above the median. At 100% the highlights are lifted to about three stops above the median, which matches DxO Analog Efex's Boost Highlights at 100% once the film and print contrast is taken into account. **Highlight boost follows film and paper** (off by default) scales that lift by how contrasty the chosen film, paper and Contrast print compared with Portra 400 on Endura at the reference grade, so bokeh highlights stand out about equally on every stock. The EV, threshold, knee and saturation controls move under **Advanced highlight controls**. Lens presets keep your highlight boost. Existing edits open in advanced mode and render as before.
+- **Highlight boost** is now one percentage slider, on at 100% for new lens edits. It adapts to each picture: the threshold follows the brightest 0.1% of the frame, only light at least two stops above the median is lifted, and the lift depends on how far those highlights stand above the median. At 100% the highlights are lifted to about three stops above the median, which matches DxO Analog Efex's Boost Highlights at 100% once the film and print contrast is taken into account. **Highlight boost follows film and paper** (off by default) scales that lift by how contrasty the chosen film, paper and Contrast print compared with Portra 400 on Endura at the reference grade, so bokeh highlights stand out about equally on every stock. While it is on, a line under the switch shows the print contrast relative to that reference and the resulting correction in EV, for example "1.25× contrast, -0.32 EV". The EV, threshold, knee and saturation controls move under **Advanced highlight controls**. Lens presets keep your highlight boost. Existing edits open in advanced mode and render as before.
 
-## Windows Stills in-focus lens character (2026-12-05)
+### In-focus lens character
 
 - **Entire image** with an optical profile now keeps the focus mask. Sharp areas get the profile's in-focus point spread instead of being blurred, and the area outside the mask gets the chosen defocus. Custom Lens still blurs the whole frame.
 - **Background / foreground** defaults to −0.5, a background at twice the focus distance. Saved edits keep their value. Older Entire image edits with a profile and a non-zero value now show their stored mask.
