@@ -1,6 +1,8 @@
 #pragma once
 
 #include "Vocabulary.h"
+#include "LensSimulation.h"
+#include "PsfAtlas.h"
 
 #include <QScrollArea>
 
@@ -57,6 +59,9 @@ private:
 
     void buildCrop();
     void buildLens();
+    // A line under a lens slider: what it does to the chosen lens now, in
+    // physical terms (empty where there is nothing to show).
+    QString lensNote(double LensSimulation::*member, const PsfInfo &profile) const;
     void buildStocks();
     void buildExposure();
     void buildGradients();

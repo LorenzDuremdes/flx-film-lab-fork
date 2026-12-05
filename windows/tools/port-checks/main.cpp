@@ -21,6 +21,7 @@
 #include "AppSettings.h"
 #include "ExportRecovery.h"
 #include "ImageLibrary.h"
+#include "Diffraction.h"
 #include "LensGuides.h"
 #include "Filters.h"
 #include "HEVCLevels.h"
@@ -232,6 +233,72 @@ void instantChecks(PackLibrary &packs)
     check(std::abs(at70.setup.pixelSizeUm - pixelSizeUm(3000, 2400, 117.5, 88.9)) < 1e-6f,
           "the pixel pitch is the 4x5 frame's: " + std::to_string(at70.setup.pixelSizeUm) + " um");
     check(at70.setup.curves.floats != at55.setup.curves.floats, "cold processing gives the setup its own curves");
+    {
+        // Halation spreads a clipped lamp's real light, about 1 / (pi c) of
+        // each clipped pixel, read from the camera lens's halo; none without
+        // the picture measured.
+        Recipe lamps = r;
+        lamps.halationEnabled = true;
+        const BuiltSetup unmeasured = builder.build(lamps, 0, 3000, 2400);
+        lamps.lens.scene = LensSceneLight{0, -6, {0.02, 0.02, 0.02}, 1.5};
+        const BuiltSetup measured = builder.build(lamps, 0, 3000, 2400);
+        lamps.lens.photoFNumber = 8;
+        lamps.lens.photoWidestAperture = 1.8;
+        const BuiltSetup stopped = builder.build(lamps, 0, 3000, 2400);
+        const float g = measured.setup.halation.lampGain;
+        check(unmeasured.setup.halation.lampGain == 0 && std::abs(g - 1 / (3.14159265f * float(lensHaloC))) < 0.1f &&
+                  std::abs(measured.setup.halation.lampPeak - std::exp2(1.5f)) < 1e-4f &&
+                  stopped.setup.halation.lampGain > 5 && stopped.setup.halation.lampGain < 200,
+              "halation draws a clipped lamp's light from the camera lens's halo: x" + std::to_string(g) + ", f/8 x" +
+                  std::to_string(stopped.setup.halation.lampGain));
+    }
+    {
+        // Diffraction stars follow the picture: at 100% a lamp's spikes are
+        // lifted far beyond the physical iris, from the highlights only; with
+        // Physical diffraction stars 100% is the iris itself.
+        Recipe night = r;
+        night.lens.enabled = true;
+        night.lens.wholeImage = true; // stars come with Entire image
+        night.lens.profileId = "builtin:1978-minolta-varisoft-85";
+        night.lens.apertureF = 11;
+        night.lens.focusMetres = 2;
+        night.lens.scene = LensSceneLight{0, -6, {0.02, 0.02, 0.02}};
+        const BuiltSetup adaptive = builder.build(night, 0, 3000, 2400);
+        night.lens.physicalStars = true;
+        const BuiltSetup physical = builder.build(night, 0, 3000, 2400);
+        night.lens.physicalStars = false;
+        night.lens.starGain = 200;
+        const BuiltSetup longer = builder.build(night, 0, 3000, 2400);
+        const auto &a = adaptive.setup.lensDiffraction, &p = physical.setup.lensDiffraction;
+        check(adaptive.setup.lensDiffractionActive && a.counts.y > 0 && a.spikes[0].w > 100 && p.spikes[0].w == 0 &&
+                  a.star.x == 1 && p.star.x == 0 &&
+                  a.spikes[0].y == p.spikes[0].y && longer.setup.lensDiffraction.spikes[0].w > a.spikes[0].w * 2,
+              "adaptive diffraction stars add highlight light beyond the physical iris: x" +
+                  std::to_string(a.spikes[0].w + 1));
+        {
+            // With the exposure in the metadata, 100% carries a typical
+            // lamp's real light: f/2.8, 1/80 s, ISO 800 clips at about 94
+            // cd/m^2, so the lamp lay about 530x above it.
+            Recipe exposed = night;
+            exposed.lens.starGain = 100;
+            exposed.lens.advancedHighlights = true;
+            exposed.lens.boost = 0;
+            exposed.lens.photoFNumber = 2.8;
+            exposed.lens.photoShutter = 1.0 / 80;
+            exposed.lens.photoIso = 800;
+            const double clip = lensClipLuminance(2.8, 1.0 / 80, 800);
+            const BuiltSetup physicalScale = builder.build(exposed, 0, 3000, 2400);
+            const float x = physicalScale.setup.lensDiffraction.spikes[0].w + 1;
+            check(std::abs(clip - 94.08) < 0.1 && std::abs(x - lensLampLuminance / clip) < 1 &&
+                      physicalScale.setup.lensDiffraction.star.x == 2,
+                  "diffraction stars from the exposure: per lamp, at most a typical lamp's light: x" + std::to_string(x));
+        }
+        night.lens.wholeImage = false;
+        const BuiltSetup bokehOnly = builder.build(night, 0, 3000, 2400);
+        check(!bokehOnly.setup.lensDiffractionActive && !bokehOnly.setup.lensCharacterActive &&
+                  bokehOnly.setup.lens.shading.x == 0 && bokehOnly.setup.lens.aperture.x > 0,
+              "Bokeh only applies the blur alone and leaves the sharp area as it was");
+    }
     {
         // The print contrast a Highlight boost that follows the print reads.
         Recipe portraEndura;
@@ -1129,7 +1196,7 @@ int main(int argc, char **argv)
             QTemporaryDir opticsDir;
             check(opticsDir.isValid(), "temporary profile library");
             psf::setUserDirectory(opticsDir.filePath("profiles"));
-            const QString example = ":/lens-profiles/02-soap-bubble.flxpsf";
+            const QString example = ":/legacy-lens-profiles/02-soap-bubble.flxpsf";
             const QString imported = psf::importFile(example);
             check(imported.size()==64 && psf::importFile(example)==imported, "idempotent immutable profile import");
             auto external = psf::slice(imported, 4, 2);
@@ -1148,9 +1215,69 @@ int main(int argc, char **argv)
             check(profiles.size() == 11, "ten current profiles plus the imported test profile");
             check(psf::catalog("builtin:tronnier-50").size() == 12 && psf::slice("builtin:tronnier-50",4,2),
                   "an old recipe still resolves its original lens without offering it to new pictures");
+            {
+                // The menu lists real lenses from oldest to newest, then the look models.
+                QStringList order;
+                for (const auto &entry : profiles) if (entry.id.startsWith("builtin:")) order << entry.id;
+                check(order.value(0) == "builtin:1902-zeiss-tessar-75" && order.value(6) == "builtin:2013-zeiss-otus-55" &&
+                      order.value(9) == "builtin:art-3-anamorphic", "lens menu runs from old to new");
+                auto open = psf::slice("builtin:1956-nikkor-n-50", 1.1, 1), stopped = psf::slice("builtin:1956-nikkor-n-50", 8, 1);
+                check(open && stopped && open->cornerEV < stopped->cornerEV - 0.8,
+                      "the traced f/1.1 lens vignettes far more wide open than stopped down");
+                auto ring = psf::slice("builtin:1983-olympus-reflex-500", 8, 10);
+                check(ring && ring->taps == 128, "the traced mirror lens loads with 128 rays per node");
+                // Distortion and lateral colour come from the traced chief rays.
+                auto nikkor = psf::slice("builtin:1956-nikkor-n-50", 1.1, 1);
+                auto sonnar = psf::slice("builtin:1932-zeiss-sonnar-50", 1.5, 1);
+                check(nikkor && nikkor->character.distortion.size() == nikkor->character.field.size() &&
+                      nikkor->character.distortion.back() < -0.03f, "the f/1.1 lens shows barrel distortion");
+                check(sonnar && sonnar->character.distortion.back() > 0.01f && sonnar->character.veilingGlare > 0.03 &&
+                      sonnar->character.hasCast(), "the uncoated Sonnar shows pincushion, glare and a cast");
+                {
+                    // The Varisoft's soft-focus ring: at its sharp position the
+                    // in-focus spot on axis (field 0, defocus 0) is far smaller.
+                    auto sharpRing = psf::slice("builtin:1978-minolta-varisoft-85", 2.8, 2, 0);
+                    auto softRing = psf::slice("builtin:1978-minolta-varisoft-85", 2.8, 2, 1);
+                    auto spot = [](const std::shared_ptr<const PsfSlice> &s) {
+                        const int nf = int(s->data[0].x), nd = int(s->data[0].y);
+                        const int bounds = 1 + nf + nd;
+                        int focus = 0;
+                        for (int d = 0; d < nd; ++d) if (s->data[1 + nf + d].x == 0) focus = d;
+                        return s->data[bounds + focus].x;
+                    };
+                    check(sharpRing && softRing && spot(sharpRing) < 0.5f * spot(softRing),
+                          "the Varisoft's soft-focus ring widens the in-focus spot");
+                }
+                auto otus = psf::slice("builtin:2013-zeiss-otus-55", 1.4, 1);
+                check(otus && otus->character.distortion.empty() && otus->character.veilingGlare > 0,
+                      "a lens without a prescription has glare but no warp data");
+                {
+                    // Diffraction: a round iris gives the Airy pattern (84% of the light
+                    // within 1.22 lambda N), an 8-blade iris 8 spikes; all light is kept.
+                    const auto airy = diffraction::kernel(0, 1, 0, 0, 0);
+                    double within = airy.centre, all = airy.centre;
+                    for (const auto &ring : airy.rings) { all += ring.energy; if (ring.radius < 1.25) within += ring.energy; }
+                    check(airy.directions == 0 && std::abs(all - 1) < 1e-3 && within > 0.78 && within < 0.9,
+                          "a round iris diffracts into the Airy pattern");
+                    const auto eight = diffraction::kernel(8, 0, 0, 0, 0), nine = diffraction::kernel(9, 0, 0, 0, 0);
+                    check(eight.directions == 8 && nine.directions == 18 && eight.spikeEnergy > 0.03,
+                          "a bladed iris diffracts into spikes, twice as many for an odd count");
+                    auto varisoft = psf::slice("builtin:1978-minolta-varisoft-85", 8, 2);
+                    check(varisoft && varisoft->character.hasPupil && varisoft->character.blades == 8,
+                          "the Varisoft's 8-blade iris is in its profile");
+                }
+                LensSimulation l;
+                l.enabled = true;
+                l.profileId = "builtin:1956-nikkor-n-50";
+                l.distortionGain = 200;
+                l.lensAmount = 50;
+                check(std::abs(l.characterGain(&LensSimulation::distortionGain) - 1) < 1e-9,
+                      "a characteristic's gain is scaled by Amount");
+            }
             for (const auto &entry : profiles) {
                 if (!entry.id.startsWith("builtin:")) continue;
                 check(!psf::isLegacy(entry.id), "legacy lens is absent from the starter menu");
+                check(!entry.description.isEmpty(), "every built-in lens names its release and what it is known for");
                 auto sliced = psf::slice(entry.id, 3.25, 2.1);
                 check(sliced && sliced->taps >= 64 && sliced->supportPerDiagonal > 0, "interpolated pupil atlas");
                 if (sliced) {
@@ -1181,7 +1308,7 @@ int main(int argc, char **argv)
                         check(entry.defaultPupilShading == 0, "Vignetting, not Pupil shading, carries built-in edge falloff");
                 auto stf = psf::slice("builtin:01-apodized-stf", 2.8, 1.5);
                 check(stf && stf->cornerEV > -0.15, "a uniform transmission loss is not vignetting");
-                QFile source(":/lens-profiles/06-modern-apo.flxpsf");
+                QFile source(":/legacy-lens-profiles/06-modern-apo.flxpsf");
                 check(source.open(QIODevice::ReadOnly), "profile for relative illumination");
                 QJsonObject o = QJsonDocument::fromJson(source.readAll()).object();
                 const QJsonArray curve{1.0, 0.8, 0.5};

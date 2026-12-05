@@ -26,6 +26,9 @@ struct AccumulateBlock {
     Vec4 weight;
     IVec4 reset;
 };
+struct LampsBlock {
+    Vec4 lamp;
+};
 struct HalationBlock {
     Vec4 strength;
     IVec4 renormalize;
@@ -133,6 +136,11 @@ uint64_t FilmRenderer::filmKey(const RenderSetup &s) const
     h.value(m_pitch);
     h.value(s.film);
     h.value(s.lens);
+    // the lens's distortion, lateral colour, glare and cast after the blur
+    h.value(s.lensCharacter);
+    h.value(s.lensCharacterActive);
+    h.value(s.lensDiffraction);
+    h.value(s.lensDiffractionActive);
     if (s.atlas) h.bytes(s.atlas->data.data(), s.atlas->data.size()*sizeof(Vec4));
     h.bytes(s.gradients.data(), s.gradients.size() * sizeof(Vec4));
     h.value(s.develop);
@@ -153,6 +161,9 @@ uint64_t FilmRenderer::filmKey(const RenderSetup &s) const
     h.value(a.bounces);
     h.value(a.bounceDecay);
     h.value(a.renormalize);
+    h.value(a.lampGain);
+    h.value(a.lampPeak);
+    h.value(a.lampThreshold);
     h.bytes(s.grain.tableDensityMax, sizeof s.grain.tableDensityMax);
     h.bytes(s.grain.cloudUm, sizeof s.grain.cloudUm);
     h.value(s.grain.samples);
@@ -210,7 +221,7 @@ void FilmRenderer::blur(QRhiTexture *from, QRhiTexture *to, float sigma)
 // 1b — agx model/diffusion.apply_halation_um: scatter first (core plus
 // tail), then the back-reflection's bounces (Renderer.encodeHalation).
 QRhiTexture *FilmRenderer::halation(QRhiTexture *source, QRhiTexture *destination,
-                                    QRhiTexture *scratch1, QRhiTexture *scratch2)
+                                    QRhiTexture *scratch1, QRhiTexture *scratch2, QRhiTexture *lamps)
 {
     const HalationParams &h = m_setup->halation;
     const RecipeParams &r = m_setup->recipe;
@@ -255,8 +266,11 @@ QRhiTexture *FilmRenderer::halation(QRhiTexture *source, QRhiTexture *destinatio
     // through another in a dispatch: it unbinds the read, which reads zero.
     QRhiTexture *accum = scratch1;
     QRhiTexture *blurTarget = scratch2;
+    // With the clipped lamps' light, the bounces spread that; the exposure
+    // they are added to stays the one the raw recorded.
+    QRhiTexture *spread = lamps ? lamps : current;
     for (int k = 0; k < bounces; ++k) {
-        blur(current, blurTarget, std::max(sigmaH * std::sqrt(float(k + 1)), 0.05f));
+        blur(spread, blurTarget, std::max(sigmaH * std::sqrt(float(k + 1)), 0.05f));
         const AccumulateBlock u{{decay[k], 0, 0, 0}, {k == 0 ? 1 : 0, 0, 0, 0}};
         pass("accumulate_scaled", {input(0, blurTarget), B::imageLoadStore(1, kCompute, accum, 0),
                                    B::uniformBuffer(2, kCompute, uniform(u))});
@@ -491,13 +505,14 @@ void FilmRenderer::load(const RenderSetup &s)
     QRhiBuffer *encodeU = uniform(s.encode);
 
     // A profile's vignetting runs the stage even when Blur strength is zero.
-    if (s.lens.aperture.x > 0 || s.lens.shading.x > 0) {
+    if (s.lens.aperture.x > 0 || s.lens.shading.x > 0 || s.lensCharacterActive || s.lensDiffractionActive) {
         LensBlock lens = s.lens;
         if (s.part) {
             lens.frame.z = float(s.part->boxX);
             lens.frame.w = float(s.part->boxY);
         }
         QRhiTexture *radiance = source;
+        QRhiTexture *original = source; // before the boost and the blur
         QRhiTexture *destination = m_printedMap; // free until the print stage
         // A focus mask needs the premultiplied radiance even without a boost:
         // it keeps the sharp region out of the blur gathered around it.
@@ -510,8 +525,8 @@ void FilmRenderer::load(const RenderSetup &s)
 
         // Box-filter the boosted radiance before aperture sampling. The small
         // levels avoid sparse dots from a single hot pixel at large radii.
-        QRhiTexture *levels[6] = {radiance};
-        for (int i = 1; i < 6; ++i) {
+        QRhiTexture *levels[8] = {radiance};
+        for (int i = 1; i < 8; ++i) {
             levels[i] = levels[i - 1];
             const float maxFootprint = lens.effects.x > 0 ? lens.aperture.x * 3.2f :
                 lens.aperture.x * std::max(std::sqrt(lens.profile.w), 1.0f / std::sqrt(lens.profile.w))
@@ -524,22 +539,124 @@ void FilmRenderer::load(const RenderSetup &s)
             pass("lens_reduce", {input(0, levels[i - 1]), B::imageStore(1, kCompute, levels[i], 0)});
         }
         m_passSize = m_size;
-        auto level = [&](int i) { return B::sampledTexture(3 + i, kCompute, levels[i], m_linear); };
+        auto level = [&](int i) { return B::sampledTexture(i < 6 ? 3 + i : 4 + i, kCompute, levels[i], m_linear); };
         const Vec4 empty{};
         auto *atlas = s.atlas ? storage(s.atlas->data.data(), s.atlas->data.size()*sizeof(Vec4))
                              : storage(&empty, sizeof(empty));
         pass("lens_bokeh", {input(0, source), B::imageStore(1, kCompute, destination, 0),
                             B::uniformBuffer(2, kCompute, uniform(lens)), level(0), level(1), level(2),
-                            level(3), level(4), level(5), B::bufferLoad(9, kCompute, atlas)});
+                            level(3), level(4), level(5), B::bufferLoad(9, kCompute, atlas), level(6), level(7)});
         source = destination;
+        if (s.lensDiffractionActive) {
+            // Diffraction at the iris: the Airy pattern and the blade spikes,
+            // gathered from a pyramid of the blurred light.
+            LensDiffractionBlock diffraction = s.lensDiffraction;
+            diffraction.frame.z = lens.frame.z;
+            diffraction.frame.w = lens.frame.w;
+            diffraction.params.w = lens.shading.y;
+            QRhiTexture *pyramid[6] = {source};
+            for (int i = 1; i < 6; ++i) {
+                const QSize prev = pyramid[i - 1]->pixelSize();
+                m_passSize = QSize((prev.width() + 1) / 2, (prev.height() + 1) / 2);
+                pyramid[i] = texture(QRhiTexture::RGBA32F, m_passSize, true);
+                pass("lens_reduce", {input(0, pyramid[i - 1]), B::imageStore(1, kCompute, pyramid[i], 0)});
+            }
+            m_passSize = m_size;
+            // The clipped lamp cores' extra light and its pyramid, deep
+            // enough to blur it as far as the widest bokeh.
+            QRhiTexture *extra[8] = {source, source, source, source, source, source, source, source};
+            if (diffraction.star.x > 0.5f) {
+                extra[0] = texture(QRhiTexture::RGBA32F, m_size, true);
+                pass("lens_starsource", {input(0, original), B::imageStore(1, kCompute, extra[0], 0),
+                                         B::uniformBuffer(2, kCompute, uniform(diffraction)),
+                                         B::uniformBuffer(3, kCompute, uniform(lens))});
+                auto reduce = [&](QRhiTexture **chain) {
+                    for (int i = 1; i < 8; ++i) {
+                        const QSize prev = chain[i - 1]->pixelSize();
+                        m_passSize = QSize((prev.width() + 1) / 2, (prev.height() + 1) / 2);
+                        chain[i] = texture(QRhiTexture::RGBA32F, m_passSize, true);
+                        pass("lens_reduce", {input(0, chain[i - 1]), B::imageStore(1, kCompute, chain[i], 0)});
+                    }
+                    m_passSize = m_size;
+                };
+                reduce(extra);
+                if (diffraction.star.x > 1.5f) {
+                    // Each lamp's light from the size of its clipped area.
+                    QRhiTexture *scaled[8] = {texture(QRhiTexture::RGBA32F, m_size, true)};
+                    pass("lens_starscale", {B::sampledTexture(0, kCompute, extra[0], m_linear),
+                                            B::imageStore(1, kCompute, scaled[0], 0),
+                                            B::uniformBuffer(2, kCompute, uniform(diffraction)),
+                                            B::sampledTexture(3, kCompute, extra[1], m_linear),
+                                            B::sampledTexture(4, kCompute, extra[2], m_linear),
+                                            B::sampledTexture(5, kCompute, extra[3], m_linear),
+                                            B::sampledTexture(6, kCompute, extra[4], m_linear),
+                                            B::sampledTexture(7, kCompute, extra[5], m_linear),
+                                            B::sampledTexture(8, kCompute, extra[6], m_linear),
+                                            B::sampledTexture(9, kCompute, extra[7], m_linear),
+                                            B::sampledTexture(10, kCompute, original, m_linear)});
+                    reduce(scaled);
+                    for (int i = 0; i < 8; ++i) extra[i] = scaled[i];
+                }
+            }
+            QRhiTexture *diffracted = texture(QRhiTexture::RGBA32F, m_size, true);
+            pass("lens_diffraction", {B::sampledTexture(0, kCompute, source, m_linear),
+                                      B::imageStore(1, kCompute, diffracted, 0),
+                                      B::uniformBuffer(2, kCompute, uniform(diffraction)),
+                                      B::sampledTexture(3, kCompute, pyramid[1], m_linear),
+                                      B::sampledTexture(4, kCompute, pyramid[2], m_linear),
+                                      B::sampledTexture(5, kCompute, pyramid[3], m_linear),
+                                      B::sampledTexture(6, kCompute, pyramid[4], m_linear),
+                                      B::sampledTexture(7, kCompute, pyramid[5], m_linear),
+                                      B::uniformBuffer(8, kCompute, uniform(lens)),
+                                      B::sampledTexture(9, kCompute, extra[0], m_linear),
+                                      B::sampledTexture(10, kCompute, extra[1], m_linear),
+                                      B::sampledTexture(11, kCompute, extra[2], m_linear),
+                                      B::sampledTexture(12, kCompute, extra[3], m_linear),
+                                      B::sampledTexture(13, kCompute, extra[4], m_linear),
+                                      B::sampledTexture(14, kCompute, extra[5], m_linear),
+                                      B::sampledTexture(15, kCompute, extra[6], m_linear),
+                                      B::sampledTexture(16, kCompute, extra[7], m_linear)});
+            source = diffracted;
+            destination = diffracted;
+        }
+        if (s.lensCharacterActive) {
+            // The lens's image-plane character, still before the film. The
+            // local glare reads a level about a quarter of its radius per texel.
+            LensCharacterBlock character = s.lensCharacter;
+            character.frame.z = lens.frame.z;
+            character.frame.w = lens.frame.w;
+            QRhiTexture *glare = destination;
+            const float reach = character.geometry.w;
+            for (int i = 1; i < 6 && character.gains.z > 0 && reach > 4.0f * float(1 << i); ++i) {
+                const QSize prev = glare->pixelSize();
+                m_passSize = QSize((prev.width() + 1) / 2, (prev.height() + 1) / 2);
+                QRhiTexture *next = texture(QRhiTexture::RGBA32F, m_passSize, true);
+                pass("lens_reduce", {input(0, glare), B::imageStore(1, kCompute, next, 0)});
+                glare = next;
+            }
+            m_passSize = m_size;
+            QRhiTexture *shaped = texture(QRhiTexture::RGBA32F, m_size, true);
+            pass("lens_character", {input(0, destination), B::imageStore(1, kCompute, shaped, 0),
+                                    B::uniformBuffer(2, kCompute, uniform(character)),
+                                    B::sampledTexture(3, kCompute, glare, m_linear)});
+            source = shaped;
+        }
     }
     // 1 - filming.expose
     pass("film_expose", {input(0, source), B::imageStore(1, kCompute, raw, 0), input(2, tcLut),
                          B::uniformBuffer(3, kCompute, filmU), B::bufferLoad(4, kCompute, gradients)});
     // 1b — scatter and halation, on linear irradiance before the curve
     QRhiTexture *exposed = raw;
-    if (s.stages.halation)
-        exposed = halation(raw, rawB, scratchA, scratchB);
+    if (s.stages.halation) {
+        QRhiTexture *lamps = nullptr;
+        if (s.halation.lampGain > 0 && s.recipe.halationAmount > 0) {
+            lamps = texture(QRhiTexture::RGBA32F, m_size, true);
+            const LampsBlock u{{s.halation.lampGain, s.halation.lampPeak, s.halation.lampThreshold, 0}};
+            pass("halation_lamps", {input(0, source), input(1, raw), B::imageStore(2, kCompute, lamps, 0),
+                                    B::uniformBuffer(3, kCompute, uniform(u))});
+        }
+        exposed = halation(raw, rawB, scratchA, scratchB, lamps);
+    }
     pass("film_log", {input(0, exposed), B::imageStore(1, kCompute, logE, 0)});
 
     // 2 — filming.develop

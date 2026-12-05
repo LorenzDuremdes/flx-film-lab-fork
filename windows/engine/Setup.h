@@ -33,7 +33,30 @@ struct LensBlock {
     Vec4 field;       // cat-eye, swirl, field curvature, spherical aberration
     Vec4 light;       // boost EV, linear knee bounds, saturation
     Vec4 effects;     // diffusion, profile taps, signed defocus, pupil shading
-    Vec4 shading;     // x: vignetting exponent on the profile's relative illumination, y: 1 for final quality (export, loupe), 0 for the light preview
+    Vec4 shading;     // x: vignetting exponent on the profile's relative illumination, y: 1 for final quality (export, loupe), 0 for the light preview; z: full frame size / render size (1 at full size)
+    Vec4 character;   // x: off-axis gain (scales the field position the PSF is read at), y: Bokeh gain, z: in-focus PSF px per support unit (format-independent)
+};
+// Diffraction at the iris (lens_diffraction.comp, Diffraction.h).
+struct LensDiffractionBlock {
+    Vec4 params;      // px per lambda N for the core (with its gain), px per lambda N for the spikes, first spike angle, final quality
+    Vec4 channel;     // wavelength / green per colour, centre weight
+    Vec4 frame;       // whole frame size, tile origin
+    Vec4 counts;      // rings, spike bands, spike directions
+    Vec4 rings[12];   // radius in lambda N, energy
+    Vec4 spikes[34];  // radius in lambda N, energy per direction, band width, extra on highlights
+    Vec4 star;        // x: extra light beyond the iris: 0 none, 1 uniform (spikes.w), 2 from each lamp's clipped size;
+                      // y: the frame's peak luminance; z: stars / boost / physical part; w: Star threshold, share of the peak
+    Vec4 halo;        // the camera lens's halo: x: aberration + glare constant, y: diffraction coefficient in px
+};
+// The image-plane character of a real lens, after its blur and before the
+// film: distortion and lateral colour as a warp, veiling glare, colour cast.
+struct LensCharacterBlock {
+    Vec4 gains;    // distortion gain, lateral colour gain, veiling glare share, local share of the glare
+    Vec4 frame;    // whole frame size, tile origin
+    Vec4 geometry; // half diagonal px, fill scale, field nodes, local glare radius px
+    Vec4 cast;     // rgb transmission, already raised to its gain
+    Vec4 mean;     // rgb mean of the whole frame's light, for the uniform part of the glare
+    Vec4 nodes[16]; // field, distortion, lateral red, lateral blue
 };
 struct FilmBlock {
     Vec4 rgbToXYZ[3];               // columns
@@ -82,6 +105,9 @@ struct HalationParams {
     int bounces = 1;
     float bounceDecay = 0;
     bool renormalize = false;
+    // The clipped lamps' light the halation spreads (halation_lamps.comp):
+    // 1 / (pi c) per clipped pixel, 0 for none; the frame's peak luminance.
+    float lampGain = 0, lampPeak = 1, lampThreshold = 0.5;
 };
 
 // The stock's grain (GrainDefaults); its Selwyn table is RenderSetup::selwyn.
@@ -131,6 +157,11 @@ struct RenderSetup {
     int height = 0;
 
     LensBlock lens;
+    LensCharacterBlock lensCharacter;
+    bool lensCharacterActive = false;
+    LensDiffractionBlock lensDiffraction;
+    bool lensDiffractionActive = false;
+    float lensDiffractionReach = 0; // px
     std::shared_ptr<const PsfSlice> atlas;
     FilmBlock film;
     std::vector<Vec4> gradients;    // kGradientVec4s per gradient; one zero set when none

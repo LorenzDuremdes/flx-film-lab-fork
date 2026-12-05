@@ -6,6 +6,7 @@
 #include "Thumbnails.h"
 #include "AppleRendering.h"
 #include "DisplayColour.h"
+#include "PsfAtlas.h"
 
 #include <QApplication>
 #include <QColorSpace>
@@ -51,6 +52,8 @@ Recipe carryingLook(const Recipe &from, double defaultGrade)
     r.halationEnabled = from.halationEnabled;
     r.halationAmount = from.halationAmount;
     r.halationScale = from.halationScale;
+    r.halationLamps = from.halationLamps;
+    r.halationThreshold = from.halationThreshold;
     r.scatterAmount = from.scatterAmount;
     r.scatterScale = from.scatterScale;
     r.cameraSharpness = from.cameraSharpness;
@@ -511,7 +514,8 @@ void Document::adopt(const RenderEngine::Source &source, const DecodeKey &key)
         m_selected.clear();
     }
     m_loaded = Loaded{key, source.id, source.width, source.height, source.camera,
-                      source.focalLength, source.shutter, source.iso, source.aperture};
+                      source.focalLength, source.shutter, source.iso, source.aperture,
+                      source.widestAperture, source.smallestAperture};
     m_status = statusLine();
     syncLoupe();
     // the incoming edits may want a decode of their own
@@ -641,7 +645,24 @@ void Document::applyPreset(const Preset &preset)
         emit changed();
         return;
     }
-    m_history->named("Apply Preset", [&] { put(preset.look); });
+    // A preset's optical profile opens at the aperture matching this
+    // photograph's (lensMatchingAperture), as choosing the profile does, not
+    // at the preset's own.
+    Look look = preset.look;
+    LensSimulation &lens = look.recipe.lens;
+    const double taken = photoAperture();
+    if (!lens.profileId.empty() && taken > 0 && std::isfinite(taken)) {
+        const QString id = QString::fromStdString(lens.profileId);
+        for (const PsfInfo &p : psf::catalog(psf::isLegacy(id) ? id : QString()))
+            if (p.id == id) {
+                const double limit = lensApertureLimit(
+                    p.apertureMin, p.apertureMax,
+                    lensFormatDiagonal(lens, p.diagonalMm, look.recipe.frameLongMM(), look.recipe.frameShortMM()));
+                lens.apertureF = lensMatchingAperture(taken, photoWidestAperture(), photoSmallestAperture(),
+                                                      p.apertureMin, std::max(limit, p.apertureMin));
+            }
+    }
+    m_history->named("Apply Preset", [&] { put(look); });
 }
 
 void Document::deletePreset(const QString &name)
@@ -1275,6 +1296,8 @@ void Document::resetFilmCharacter()
         r.halationEnabled = d.halationEnabled;
         r.halationAmount = d.halationAmount;
         r.halationScale = d.halationScale;
+        r.halationLamps = d.halationLamps;
+        r.halationThreshold = d.halationThreshold;
         r.scatterAmount = d.scatterAmount;
         r.scatterScale = d.scatterScale;
         r.cameraSharpness = d.cameraSharpness;

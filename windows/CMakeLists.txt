@@ -18,6 +18,7 @@ set(ENGINE_SOURCES
     engine/GpuGraph.cpp
     engine/FilmRenderer.cpp
     engine/PsfAtlas.cpp
+    engine/Diffraction.cpp
     engine/Packs.cpp
     engine/Recipe.cpp
     engine/PrintCurves.cpp
@@ -44,9 +45,14 @@ set(ENGINE_KERNELS
     engine/shaders/lens_highlights.comp
     engine/shaders/lens_reduce.comp
     engine/shaders/lens_bokeh.comp
+    engine/shaders/lens_diffraction.comp
+    engine/shaders/lens_starsource.comp
+    engine/shaders/lens_starscale.comp
+    engine/shaders/lens_character.comp
     engine/shaders/film_expose.comp
     engine/shaders/scatter_mix.comp
     engine/shaders/accumulate_scaled.comp
+    engine/shaders/halation_lamps.comp
     engine/shaders/halation_add.comp
     engine/shaders/film_log.comp
     engine/shaders/film_develop.comp
@@ -110,19 +116,29 @@ endfunction()
 function(flx_profiles target)
     qt_add_resources(${target} "${target}_psf" PREFIX "/lens-profiles" BASE engine/data/lens-profiles
         FILES
-            engine/data/lens-profiles/01-apodized-stf.flxpsf
-            engine/data/lens-profiles/02-soap-bubble.flxpsf
-            engine/data/lens-profiles/03-petzval.flxpsf
-            engine/data/lens-profiles/04-ultra-fast.flxpsf
-            engine/data/lens-profiles/05-soft-focus.flxpsf
-            engine/data/lens-profiles/06-modern-apo.flxpsf
-            engine/data/lens-profiles/07-anamorphic.flxpsf
-            engine/data/lens-profiles/08-mirror.flxpsf
-            engine/data/lens-profiles/09-sonnar.flxpsf
-            engine/data/lens-profiles/10-tessar.flxpsf)
+            engine/data/lens-profiles/1902-zeiss-tessar-75.flxpsf
+            engine/data/lens-profiles/1932-zeiss-sonnar-50.flxpsf
+            engine/data/lens-profiles/1956-nikkor-n-50.flxpsf
+            engine/data/lens-profiles/1978-minolta-varisoft-85.flxpsf
+            engine/data/lens-profiles/1983-olympus-reflex-500.flxpsf
+            engine/data/lens-profiles/1999-minolta-stf-135.flxpsf
+            engine/data/lens-profiles/2013-zeiss-otus-55.flxpsf
+            engine/data/lens-profiles/art-1-petzval.flxpsf
+            engine/data/lens-profiles/art-2-trioplan.flxpsf
+            engine/data/lens-profiles/art-3-anamorphic.flxpsf)
     qt_add_resources(${target} "${target}_legacy_psf" PREFIX "/legacy-lens-profiles" BASE engine/data/lens-profiles
         FILES engine/data/lens-profiles/tronnier-50.flxpsf engine/data/lens-profiles/litten-triplet.flxpsf
-              engine/data/lens-profiles/crown-singlet.flxpsf)
+              engine/data/lens-profiles/crown-singlet.flxpsf
+              engine/data/lens-profiles/01-apodized-stf.flxpsf
+              engine/data/lens-profiles/02-soap-bubble.flxpsf
+              engine/data/lens-profiles/03-petzval.flxpsf
+              engine/data/lens-profiles/04-ultra-fast.flxpsf
+              engine/data/lens-profiles/05-soft-focus.flxpsf
+              engine/data/lens-profiles/06-modern-apo.flxpsf
+              engine/data/lens-profiles/07-anamorphic.flxpsf
+              engine/data/lens-profiles/08-mirror.flxpsf
+              engine/data/lens-profiles/09-sonnar.flxpsf
+              engine/data/lens-profiles/10-tessar.flxpsf)
 endfunction()
 
 function(flx_tool name main)

@@ -14,6 +14,10 @@
 struct LensSceneLight {
     double highlightEV = 0; // the brightest 0.1 % of the frame begins here
     double medianEV = 0;
+    // The frame's mean linear light per channel: the uniform part of a lens's
+    // veiling glare spreads this over the whole frame.
+    double mean[3] = {0, 0, 0};
+    double peakEV = 0; // the brightest pixels: a clipped lamp sits here
     bool operator==(const LensSceneLight &) const = default;
 };
 
@@ -26,8 +30,14 @@ inline std::optional<LensSceneLight> measureLensSceneLight(const float *values, 
     const size_t step = std::max<size_t>(1, pixels / 1'000'000);
     std::vector<float> luminance;
     luminance.reserve(pixels / step + 1);
+    double sum[3] = {0, 0, 0};
+    size_t counted = 0;
     for (size_t i = 0; i < pixels; i += step) {
         const float *p = values + i * size_t(channels);
+        if (std::isfinite(p[0]) && std::isfinite(p[1]) && std::isfinite(p[2])) {
+            for (int c = 0; c < 3; ++c) sum[c] += std::max(0.0f, p[c]);
+            ++counted;
+        }
         const float y = 0.2627f * p[0] + 0.6780f * p[1] + 0.0593f * p[2];
         if (std::isfinite(y) && y > 1e-6f)
             luminance.push_back(y);
@@ -39,8 +49,11 @@ inline std::optional<LensSceneLight> measureLensSceneLight(const float *values, 
         std::nth_element(luminance.begin(), n, luminance.end());
         return double(*n);
     };
-    const double median = at(0.5), highlight = at(0.999);
-    return LensSceneLight{std::log2(highlight), std::log2(median)};
+    const double median = at(0.5), highlight = at(0.999), peak = at(0.99999);
+    LensSceneLight light{std::log2(highlight), std::log2(median)};
+    light.peakEV = std::log2(std::max(peak, highlight));
+    for (int c = 0; c < 3; ++c) light.mean[c] = sum[c] / double(std::max<size_t>(counted, 1));
+    return light;
 }
 
 struct LensSimulation {
@@ -86,6 +99,23 @@ struct LensSimulation {
     // Percent of the profile's predicted relative illumination. Sidecars
     // written before this control existed read as 0 (see Recipe.cpp).
     double vignetting = 100;
+    // The soft-focus ring of a profile that has one (PsfInfo::softFocusRing),
+    // 0 % sharp to 100 % softest. Edits saved before it existed read as 100,
+    // the state those profiles were traced in (see Recipe.cpp).
+    double softFocus = 0;
+    // The real lens's characteristics, each as a share of what the profile
+    // predicts (100 % = the real lens, 0 % off, 200 % double). Amount scales
+    // all of them together, Vignetting included; the effective gain is
+    // gain x Amount / 100. Profiles without data for a characteristic leave it out.
+    double lensAmount = 100, bokehGain = 100, offAxisGain = 100, distortionGain = 100, chromaticGain = 100,
+           glareGain = 100, castGain = 100, diffractionGain = 100, starGain = 100;
+    // From what share of the frame's peak a highlight counts as a lamp for
+    // the stars' extra light, in %.
+    double starThreshold = 50;
+    // Diffraction stars at the physical iris's strength instead of scaled to
+    // the picture so they are visible (fillLensDiffraction).
+    bool physicalStars = false;
+    double characterGain(double LensSimulation::*gain) const { return this->*gain * lensAmount / 10000; }
     // The format an optical profile is simulated on (lensFormats): empty
     // follows the film format, "native" keeps the profile's own design frame.
     std::string format;
@@ -104,6 +134,16 @@ struct LensSimulation {
     // The photograph's focal length in 35 mm terms, from its metadata; 0
     // where the file has none. Set by the renderer; never saved.
     double photoFocal35 = 0;
+    // The photograph's exposure from its metadata: shutter in seconds, ISO
+    // and f-number; 0 where the file has none. Set by the renderer; never
+    // saved. Diffraction stars use them to estimate how far a lamp lay above
+    // the sensor's clipping point (lensClipLuminance).
+    double photoShutter = 0, photoIso = 0, photoFNumber = 0;
+    // The camera lens's widest aperture at the focal length used and the
+    // sensor's diagonal in mm, from the metadata; 0 where unknown. Set by
+    // the renderer; never saved. They set the camera lens's halo
+    // (lensHaloConstants).
+    double photoWidestAperture = 0, photoSensorDiagonalMm = 0;
     // The film and paper's contrast around the picture's middle tones
     // relative to Portra 400 on Endura at the reference grade (print stops
     // per scene stop, divided). Set by the renderer; 0 when unknown; never
@@ -150,7 +190,7 @@ struct LensSimulation {
     bool usesFocusMask() const { return !wholeImage || !profileId.empty(); }
     bool physical() const { return !profileId.empty() && !advancedBlur; }
     bool active() const {
-        return enabled && (physical() || (amount > 0 && radius > 0) || (!profileId.empty() && vignetting > 0));
+        return enabled && (physical() || (amount > 0 && radius > 0) || (!profileId.empty() && lensAmount > 0));
     }
     double strength() const { return physical() ? 100 : amount; }
     double pixels(int width, int height) const {
@@ -158,6 +198,69 @@ struct LensSimulation {
     }
     bool operator==(const LensSimulation &) const = default;
 };
+
+// The radius over which the local part of a lens's veiling glare spreads, as
+// a fraction of the half diagonal. The other half of the glare is uniform.
+inline constexpr double lensGlareRadius = 0.06;
+// How far diffraction stars reach, as a fraction of the half diagonal.
+inline constexpr double lensStarReach = 0.1;
+// Adaptive diffraction stars at 100 % stay visible this far, as a fraction
+// of the half diagonal, around a lamp this wide. A defocused light's stars
+// are blurred by its own bokeh, as through a real stopped-down lens.
+inline constexpr double lensStarLength = 0.005, lensStarLamp = 0.003;
+// The near halo of a camera lens around a lamp: g(r) = c / r^2 of the lamp's
+// light per pixel at r pixels. The raw clips out to the radius R where
+// E g(R) = 1, so the lamp held E = R^2 / c (in pixels at clip level). c =
+// 0.015 is a lens with about 15% of the light in its near halo, as around
+// wide apertures; an order of magnitude, not a measurement (research doc
+// "Diffraction stars: physical data and model for FLX", 2026-12-05).
+inline constexpr double lensHaloC = 0.015;
+// The camera lens's halo constant c = aberration + diffraction / R + glare,
+// for R in pixels of a frame `diagonalPx` across:
+// - aberrations: 0.015 wide open, about 0.6x per stop closed down (the near
+//   halo of spherical aberration and coma shrinks as the lens stops down);
+// - diffraction: the camera's own Airy tail, (lambda N / p) / (pi^3 R) with p
+//   the pixel pitch, lambda 550 nm;
+// - far veiling glare: 3.5e-4 (Imatest: 0.3-0.6% veiling glare).
+// Returns {aberration + glare, diffraction coefficient in px}. Without an
+// f-number the halo is lensHaloC alone. An order of magnitude, from the
+// research doc "Diffraction stars: physical data and model for FLX".
+struct LensHalo { double constant = lensHaloC, diffraction = 0; };
+inline LensHalo lensHaloConstants(double fNumber, double widest, double sensorDiagonalMm, double diagonalPx)
+{
+    if (!(fNumber > 0)) return {};
+    const double open = widest > 0 ? std::min(widest, fNumber) : fNumber;
+    LensHalo h;
+    h.constant = lensHaloC * std::pow(open / fNumber, 1.5) + 3.5e-4;
+    const double sensor = sensorDiagonalMm > 0 ? sensorDiagonalMm : std::hypot(36.0, 24.0);
+    const double pitch = sensor / std::max(diagonalPx, 1.0); // mm per pixel of this frame
+    h.diffraction = 550e-6 * fNumber / pitch / std::pow(3.14159265358979, 3);
+    return h;
+}
+// A clipped lamp's radius, as a fraction of the frame's diagonal, where its
+// halo's diffraction part is read without measuring the lamp (Halation):
+// about 3.6 pixels of a 24 MP frame, as a street lamp at a distance clips.
+// A fraction, so the preview and the export agree.
+inline constexpr double lensHaloTypicalRadius = 0.0005;
+// The luminance of a typical lamp, cd/m^2, the one assumption behind
+// physically scaled diffraction stars. Light sources span a wide range: a
+// candle flame is about 8,000 and a fluorescent tube about 10,000 cd/m^2
+// (CTU Prague, building services lecture notes), a frosted bulb or an LED
+// street luminaire tens to hundreds of thousands, a bare filament or LED
+// chip millions. 50,000 sits among the street and household lamps that
+// usually form stars in a photograph.
+inline constexpr double lensLampLuminance = 50000;
+// The scene luminance, cd/m^2, at which a sensor clips at this exposure:
+// ISO 12232's saturation-based speed puts clipping at a focal-plane exposure
+// of 78/ISO lux s, and a lens passes q = 0.65 of L t / N^2 to the focal
+// plane, so L = 78 N^2 / (0.65 t ISO). Extra dynamic range lies below this
+// point, in the shadows, so the clipping luminance is the same for every
+// camera at the same f-number, shutter and ISO. 0 when the metadata lacks one.
+inline double lensClipLuminance(double fNumber, double shutter, double iso)
+{
+    if (!(fNumber > 0) || !(shutter > 0) || !(iso > 0)) return 0;
+    return 78.0 * fNumber * fNumber / (0.65 * shutter * iso);
+}
 
 // Shared ranges keep sidecars and sliders in the same units. Size is a
 // percentage of the short edge, maximum blur a percentage of the long edge.
@@ -169,12 +272,23 @@ struct LensControl {
     const char *unit, *help;
 };
 inline constexpr LensControl lensControls[] = {
-    {"apertureF", "Profile aperture", &LensSimulation::apertureF, 0.1, 512, 2, " f/N", "Set the lens's f-number. Lower numbers open the aperture: more blur and usually darker corners. Higher numbers stop it down: less blur."},
+    {"lensAmount", "Amount", &LensSimulation::lensAmount, 0, 200, 0, " %", "Scale all characteristics of the lens below together, Vignetting included. 100% is the real lens as traced, 0% turns them off, 200% doubles them. Each characteristic's own gain is multiplied by this."},
+    {"bokehGain", "Bokeh", &LensSimulation::bokehGain, 0, 200, 0, " %", "Scale the size of the lens's out-of-focus blur. 100% is the real lens at this aperture and distance; lower values blur less, higher values more. The shape of the blur still follows the lens."},
+    {"offAxisGain", "Off-axis aberrations", &LensSimulation::offAxisGain, 0, 200, 0, " %", "Scale how much the blur changes toward the corners: coma, astigmatism, cat-eye clipping and the swirl they produce. 100% follows the lens; 0% gives the whole frame the blur of the centre; higher values move the corner blur further inward."},
+    {"diffractionGain", "Diffraction", &LensSimulation::diffractionGain, 0, 200, 0, " %", "Spread every point by diffraction at the iris: the Airy disc and its rings, larger at higher f-numbers and on smaller formats, larger in red than in blue. It softens the whole picture, sharp areas included, and lowers fine contrast. 100% is the physical size for this lens, aperture, focus distance and format; 0% turns it off, 200% doubles the size."},
+    {"starGain", "Diffraction stars", &LensSimulation::starGain, 0, 200, 0, " %", "Draw the spikes that the iris blades' straight edges diffract around bright points in focus: as many spikes as blades for an even count, twice as many for an odd count, weaker for rounded blades, thinner at wider apertures. A lamp is clipped in the raw file, so its recorded light is far less than it was. At 100% the spikes carry the light each lamp really had, estimated from its clipped radius R: the camera lens spreads a lamp's light in a halo falling as c/r^2, and the raw clips where that halo still reaches the clipping level, so the lamp held R^2/c. c follows the photograph's own lens: largest wide open, smaller as it was stopped down. A misty or hazy halo lowers the estimate. At most a lamp of 50,000 cd/m2, using the scene luminance at which the sensor clips from the photograph's f-number, shutter speed and ISO. Higher values brighten and lengthen the stars, lower values weaken them, 0% turns them off. The extra light comes only from clipped lamp cores, not from the glow around them. Without exposure metadata the stars are scaled to stay visible a short way from a small lamp. A light out of focus draws its stars as blurred as its bokeh, as a stopped-down lens does, without the extra light, which its bokeh lacks too. With Physical diffraction stars on, 100% is the iris's strength for the recorded, clipped light. A round iris or a mirror lens has none."},
+    {"starThreshold", "Threshold", &LensSimulation::starThreshold, 10, 95, 0, " %", "How bright a highlight must be, as a share of the frame's brightest pixels, to count as a clipped lamp that gets the stars' extra light. Lower values give stars to dimmer highlights too, such as reflections and lit windows; higher values keep them to the brightest lamp cores. It does not change the iris's own physical spikes."},
+    {"distortionGain", "Distortion", &LensSimulation::distortionGain, 0, 200, 0, " %", "Bend straight lines as the traced lens does: outward toward the corners for pincushion, inward for barrel distortion. 100% is the real lens, 0% keeps lines straight, higher values bend them more. The picture is scaled so the frame stays filled."},
+    {"chromaticGain", "Lateral colour", &LensSimulation::chromaticGain, 0, 200, 0, " %", "Shift red and blue against green toward the corners, as the traced lens does: colour fringes along edges far from the centre. 100% is the real lens, 0% turns it off, higher values widen the fringes."},
+    {"glareGain", "Lens bloom", &LensSimulation::glareGain, 0, 200, 0, " %", "Spread a share of the light over the frame as veiling glare from reflections between the lens surfaces, before the light reaches the film. It lifts the shadows and lowers contrast, most around bright areas; uncoated lenses show more of it. 100% is the estimate for this lens, 0% turns it off. Separate from the film's Bloom and Glow."},
+    {"castGain", "Colour cast", &LensSimulation::castGain, 0, 200, 0, " %", "Tint the light by the lens's transmission per colour; uncoated glass passes slightly more red than blue. 100% is the estimate for this lens, 0% neutral, higher values tint more."},
+    {"vignetting", "Vignetting", &LensSimulation::vignetting, 0, 200, 0, " %", "Darken the frame toward the corners as the lens predicts at this aperture. 100% follows the profile, 0% turns it off, 200% doubles the falloff in stops. It also applies to sharp areas. Amount scales it too."},
+    {"softFocus", "Soft focus", &LensSimulation::softFocus, 0, 100, 0, " %", "Turn the lens's soft-focus ring. It widens an air space inside the lens, which adds spherical aberration: a glow of out-of-focus light spreads around a sharp core, wider and brighter at larger apertures and almost gone when stopped down to f/5.6 and smaller. 0% is the ring's sharp position, 100% its softest; the lens refocuses with the ring as the real one does. Traced at four ring positions, interpolated between them. On the Varisoft 0% is the ring at 0 (sharp), 33% at 1, 67% at 2 and 100% at 3, the softest."},
+    {"apertureF", "Profile aperture", &LensSimulation::apertureF, 0.1, 512, 2, " f/N", "Set the lens's f-number. Lower numbers open the aperture: more blur and usually darker corners. Higher numbers stop it down: less blur. A profile and a preset start at the same place in this lens's range as the photograph's f-number has in the camera lens's range, in stops, as the raw file gives that range (f/22 where it gives no smallest aperture)."},
     {"focusMetres", "Profile focus distance", &LensSimulation::focusMetres, 0.001, 1000000, 3, " m", "Set the subject distance the optical profile is focused at, in metres. Closer distances usually give more blur at the same aperture, farther distances less."},
     {"signedDefocus", "Background / foreground", &LensSimulation::signedDefocus, -1, 1, 2, "", "Choose where the blur outside the sharp region lies. Negative places it behind the subject, positive in front, zero at the focus distance. The further from zero, the stronger the defocus. At -0.5, the default, the background lies at twice the focus distance; at -1 it is at infinity."},
     {"pupilShading", "Pupil shading", &LensSimulation::pupilShading, 0, 100, 0, " %", "Darken the image where the profile predicts that the lens blocks incoming light. Higher values darken more; 0% turns it off."},
-    {"vignetting", "Vignetting", &LensSimulation::vignetting, 0, 200, 0, " %", "Darken the frame toward the corners as the lens predicts at this aperture. 100% follows the profile, 0% turns it off, 200% doubles the falloff in stops. It also applies to sharp areas."},
-    {"amount", "Blur strength", &LensSimulation::amount, 0, 100, 0, " %", "Scale the spread of out-of-focus light. Higher values blur more; at zero no blur is applied. With Custom Lens the preview uses a lighter blur with softer bokeh edges; the export and the 100% loupe use full quality."},
+    {"amount", "Blur strength", &LensSimulation::amount, 0, 100, 1, " %", "Scale the spread of out-of-focus light. Higher values blur more; at zero no blur is applied. The blur radius grows in proportion, but the slider gives most of its length to low values for subtle blur: 1% sits at about a sixth of the track, 18% at the middle. With Custom Lens the preview uses a lighter blur with softer bokeh edges; the export and the 100% loupe use full quality."},
     {"highlightBoost", "Highlight boost", &LensSimulation::highlightBoost, 0, 400, 0, " %", "Brighten the brightest parts of the picture before the lens spreads their light, so small light sources form bright bokeh discs. The threshold and strength adapt to the picture: at 100 % its brightest highlights are lifted well above the middle tones. Higher values brighten more; 0 % turns it off. Turn on Advanced highlight controls for exact EV, threshold and knee."},
     {"boost", "Boost highlights (EV)", &LensSimulation::boost, 0, 4, 2, " EV", "Brighten highlights before the lens spreads their light. Higher values give brighter bokeh highlights; one EV doubles the light above the soft transition, 0 EV turns it off."},
     {"radius", "Maximum radius", &LensSimulation::radius, 0, 12, 2, " %", "Limit the blur radius as a percentage of the long image edge at full strength. Higher values allow larger blur."},
@@ -260,6 +374,15 @@ inline double lensBlurScale(const LensSimulation &l, double designDiagonalMm, do
     if (sampledMaxF > 0 && l.apertureF > sampledMaxF) scale *= sampledMaxF / l.apertureF;
     return scale;
 }
+// The in-focus (aberration) scale of the profile relative to its design:
+// independent of Lens format, which scales the whole lens with the frame,
+// and linear in the photo's focal length against the design's.
+inline double lensSharpScale(const LensSimulation &l, double designDiagonalMm, double designFocalMm)
+{
+    if (designDiagonalMm <= 0 || l.photoFocal35 <= 0 || designFocalMm <= 0) return 1;
+    const double design35 = designFocalMm * std::hypot(36.0, 24.0) / designDiagonalMm;
+    return l.photoFocal35 / design35;
+}
 // The diagonal of the frame the lens is used on, mm: the chosen format, the
 // profile's own, or the film's frame.
 inline double lensFormatDiagonal(const LensSimulation &l, double designDiagonalMm, double frameLong, double frameShort)
@@ -293,6 +416,25 @@ inline double nearestApertureStop(double f, double lo, double hi)
     return best;
 }
 
+// The profile aperture for a photograph taken at f/`taken` with a lens that
+// opens to f/`widest` and closes to f/`smallest` at that focal length: the
+// same place in the profile's range [lo, hi], measured in stops. Wide open
+// stays wide open, the smallest aperture the smallest, halfway halfway.
+// Where the file does not give the smallest aperture, f/22 stands in, as
+// most interchangeable lenses close to it; where it gives neither, the
+// photograph's own f-number is used as far as the profile reaches. Without
+// an f-number the profile opens wide open.
+inline double lensMatchingAperture(double taken, double widest, double smallest, double lo, double hi)
+{
+    if (!(taken > 0) || !std::isfinite(taken)) return lo;
+    if (!(hi > lo)) return lo;
+    if (!(widest > 0)) return nearestApertureStop(taken, lo, hi);
+    widest = std::min(widest, taken);
+    smallest = std::max(smallest > 0 ? smallest : 22.0, taken);
+    const double t = smallest > widest * 1.0001 ? std::log(taken / widest) / std::log(smallest / widest) : 0;
+    return nearestApertureStop(lo * std::pow(hi / lo, std::clamp(t, 0.0, 1.0)), lo, hi);
+}
+
 inline constexpr const char *lensPresets[] = {
     "Neutral Modern", "Smooth Medium Format", "Vintage Soft Portrait",
     "Trioplan-inspired Soap Bubble", "Petzval-inspired Swirl", "Anamorphic",
@@ -320,6 +462,7 @@ inline void applyLensPreset(LensSimulation &l, int index)
     l.advancedHighlights = saved.advancedHighlights;
     l.highlightBoost = saved.highlightBoost;
     l.highlightFollowsPrint = saved.highlightFollowsPrint;
+    l.physicalStars = saved.physicalStars;
     l.format = saved.format;
     l.advancedBlur = saved.advancedBlur;
     l.advancedBlurSet = saved.advancedBlurSet;

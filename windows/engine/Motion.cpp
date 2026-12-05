@@ -217,6 +217,8 @@ MotionLook MotionLook::carryingLook(double defaultGrade) const
     r.halationEnabled = recipe.halationEnabled;
     r.halationAmount = recipe.halationAmount;
     r.halationScale = recipe.halationScale;
+    r.halationLamps = recipe.halationLamps;
+    r.halationThreshold = recipe.halationThreshold;
     r.scatterAmount = recipe.scatterAmount;
     r.scatterScale = recipe.scatterScale;
     r.cameraSharpness = recipe.cameraSharpness;

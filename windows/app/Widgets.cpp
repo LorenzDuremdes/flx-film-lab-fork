@@ -49,6 +49,12 @@ void ValueSlider::setLogarithmic(bool logarithmic)
     update();
 }
 
+void ValueSlider::setExponent(double exponent)
+{
+    m_exponent = std::max(exponent, 0.1);
+    update();
+}
+
 void ValueSlider::setTint(const QColor &tint)
 {
     m_tint = tint;
@@ -83,14 +89,14 @@ double ValueSlider::valueAt(double x) const
     const double t = std::clamp((x - thumb / 2) / span, 0.0, 1.0);
     if (m_logarithmic && m_low > 0)
         return m_low * std::pow(m_high / m_low, t);
-    return m_low + t * (m_high - m_low);
+    return m_low + std::pow(t, m_exponent) * (m_high - m_low);
 }
 
 double ValueSlider::fraction(double value) const
 {
     if (m_logarithmic && m_low > 0)
         return std::log(value / m_low) / std::log(m_high / m_low);
-    return (value - m_low) / (m_high - m_low);
+    return std::pow(std::clamp((value - m_low) / (m_high - m_low), 0.0, 1.0), 1 / m_exponent);
 }
 
 void ValueSlider::moveTo(double value)
@@ -162,6 +168,18 @@ void ValueSlider::keyPressEvent(QKeyEvent *e)
     // logarithmic: a third of a stop, or a full stop with Shift
     const double factor = std::pow(2.0, shift ? 0.5 : 1.0 / 6);
     const bool ratio = m_logarithmic && m_low > 0;
+    if (!ratio && m_exponent != 1) {
+        // a hundredth (Shift: a tenth) of the track
+        const double move = shift ? 0.1 : 0.01, t = fraction(m_value);
+        auto at = [&](double u) { return m_low + std::pow(std::clamp(u, 0.0, 1.0), m_exponent) * (m_high - m_low); };
+        switch (e->key()) {
+        case Qt::Key_Left:
+        case Qt::Key_Down: moveTo(at(t - move)); return;
+        case Qt::Key_Right:
+        case Qt::Key_Up: moveTo(at(t + move)); return;
+        default: break;
+        }
+    }
     switch (e->key()) {
     case Qt::Key_Left:
     case Qt::Key_Down: moveTo(ratio ? m_value / factor : m_value - step); break;
@@ -197,6 +215,15 @@ bool ValueSlider::event(QEvent *e)
 }
 
 // MARK: - ParamSlider
+
+void ParamSlider::setSubItem(bool sub)
+{
+    layout()->setContentsMargins(sub ? theme::px(14) : 0, 1, 0, 1);
+    QFont font = theme::panelLabel();
+    if (sub) font.setBold(false);
+    m_title->setFont(font);
+    m_title->setStyleSheet(sub ? QStringLiteral("color: %1;").arg(theme::secondary().name()) : QString());
+}
 
 ParamSlider::ParamSlider(const QString &title, double low, double high, double defaultValue, int decimals,
                          const QString &unit, QWidget *parent)
@@ -249,6 +276,11 @@ void ParamSlider::setTitle(const QString &title)
 void ParamSlider::setLogarithmic(bool logarithmic)
 {
     m_slider->setLogarithmic(logarithmic);
+}
+
+void ParamSlider::setExponent(double exponent)
+{
+    m_slider->setExponent(exponent);
 }
 
 void ParamSlider::setRange(double low, double high)

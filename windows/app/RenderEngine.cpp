@@ -254,6 +254,15 @@ try
     m_fileName = QFileInfo(path).fileName().toStdString();
     m_focal35 = picture.mosaic.photo.focalLength35 > 0 ? double(picture.mosaic.photo.focalLength35)
               : picture.mosaic.cropFactor > 0 ? double(picture.mosaic.focalLength * picture.mosaic.cropFactor) : 0;
+    m_shutter = picture.mosaic.photo.shutter;
+    m_iso = picture.mosaic.exposure.iso;
+    m_fNumber = picture.mosaic.photo.aperture;
+    m_widest = picture.mosaic.photo.widestAperture;
+    // the full frame's long edge, which the preview is a reduced copy of
+    m_fullLongEdge = std::max(picture.mosaic.cropWidth > 0 ? picture.mosaic.cropWidth : picture.mosaic.width,
+                              picture.mosaic.cropHeight > 0 ? picture.mosaic.cropHeight : picture.mosaic.height);
+    m_sensorDiagonal = m_focal35 > 0 && picture.mosaic.focalLength > 0
+        ? std::hypot(36.0, 24.0) * double(picture.mosaic.focalLength) / m_focal35 : 0;
     m_exposureReading.reset();
     m_printReading.reset();
     m_meteredArea.reset();
@@ -264,7 +273,8 @@ try
     ++m_sourceID;
     QString camera = QString::fromStdString(picture.mosaic.make + " " + picture.mosaic.model).trimmed();
     return {m_sourceID, m_picture.width, m_picture.height, camera, picture.mosaic.focalLength,
-            picture.mosaic.photo.shutter, picture.mosaic.exposure.iso, picture.mosaic.photo.aperture};
+            picture.mosaic.photo.shutter, picture.mosaic.exposure.iso, picture.mosaic.photo.aperture,
+            picture.mosaic.photo.widestAperture, picture.mosaic.photo.smallestAperture};
 } catch (const GpuError &) {
     resetDevice();
     throw;
@@ -302,9 +312,14 @@ std::pair<Recipe, Metered> RenderEngine::resolve(const Recipe &recipe, const std
         metered.exposureEV = working.exposureEV;
     }
     working.lens.photoFocal35 = m_focal35;
+    working.lens.photoShutter = m_shutter;
+    working.lens.photoIso = m_iso;
+    working.lens.photoFNumber = m_fNumber;
+    working.lens.photoWidestAperture = m_widest;
+    working.lens.photoSensorDiagonalMm = m_sensorDiagonal;
     // Measured in advanced mode too: the advanced sliders' defaults are what
     // the simple boost would do to this picture.
-    if (working.lens.active()) {
+    if (working.lens.active() || working.halationEnabled) {
         if (!m_lensLight || m_lensLight->first != geometry) {
             const Dump &area = meteredArea(geometry);
             m_lensLight.emplace(geometry, measureLensSceneLight(area.floats.data(),
@@ -361,6 +376,10 @@ BuiltSetup RenderEngine::setupFor(const Recipe &resolved, int width, int height,
     // The export and the 100% loupe gather bokeh with many more taps for
     // crisp edges; the interactive preview stays light while editing.
     built.setup.lens.shading.y = finalQuality ? 1.0f : 0.0f;
+    // The preview takes the profile bokeh's ray and prefilter choices at the
+    // full frame's scale, so it shows what the export will.
+    built.setup.lens.shading.z = !finalQuality && m_fullLongEdge > 0
+        ? float(std::max(1.0, m_fullLongEdge / double(std::max(width, height)))) : 1.0f;
     // the effects' sizes follow the frame, so the preview blooms as the export does
     built.setup.effects = effectsFor(resolved.effects, std::max(width, height));
     built.setup.fileSeed = fnv1a(fileName);
@@ -658,6 +677,21 @@ Reach reachOf(const RenderSetup &s)
         const int level = std::clamp(int(std::ceil(std::log2(std::max(lodRadius / 4, 1.0)))), 0, 5);
         reach.film += int(std::ceil(radius)) + 2 * (1 << level);
     }
+    if (s.lensDiffractionActive)
+        reach.film += int(std::ceil(s.lensDiffractionReach));
+    if (s.lensCharacterActive) {
+        // The warp's largest shift, the fill scale's included, and the
+        // local glare's radius with its reduced level's texels.
+        const LensCharacterBlock &c = s.lensCharacter;
+        double shift = 1 - double(c.geometry.y);
+        for (int i = 0; i < int(c.geometry.z); ++i)
+            shift = std::max(shift, std::abs(double(c.gains.x * c.nodes[i].y)) + 1 - double(c.geometry.y) +
+                                    std::abs(double(c.gains.y)) * std::max(std::abs(double(c.nodes[i].z)),
+                                                                          std::abs(double(c.nodes[i].w))));
+        reach.film += int(std::ceil(shift * c.geometry.x)) + 2;
+        if (c.gains.z > 0)
+            reach.film += int(std::ceil(c.geometry.w)) + 64;
+    }
     if (s.stages.halation) {
         const float scatterAmount = r.cameraSharpness ? 0 : float(r.scatterAmount);
         const float core = meanOf(h.scatterCoreUm, 3) * float(r.scatterScale) / pitch;
@@ -735,7 +769,7 @@ void RenderEngine::printPart(PartRenderer &part, const Dump &full, const std::st
     constexpr int kAlign = 64;
     // A lens tile needs its complete footprint. Keep its pyramid anchored
     // to the same 32-pixel grid as the full frame, including right/bottom tiles.
-    const bool optics = s.lens.aperture.x > 0;
+    const bool optics = s.lens.aperture.x > 0 || s.lensCharacterActive || s.lensDiffractionActive;
     const int budgetSide = most;
     if (optics)
         most = std::max(W, H) + 2 * kAlign;

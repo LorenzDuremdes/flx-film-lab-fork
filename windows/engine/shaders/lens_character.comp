@@ -1,0 +1,90 @@
+#version 440
+layout(local_size_x=16, local_size_y=16) in;
+// The image-plane character of a real lens, after its blur and before the
+// film. Distortion and lateral colour move each channel radially, as the
+// traced chief rays do; veiling glare mixes in light spread over the frame;
+// the colour cast tints the transmitted light.
+layout(binding=0) uniform sampler2D src;
+layout(binding=1, rgba32f) uniform writeonly image2D dst;
+layout(std140, binding=2) uniform Character {
+    vec4 gains;    // distortion gain, lateral colour gain, glare share, local share of the glare
+    vec4 frame;    // whole frame size, tile origin
+    vec4 geometry; // half diagonal px, fill scale, field nodes, local glare radius px
+    vec4 tint;     // rgb transmission
+    vec4 mean;     // rgb mean of the frame's light; w 1 when measured
+    vec4 nodes[16]; // field, distortion, lateral red, lateral blue
+} u;
+layout(binding=3) uniform sampler2D glareLevel;
+
+// Distortion, lateral red and lateral blue at field radius r (fractions of
+// the half diagonal), linear between the traced nodes.
+vec3 curve(float r) {
+    int n = int(u.geometry.z);
+    if (n <= 0) return vec3(0);
+    if (r <= u.nodes[0].x) return u.nodes[0].yzw;
+    for (int i = 1; i < n; ++i) {
+        if (r <= u.nodes[i].x) {
+            float t = (r - u.nodes[i-1].x) / max(u.nodes[i].x - u.nodes[i-1].x, 1e-6);
+            return mix(u.nodes[i-1].yzw, u.nodes[i].yzw, t);
+        }
+    }
+    return u.nodes[n-1].yzw;
+}
+
+vec4 bilinear(vec2 at) {
+    vec2 p = at - 0.5;
+    ivec2 i = ivec2(floor(p));
+    vec2 f = p - vec2(i);
+    ivec2 hi = textureSize(src, 0) - 1;
+    vec4 a = texelFetch(src, clamp(i, ivec2(0), hi), 0);
+    vec4 b = texelFetch(src, clamp(i + ivec2(1,0), ivec2(0), hi), 0);
+    vec4 c = texelFetch(src, clamp(i + ivec2(0,1), ivec2(0), hi), 0);
+    vec4 d = texelFetch(src, clamp(i + ivec2(1,1), ivec2(0), hi), 0);
+    return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+}
+
+void main() {
+    ivec2 id = ivec2(gl_GlobalInvocationID.xy);
+    if (any(greaterThanEqual(id, imageSize(dst)))) return;
+    vec2 local = vec2(id) + 0.5;
+    vec2 pixel = local + u.frame.zw;
+    vec2 centre = 0.5 * u.frame.xy;
+    vec2 d = pixel - centre;
+    float px = length(d);
+    float r = px / u.geometry.x;
+    vec3 k = curve(min(r, 1.0));
+    // A point drawn at r by the real lens lies at r / (1 + D) in the ideal
+    // picture; each colour's image sits its lateral shift further out. The
+    // fill scale pulls the source in so a barrel lens leaves no empty corners.
+    float ideal = r / (1.0 + u.gains.x * k.x);
+    vec3 radius = vec3(ideal - u.gains.y * k.y, ideal, ideal - u.gains.y * k.z) * u.geometry.y;
+    vec2 dir = px > 1e-4 ? d / px : vec2(0);
+    vec3 colour;
+    float alpha = texelFetch(src, id, 0).a;
+    if (u.geometry.z > 0.0) {
+        for (int c = 0; c < 3; ++c)
+            colour[c] = bilinear(centre + dir * radius[c] * u.geometry.x - u.frame.zw)[c];
+    } else {
+        colour = texelFetch(src, id, 0).rgb;
+    }
+    if (u.gains.z > 0.0) {
+        // Half of the glare lifts the frame evenly by its mean light; half
+        // spreads locally around bright areas over a soft disc.
+        vec2 scale = vec2(textureSize(glareLevel, 0)) / vec2(textureSize(src, 0));
+        vec3 spread = vec3(0);
+        float total = 0.0;
+        for (int i = 0; i < 32; ++i) {
+            float t = sqrt((float(i) + 0.5) / 32.0);
+            float angle = float(i) * 2.39996323;
+            vec2 at = local + u.geometry.w * t * vec2(cos(angle), sin(angle));
+            float w = exp(-2.0 * t * t);
+            spread += w * textureLod(glareLevel, at * scale / vec2(textureSize(glareLevel, 0)), 0.0).rgb;
+            total += w;
+        }
+        spread /= total;
+        vec3 even = u.mean.w > 0.5 ? u.mean.rgb : spread;
+        vec3 veil = mix(even, spread, u.gains.w);
+        colour = (1.0 - u.gains.z) * colour + u.gains.z * veil;
+    }
+    imageStore(dst, id, vec4(max(colour, vec3(0)) * u.tint.rgb, alpha));
+}

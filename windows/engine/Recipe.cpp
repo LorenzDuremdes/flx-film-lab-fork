@@ -218,6 +218,8 @@ Recipe recipeFromJson(const QJsonObject &o)
     read(o, "halationEnabled", r.halationEnabled);
     read(o, "halationAmount", r.halationAmount);
     read(o, "halationScale", r.halationScale);
+    read(o, "halationLamps", r.halationLamps);
+    read(o, "halationThreshold", r.halationThreshold);
     read(o, "scatterAmount", r.scatterAmount);
     read(o, "scatterScale", r.scatterScale);
     if (o.value("cameraSharpness").isBool())
@@ -253,6 +255,9 @@ Recipe recipeFromJson(const QJsonObject &o)
     // Edits saved before the vignetting control keep their original look.
     if (!lens.isEmpty() && !lens.contains("vignetting"))
         r.lens.vignetting = 0;
+    // Edits saved before the soft-focus ring were rendered at its softest.
+    if (!lens.isEmpty() && !lens.contains("softFocus"))
+        r.lens.softFocus = 100;
     read(lens, "enabled", r.lens.enabled);
     read(lens, "inverted", r.lens.inverted);
     read(lens, "guides", r.lens.guides);
@@ -262,6 +267,7 @@ Recipe recipeFromJson(const QJsonObject &o)
         r.lens.advancedHighlights = true;
     read(lens, "advancedHighlights", r.lens.advancedHighlights);
     read(lens, "highlightFollowsPrint", r.lens.highlightFollowsPrint);
+    read(lens, "physicalStars", r.lens.physicalStars);
     // Edits from before the lens format keep their Blur strength, Maximum
     // radius and the profile's own format.
     if (!lens.isEmpty() && !lens.contains("advancedBlur")) {
@@ -381,6 +387,8 @@ QJsonObject recipeToJson(const Recipe &r)
         {"halationEnabled", r.halationEnabled},
         {"halationAmount", r.halationAmount},
         {"halationScale", r.halationScale},
+        {"halationLamps", r.halationLamps},
+        {"halationThreshold", r.halationThreshold},
         {"scatterAmount", r.scatterAmount},
         {"scatterScale", r.scatterScale},
         {"grainEnabled", r.grainEnabled},
@@ -433,12 +441,15 @@ QJsonObject recipeToJson(const Recipe &r)
     LensSimulation saved = r.lens;
     saved.scene.reset();
     saved.photoFocal35 = 0;
+    saved.photoShutter = saved.photoIso = saved.photoFNumber = 0;
+    saved.photoWidestAperture = saved.photoSensorDiagonalMm = 0;
     saved.printContrastRatio = 0;
     if (saved != LensSimulation{}) {
         QJsonObject lens{{"enabled", r.lens.enabled}, {"mode", r.lens.renderMode()}, {"shape", r.lens.shape},
                          {"inverted", r.lens.inverted}, {"guides", r.lens.guides}, {"preset", r.lens.preset},
                          {"advancedHighlights", r.lens.advancedHighlights},
                          {"highlightFollowsPrint", r.lens.highlightFollowsPrint},
+                         {"physicalStars", r.lens.physicalStars},
                          {"advancedBlur", r.lens.advancedBlur},
                          {"advancedBlurSet", r.lens.advancedBlurSet},
                          {"advancedHighlightsSet", r.lens.advancedHighlightsSet}};

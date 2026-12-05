@@ -37,6 +37,10 @@ public:
     // f-numbers, where every stop is as wide as the next. The arrow keys then
     // move by a third of a stop: a factor of 2^(1/6) in f-number.
     void setLogarithmic(bool logarithmic);
+    // The value grows as the track position raised to `exponent`: above 1
+    // the low end gets more of the track, for fine control of small values.
+    // The arrow keys then move a hundredth of the track (Shift: a tenth).
+    void setExponent(double exponent);
     // Its size: the panels' text size when it was made (Theme), or `scale`
     // where it is not in a panel.
     void setScale(double scale);
@@ -64,6 +68,7 @@ private:
     void moveTo(double value);
     double m_low = 0, m_high = 1, m_value = 0;
     bool m_logarithmic = false;
+    double m_exponent = 1;
     double m_scale;
     QColor m_tint;
     bool m_dragging = false;
@@ -81,9 +86,13 @@ public:
     void setRange(double low, double high);
     void setDefault(double value);
     void setLogarithmic(bool logarithmic);  // ValueSlider::setLogarithmic
+    void setExponent(double exponent);      // ValueSlider::setExponent
     void setValue(double value);    // no signal
     double value() const { return m_slider->value(); }
     void setHelp(const QString &help);
+    // A setting of the slider above it: indented, its title in the secondary
+    // colour.
+    void setSubItem(bool sub);
 
 signals:
     void valueChanged(double value);

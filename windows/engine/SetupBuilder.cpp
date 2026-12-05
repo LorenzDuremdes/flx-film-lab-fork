@@ -1,5 +1,6 @@
 #include "SetupBuilder.h"
 #include "PsfAtlas.h"
+#include "Diffraction.h"
 
 #include "FilmMath.h"
 #include "Filters.h"
@@ -81,6 +82,172 @@ float percentileOf(const std::vector<float> &sorted, float q)
     const size_t i = size_t(position);
     const float t = position - float(i);
     return sorted[i] * (1 - t) + sorted[std::min(i + 1, sorted.size() - 1)] * t;
+}
+
+
+// Diffraction at the iris for this aperture, focus distance and format
+// (LensDiffractionBlock). One lambda x N, the pattern's unit, is
+// lambda N (1 + m) / pixel pitch, with m the magnification at the focus
+// distance; the lens is the one that frames the picture on this format.
+void fillLensDiffraction(RenderSetup &s, const LensSimulation &l, const PsfSlice &atlas, double formatDiagonalMm,
+                         int width, int height)
+{
+    LensDiffractionBlock &b = s.lensDiffraction;
+    b = {};
+    s.lensDiffractionActive = false;
+    s.lensDiffractionReach = 0;
+    const double core = l.characterGain(&LensSimulation::diffractionGain);
+    const double stars = l.characterGain(&LensSimulation::starGain);
+    if (core <= 0 && stars <= 0) return;
+    const double diagonalPx = std::hypot(double(width), double(height));
+    const double pitch = formatDiagonalMm / diagonalPx; // mm per pixel
+    double focal = atlas.focalLengthMm * formatDiagonalMm / std::max(atlas.diagonalMm, 1e-6);
+    if (l.photoFocal35 > 0) focal = l.photoFocal35 * formatDiagonalMm / std::hypot(36.0, 24.0);
+    const double distance = l.focusMetres * 1000;
+    const double magnification = distance > focal * 1.01 ? focal / (distance - focal) : 0;
+    const double N = l.apertureF * (1 + magnification);
+    const double unit = 587.56e-6 * N / pitch; // px per lambda N in green
+    const LensCharacter &c = atlas.character;
+    const double apodization = c.apodizationF > 0 ? c.apodization * std::pow(c.apodizationF / l.apertureF, 2) : 0;
+    const DiffractionKernel k = diffraction::kernel(c.hasPupil ? c.blades : 0, c.bladeCurvature, 0, c.obstruction,
+                                                    apodization);
+    double used = 0, reach = 0;
+    int rings = 0;
+    if (core * unit * k.rings.front().radius >= 0.05) {
+        for (const auto &ring : k.rings) {
+            b.rings[rings++] = {ring.radius, ring.energy, 0, 0};
+            used += ring.energy;
+        }
+        reach = k.rings.back().radius * core * unit * 1.12;
+    }
+    int bands = 0;
+    double starScale = 0; // the spikes' light relative to the physical iris
+    if (stars > 0 && k.directions > 0) {
+        // Spikes fall off as 1/r^2; past a tenth of the half diagonal they
+        // are too faint to see, and a longer reach made the loupe's tiles
+        // too large.
+        const double halfDiagonal = diagonalPx / 2;
+        while (bands < 34 && size_t(bands) < k.spikes.size() &&
+               (k.spikes[bands].radius + k.spikeWidths[bands]) * unit <= lensStarReach * halfDiagonal)
+            ++bands;
+        starScale = stars;
+        const double clip = lensClipLuminance(l.photoFNumber, l.photoShutter, l.photoIso);
+        if (!l.physicalStars && clip > 0) {
+            // Physical, from the exposure: a lamp of lensLampLuminance lay
+            // this many times above the sensor's clipping point (raw value
+            // 1). The highlight boost already restored 2^boostEV of that; the
+            // spikes carry the rest, from the boosted highlights only.
+            starScale = std::clamp(lensLampLuminance / clip * std::exp2(-l.boostEV()) * stars, stars, 1e7);
+        } else if (!l.physicalStars && bands > 0) {
+            // Without exposure metadata: scaled so a small lamp's spikes stay
+            // visible to lensStarLength of the half diagonal.
+            // Adaptive: a lamp is clipped in the raw file and so far dimmer
+            // than it was, so its physical stars are faint. Scale them so a
+            // small lamp (lensStarLamp of the half diagonal across), as bright
+            // as the frame's boosted highlights, draws spikes that stay
+            // brighter than the median plus minimumHighlightStops, the level
+            // at which the Highlight boost calls light a highlight, out to
+            // lensStarLength x the slider. Never weaker than the physical iris.
+            const double lastRadius = k.spikes[bands - 1].radius;
+            const double length = lensStarLength * stars * halfDiagonal / unit;
+            // the light per lambda N along one spike at that length, from the
+            // bands by log-log interpolation
+            double density = k.spikes[0].energy / k.spikeWidths[0];
+            for (int i = 1; i < bands; ++i) {
+                if (k.spikes[i].radius < length) {
+                    density = k.spikes[i].energy / k.spikeWidths[i];
+                    continue;
+                }
+                const double r0 = k.spikes[i - 1].radius, r1 = k.spikes[i].radius;
+                const double d0 = std::max(1e-12, double(k.spikes[i - 1].energy / k.spikeWidths[i - 1]));
+                const double d1 = std::max(1e-12, double(k.spikes[i].energy / k.spikeWidths[i]));
+                const double t = std::clamp(std::log(length / r0) / std::log(r1 / r0), 0.0, 1.0);
+                density = std::exp(std::log(d0) + t * (std::log(d1) - std::log(d0)));
+                break;
+            }
+            // Past the last band drawn the spike keeps falling as 1/r^2: the
+            // slider still lengthens what is drawn by brightening it.
+            if (length > lastRadius) density *= std::pow(lastRadius / length, 2);
+            const double highlightEV = l.scene ? l.scene->highlightEV : 0;
+            const double medianEV = l.scene ? l.scene->medianEV : -3;
+            const double lamp = std::exp2(highlightEV + l.boostEV());
+            const double visible = std::exp2(medianEV + LensSimulation::minimumHighlightStops);
+            const double line = std::max(density, 1e-12) / unit * (lensStarLamp * halfDiagonal) * lamp;
+            starScale = std::clamp(visible / line, stars, 1e7);
+        }
+        // Up to the physical strength the spikes take their light from the
+        // centre, as the iris does, and draw it from every point. Beyond,
+        // they stand for light the raw clipped: the extra is drawn from the
+        // boosted highlights only and adds light.
+        // With the exposure known the lamps' light is set per lamp in the
+        // shader, so only the slider sets the iris's part; starScale is then
+        // the upper bound, a lamp of lensLampLuminance.
+        const bool perLamp = !l.physicalStars && lensClipLuminance(l.photoFNumber, l.photoShutter, l.photoIso) > 0;
+        const double physical = perLamp ? std::min(stars, 1.0) : std::min(starScale, 1.0);
+        const double extra = starScale / std::max(physical, 1e-9) - 1;
+        double spikes = 0;
+        for (int i = 0; i < bands; ++i) {
+            b.spikes[i] = {k.spikes[i].radius, float(k.spikes[i].energy * physical), k.spikeWidths[i], float(extra)};
+            spikes += k.spikes[i].energy * physical * k.directions;
+            reach = std::max(reach, (k.spikes[i].radius + k.spikeWidths[i]) * unit);
+        }
+        used += spikes;
+    }
+    if (rings == 0 && bands == 0) return;
+    b.params = {float(unit * core), float(unit), k.rotation, 0};
+    b.channel = {float(656.27 / 587.56), 1, float(486.13 / 587.56), float(std::max(0.0, 1 - used))};
+    b.frame = {float(width), float(height), 0, 0};
+    double spikeLight = 0; // the part taken from the centre
+    for (int i = 0; i < bands; ++i) spikeLight += b.spikes[i].y * k.directions;
+    b.counts = {float(rings), float(bands), float(bands ? k.directions : 0), float(spikeLight)};
+    // The extra light beyond the iris stands for a lamp the raw clipped, so
+    // it comes from the clipped cores only, found at full resolution: the
+    // pixels near the frame's peak, not the glow around them.
+    // With the exposure known, each lamp's light comes from its clipped
+    // radius and the camera lens's halo (lens_starscale.comp), up to
+    // lensLampLuminance.
+    const bool exposureKnown = !l.physicalStars && lensClipLuminance(l.photoFNumber, l.photoShutter, l.photoIso) > 0;
+    const float physicalPart = float(exposureKnown ? std::min(stars, 1.0) : std::min(starScale, 1.0));
+    b.star = {bands > 0 && starScale > 1 ? (exposureKnown ? 2.0f : 1.0f) : 0.0f,
+              float(l.scene ? std::exp2(l.scene->peakEV) : 1.0),
+              float(stars * std::exp2(-l.boostEV()) / std::max(physicalPart, 1e-6f)),
+              float(std::clamp(l.starThreshold / 100, 0.01, 0.99))};
+    const LensHalo halo = lensHaloConstants(l.photoFNumber, l.photoWidestAperture, l.photoSensorDiagonalMm, diagonalPx);
+    b.halo = {float(halo.constant), float(halo.diffraction), 0, 0};
+    s.lensDiffractionActive = true;
+    s.lensDiffractionReach = float(reach + 64);
+}
+
+// The lens's image-plane character (LensCharacterBlock). Distortion and
+// lateral colour are fractions of the ideal image height and of the half
+// diagonal; the warp fills the frame by scaling the source in by the
+// largest barrel compression.
+void fillLensCharacter(RenderSetup &s, const LensSimulation &l, const LensCharacter &c, int width, int height)
+{
+    LensCharacterBlock &b = s.lensCharacter;
+    b = {};
+    const double distortion = l.characterGain(&LensSimulation::distortionGain);
+    const double lateral = l.characterGain(&LensSimulation::chromaticGain);
+    const double glare = c.veilingGlare * l.characterGain(&LensSimulation::glareGain);
+    const double cast = l.characterGain(&LensSimulation::castGain);
+    const size_t nodes = std::min<size_t>(c.field.size(), 16);
+    double fill = 1;
+    for (size_t i = 0; i < nodes; ++i) {
+        const float d = i < c.distortion.size() ? c.distortion[i] : 0;
+        b.nodes[i] = {c.field[i], d, i < c.lateralRed.size() ? c.lateralRed[i] : 0,
+                      i < c.lateralBlue.size() ? c.lateralBlue[i] : 0};
+        fill = std::min(fill, 1 + distortion * d);
+    }
+    const double halfDiagonal = 0.5 * std::hypot(double(width), double(height));
+    b.gains = {float(distortion), float(lateral), float(std::clamp(glare, 0.0, 0.9)), 0.5f};
+    b.frame = {float(width), float(height), 0, 0};
+    b.geometry = {float(halfDiagonal), float(std::max(fill, 0.5)), float(nodes), float(lensGlareRadius * halfDiagonal)};
+    b.cast = {float(std::pow(double(c.cast[0]), cast)), float(std::pow(double(c.cast[1]), cast)),
+              float(std::pow(double(c.cast[2]), cast)), 1};
+    if (l.scene) b.mean = {float(l.scene->mean[0]), float(l.scene->mean[1]), float(l.scene->mean[2]), 1};
+    const bool warp = nodes > 0 && (distortion != 0 || lateral != 0);
+    const bool tint = cast != 0 && c.hasCast();
+    s.lensCharacterActive = warp || b.gains.z > 0 || tint;
 }
 
 } // namespace
@@ -354,10 +521,9 @@ BuiltSetup SetupBuilder::build(const Recipe &recipe, float exposureEV, int width
         s.lens.light = {float(l.boostEV()), float(std::exp2(l.thresholdEV() - l.kneeEV() / 2)),
                         float(std::exp2(l.thresholdEV() + l.kneeEV() / 2)), float(l.boostSaturation() / 100)};
         s.lens.effects.x = float(l.diffusion / 100);
-        s.atlas = psf::slice(QString::fromStdString(l.profileId), l.apertureF, l.focusMetres);
+        s.atlas = psf::slice(QString::fromStdString(l.profileId), l.apertureF, l.focusMetres, l.softFocus / 100);
         if (s.atlas) {
             s.lens.effects = {0, float(s.atlas->taps), float(l.signedDefocus), float(l.pupilShading / 100)};
-            s.lens.shading.x = float(l.vignetting / 100);
             // Entire image keeps the focus mask with a profile: 3 or 4 tell the
             // shader to give the sharp area the in-focus PSF instead of the
             // original pixels. The procedural lens has none and keeps mode 2.
@@ -367,8 +533,31 @@ BuiltSetup SetupBuilder::build(const Recipe &recipe, float exposureEV, int width
             const double scale = lensBlurScale(l, s.atlas->diagonalMm, s.atlas->focalLengthMm, s.atlas->apertureMax,
                                                frameLong, frameShort, width, height);
             const double projected = s.atlas->supportPerDiagonal * std::hypot(double(width),double(height)) * scale;
-            s.lens.aperture.x = float(std::min(l.pixels(width,height), projected*l.strength()/100));
+            // Bokeh scales the physical blur like the lens's other characteristics.
+            const double bokeh = std::max(l.characterGain(&LensSimulation::bokehGain), 0.01);
+            s.lens.aperture.x = float(std::min(l.pixels(width,height), projected*l.strength()/100) * bokeh);
             s.lens.field = {}; // aberrations follow the traced profile
+            s.lens.character.x = float(l.characterGain(&LensSimulation::offAxisGain));
+            s.lens.character.y = float(bokeh);
+            // The in-focus PSF's scale. A lens scaled to another format keeps
+            // its aberrations relative to the frame; only defocus blur grows
+            // with the format. A longer focal length than the design's
+            // (same frame) enlarges aberrations in proportion, defocus by its
+            // square. Blur strength and Max radius shape the defocus only.
+            s.lens.character.z = float(s.atlas->supportPerDiagonal * std::hypot(double(width), double(height)) *
+                                       lensSharpScale(l, s.atlas->diagonalMm, s.atlas->focalLengthMm));
+            // Bokeh only leaves the sharp area as it was: only the blur
+            // outside it. The lens's other characteristics (vignetting,
+            // distortion, lateral colour, bloom, cast, diffraction and its
+            // stars) touch the whole frame, so they come with Entire image.
+            s.lensCharacterActive = false;
+            s.lensDiffractionActive = false;
+            if (l.wholeImage) {
+                s.lens.shading.x = float(l.vignetting / 100 * l.lensAmount / 100);
+                fillLensCharacter(s, l, s.atlas->character, width, height);
+                fillLensDiffraction(s, l, *s.atlas, lensFormatDiagonal(l, s.atlas->diagonalMm, frameLong, frameShort),
+                                    width, height);
+            }
         }
     }
 
@@ -459,6 +648,21 @@ BuiltSetup SetupBuilder::build(const Recipe &recipe, float exposureEV, int width
         s.halation.bounces = h.bounces;
         s.halation.bounceDecay = h.bounceDecay;
         s.halation.renormalize = h.renormalize;
+        // A clipped lamp's halation is drawn from the light it really had,
+        // estimated from the camera lens's near halo as for the diffraction
+        // stars: 1 / (pi c) times each clipped pixel, c at about twice the
+        // smallest clipped radius worth a lamp (diffraction's 1 / R part).
+        if (recipe.halationEnabled && recipe.halationLamps > 0 && recipe.lens.scene) {
+            const LensSimulation &l = recipe.lens;
+            const double diagonal = std::hypot(double(width), double(height));
+            const LensHalo halo = lensHaloConstants(l.photoFNumber, l.photoWidestAperture, l.photoSensorDiagonalMm,
+                                                    diagonal);
+            const double c = halo.constant + halo.diffraction / (lensHaloTypicalRadius * diagonal);
+            const double estimate = 1 / (3.14159265358979 * std::max(c, 1e-4));
+            s.halation.lampGain = float(1 + (estimate - 1) * recipe.halationLamps / 100);
+            s.halation.lampPeak = float(std::exp2(l.scene->peakEV));
+            s.halation.lampThreshold = float(std::clamp(recipe.halationThreshold / 100, 0.01, 0.99));
+        }
     }
     s.couplerDiffusionUm = film.dirCouplers ? film.dirCouplers->diffusionSizeUm : 0;
     putColumns(couplerMatrix, s.couplerMatrix);
@@ -771,7 +975,7 @@ BuiltSetup SetupBuilder::prepare(Recipe recipe, const Dump &picture, const std::
         recipe.exposureEV = double(autoExposureEV(picture, film));
     const float exposureEV = float(recipe.exposureEV);
 
-    if (recipe.lens.active() && !recipe.lens.advancedHighlights && picture.floats.size() >= picture.count())
+    if ((recipe.lens.active() || recipe.halationEnabled) && picture.floats.size() >= picture.count())
         recipe.lens.scene = measureLensSceneLight(picture.floats.data(), size_t(picture.width) * picture.height,
                                                   picture.channels);
     Recipe resolved = recipe;

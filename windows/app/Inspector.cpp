@@ -19,6 +19,7 @@
 #include <QPixmap>
 #include <QIcon>
 #include <QHBoxLayout>
+#include <QFrame>
 #include <QLabel>
 #include <QLineEdit>
 #include <QToolButton>
@@ -252,6 +253,17 @@ void Inspector::buildLens()
     auto *section = new Section(QStringLiteral("Lens"),
         QStringLiteral("Shape light before it reaches the film: defocus blur, bokeh and vignetting. Drag the focus guides on the picture to place the sharp area. With Custom Lens the preview draws bokeh edges softer while editing; the export and the 100% loupe show full quality."), false);
     m_content->layout()->addWidget(section);
+    // Opened whenever the lens comes on, from a photo's own settings, a preset
+    // or a pasted look as much as from its switch, so a lens in use is never
+    // hidden. It is never closed for the user.
+    m_refreshers.push_back([this, section, wasOn = false, lastFile = QString()]() mutable {
+        const bool on = m_doc.recipe().lens.enabled;
+        const QString file = m_doc.filePath();
+        if (on && (!wasOn || file != lastFile))
+            section->setExpanded(true);
+        wasOn = on;
+        lastFile = file;
+    });
     auto *body = section->body();
     auto toggleLens = [&](const char *name, bool LensSimulation::*member) {
         auto *row = new ToggleRow(QString::fromUtf8(name));
@@ -272,9 +284,10 @@ void Inspector::buildLens()
         for (const auto &p : *profiles) if (p.id == id) return &p;
         return nullptr;
     };
-    // A profile opens at the aperture the photograph was taken at, as far as
-    // the profile reaches; without one in the file, at the lens wide open
-    // (the first node of the profile's aperture axis, PsfInfo::apertureMin).
+    // A profile opens at the aperture matching the photograph's: its place in
+    // the camera lens's range, in stops, mapped onto the profile's range
+    // (lensMatchingAperture). Without an f-number in the file, at the lens
+    // wide open (the first node of the profile's aperture axis, PsfInfo::apertureMin).
     // Profile aperture runs from the lens's widest aperture to as far as
     // lenses for the format stop down (lensApertureLimit), in third stops.
     auto apertureLimit = [this](const PsfInfo &p) {
@@ -283,9 +296,8 @@ void Inspector::buildLens()
                                  lensFormatDiagonal(r.lens, p.diagonalMm, r.frameLongMM(), r.frameShortMM()));
     };
     auto defaultAperture = [this, apertureLimit](const PsfInfo &p) {
-        const double taken = m_doc.photoAperture();
-        return taken > 0 && std::isfinite(taken) ? nearestApertureStop(taken, p.apertureMin, apertureLimit(p))
-                                                 : p.apertureMin;
+        return lensMatchingAperture(m_doc.photoAperture(), m_doc.photoWidestAperture(), m_doc.photoSmallestAperture(),
+                                    p.apertureMin, std::max(apertureLimit(p), p.apertureMin));
     };
     auto choice = [&](const char *name, int LensSimulation::*member, const QStringList &names) {
         auto *row = new Choice(QString::fromUtf8(name));
@@ -309,13 +321,23 @@ void Inspector::buildLens()
     auto *scope = new Choice(QStringLiteral("Apply lens to"));
     scope->addItem(QStringLiteral("Bokeh only"), false);
     scope->addItem(QStringLiteral("Entire image"), true);
-    scope->setHelp(QStringLiteral("Bokeh only keeps the sharp area defined by the focus mask untouched. Entire image also gives it the lens's in-focus character with an optical profile; the Custom Lens blurs the whole frame."));
+    scope->setHelp(QStringLiteral(
+        "Bokeh only blurs what lies outside the focus mask and leaves the sharp area exactly as it was: with an "
+        "optical profile only Bokeh and Off-axis aberrations apply. Entire image keeps the focus mask for where the "
+        "blur goes, and also gives the sharp area the lens's in-focus rendering (its sharpness or softness, from "
+        "the traced point spread) and applies the lens's other characteristics to the whole frame: diffraction "
+        "and its stars, distortion, lateral colour, lens bloom, colour cast and vignetting. The Custom Lens has "
+        "no in-focus rendering and blurs the whole frame."));
     body->addWidget(scope);
     connect(scope, &Choice::chosen, this, [this](const QVariant &value) {
         edit([&](Recipe &r) { r.lens.wholeImage = value.toBool(); });
     });
     m_refreshers.push_back([this, scope] { scope->setCurrent(m_doc.recipe().lens.wholeImage); });
     auto *picker = new Choice(QStringLiteral("Optical profile"));
+    picker->setHelp(QStringLiteral(
+        "A lens traced from its patent, or a labelled look model. The preview reads a quarter (of 128) or half "
+        "(of 64 or 96) of the profile's traced rays per channel, so its bokeh is a little softer; export and the "
+        "100% loupe read all of them."));
     auto *info = new QLabel;
     info->setWordWrap(true);
     info->setTextFormat(Qt::PlainText);
@@ -329,14 +351,46 @@ void Inspector::buildLens()
         for (const auto &profile : *profiles) picker->addItem(profile.name, profile.id);
     };
     populate();
-    auto chooseProfile = [this,profiles,defaultAperture](QString id) {
+    auto chooseProfile = [this,profiles,defaultAperture,apertureLimit](QString id) {
         edit([&](Recipe &r) {
+            const PsfInfo *before = nullptr;
+            for (const auto &p : *profiles) if (p.id == QString::fromStdString(r.lens.profileId)) before = &p;
+            const double beforeLimit = before ? apertureLimit(*before) : 0;
             r.lens.profileId = id.toStdString();
             for (const auto &p : *profiles) if (p.id == id) {
-                r.lens.apertureF = defaultAperture(p);
-                r.lens.focusMetres = p.focusMin;
-                r.lens.pupilShading = p.defaultPupilShading;
-                r.lens.vignetting = LensSimulation{}.vignetting;
+                if (!before) {
+                    // From Custom Lens: the photograph's aperture, the profile's own defaults.
+                    r.lens.apertureF = defaultAperture(p);
+                    r.lens.focusMetres = p.focusMin;
+                    r.lens.pupilShading = p.defaultPupilShading;
+                    r.lens.vignetting = LensSimulation{}.vignetting;
+                } else {
+                    // From another lens everything stays as set. The aperture
+                    // keeps its place in the lens's range, measured in stops:
+                    // wide open stays wide open, the smallest aperture stays the
+                    // smallest, halfway stays halfway. The focus distance keeps
+                    // its place in the lens's focus range the same way (on a
+                    // log scale): at close focus stays at close focus, so going
+                    // back and forth between lenses returns to where you were.
+                    const double limit = apertureLimit(p);
+                    if (before->apertureMin < beforeLimit && p.apertureMin < limit) {
+                        const double t = std::clamp(std::log(r.lens.apertureF / before->apertureMin) /
+                                                    std::log(beforeLimit / before->apertureMin), 0.0, 1.0);
+                        r.lens.apertureF = nearestApertureStop(p.apertureMin * std::pow(limit / p.apertureMin, t),
+                                                               p.apertureMin, limit);
+                    } else if (p.apertureMin < limit) {
+                        r.lens.apertureF = defaultAperture(p);
+                    } else {
+                        r.lens.apertureF = p.apertureMin; // a fixed aperture
+                    }
+                    if (before->focusMin < before->focusMax && p.focusMin < p.focusMax) {
+                        const double t = std::clamp(std::log(r.lens.focusMetres / before->focusMin) /
+                                                    std::log(before->focusMax / before->focusMin), 0.0, 1.0);
+                        r.lens.focusMetres = p.focusMin * std::pow(p.focusMax / p.focusMin, t);
+                    } else {
+                        r.lens.focusMetres = p.focusMin;
+                    }
+                }
                 r.lens.enabled = true;
             }
         });
@@ -355,6 +409,25 @@ void Inspector::buildLens()
     });
     body->addWidget(picker);
     body->addWidget(info);
+    // A control only this lens has, such as the Varisoft's soft-focus ring,
+    // sits right under its description, marked with the accent, so it is
+    // seen when switching lenses.
+    auto *ownBox = new QFrame;
+    ownBox->setObjectName(QStringLiteral("lensOwnControls"));
+    ownBox->setStyleSheet(QStringLiteral("#lensOwnControls { border-left: %1px solid %2; }")
+                              .arg(theme::px(2)).arg(theme::accent().name()));
+    auto *ownLayout = new QVBoxLayout(ownBox);
+    ownLayout->setContentsMargins(theme::px(8), theme::px(2), 0, theme::px(2));
+    ownLayout->setSpacing(theme::px(2));
+    auto *ownCaption = new QLabel(QStringLiteral("Only on this lens"));
+    ownCaption->setFont(theme::panelMono(10));
+    ownCaption->setStyleSheet(QStringLiteral("color: %1;").arg(theme::accent().name()));
+    ownLayout->addWidget(ownCaption);
+    body->addWidget(ownBox);
+    m_refreshers.push_back([ownBox, selected] {
+        const auto *p = selected();
+        ownBox->setVisible(p && p->softFocusRing);
+    });
     body->addWidget(importButton);
     m_refreshers.push_back([this,picker,info,selected,displayedLegacy,populate] {
         auto id = QString::fromStdString(m_doc.recipe().lens.profileId);
@@ -365,7 +438,8 @@ void Inspector::buildLens()
             {"measured", "Measured physical lens profile"}, {"patent-simulation", "Patent-derived optical design"},
             {"generic-design", "Generic optical design family"}, {"artistic", "Artistically inspired approximation"}
         };
-        info->setText(p ? origin.value(p->category) + " · " + p->attribution : id.isEmpty() ?
+        info->setText(p ? (p->description.isEmpty() ? QString() : p->description + "\n") +
+                          origin.value(p->category) + " · " + p->attribution : id.isEmpty() ?
                       QStringLiteral("Artistically inspired procedural approximation") :
                       QStringLiteral("Profile unavailable. Using Custom Lens. Import the original profile to restore it."));
         info->setToolTip(p ? p->source.toHtmlEscaped() + "<br>" + p->license.toHtmlEscaped() +
@@ -389,9 +463,18 @@ void Inspector::buildLens()
             connect(format, &Choice::chosen, this, [this](const QVariant &v) {
                 edit([&](Recipe &r) { r.lens.format = v.toString().toStdString(); });
             });
-            m_refreshers.push_back([this, format, selected] {
+            // As with the film's reference paper: a link back to following
+            // the film format, shown only while another format is chosen.
+            auto *followFilm = new LinkButton(QStringLiteral("Follow the film format"));
+            body->addWidget(followFilm);
+            connect(followFilm, &QPushButton::clicked, this, [this] {
+                edit([&](Recipe &r) { r.lens.format.clear(); });
+            });
+            m_refreshers.push_back([this, format, followFilm, selected] {
+                const auto &l = m_doc.recipe().lens;
                 format->setVisible(selected() != nullptr);
-                format->setCurrent(QString::fromStdString(m_doc.recipe().lens.format));
+                format->setCurrent(QString::fromStdString(l.format));
+                followFilm->setVisible(selected() != nullptr && !l.format.empty());
             });
         }
         if (p.member == &LensSimulation::amount) {
@@ -470,6 +553,33 @@ void Inspector::buildLens()
             });
             m_refreshers.push_back([this, advanced] { advanced->setChecked(m_doc.recipe().lens.advancedHighlights); });
         }
+        if (p.member == &LensSimulation::lensAmount) {
+            auto *heading = new QLabel(QStringLiteral("Lens character"));
+            heading->setFont(theme::panelLabel());
+            heading->setToolTip(QStringLiteral("What the chosen lens does to the light besides its focus, each as a "
+                                               "share of the traced lens: 100% is the real lens, 0% off, 200% double. "
+                                               "Applied before the light reaches the film."));
+            body->addWidget(heading);
+            m_refreshers.push_back([selected, heading] { heading->setVisible(selected() != nullptr); });
+        }
+        if (p.member == &LensSimulation::distortionGain) {
+            // right under Diffraction stars
+            auto *physicalStars = new ToggleRow(QStringLiteral("Physical diffraction stars"));
+            physicalStars->setHelp(QStringLiteral(
+                "Off, Diffraction stars at 100% carry the light a typical lamp really had, estimated from the "
+                "photograph's exposure. On, 100% is the strength of this lens's iris for the clipped raw values, "
+                "which usually leaves the stars faint."));
+            body->addWidget(physicalStars);
+            connect(physicalStars, &ToggleRow::toggled, this, [this](bool on) {
+                edit([&](Recipe &r) { r.lens.physicalStars = on; });
+            });
+            m_refreshers.push_back([this, physicalStars, selected] {
+                const auto *profile = selected();
+                physicalStars->setVisible(profile && profile->character.hasPupil && profile->character.blades >= 3);
+                physicalStars->setChecked(m_doc.recipe().lens.physicalStars);
+                physicalStars->setEnabled(m_doc.recipe().lens.wholeImage);
+            });
+        }
         if (p.member == &LensSimulation::size) {
             choice("Focus mask shape", &LensSimulation::mode, {"Elliptical", "Linear"});
             toggleLens("Invert focus mask", &LensSimulation::inverted);
@@ -478,20 +588,41 @@ void Inspector::buildLens()
         auto *row = new ParamSlider(QString::fromUtf8(p.title), p.low, p.high, LensSimulation{}.*p.member,
                                     p.decimals, QString::fromUtf8(p.unit));
         row->setHelp(QString::fromUtf8(p.help));
+        // the stars' threshold belongs to Diffraction stars above it
+        if (p.member == &LensSimulation::starThreshold) row->setSubItem(true);
         // every stop as wide as the next
         if (p.member == &LensSimulation::apertureF) row->setLogarithmic(true);
-        body->addWidget(row);
+        // The blur radius grows linearly with Blur strength, but the track
+        // gives most of its length to small values so subtle bokeh is easy
+        // to set: 1% sits at 16% of the track, 18% at the middle.
+        if (p.member == &LensSimulation::amount) row->setExponent(2.5);
+        QVBoxLayout *target = p.member == &LensSimulation::softFocus ? ownLayout : body;
+        target->addWidget(row);
+        // What the slider does to this lens at the current settings, in
+        // physical terms, so a characteristic this lens barely has is not
+        // mistaken for a control that does nothing.
+        auto *note = new QLabel;
+        note->setFont(theme::panelMono(10));
+        note->setWordWrap(true);
+        note->setVisible(false);
+        target->addWidget(note);
         connect(row, &ParamSlider::valueChanged, this, [this, member = p.member, selected, apertureLimit](double v) {
             if (const PsfInfo *profile = selected(); profile && member == &LensSimulation::apertureF)
                 v = nearestApertureStop(v, profile->apertureMin, apertureLimit(*profile));
             edit([&](Recipe &r) { r.lens.*member = v; r.lens.preset = 8; });
         });
-        m_refreshers.push_back([this, row, member = p.member, baseHelp = p.help, selected, defaultAperture, apertureLimit] {
+        m_refreshers.push_back([this, row, note, member = p.member, baseHelp = p.help, selected, defaultAperture, apertureLimit] {
             const LensSimulation &l = m_doc.recipe().lens;
             const auto *profile = selected();
-            bool profileControl = member == &LensSimulation::apertureF || member == &LensSimulation::focusMetres ||
+            const bool characterControl = member == &LensSimulation::lensAmount || member == &LensSimulation::bokehGain ||
+                member == &LensSimulation::offAxisGain || member == &LensSimulation::distortionGain ||
+                member == &LensSimulation::chromaticGain || member == &LensSimulation::glareGain ||
+                member == &LensSimulation::castGain || member == &LensSimulation::diffractionGain ||
+                member == &LensSimulation::starGain || member == &LensSimulation::starThreshold;
+            bool profileControl = characterControl || member == &LensSimulation::apertureF || member == &LensSimulation::focusMetres ||
                                   member == &LensSimulation::signedDefocus || member == &LensSimulation::pupilShading ||
                                   member == &LensSimulation::vignetting;
+            const bool ringControl = member == &LensSimulation::softFocus;
             bool customControl = member == &LensSimulation::blades || member == &LensSimulation::curve ||
                                  member == &LensSimulation::edge || member == &LensSimulation::center ||
                                  member == &LensSimulation::soft || member == &LensSimulation::cat ||
@@ -504,7 +635,7 @@ void Inspector::buildLens()
                                        member == &LensSimulation::knee || member == &LensSimulation::saturation;
             const bool simpleLight = member == &LensSimulation::highlightBoost;
             const bool blurControl = member == &LensSimulation::amount || member == &LensSimulation::radius;
-            row->setVisible((!profileControl || profile) && (!customControl || !profile) &&
+            row->setVisible((!ringControl || (profile && profile->softFocusRing)) && (!profileControl || profile) && (!customControl || !profile) &&
                             (!maskControl || l.usesFocusMask()) && (!advancedLight || l.advancedHighlights) &&
                             (!simpleLight || !l.advancedHighlights) && (!blurControl || !profile || l.advancedBlur));
             if (profile && (member == &LensSimulation::apertureF || member == &LensSimulation::focusMetres)) {
@@ -516,12 +647,14 @@ void Inspector::buildLens()
                 row->setEnabled(lo < hi);
                 row->setDefault(f ? defaultAperture(*profile) : profile->focusMin);
             }
+            if (profile && member == &LensSimulation::vignetting) row->setEnabled(l.wholeImage);
             if (profile && member == &LensSimulation::vignetting) {
                 // Name the lens's own prediction so 100% has a concrete meaning.
-                const auto slice = psf::slice(QString::fromStdString(l.profileId), l.apertureF, l.focusMetres);
+                const auto slice = psf::slice(QString::fromStdString(l.profileId), l.apertureF, l.focusMetres, l.softFocus / 100);
                 QString help = QString::fromUtf8(baseHelp);
                 if (slice) help += QStringLiteral(" At f/%1 this profile predicts %2 EV in the corners.")
                                        .arg(l.apertureF, 0, 'g', 3).arg(slice->cornerEV, 0, 'f', 2);
+                if (!l.wholeImage) help += QStringLiteral(" Applies only with Apply lens to Entire image.");
                 row->setHelp(help);
             }
             // Each slider's default, the value a reset returns to and the dot
@@ -534,6 +667,41 @@ void Inspector::buildLens()
             }
             if (profile && member == &LensSimulation::pupilShading)
                 row->setDefault(profile->defaultPupilShading);
+            if (profile && characterControl) {
+                // A characteristic the profile has no data for stays off.
+                const LensCharacter &c = profile->character;
+                const bool data = member == &LensSimulation::distortionGain ? !c.distortion.empty()
+                                : member == &LensSimulation::chromaticGain ? !c.lateralRed.empty()
+                                : member == &LensSimulation::glareGain ? c.veilingGlare > 0
+                                : member == &LensSimulation::castGain ? c.hasCast()
+                                : member == &LensSimulation::starGain || member == &LensSimulation::starThreshold
+                                    ? c.hasPupil && c.blades >= 3 : true;
+                // Bokeh only leaves the sharp area as it was: only the blur applies.
+                const bool frameWide = member != &LensSimulation::lensAmount && member != &LensSimulation::bokehGain &&
+                                       member != &LensSimulation::offAxisGain;
+                const bool applies = !frameWide || l.wholeImage;
+                row->setEnabled(data && applies);
+                QString help = QString::fromUtf8(baseHelp);
+                if (!data) help += QStringLiteral(" This profile has no data for it, so it has no effect.");
+                else if (!applies) help += QStringLiteral(" Applies only with Apply lens to Entire image.");
+                else if (member == &LensSimulation::distortionGain)
+                    help += QStringLiteral(" This lens: %1% in the corners.").arg(100 * c.distortion.back(), 0, 'f', 2);
+                else if (member == &LensSimulation::starGain)
+                {
+                    help += QStringLiteral(" This lens: %1 blades, %2 spikes.").arg(c.blades).arg(c.blades % 2 ? 2 * c.blades : c.blades);
+                    // how far a typical lamp lay above clipping in this photograph
+                    if (const auto &resolved = m_doc.resolvedRecipe()) {
+                        const auto &r = resolved->lens;
+                        const double clip = lensClipLuminance(r.photoFNumber, r.photoShutter, r.photoIso);
+                        if (clip > 0)
+                            help += QStringLiteral(" This photograph clips at %1 cd/m2, so a lamp of 50,000 cd/m2, the upper bound, lay %2 stops above it.")
+                                        .arg(clip, 0, 'g', 3).arg(std::log2(lensLampLuminance / clip), 0, 'f', 1);
+                    }
+                }
+                else if (member == &LensSimulation::glareGain)
+                    help += QStringLiteral(" This lens: %1% of the light.").arg(100 * c.veilingGlare, 0, 'f', 2);
+                row->setHelp(help);
+            }
             if (advancedLight && member != &LensSimulation::saturation) {
                 // what the simple boost at 100 % does to this picture
                 LensSimulation simple = l;
@@ -547,12 +715,119 @@ void Inspector::buildLens()
                                 : member == &LensSimulation::threshold ? std::clamp(simple.thresholdEV(), -6.0, 6.0)
                                                                        : simple.kneeEV());
             }
+            {
+                const QString text = profile && !row->isHidden() ? lensNote(member, *profile) : QString();
+                note->setText(text);
+                note->setVisible(!text.isEmpty());
+                note->setEnabled(row->isEnabled());
+            }
             row->setValue(l.*member);
             const bool polygon = member == &LensSimulation::blades || member == &LensSimulation::curve
                               || member == &LensSimulation::rotation;
             if (polygon) row->setEnabled(profile || l.shape == 1);
         });
     }
+}
+
+QString Inspector::lensNote(double LensSimulation::*member, const PsfInfo &profile) const
+{
+    const Recipe &r = m_doc.recipe();
+    LensSimulation l = r.lens;
+    // the photograph's metadata the renderer fills in (never saved)
+    if (const auto &resolved = m_doc.resolvedRecipe()) {
+        l.photoFocal35 = resolved->lens.photoFocal35;
+    }
+    const auto slice = psf::slice(QString::fromStdString(l.profileId), l.apertureF, l.focusMetres, l.softFocus / 100);
+    if (!slice || slice->data.empty()) return {};
+    const LensCharacter &c = slice->character;
+    double frameLong = r.frameLongMM(), frameShort = r.frameShortMM();
+    if (const ProfilePack *film = m_doc.filmPack()) std::tie(frameLong, frameShort) = film->frame(frameLong, frameShort);
+    if (frameLong <= 0 || frameShort <= 0) { frameLong = 36; frameShort = 24; }
+    auto num = [](double v, int digits = 2) { return QString::number(v, 'g', digits); };
+    auto pct = [](double v) {
+        return QString::number(v, 'f', std::abs(v) >= 10 ? 0 : std::abs(v) >= 1 ? 1 : std::abs(v) >= 0.1 ? 2 : 3);
+    };
+    // the atlas slice: header, field and defocus nodes, then per cell its support (.x)
+    const int nf = int(slice->data[0].x), nd = int(slice->data[0].y), taps = int(slice->data[0].w);
+    const int na = int(slice->data[1].y);
+    const int bounds = 1 + nf + nd + (na > 1 ? na : 0);
+    auto axisSupport = [&](double d) {
+        int lo = 0;
+        while (lo + 1 < nd - 1 && slice->data[1 + nf + lo + 1].x <= d) ++lo;
+        const int hi = std::min(lo + 1, nd - 1);
+        const double a = slice->data[1 + nf + lo].x, b = slice->data[1 + nf + hi].x;
+        const double t = hi > lo ? std::clamp((d - a) / (b - a), 0.0, 1.0) : 0.0;
+        return (1 - t) * slice->data[bounds + lo].x + t * slice->data[bounds + hi].x;
+    };
+    const double gain = l.characterGain(member);
+    if (member == &LensSimulation::bokehGain) {
+        if (std::abs(l.signedDefocus) < 1e-6) return QStringLiteral("Background / foreground is 0: no defocus blur.");
+        const double b = std::max(gain, 0.01);
+        const double support = axisSupport(l.signedDefocus * std::min(b, 1.0));
+        const double scale = lensBlurScale(l, slice->diagonalMm, slice->focalLengthMm, slice->apertureMax, frameLong,
+                                           frameShort, int(frameLong * 100), int(frameShort * 100));
+        const double projected = slice->supportPerDiagonal * std::hypot(frameLong, frameShort) / frameLong * scale * 100;
+        const double cap = (l.physical() ? LensSimulation::simpleRadiusCap : l.radius) * l.strength() / 100;
+        const double unit = std::min(cap, projected * l.strength() / 100) * std::max(b, 1.0);
+        QString text = QStringLiteral("%1 blur at the centre: Ø %2% of the long edge")
+                           .arg(l.signedDefocus < 0 ? QStringLiteral("Background") : QStringLiteral("Foreground"))
+                           .arg(pct(2 * unit * support));
+        if (cap < projected * l.strength() / 100) text += QStringLiteral(" (limited by Maximum radius)");
+        return text + QStringLiteral(".");
+    }
+    if (!l.wholeImage && member != &LensSimulation::offAxisGain && member != &LensSimulation::softFocus &&
+        member != &LensSimulation::lensAmount)
+        return {};
+    if (member == &LensSimulation::diffractionGain) {
+        const double formatDiagonal = lensFormatDiagonal(l, slice->diagonalMm, frameLong, frameShort);
+        double focal = slice->focalLengthMm * formatDiagonal / std::max(slice->diagonalMm, 1e-6);
+        if (l.photoFocal35 > 0) focal = l.photoFocal35 * formatDiagonal / std::hypot(36.0, 24.0);
+        const double distance = l.focusMetres * 1000;
+        const double m = distance > focal * 1.01 ? focal / (distance - focal) : 0;
+        const double airy = 2.44 * 0.58756 * l.apertureF * (1 + m) * gain; // diameter, um, green
+        return QStringLiteral("Airy disc Ø %1 µm at f/%2 on this format: %3% of the diagonal.")
+            .arg(num(airy, 3)).arg(num(l.apertureF, 3)).arg(pct(airy / 10 / formatDiagonal));
+    }
+    if (member == &LensSimulation::starGain && c.hasPupil && c.blades >= 3)
+        return QStringLiteral("%1 %2 blades: %3 spikes.")
+            .arg(c.blades).arg(c.bladeCurvature > 0 ? QStringLiteral("rounded") : QStringLiteral("straight"))
+            .arg(c.blades % 2 ? 2 * c.blades : c.blades);
+    if (member == &LensSimulation::distortionGain && !c.distortion.empty())
+        return QStringLiteral("Corners: %1% (%2).")
+            .arg(pct(100 * c.distortion.back() * gain))
+            .arg(c.distortion.back() < 0 ? QStringLiteral("barrel") : QStringLiteral("pincushion"));
+    if (member == &LensSimulation::chromaticGain && !c.lateralRed.empty())
+        return QStringLiteral("Corners: red %1%, blue %2% of the half diagonal from green.")
+            .arg(pct(100 * c.lateralRed.back() * gain)).arg(pct(100 * c.lateralBlue.back() * gain));
+    if (member == &LensSimulation::glareGain && c.veilingGlare > 0)
+        return QStringLiteral("%1% of the light spread as veiling glare%2.")
+            .arg(pct(100 * c.veilingGlare * gain))
+            .arg(c.veilingGlare < 0.005 ? QStringLiteral(" (coated lens: barely visible)") : QString());
+    if (member == &LensSimulation::castGain && c.hasCast())
+        return QStringLiteral("Transmission red %1, blue %2 of green.")
+            .arg(num(1 + (c.cast[0] / c.cast[1] - 1) * gain, 3)).arg(num(1 + (c.cast[2] / c.cast[1] - 1) * gain, 3));
+    if (member == &LensSimulation::vignetting)
+        return QStringLiteral("Corners: %1 EV.").arg(num(slice->cornerEV * l.vignetting / 100 * l.lensAmount / 100, 2));
+    if (member == &LensSimulation::softFocus && taps > 0) {
+        // the in-focus spot on axis (field 0, defocus 0), green
+        int focus = 0;
+        for (int d = 0; d < nd; ++d) if (std::abs(slice->data[1 + nf + d].x) < 1e-6) focus = d;
+        const size_t base = size_t(slice->data[0].z) + (size_t(focus) * 3 + 1) * size_t(taps);
+        double mass = 0, moment = 0;
+        for (int i = 0; i < taps && base + i < slice->data.size(); ++i) {
+            const Vec4 &v = slice->data[base + i];
+            if (v.z <= 0) continue;
+            const double x = v.x / v.z, y = v.y / v.z;
+            mass += v.z;
+            moment += v.z * (x * x + y * y);
+        }
+        if (mass <= 0) return {};
+        const double rms = std::sqrt(moment / mass) * slice->supportPerDiagonal * 2 *
+                           lensSharpScale(l, slice->diagonalMm, slice->focalLengthMm) * 100;
+        return QStringLiteral("In focus at f/%1: glow of %2% of the half diagonal (RMS).")
+            .arg(num(l.apertureF, 3)).arg(pct(rms));
+    }
+    return {};
 }
 
 // MARK: - Crop & Straighten
@@ -1625,6 +1900,22 @@ void Inspector::buildFilmCharacter()
                                           "back: the red bloom around bright edges.")));
     body->addWidget(slider(QStringLiteral("Halation"), 0, 4, 1, 2, {}, &Recipe::halationAmount));
     body->addWidget(slider(QStringLiteral("Halation size"), 0.2, 4, 1, 2, {}, &Recipe::halationScale));
+    auto *lampLight = slider(QStringLiteral("Lamp light"), 0, 200, 100, 0, QStringLiteral("%"), &Recipe::halationLamps,
+                           QStringLiteral("How much of a clipped lamp's estimated real light the halation spreads. "
+                                          "The raw clips a lamp far below its real brightness; 100% restores the "
+                                          "estimate from the camera lens's halo, about 20-40 times what each clipped "
+                                          "pixel recorded. Lower values give a weaker red halo around lamps, 0% only "
+                                          "what the raw recorded; higher values a stronger one. Other highlights are "
+                                          "unaffected."));
+    lampLight->setSubItem(true);
+    body->addWidget(lampLight);
+    auto *lampThreshold = slider(QStringLiteral("Threshold"), 10, 95, 50, 0, QStringLiteral("%"), &Recipe::halationThreshold,
+                           QStringLiteral("How bright a highlight must be, as a share of the frame's brightest pixels, "
+                                          "to count as a clipped lamp whose estimated light the halation spreads. Lower "
+                                          "values include dimmer highlights such as reflections and lit windows; higher "
+                                          "values keep it to the brightest lamp cores."));
+    lampThreshold->setSubItem(true);
+    body->addWidget(lampThreshold);
     auto *scatter = slider(QStringLiteral("Scatter"), 0, 4, 1, 2, {}, &Recipe::scatterAmount,
                            QStringLiteral("Scattering inside the emulsion itself, a much tighter effect than halation."));
     body->addWidget(scatter);

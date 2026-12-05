@@ -1,0 +1,60 @@
+#version 440
+layout(local_size_x=16, local_size_y=16) in;
+// The light that diffraction stars add beyond the physical iris. A lamp in
+// the raw is clipped and far dimmer than it was; its spikes carry the rest
+// of its light. Only the clipped cores stand for such a lamp, found here at
+// full resolution in the picture before the blur: the pixels near the
+// frame's peak. The glow around a lamp, in mist or snow, is as bright as it
+// looks and adds no extra light.
+// Only lamps in focus get it. The bokeh of a defocused lamp is drawn from the
+// boosted raw light, without the clipped part, so its stars must not carry
+// that part either: they would be brighter than the disc they come from. Its
+// spikes come from the blurred light alone (lens_diffraction.comp).
+layout(binding=0) uniform sampler2D src;
+layout(binding=1, rgba32f) uniform writeonly image2D dst;
+layout(std140, binding=2) uniform Diffraction {
+    vec4 params, channel, frame, counts;
+    vec4 rings[12];
+    vec4 spikes[34];
+    vec4 star; // x: 0 none, 1 uniform extra, 2 per lamp (lens_starscale.comp); y: peak luminance; w: Star threshold
+    vec4 halo; // the camera lens's halo: x: aberration + glare constant, y: diffraction coefficient in px
+} u;
+layout(std140, binding=3) uniform Optics {
+    vec4 frame, focus, mask, aperture, profile, field, light, effects, shading, character;
+} o;
+
+vec2 turn(vec2 p, float angle) {
+    float c = cos(angle), s = sin(angle);
+    return vec2(c*p.x-s*p.y, s*p.x+c*p.y);
+}
+// Same focus mask as lens_bokeh.comp; keep the two in step.
+float defocus(vec2 pixel) {
+    if (o.mask.z > 1.5 && o.mask.z < 2.5) return 1.0; // global
+    float shape = o.mask.z > 2.5 ? o.mask.z - 3.0 : o.mask.z;
+    vec2 d = turn(pixel - o.frame.xy * o.focus.xy, -o.mask.x);
+    float axis = min(o.frame.x,o.frame.y) * o.focus.z;
+    vec2 axes = axis * vec2(sqrt(o.focus.w), inversesqrt(o.focus.w));
+    float distanceToCentre = shape > 0.5 ? abs(d.y / axes.y) : length(d / axes);
+    float f = smoothstep(1.0, 1.0 + o.mask.y, distanceToCentre);
+    if (o.mask.w > 0.5) f = 1.0 - f;
+    vec2 offAxis = (pixel - 0.5 * o.frame.xy) / (0.5 * length(o.frame.xy));
+    return clamp(f + o.field.z * min(length(offAxis), 1.0) * f * (1.0-f), 0.0, 1.0);
+}
+
+void main() {
+    ivec2 p = ivec2(gl_GlobalInvocationID.xy);
+    if (any(greaterThanEqual(p, imageSize(dst)))) return;
+    vec3 colour = texelFetch(src, p, 0).rgb;
+    float y = dot(colour, vec3(0.2627, 0.6780, 0.0593));
+    // from Star threshold (w) of the peak up to four fifths of the way to it
+    float core = smoothstep(u.star.w, u.star.w + 0.8 * (1.0 - u.star.w), y / max(u.star.y, 1e-6));
+    // In focus while the blur disc stays within the Airy core or two pixels.
+    vec2 pixel = vec2(p) + 0.5 + u.frame.zw;
+    float blur = defocus(pixel) * o.aperture.x;
+    core *= 1.0 - smoothstep(0.0, max(2.0, 2.44 * u.params.x), blur);
+    vec3 highlight = mix(vec3(y), colour, o.light.w) * exp2(o.light.x);
+    // Per lamp, lens_starscale.comp sets the extra from the core's size; it
+    // reads the core's coverage in alpha.
+    float extra = u.star.x > 1.5 ? 1.0 : u.spikes[0].w;
+    imageStore(dst, p, vec4(max(highlight * (core * extra), vec3(0)), core));
+}

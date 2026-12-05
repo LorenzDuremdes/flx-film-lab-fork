@@ -1,0 +1,174 @@
+#version 440
+layout(local_size_x=16, local_size_y=16) in;
+// Diffraction at the lens's iris, after the geometric blur and before the
+// film. The pattern comes from the Fourier transform of the iris
+// (Diffraction.cpp): a round part, the Airy core and its rings, gathered on
+// rings of taps; and the spikes of a bladed iris, gathered along their
+// directions. Radii are in lambda x N and scale with each colour's
+// wavelength; far taps read coarser levels of a pyramid.
+layout(binding=0) uniform sampler2D level0;
+layout(binding=1, rgba32f) uniform writeonly image2D dst;
+layout(std140, binding=2) uniform Diffraction {
+    vec4 params;   // px per lambda N (green) for the core, px per lambda N for the spikes, first spike angle, final quality
+    vec4 channel;  // red, green, blue wavelength / green, centre weight
+    vec4 frame;    // whole frame size, tile origin
+    vec4 counts;   // rings, spike bands, spike directions, all spike energy
+    vec4 rings[12];  // radius in lambda N, energy
+    vec4 spikes[34]; // radius in lambda N, energy per direction, band width in lambda N, extra on highlights
+    vec4 star;       // x: 0 no extra light, 1 uniform, 2 per lamp; y: peak luminance; z, w: see lens_starscale.comp
+    vec4 halo; // the camera lens's halo: x: aberration + glare constant, y: diffraction coefficient in px
+} u;
+layout(binding=3) uniform sampler2D level1;
+layout(binding=4) uniform sampler2D level2;
+layout(binding=5) uniform sampler2D level3;
+layout(binding=6) uniform sampler2D level4;
+layout(binding=7) uniform sampler2D level5;
+// The lens stage's own block (lens_bokeh.comp): the focus mask, the blur
+// radius and the highlight boost.
+layout(std140, binding=8) uniform Optics {
+    vec4 frame, focus, mask, aperture, profile, field, light, effects, shading, character;
+} o;
+// The extra light of the clipped lamp cores in focus (lens_starsource.comp)
+// and its pyramid.
+layout(binding=9) uniform sampler2D extra0;
+layout(binding=10) uniform sampler2D extra1;
+layout(binding=11) uniform sampler2D extra2;
+layout(binding=12) uniform sampler2D extra3;
+layout(binding=13) uniform sampler2D extra4;
+layout(binding=14) uniform sampler2D extra5;
+layout(binding=15) uniform sampler2D extra6;
+layout(binding=16) uniform sampler2D extra7;
+const float pi = 3.14159265359;
+
+vec2 turn(vec2 p, float angle) {
+    float c = cos(angle), s = sin(angle);
+    return vec2(c*p.x-s*p.y, s*p.x+c*p.y);
+}
+// Same focus mask as lens_bokeh.comp; keep the two in step.
+float defocus(vec2 pixel) {
+    if (o.mask.z > 1.5 && o.mask.z < 2.5) return 1.0; // global
+    float shape = o.mask.z > 2.5 ? o.mask.z - 3.0 : o.mask.z;
+    vec2 d = turn(pixel - o.frame.xy * o.focus.xy, -o.mask.x);
+    float axis = min(o.frame.x,o.frame.y) * o.focus.z;
+    vec2 axes = axis * vec2(sqrt(o.focus.w), inversesqrt(o.focus.w));
+    float distanceToCentre = shape > 0.5 ? abs(d.y / axes.y) : length(d / axes);
+    float f = smoothstep(1.0, 1.0 + o.mask.y, distanceToCentre);
+    if (o.mask.w > 0.5) f = 1.0 - f;
+    vec2 offAxis = (pixel - 0.5 * o.frame.xy) / (0.5 * length(o.frame.xy));
+    return clamp(f + o.field.z * min(length(offAxis), 1.0) * f * (1.0-f), 0.0, 1.0);
+}
+vec4 bilinear(sampler2D tex, vec2 globalPixel, float stepSize) {
+    vec2 grid = globalPixel / stepSize - 0.5;
+    ivec2 a = ivec2(floor(grid)) - ivec2(u.frame.zw / stepSize);
+    ivec2 hi = textureSize(tex,0)-1;
+    vec2 f = fract(grid);
+    return mix(mix(texelFetch(tex,clamp(a,ivec2(0),hi),0),
+                   texelFetch(tex,clamp(a+ivec2(1,0),ivec2(0),hi),0),f.x),
+               mix(texelFetch(tex,clamp(a+ivec2(0,1),ivec2(0),hi),0),
+                   texelFetch(tex,clamp(a+ivec2(1,1),ivec2(0),hi),0),f.x),f.y);
+}
+vec4 sampleLevel(int level, vec2 p) {
+    if (level == 0) return bilinear(level0,p,1.0);
+    if (level == 1) return bilinear(level1,p,2.0);
+    if (level == 2) return bilinear(level2,p,4.0);
+    if (level == 3) return bilinear(level3,p,8.0);
+    if (level == 4) return bilinear(level4,p,16.0);
+    return bilinear(level5,p,32.0);
+}
+vec4 sampleExtra(int level, vec2 p) {
+    if (level == 0) return bilinear(extra0,p,1.0);
+    if (level == 1) return bilinear(extra1,p,2.0);
+    if (level == 2) return bilinear(extra2,p,4.0);
+    if (level == 3) return bilinear(extra3,p,8.0);
+    if (level == 4) return bilinear(extra4,p,16.0);
+    if (level == 5) return bilinear(extra5,p,32.0);
+    if (level == 6) return bilinear(extra6,p,64.0);
+    return bilinear(extra7,p,128.0);
+}
+// The extra light of in-focus lamp cores at p, at the spacing's level.
+vec3 readExtra(float lod, vec2 p) {
+    lod = clamp(lod, 0.0, 7.0);
+    int lo = int(floor(lod));
+    vec3 a = sampleExtra(lo,p).rgb;
+    if (fract(lod) < 0.001) return a;
+    return mix(a, sampleExtra(min(lo+1,7),p).rgb, fract(lod));
+}
+vec4 readLod(float lod, vec2 p) {
+    lod = clamp(lod, 0.0, 5.0);
+    int lo = int(floor(lod));
+    vec4 a = sampleLevel(lo,p);
+    if (fract(lod) < 0.001) return a;
+    return mix(a, sampleLevel(min(lo+1,5),p), fract(lod));
+}
+
+void main() {
+    ivec2 id = ivec2(gl_GlobalInvocationID.xy);
+    if (any(greaterThanEqual(id, imageSize(dst)))) return;
+    vec2 pixel = vec2(id) + 0.5 + u.frame.zw;
+    vec4 here = texelFetch(level0, id, 0);
+    // The spikes take their light from the centre, as the iris does. A
+    // defocused light's spikes come from its blurred disc, so they are as
+    // blurred as its bokeh.
+    vec3 sum = u.channel.w * here.rgb;
+    bool extraLight = u.star.x > 0.5;
+    bool finalQuality = u.params.w > 0.5;
+    // The round part: rings of taps, each colour at its own scale.
+    int around = finalQuality ? 12 : 6;
+    for (int i = 0; i < int(u.counts.x); ++i) {
+        float w = u.rings[i].y / float(around);
+        for (int j = 0; j < around; ++j) {
+            float angle = (float(j) + 0.5*float(i&1)) * 2.0*pi/float(around);
+            vec2 dir = vec2(cos(angle), sin(angle));
+            vec3 tap;
+            for (int c = 0; c < 3; ++c) {
+                float r = u.rings[i].x * u.params.x * u.channel[c];
+                float lod = log2(max(2.0*pi*r/float(around), 1.0));
+                tap[c] = readLod(lod, pixel + dir*r)[c];
+            }
+            sum += w * tap;
+        }
+    }
+    // The spikes: light along each direction, read at points whose spacing
+    // grows with the distance and is capped at a few pixels, each from the
+    // pyramid level as coarse as that spacing. The line stays about as thin
+    // as the cap however far it reaches; a coarser level per band drew far
+    // spikes as wide bars. The light per lambda N along a spike comes from
+    // the bands by log-log interpolation between their centres.
+    int directions = int(u.counts.z);
+    int bands = int(u.counts.y);
+    if (directions > 0 && bands > 0) {
+        float unit = u.params.y;
+        // Relative to the frame, so the preview at any size draws the lines
+        // as thin as the export: 4 px on a 24 MP frame.
+        float growth = 0.06;
+        float widest = max(0.5, 0.0011 * 0.5 * length(u.frame.xy));
+        float rStart = max((u.spikes[0].x - 0.5*u.spikes[0].z) * unit, 0.5);
+        float rEnd = (u.spikes[bands-1].x + 0.5*u.spikes[bands-1].z) * unit;
+        for (int d = 0; d < directions; ++d) {
+            float angle = u.params.z + float(d) * 2.0*pi/float(directions);
+            vec2 dir = vec2(cos(angle), sin(angle));
+            float r = rStart;
+            int b = 0;
+            for (int k = 0; k < 512 && r < rEnd; ++k) {
+                float step = clamp(r * growth, 0.5, widest);
+                float mid = r + 0.5*step;
+                float lambda = mid / unit;
+                while (b < bands-2 && u.spikes[b+1].x < lambda) ++b;
+                float density = u.spikes[b].y / u.spikes[b].z;
+                if (bands > 1) {
+                    float d1 = u.spikes[b+1].y / u.spikes[b+1].z;
+                    float t = clamp(log(lambda/u.spikes[b].x) / log(u.spikes[b+1].x/u.spikes[b].x), 0.0, 1.0);
+                    density = exp(mix(log(max(density, 1e-30)), log(max(d1, 1e-30)), t));
+                }
+                float w = density * step / unit;
+                vec2 at = pixel + dir*mid;
+                float lod = log2(max(step, 1.0));
+                vec3 tap = readLod(lod, at).rgb;
+                if (extraLight) tap += readExtra(lod, at);
+                sum += w * tap;
+                r += step;
+            }
+        }
+    }
+    imageStore(dst, id, vec4(max(sum, vec3(0)), here.a));
+}

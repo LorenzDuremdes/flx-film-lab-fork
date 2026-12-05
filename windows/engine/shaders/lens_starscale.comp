@@ -1,0 +1,88 @@
+#version 440
+layout(local_size_x=16, local_size_y=16) in;
+// How much light a clipped lamp really had, from its clipped radius. Around a
+// lamp the camera lens spreads its light in a near halo g(r) = c / r^2 per
+// pixel; the raw clips out to the radius R where that halo still reaches the
+// clipping level, E g(R) = 1, so the lamp held E = R^2 / c, in pixels at
+// clip level. Spread over its clipped area pi R^2 that is 1 / (pi c) times
+// what each clipped pixel recorded, whatever the lamp's size. Mist, snow or
+// a dirty lens widen the halo: with a 1/r^2 halo the light at 2R is a
+// quarter of the clipping level; where it is h > 1/4, c is taken as c 4h, so
+// a misty halo lowers the estimate. At least what the raw recorded, never
+// more than a lamp of lensLampLuminance (spikes.w). The spikes carry what
+// the Highlight boost did not restore.
+layout(binding=0) uniform sampler2D level0;
+layout(binding=1, rgba32f) uniform writeonly image2D dst;
+layout(std140, binding=2) uniform Diffraction {
+    vec4 params, channel, frame, counts;
+    vec4 rings[12];
+    vec4 spikes[34];
+    vec4 star; // x: mode, y: peak luminance, z: stars / boost / iris part
+    vec4 halo; // the camera lens's halo: x: aberration + glare constant, y: diffraction coefficient in px
+} u;
+layout(binding=3) uniform sampler2D level1;
+layout(binding=4) uniform sampler2D level2;
+layout(binding=5) uniform sampler2D level3;
+layout(binding=6) uniform sampler2D level4;
+layout(binding=7) uniform sampler2D level5;
+layout(binding=8) uniform sampler2D level6;
+layout(binding=9) uniform sampler2D level7;
+// The picture before the boost and the blur, for the halo outside the core.
+layout(binding=10) uniform sampler2D original;
+
+float coverage(sampler2D tex, vec2 globalPixel, float stepSize) {
+    vec2 grid = globalPixel / stepSize - 0.5;
+    ivec2 a = ivec2(floor(grid)) - ivec2(u.frame.zw / stepSize);
+    ivec2 hi = textureSize(tex,0)-1;
+    vec2 f = fract(grid);
+    return mix(mix(texelFetch(tex,clamp(a,ivec2(0),hi),0).a,
+                   texelFetch(tex,clamp(a+ivec2(1,0),ivec2(0),hi),0).a,f.x),
+               mix(texelFetch(tex,clamp(a+ivec2(0,1),ivec2(0),hi),0).a,
+                   texelFetch(tex,clamp(a+ivec2(1,1),ivec2(0),hi),0).a,f.x),f.y);
+}
+float coverageAt(int level, vec2 p) {
+    if (level == 1) return coverage(level1,p,2.0);
+    if (level == 2) return coverage(level2,p,4.0);
+    if (level == 3) return coverage(level3,p,8.0);
+    if (level == 4) return coverage(level4,p,16.0);
+    if (level == 5) return coverage(level5,p,32.0);
+    if (level == 6) return coverage(level6,p,64.0);
+    return coverage(level7,p,128.0);
+}
+
+void main() {
+    ivec2 id = ivec2(gl_GlobalInvocationID.xy);
+    if (any(greaterThanEqual(id, imageSize(dst)))) return;
+    vec4 here = texelFetch(level0, id, 0);
+    if (here.a <= 0.0) { imageStore(dst, id, vec4(0)); return; }
+    vec2 pixel = vec2(id) + 0.5 + u.frame.zw;
+    // The clipped area around this pixel: the coverage of the first level
+    // whose texels are wider than the area, times their size.
+    float area = 4.0;
+    for (int level = 1; level <= 7; ++level) {
+        float size = exp2(float(level));
+        float c = coverageAt(level, pixel);
+        area = max(area, c * size * size);
+        if (c < 0.5) break;
+    }
+    float radius = sqrt(area / 3.14159265);
+    // The halo at twice the radius, relative to the clipping level. This
+    // pixel may sit anywhere in the core, so of eight points 2R away the
+    // dimmer half, which lie outside the core, stand for the halo.
+    float h[8];
+    ivec2 hi = textureSize(original, 0) - 1;
+    for (int i = 0; i < 8; ++i) {
+        float angle = float(i) * 0.785398163;
+        ivec2 at = clamp(id + ivec2(round(2.0 * radius * vec2(cos(angle), sin(angle)))), ivec2(0), hi);
+        h[i] = dot(texelFetch(original, at, 0).rgb, vec3(0.2627, 0.6780, 0.0593)) / max(u.star.y, 1e-6);
+    }
+    for (int i = 1; i < 8; ++i)
+        for (int j = i; j > 0 && h[j] < h[j-1]; --j) { float t = h[j]; h[j] = h[j-1]; h[j-1] = t; }
+    float halo = 0.25 * (h[0] + h[1] + h[2] + h[3]);
+    // The camera lens's halo: aberrations and veiling glare, plus its own
+    // diffraction tail, which matters for small lamps at small apertures.
+    float c = (u.halo.x + u.halo.y / max(radius, 0.5)) * max(1.0, 4.0 * halo);
+    float lamp = max(1.0 / (3.14159265 * c), 1.0);
+    float extra = clamp(u.star.z * lamp - 1.0, 0.0, u.spikes[0].w);
+    imageStore(dst, id, vec4(here.rgb * extra, here.a));
+}

@@ -84,6 +84,8 @@ public:
         QString camera;
         // as the file says: mm, seconds, ISO, f-number; 0 where it does not
         float focalLength = 0, shutter = 0, iso = 0, aperture = 0;
+        // the camera lens's f-number range at that focal length; 0 where unknown
+        float widestAperture = 0, smallestAperture = 0;
     };
     // The picture `key` names, decoded at its size. Throws std::runtime_error.
     DecodedPicture decode(const DecodeKey &key);
@@ -180,7 +182,8 @@ private:
     std::string m_fullFileName;
     PartRenderer m_loupe;
     std::string m_fileName;             // the grain's seed
-    double m_focal35 = 0;               // the picture's focal length in 35 mm terms, 0 if unknown
+    double m_focal35 = 0;
+    double m_shutter = 0, m_iso = 0, m_fNumber = 0, m_widest = 0, m_sensorDiagonal = 0, m_fullLongEdge = 0; // the picture's exposure, 0 where unknown               // the picture's focal length in 35 mm terms, 0 if unknown
     int m_sourceID = 0;
 
     struct MeteredArea {
