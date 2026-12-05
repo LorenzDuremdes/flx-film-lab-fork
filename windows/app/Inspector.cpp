@@ -252,6 +252,17 @@ void Inspector::buildLens()
     auto *section = new Section(QStringLiteral("Lens"),
         QStringLiteral("Shape light before it reaches the film: defocus blur, bokeh and vignetting. Drag the focus guides on the picture to place the sharp area. With Custom Lens the preview draws bokeh edges softer while editing; the export and the 100% loupe show full quality."), false);
     m_content->layout()->addWidget(section);
+    // Opened whenever the lens comes on, from a photo's own settings, a preset
+    // or a pasted look as much as from its switch, so a lens in use is never
+    // hidden. It is never closed for the user.
+    m_refreshers.push_back([this, section, wasOn = false, lastFile = QString()]() mutable {
+        const bool on = m_doc.recipe().lens.enabled;
+        const QString file = m_doc.filePath();
+        if (on && (!wasOn || file != lastFile))
+            section->setExpanded(true);
+        wasOn = on;
+        lastFile = file;
+    });
     auto *body = section->body();
     auto toggleLens = [&](const char *name, bool LensSimulation::*member) {
         auto *row = new ToggleRow(QString::fromUtf8(name));
