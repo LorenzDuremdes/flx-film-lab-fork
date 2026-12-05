@@ -8,6 +8,69 @@ Based on FLX Film Lab 2.2.0. This fork adds three features to Windows Stills:
 
 See the [fork changelog](CHANGELOG-FORK.md) for updates.
 
+## Lens Simulation
+
+The Lens panel shapes the light before it reaches the film. Blur, highlight boost, vignetting and the lens's other characteristics are computed in scene-linear light, ahead of exposure, development and print, so out-of-focus highlights and glare are developed by the film like any other light.
+
+### Lenses in the base package
+
+Each name ends with the year the lens came out; the text under the menu opens with that year and says what the lens is known for. Real lenses come first, oldest to newest, then three look models. Sources and transcriptions are listed in [docs/optical-profiles.md](docs/optical-profiles.md#shipped-profiles).
+
+| Lens | Level | Known for |
+| --- | --- | --- |
+| Tessar 75 mm (1902) | Ray-traced from the patent (US 721,240) | Paul Rudolph for Carl Zeiss, the "eagle eye": four elements in three groups, crisp and contrasty; one of the most copied designs of the 20th century. |
+| Sonnar 5 cm f/1.5 (1932) | Ray-traced from the patent (US 1,975,678) | Ludwig Bertele for the Contax: one of the fastest lenses of its day with few glass-air surfaces; high contrast, gentle fall-off from focus, some field curvature wide open. |
+| Nikkor-N 5 cm f/1.1 (1956) | Ray-traced from the patent (US 2,828,671) | Saburo Murakami for Nikon S rangefinders: a glowing, low-contrast look wide open, strong cat's-eye highlights and dark corners at f/1.1. |
+| Varisoft Rokkor 85 mm f/2.8 (1978) | Ray-traced from the patent (US 4,124,276), soft-focus state | Minolta: a soft-focus ring widens one air space and adds spherical aberration, so a sharp core sits inside a glow. |
+| Zuiko Reflex 500 mm f/8 (1983) | Ray-traced from the patent (US 4,188,091), with mirrors | Olympus: a compact mirror telephoto with doughnut-shaped highlights from the secondary mirror. |
+| STF 135 mm f/2.8 [T4.5] (1999) | Fitted: ideal pupil with an apodization filter fitted to f/2.8 and T4.5 | Minolta: highlights fade smoothly at the rim instead of ending in a hard edge. |
+| Otus 55 mm f/1.4 (2013) | Idealized: no prescription is public | Carl Zeiss: apochromatic and sharp to the corners wide open, with neutral, evenly lit bokeh. |
+| Petzval portrait look | Artistic look model | Swirling background blur, based on Petzval's portrait lens of 1840. |
+| Trioplan soap-bubble look | Artistic look model | A bright rim around a filled disc, based on the Meyer-Optik Trioplan. |
+| Anamorphic 2x look | Artistic look model | Vertical oval highlights, based on 2x anamorphic cinema lenses. |
+
+A patent example is the designer's published version of the lens; the production lens may differ in glass, spacing or coatings. No laboratory measurements of production lenses are included. The traced lenses are sampled at 7 field positions, 9 defocus values, 3 focus distances and 5 to 6 apertures, with 128 rays per node and three wavelengths.
+
+**Adding your own lenses.** **Import lens profile…** under the menu adds any `.flxpsf` file; it is stored by its checksum and listed with the built-in lenses. A profile is generated offline from a prescription with [tools/optics/generate.py](tools/optics/generate.py) (Python standard library only): add the surface table to [designs.json](tools/optics/designs.json) and run the generator. Measured or simulated raster PSFs can be packed with `pack_raster.py`. The file format is described in [docs/optical-profiles.md](docs/optical-profiles.md#file-format-and-import). Edits that use an earlier built-in profile keep it.
+
+### Aperture, focus and format
+
+- **Profile aperture** starts at the photograph's f-number from its metadata, rounded to the nearest third stop, and otherwise at the lens's widest aperture. It moves in third stops (2.8, 3.2, 3.5, 4 ...) up to where lenses for the format usually stop down: f/16 on formats smaller than 35 mm, f/22 on 35 mm, f/32 on medium format and f/64 on 4x5 inch and larger. Beyond the f-numbers sampled in the profile, the blur keeps the shape of the largest one and shrinks as 1/N. A fixed-aperture lens such as the mirror lens stays fixed.
+- **Profile focus distance** sets where the lens is focused, from its close focus.
+- **Background / foreground** places the blur outside the sharp region. Negative values put it behind the subject, positive in front. The default, −0.5, is a background at twice the focus distance; −1 is at infinity.
+- **Lens format** follows the film format under Film & Paper by default (35 mm, 120 as 6x9, or an instant film's frame). Any format from 110 (17 x 13 mm) to 8x10 inch can be chosen, or the profile's own design format. The lens is scaled so the picture keeps its framing, so at the same f-number a larger format blurs more. A link under the menu returns to following the film.
+- **Physical blur.** With a profile, the lens, aperture, format, focus distance and the photograph's focal length from its metadata set the blur size. At the same f-number and distance, blur relative to the frame grows with the square of the focal length. It is limited to 12% of the long edge. **Advanced blur controls** expose Blur strength and Maximum radius.
+
+### Focus area
+
+The sharp area is an ellipse or a band drawn on the photo, with a fall-off to full blur. **Apply lens to Entire image** keeps that mask with a profile: the sharp area receives the lens's in-focus point spread, so its character shows without blurring what should be sharp. Light from the sharp subject is kept out of the blur gathered around it, so bright edges do not leave a halo in the background.
+
+### Lens character
+
+At the top of the panel, **Amount** and one gain per characteristic, each from 0 to 200%. 100% is the lens as traced, 0% turns the characteristic off and 200% doubles it. Amount multiplies every gain.
+
+- **Bokeh**: the size of the out-of-focus blur.
+- **Off-axis aberrations**: how much the blur changes toward the corners (coma, astigmatism, cat's-eye clipping and the swirl they produce). 0% gives the whole frame the centre's blur.
+- **Distortion**: barrel or pincushion distortion from the traced chief rays, for example −4.3% in the corners of the Nikkor-N and +2.1% for the Sonnar. The picture is scaled so the frame stays filled.
+- **Lateral colour**: red and blue shifted against green toward the corners, from the chief rays at each wavelength.
+- **Lens bloom**: veiling glare from reflections between the lens's air-glass surfaces, estimated per surface from its coating generation: about 4 to 5% for the uncoated Tessar and Sonnar, 1.5% for the single-coated Nikkor-N and 0.1 to 0.3% for multicoated lenses. Half lifts the whole frame by its mean light, half spreads around bright areas. It happens before the film and is separate from Bloom and Glow, which act on the print.
+- **Colour cast**: the transmission per colour of uncoated glass, which passes slightly more red than blue.
+- **Vignetting**: the corner falloff the lens predicts at this aperture and distance, from its pupil clipping and the cos⁴ law. **Pupil shading** adds only the light loss beyond it.
+
+A characteristic a profile has no data for is greyed out.
+
+### Highlight boost
+
+Before the lens spreads the light, highlights can be lifted so that small light sources form bright discs, as they do on film. **Highlight boost** is one percentage (0–400%, 100% by default) that adapts to the photo: the threshold sits one stop below the brightest 0.1% of the frame and at least 2.5 stops above the median, and at 100% those highlights are lifted until they stand about three stops above the median (at least 0.25, at most 3 stops). Three stops matches DxO Analog Efex's Boost Highlights at 100% once the film and print contrast is taken into account. **Highlight boost follows film and paper** (off by default) scales the lift by how contrasty the chosen film, paper and grade print compared with Portra 400 on Endura, so highlights stand out equally on every stock. **Advanced highlight controls** expose the boost in EV, threshold, knee and saturation.
+
+### Custom Lens
+
+Without a profile, **Custom Lens** draws a procedural aperture: round or polygonal with blade count, curvature and rotation, edge and centre brightness, edge softness, aspect ratio, cat's-eye, swirl, field curvature, spherical aberration and diffusion, with presets.
+
+### Preview and export quality
+
+While editing, the preview uses lighter calculations: Custom Lens uses 192 rays per pixel with softer bokeh edges, and a profile reads every second or fourth traced ray. Export and the 100% loupe use full quality: 1,536 rays for Custom Lens and every traced ray for a profile. Bokeh edges are therefore crisper in the export than in the preview.
+
 ### Lens simulation resources for contributors
 
 Start with the [FLX contributor guide](docs/optical-profiles.md#extending-the-lens-simulation) for the offline generator, atlas format, GPU integration and tests. The [source audit](docs/optical-profiles.md#source-and-redistribution-audit) records the revisions reviewed, code and data licenses, and the sources used to build the included profiles.
