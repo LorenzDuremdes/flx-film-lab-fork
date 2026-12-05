@@ -36,21 +36,38 @@ float defocus(vec2 pixel, float fieldRadius) {
     return clamp(f + u.field.z * fieldRadius * f * (1.0-f), 0.0, 1.0);
 }
 
+// The pyramid holds radiance premultiplied by an out-of-focus weight in
+// alpha (lens_highlights.comp), so sharp pixels add nothing to a gather. A
+// tap also counts only where that point's own blur reaches back here: its
+// defocus must cover the tap's normalized pupil radius times ours. Without
+// both, the gather pulled the sharp subject into the blurred surroundings
+// and drew a halo along the focus mask.
+float coverage(vec2 at, float reach) {
+    if (u.mask.z > 1.5 && u.mask.z < 2.5) return 1.0; // global
+    vec2 offAxis = (at - 0.5 * u.frame.xy) / (0.5 * length(u.frame.xy));
+    float own = defocus(at, min(length(offAxis), 1.0));
+    return smoothstep(-0.08, 0.0, own - reach);
+}
+
 // Coordinates refer to texel centres in the original tile. Using 2^level
 // also keeps the grid stationary for odd frame dimensions at the far edge.
-vec3 bilinear(sampler2D tex, vec2 globalPixel, float stepSize) {
+vec4 bilinear(sampler2D tex, vec2 globalPixel, float stepSize) {
     // Split global texel and fraction before subtracting the tile origin.
     // Hardware normalized UVs rounded differently in odd-sized edge tiles.
     vec2 grid = globalPixel / stepSize - 0.5;
     ivec2 a = ivec2(floor(grid)) - ivec2(u.frame.zw / stepSize);
     ivec2 hi = textureSize(tex,0)-1;
     vec2 f = fract(grid);
-    return mix(mix(texelFetch(tex,clamp(a,ivec2(0),hi),0).rgb,
-                   texelFetch(tex,clamp(a+ivec2(1,0),ivec2(0),hi),0).rgb,f.x),
-               mix(texelFetch(tex,clamp(a+ivec2(0,1),ivec2(0),hi),0).rgb,
-                   texelFetch(tex,clamp(a+ivec2(1,1),ivec2(0),hi),0).rgb,f.x),f.y);
+    vec4 t = mix(mix(texelFetch(tex,clamp(a,ivec2(0),hi),0),
+                     texelFetch(tex,clamp(a+ivec2(1,0),ivec2(0),hi),0),f.x),
+                 mix(texelFetch(tex,clamp(a+ivec2(0,1),ivec2(0),hi),0),
+                     texelFetch(tex,clamp(a+ivec2(1,1),ivec2(0),hi),0),f.x),f.y);
+    // Only a plain focus mask premultiplies the pyramid. With the whole image
+    // blurred, or with the sharp area drawn through the in-focus PSF, the
+    // sharp area's light is needed, and the tap coverage alone guards it.
+    return u.mask.z > 1.5 ? vec4(t.rgb, 1.0) : t;
 }
-vec3 sampleLevel(int level, vec2 globalPixel) {
+vec4 sampleLevel(int level, vec2 globalPixel) {
     if (level == 0) return bilinear(level0,globalPixel,1.0);
     if (level == 1) return bilinear(level1,globalPixel,2.0);
     if (level == 2) return bilinear(level2,globalPixel,4.0);
@@ -58,9 +75,9 @@ vec3 sampleLevel(int level, vec2 globalPixel) {
     if (level == 4) return bilinear(level4,globalPixel,16.0);
     return bilinear(level5,globalPixel,32.0);
 }
-vec3 readLod(float lod, vec2 point) {
+vec4 readLod(float lod, vec2 point) {
     int lo=int(floor(lod));
-    vec3 a=sampleLevel(lo,point);
+    vec4 a=sampleLevel(lo,point);
     if (fract(lod)<0.00001) return a;
     return mix(a,sampleLevel(min(lo+1,5),point),fract(lod));
 }
@@ -91,7 +108,7 @@ vec3 mixRays(ivec4 k,vec4 weights) {
 float cellSupport(ivec4 k,vec4 weights) {
     return dot(weights,vec4(atlas.node[k.x].x,atlas.node[k.y].x,atlas.node[k.z].x,atlas.node[k.w].x));
 }
-vec3 profileRadiance(vec2 pixel,vec2 radial,float fieldRadius,float focusWeight) {
+vec3 profileRadiance(vec2 pixel,vec2 radial,float fieldRadius,float focusWeight,vec3 sharp) {
     ivec4 header=ivec4(atlas.node[0]);
     vec3 f=bracket(1,header.x,fieldRadius);
     vec3 d=bracket(1+header.x,header.y,focusWeight*u.effects.z);
@@ -112,7 +129,8 @@ vec3 profileRadiance(vec2 pixel,vec2 radial,float fieldRadius,float focusWeight)
     float stretch=sqrt(u.profile.w);
     float radius=u.aperture.x;
     float lod=clamp(log2(max(radius*support*max(stretch,1.0/stretch)/4.0,1.0)),0.0,5.0);
-    vec3 sum=vec3(0),mass=vec3(0);
+    vec3 sum=vec3(0),mass=vec3(0),seen=vec3(0);
+    float reachScale=focusWeight/max(support*max(stretch,1.0/stretch),0.000001);
     // A cylindrical pupil is fixed to the sensor even as field azimuth changes.
     vec2 basis=atlas.node[1].z > 0.5 ? vec2(1,0) : radial;
     vec2 tangent=vec2(-basis.y,basis.x);
@@ -131,7 +149,11 @@ vec3 profileRadiance(vec2 pixel,vec2 radial,float fieldRadius,float focusWeight)
             float tapLod=lod;
             if (atlas.node[1].w > 0.5)
                 tapLod=min(lod,log2(max(radius*length(delta)/4.0,1.0)));
-            sum[channel]+=ray.z*readLod(tapLod,pixel-radius*delta)[channel];
+            vec2 at=pixel-radius*delta;
+            vec4 tap=readLod(tapLod,at);
+            float w=ray.z*coverage(at,min(length(delta)*reachScale,focusWeight));
+            sum[channel]+=w*tap[channel];
+            seen[channel]+=w*tap.a;
             mass[channel]+=ray.z;
         }
     }
@@ -143,7 +165,10 @@ vec3 profileRadiance(vec2 pixel,vec2 radial,float fieldRadius,float focusWeight)
         if (angles>1) a=mix(a,mix(atlas.node[bounds+nextCells.x].z,atlas.node[bounds+nextCells.z].z,f.z),az.z);
         clipped=exp2(min(u.shading.x,1.0)*log2(max(a,0.0001)));
     }
-    return sum/max(mass,vec3(0.000001))*mix(vec3(1),clamp(mass/clipped,0.0,1.0),u.effects.w);
+    // Fall back to the sharp pixel where nothing out of focus is in reach.
+    vec3 floorWeight=0.0001*mass;
+    vec3 optical=(sum+floorWeight*sharp)/max(seen+floorWeight,vec3(0.000001));
+    return optical*mix(vec3(1),clamp(mass/clipped,0.0,1.0),u.effects.w);
 }
 
 // Relative illumination at the focus plane for this field position, raised to
@@ -188,7 +213,7 @@ void main() {
     if (u.effects.y > 0) {
         // The signed defocus follows the mask: zero, the in-focus PSF, in
         // the sharp area and the chosen defocus beyond its fall-off.
-        vec3 result=profileRadiance(pixel,radial,fieldRadius,f);
+        vec3 result=profileRadiance(pixel,radial,fieldRadius,f,sharp.rgb);
         float blend=(character ? 1.0 : smoothstep(0.0,0.12,f))*smoothstep(0.0,0.75,u.aperture.x);
         imageStore(dst,id,vec4(mix(sharp.rgb,result,blend)*light,sharp.a));
         return;
@@ -200,7 +225,7 @@ void main() {
     int lo = int(floor(lod)), hi = min(lo+1, 5);
     float blend = fract(lod);
     vec3 sum = vec3(0);
-    float total = 0.0;
+    float total = 0.0, seen = 0.0;
     for (int i=0; i<96; ++i) {
         float r = sqrt((float(i)+0.5) / 96.0);
         float angle = float(i) * 2.39996323;
@@ -225,12 +250,15 @@ void main() {
         offset = radial*radialPos*(1.0-0.8*u.field.y*fieldRadius)
                  + tangent*tangentialPos;
         vec2 at = pixel + radius*offset;
-        vec3 sampleRGB = sampleLevel(lo, at);
-        if (blend > 0.0001) sampleRGB = mix(sampleRGB,sampleLevel(hi,at),blend);
-        sum += weight*sampleRGB;
+        vec4 tap = sampleLevel(lo, at);
+        if (blend > 0.0001) tap = mix(tap,sampleLevel(hi,at),blend);
+        float w = weight * coverage(at, r*limit*f);
+        sum += w*tap.rgb;
+        seen += w*tap.a;
         total += weight;
     }
-    vec3 optical = sum/max(total,0.000001);
+    // Fall back to the sharp pixel where nothing out of focus is in reach.
+    vec3 optical = (sum + 0.0001*total*sharp.rgb)/max(seen + 0.0001*total,0.000001);
     if (u.effects.x > 0.0) {
         // A bounded isotropic scattering skirt around the aperture image.
         // Equal-area taps integrate a truncated Gaussian. Its energy share
@@ -238,16 +266,19 @@ void main() {
         float skirtLod = clamp(log2(max(2.0*radius / 2.5, 1.0)), 0.0, 5.0);
         int skirtLo = int(floor(skirtLod)), skirtHi = min(skirtLo+1, 5);
         vec3 skirt = vec3(0);
-        float mass = 0.0;
+        float mass = 0.0, skirtTotal = 0.0;
         for (int i=0; i<24; ++i) {
             float t = (float(i)+0.5)/24.0;
             float a = float(i)*2.39996323;
             vec2 at = pixel + 2.0*radius*sqrt(t)*vec2(cos(a),sin(a));
-            float w = exp(-2.0*t);
-            skirt += w*mix(sampleLevel(skirtLo,at),sampleLevel(skirtHi,at),fract(skirtLod));
-            mass += w;
+            float w = exp(-2.0*t) * coverage(at, sqrt(t)*f);
+            vec4 tap = mix(sampleLevel(skirtLo,at),sampleLevel(skirtHi,at),fract(skirtLod));
+            skirt += w*tap.rgb;
+            mass += w*tap.a;
+            skirtTotal += exp(-2.0*t);
         }
-        optical = mix(optical,skirt/mass,0.65*u.effects.x);
+        skirt = (skirt + 0.0001*skirtTotal*optical)/max(mass + 0.0001*skirtTotal,0.000001);
+        optical = mix(optical,skirt,0.65*u.effects.x);
     }
     float strength = smoothstep(0.0,0.12,f) * smoothstep(0.0,0.75,radius);
     imageStore(dst, id, vec4(mix(sharp.rgb, optical, strength), sharp.a));

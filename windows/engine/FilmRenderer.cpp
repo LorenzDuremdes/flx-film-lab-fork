@@ -499,10 +499,13 @@ void FilmRenderer::load(const RenderSetup &s)
         }
         QRhiTexture *radiance = source;
         QRhiTexture *destination = m_printedMap; // free until the print stage
-        if (lens.light.x != 0 || lens.light.w != 1) {
+        // A focus mask needs the premultiplied radiance even without a boost:
+        // it keeps the sharp region out of the blur gathered around it.
+        const bool masked = lens.mask.z <= 1.5f;
+        if (masked || lens.light.x != 0 || lens.light.w != 1) {
             radiance = m_intermediate == QRhiTexture::RGBA32F ? rawB : texture(QRhiTexture::RGBA32F, m_size, true);
             pass("lens_highlights", {input(0, source), B::imageStore(1, kCompute, radiance, 0),
-                                     B::uniformBuffer(2, kCompute, uniform(lens.light))});
+                                     B::uniformBuffer(2, kCompute, uniform(lens))});
         }
 
         // Box-filter the boosted radiance before aperture sampling. The small
