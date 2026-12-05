@@ -10,13 +10,13 @@ Blur strength scales the modeled image-plane displacement. Maximum radius caps t
 
 | Profile | Corner falloff wide open | Stopped down |
 | --- | --- | --- |
-| Zeiss Tessar 75 mm (1902) | −0.25 EV at f/5.5 | −0.23 EV at f/11 |
-| Zeiss Sonnar 5 cm f/1.5 (1932) | −1.85 EV at f/1.5 | −0.50 EV at f/8 |
+| Tessar 75 mm (1902) | −0.25 EV at f/5.5 | −0.23 EV at f/11 |
+| Sonnar 5 cm f/1.5 (1932) | −1.85 EV at f/1.5 | −0.50 EV at f/8 |
 | Nikkor-N 5 cm f/1.1 (1956) | −2.00 EV at f/1.1 | −0.50 EV at f/8 |
-| Minolta Varisoft Rokkor 85 mm f/2.8 (1978) | −0.48 EV at f/2.8 | −0.18 EV at f/11 |
-| Olympus Zuiko Reflex 500 mm f/8 (1983) | −0.67 EV at f/8 | — |
-| Minolta STF 135 mm f/2.8 [T4.5] (1999) | −0.07 EV at f/2.8 | −0.07 EV at f/8 |
-| Zeiss Otus 1.4/55 (2013) | −0.42 EV at f/1.4 | −0.42 EV at f/8 |
+| Varisoft Rokkor 85 mm f/2.8 (1978) | −0.48 EV at f/2.8 | −0.18 EV at f/11 |
+| Zuiko Reflex 500 mm f/8 (1983) | −0.67 EV at f/8 | — |
+| STF 135 mm f/2.8 [T4.5] (1999) | −0.07 EV at f/2.8 | −0.07 EV at f/8 |
+| Otus 55 mm f/1.4 (2013) | −0.42 EV at f/1.4 | −0.42 EV at f/8 |
 | Petzval portrait look (artistic) | −0.41 EV at f/2.2 | −0.22 EV at f/8 |
 | Trioplan soap-bubble look (artistic) | −0.13 EV at f/2.8 | −0.13 EV at f/8 |
 | Anamorphic 2x look (artistic) | −0.50 EV at f/2 | −0.50 EV at f/8 |
@@ -25,17 +25,17 @@ Values at the nearest focus node. The traced lenses (Tessar, Sonnar, Nikkor, Var
 
 ## Shipped profiles
 
-The menu lists seven real lenses from oldest to newest, then three look models. Each profile's description, shown under the menu, gives the year the lens was released and what it is known for. The aperture column gives the atlas samples; FLX interpolates between them. A profile file carries its own source, attribution and assumptions, and the generator input [designs.json](../tools/optics/designs.json) keeps the transcribed prescriptions.
+The menu lists seven real lenses from oldest to newest, then three look models. Each name ends with the year the lens came out. The description under the menu opens with that year and says what the lens is known for. The aperture column gives the atlas samples; FLX interpolates between them. A profile file carries its own source, attribution and assumptions, and the generator input [designs.json](../tools/optics/designs.json) keeps the transcribed prescriptions.
 
 | Profile | f-numbers | Provenance | Source |
 | --- | --- | --- | --- |
-| Zeiss Tessar 75 mm (1902) | 5.5, 8, 11 | Patent-derived: Paul Rudolph's numerical example, four elements, scaled to 75 mm | [US 721,240](https://patents.google.com/patent/US721240A/en) |
-| Zeiss Sonnar 5 cm f/1.5 (1932) | 1.5 to 8 (6 nodes) | Patent-derived: Ludwig Bertele's f/1.5 example (f=100, seven lenses in three groups), traced to 96.96 and scaled to 50 mm | [US 1,975,678](https://patents.google.com/patent/US1975678) |
+| Tessar 75 mm (1902) | 5.5, 8, 11 | Patent-derived: Paul Rudolph's numerical example, four elements, scaled to 75 mm | [US 721,240](https://patents.google.com/patent/US721240A/en) |
+| Sonnar 5 cm f/1.5 (1932) | 1.5 to 8 (6 nodes) | Patent-derived: Ludwig Bertele's f/1.5 example (f=100, seven lenses in three groups), traced to 96.96 and scaled to 50 mm | [US 1,975,678](https://patents.google.com/patent/US1975678) |
 | Nikkor-N 5 cm f/1.1 (1956) | 1.1 to 8 (6 nodes) | Patent-derived: Saburo Murakami's F/1.1 example (nine elements in six components, 46°), scaled to 50 mm. Nikon names him as the designer and dates the application to 1957. | [US 2,828,671](https://patents.google.com/patent/US2828671A) · [Nikon, Thousand and One Nights No. 7](https://imaging.nikon.com/imaging/information/story/0007/index.html) |
-| Minolta Varisoft Rokkor 85 mm f/2.8 (1978) | 2.8 to 11 (5 nodes) | Patent-derived: embodiment 3 (six elements in five groups, as the production lens) in the patent's soft-focus state, air space dB0 = 8.19 | [US 4,124,276](https://patents.google.com/patent/US4124276A/en) |
-| Olympus Zuiko Reflex 500 mm f/8 (1983) | 8 (fixed) | Patent-derived: Toru Fujii's catadioptric embodiment 1 (f=100, F/8, five elements), scaled to 500 mm. The patent names no product; the match is by focal length, speed and element count ([lens-db](https://lens-db.com/olympus-zuiko-500mm-f8-reflex-1983)). | [US 4,188,091](https://patents.google.com/patent/US4188091) |
-| Minolta STF 135 mm f/2.8 [T4.5] (1999) | 2.8, 4, 5.6, 8 | Idealized pupil with a Gaussian apodization filter fitted to the published f/2.8 and T4.5: 38.7% transmission wide open. No prescription is public. | [Minolta STF 135 mm](https://en.wikipedia.org/wiki/Minolta_STF_135mm_f/2.8_T4.5) |
-| Zeiss Otus 1.4/55 (2013) | 1.4 to 8 (5 nodes) | Idealized, fully corrected pupil. No Otus prescription is public; this models the correction the lens is known for. | [Zeiss Otus 1.4/55](https://www.zeiss.com/consumer-products/int/photography/otus/otus-1455.html) |
+| Varisoft Rokkor 85 mm f/2.8 (1978) | 2.8 to 11 (5 nodes) | Patent-derived: embodiment 3 (six elements in five groups, as the production lens) in the patent's soft-focus state, air space dB0 = 8.19 | [US 4,124,276](https://patents.google.com/patent/US4124276A/en) |
+| Zuiko Reflex 500 mm f/8 (1983) | 8 (fixed) | Patent-derived: Toru Fujii's catadioptric embodiment 1 (f=100, F/8, five elements), scaled to 500 mm. The patent names no product; the match is by focal length, speed and element count ([lens-db](https://lens-db.com/olympus-zuiko-500mm-f8-reflex-1983)). | [US 4,188,091](https://patents.google.com/patent/US4188091) |
+| STF 135 mm f/2.8 [T4.5] (1999) | 2.8, 4, 5.6, 8 | Idealized pupil with a Gaussian apodization filter fitted to the published f/2.8 and T4.5: 38.7% transmission wide open. No prescription is public. | [Minolta STF 135 mm](https://en.wikipedia.org/wiki/Minolta_STF_135mm_f/2.8_T4.5) |
+| Otus 55 mm f/1.4 (2013) | 1.4 to 8 (5 nodes) | Idealized, fully corrected pupil. No Otus prescription is public; this models the correction the lens is known for. | [Zeiss Otus 1.4/55](https://www.zeiss.com/consumer-products/int/photography/otus/otus-1455.html) |
 | Petzval portrait look (artistic) | 2.2, 4, 8 | Original look model of field curvature and swirl | [Petzval effect](https://www.lomography.com/school/what-is-the-petzval-effect-fa-redda2e5) |
 | Trioplan soap-bubble look (artistic) | 2.8, 4, 8 | Original look model of a bright-rimmed disc | [Meyer-Optik Trioplan](https://www.meyer-optik-goerlitz.com/en/stories-friends/tips/trioplan-100-f2.8-ii-how-the-soap-bubble-bokeh-is-created) |
 | Anamorphic 2x look (artistic) | 2, 4, 8 | Original 2:1 pupil model | [Cooke on anamorphic lenses](https://cookeoptics.com/news-and-events/an-introduction-to-anamorphic-lenses/) |
