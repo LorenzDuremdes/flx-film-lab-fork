@@ -1214,6 +1214,21 @@ int main(int argc, char **argv)
                       nikkor->character.distortion.back() < -0.03f, "the f/1.1 lens shows barrel distortion");
                 check(sonnar && sonnar->character.distortion.back() > 0.01f && sonnar->character.veilingGlare > 0.03 &&
                       sonnar->character.hasCast(), "the uncoated Sonnar shows pincushion, glare and a cast");
+                {
+                    // The Varisoft's soft-focus ring: at its sharp position the
+                    // in-focus spot on axis (field 0, defocus 0) is far smaller.
+                    auto sharpRing = psf::slice("builtin:1978-minolta-varisoft-85", 2.8, 2, 0);
+                    auto softRing = psf::slice("builtin:1978-minolta-varisoft-85", 2.8, 2, 1);
+                    auto spot = [](const std::shared_ptr<const PsfSlice> &s) {
+                        const int nf = int(s->data[0].x), nd = int(s->data[0].y);
+                        const int bounds = 1 + nf + nd;
+                        int focus = 0;
+                        for (int d = 0; d < nd; ++d) if (s->data[1 + nf + d].x == 0) focus = d;
+                        return s->data[bounds + focus].x;
+                    };
+                    check(sharpRing && softRing && spot(sharpRing) < 0.5f * spot(softRing),
+                          "the Varisoft's soft-focus ring widens the in-focus spot");
+                }
                 auto otus = psf::slice("builtin:2013-zeiss-otus-55", 1.4, 1);
                 check(otus && otus->character.distortion.empty() && otus->character.veilingGlare > 0,
                       "a lens without a prescription has glare but no warp data");

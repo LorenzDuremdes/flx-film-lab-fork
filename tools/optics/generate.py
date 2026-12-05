@@ -334,7 +334,6 @@ def generate(design):
     # block it.
     unobstructed = [r[:5]+({k:v for k,v in options(r).items() if k != 'inner'},) if len(r) > 5 else r
                     for r in surfaces]
-    free = surfaces
     raw, support, least = [], 0, taps
     # Profiles with character data keep only the blur in the PSF: distortion
     # and lateral colour are read from the chief rays and applied as a warp.
@@ -346,54 +345,71 @@ def generate(design):
         t = i*math.pi*(3-math.sqrt(5))
         x,y = r*math.cos(t),r*math.sin(t)
         pupil.extend([(x,y),(-x,-y)])
-    for distance in focus:
-        v = 1/(1000*distance)
-        hp,sp = paraxial(surfaces,len(surfaces),1,v,WAVES[1])
-        paraxialSensor = vertex-hp/sp
-        for fno in design['apertures']:
-            sensor = paraxialSensor
-            if design.get('bestFocus'):
-                sensor = best_focus(design, surfaces, free, stop, focal, v, paraxialSensor, pupil, fno)
-            astop = paraxial(surfaces,stop,1,0,WAVES[1])[0]
-            rs = abs(astop)*focal/(2*fno)
-            for field in fields:
-                slope = math.tan(math.radians(design['fieldDegrees']*field))
-                for signed in defocus:
-                    vergence = (1+signed)*v
-                    shift = {}
-                    def aim(u,w,wave,rows=surfaces):
-                        ah = paraxial(rows,stop,1,vergence,wave)[0]
-                        offset = paraxial(rows,stop,0,slope,wave)[0]
-                        if design.get('realAim'):
-                            if wave not in shift:
-                                shift[wave] = real_chief(free,stop,slope,vergence,wave,rs)
-                            x,y = aim_at_stop(free,stop,slope,vergence,wave,shift[wave],
-                                              rs*u,rs*w,ah)
-                        else:
-                            x,y = (rs*u-offset)/ah,rs*w/ah
-                        return trace(rows,stop,rs,x,y,slope+x*vergence,y*vergence,wave,sensor)
-                    chief = aim(0,0,WAVES[1],unobstructed)
-                    if chief is None:
-                        raise ValueError('Green chief ray misses the sensor')
-                    chiefs = {wave: aim(0,0,wave,unobstructed) or chief for wave in WAVES}
-                    if centred and signed == 0 and fno == design['apertures'][0] and distance == focus[-1]:
-                        rim.append([chiefs[wave][0] for wave in WAVES])
-                    for wave in WAVES:
-                        if centred:
-                            # Lateral colour moves to the warp; each
-                            # wavelength's PSF sits on its own chief ray.
-                            chief = chiefs[wave]
-                        live = 0
-                        for u,w in pupil:
-                            point = aim(u,w,wave)
-                            if point is None:
-                                raw.append((0,0,0))
-                                continue
-                            x,y = point[0]-chief[0],point[1]-chief[1]
-                            support = max(support, math.hypot(x,y))
-                            raw.append((x,y,point[2] if len(point) > 2 else 1))
-                            live += 1
-                        least = min(least,live)
+    # A variable air space (the Varisoft's soft-focus ring) adds an atlas
+    # axis: each ring position is traced with its own spacing, focal length
+    # and focus; the clear diameters (mechanical) stay those found above.
+    soft = design.get('softFocus')
+    variants = soft['thicknesses'] if soft else [None]
+    base_surfaces, base_unobstructed = surfaces, unobstructed
+    for thickness in variants:
+        if thickness is None:
+            surfaces, unobstructed = base_surfaces, base_unobstructed
+        else:
+            def spaced(rows):
+                return [r[:1]+(thickness*scale,)+r[2:] if j == soft['surface'] else r for j,r in enumerate(rows)]
+            surfaces, unobstructed = spaced(base_surfaces), spaced(base_unobstructed)
+        free = surfaces
+        vertex = sum(row[1] for row in surfaces)
+        a,c = paraxial(surfaces,len(surfaces),1,0,WAVES[1])
+        focal = -1/c
+        for distance in focus:
+            v = 1/(1000*distance)
+            hp,sp = paraxial(surfaces,len(surfaces),1,v,WAVES[1])
+            paraxialSensor = vertex-hp/sp
+            for fno in design['apertures']:
+                sensor = paraxialSensor
+                if design.get('bestFocus'):
+                    sensor = best_focus(design, surfaces, free, stop, focal, v, paraxialSensor, pupil, fno)
+                astop = paraxial(surfaces,stop,1,0,WAVES[1])[0]
+                rs = abs(astop)*focal/(2*fno)
+                for field in fields:
+                    slope = math.tan(math.radians(design['fieldDegrees']*field))
+                    for signed in defocus:
+                        vergence = (1+signed)*v
+                        shift = {}
+                        def aim(u,w,wave,rows=surfaces):
+                            ah = paraxial(rows,stop,1,vergence,wave)[0]
+                            offset = paraxial(rows,stop,0,slope,wave)[0]
+                            if design.get('realAim'):
+                                if wave not in shift:
+                                    shift[wave] = real_chief(free,stop,slope,vergence,wave,rs)
+                                x,y = aim_at_stop(free,stop,slope,vergence,wave,shift[wave],
+                                                  rs*u,rs*w,ah)
+                            else:
+                                x,y = (rs*u-offset)/ah,rs*w/ah
+                            return trace(rows,stop,rs,x,y,slope+x*vergence,y*vergence,wave,sensor)
+                        chief = aim(0,0,WAVES[1],unobstructed)
+                        if chief is None:
+                            raise ValueError('Green chief ray misses the sensor')
+                        chiefs = {wave: aim(0,0,wave,unobstructed) or chief for wave in WAVES}
+                        if centred and signed == 0 and fno == design['apertures'][0] and distance == focus[-1] and thickness == variants[-1]:
+                            rim.append([chiefs[wave][0] for wave in WAVES])
+                        for wave in WAVES:
+                            if centred:
+                                # Lateral colour moves to the warp; each
+                                # wavelength's PSF sits on its own chief ray.
+                                chief = chiefs[wave]
+                            live = 0
+                            for u,w in pupil:
+                                point = aim(u,w,wave)
+                                if point is None:
+                                    raw.append((0,0,0))
+                                    continue
+                                x,y = point[0]-chief[0],point[1]-chief[1]
+                                support = max(support, math.hypot(x,y))
+                                raw.append((x,y,point[2] if len(point) > 2 else 1))
+                                live += 1
+                            least = min(least,live)
     if least < design.get('minRays', taps//4) or support <= 0:
         raise ValueError(f"{design['name']}: insufficient pupil coverage ({least}/{taps})")
     packed = b''.join(struct.pack('<hhH',round(32767*x/support),round(32767*y/support),
@@ -403,6 +419,7 @@ def generate(design):
                 assumptions=design['assumptions'],opticalDesign=design,fieldDegrees=design['fieldDegrees'],
                 focalLengthMm=round(focal,8),backFocalMm=round(bfl,8),supportMm=round(support,8),field=fields,signedDefocus=defocus,
                 aperture=design['apertures'],focusM=focus,wavelengthNm=WAVES,taps=taps,
+                **({'softFocus':soft['values']} if soft else {}),
                 minRays=least,payloadSha256=hashlib.sha256(packed).hexdigest(),
                 payload=base64.b64encode(packed).decode())
     if 'description' in design:

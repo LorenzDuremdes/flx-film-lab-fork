@@ -90,7 +90,11 @@ def node(model, distance, aperture, field, signed, wavelength):
     reference = f*f / (2 * model.stops[0] * (1500-f))
     field2 = field*field
     chroma = (wavelength - 550) / 90
-    shift = reference * (model.field_curve*field2 + model.colour*chroma) * opening
+    # A positive lens's Petzval surface curves toward the lens: off axis the
+    # best image lies in front of the sensor, as a farther object's does
+    # (negative signed). So field curvature adds to the background's blur at
+    # the edges and takes from the foreground's.
+    shift = reference * (-model.field_curve*field2 + model.colour*chroma) * opening
     for r, x, y in pupil_samples():
         weight = 1.0
         blur = scale*signed + shift + reference*model.spherical*opening**3*(r*r-0.45)

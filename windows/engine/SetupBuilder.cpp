@@ -521,7 +521,7 @@ BuiltSetup SetupBuilder::build(const Recipe &recipe, float exposureEV, int width
         s.lens.light = {float(l.boostEV()), float(std::exp2(l.thresholdEV() - l.kneeEV() / 2)),
                         float(std::exp2(l.thresholdEV() + l.kneeEV() / 2)), float(l.boostSaturation() / 100)};
         s.lens.effects.x = float(l.diffusion / 100);
-        s.atlas = psf::slice(QString::fromStdString(l.profileId), l.apertureF, l.focusMetres);
+        s.atlas = psf::slice(QString::fromStdString(l.profileId), l.apertureF, l.focusMetres, l.softFocus / 100);
         if (s.atlas) {
             s.lens.effects = {0, float(s.atlas->taps), float(l.signedDefocus), float(l.pupilShading / 100)};
             // Entire image keeps the focus mask with a profile: 3 or 4 tell the

@@ -39,6 +39,7 @@ struct PsfInfo {
     QString description; // release year and what the lens is known for; may be empty
     double apertureMin = 0, apertureMax = 0, focusMin = 0, focusMax = 0, defaultPupilShading = 0;
     double diagonalMm = 0; // the image diagonal the profile was designed for
+    bool softFocusRing = false; // traced at several soft-focus ring positions (softFocus axis)
     LensCharacter character;
 };
 namespace psf {
@@ -47,5 +48,6 @@ void setUserDirectory(const QString &path);
 bool isLegacy(const QString &id);
 std::vector<PsfInfo> catalog(const QString &currentLegacy = {});
 QString importFile(const QString &path); // returns immutable content ID, throws on invalid profiles
-std::shared_ptr<const PsfSlice> slice(const QString &id, double aperture, double focusM);
+// softFocus: the soft-focus ring, 0 sharp to 1 softest; ignored by profiles without one.
+std::shared_ptr<const PsfSlice> slice(const QString &id, double aperture, double focusM, double softFocus = 1);
 }

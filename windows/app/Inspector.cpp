@@ -572,6 +572,7 @@ void Inspector::buildLens()
             bool profileControl = characterControl || member == &LensSimulation::apertureF || member == &LensSimulation::focusMetres ||
                                   member == &LensSimulation::signedDefocus || member == &LensSimulation::pupilShading ||
                                   member == &LensSimulation::vignetting;
+            const bool ringControl = member == &LensSimulation::softFocus;
             bool customControl = member == &LensSimulation::blades || member == &LensSimulation::curve ||
                                  member == &LensSimulation::edge || member == &LensSimulation::center ||
                                  member == &LensSimulation::soft || member == &LensSimulation::cat ||
@@ -584,7 +585,7 @@ void Inspector::buildLens()
                                        member == &LensSimulation::knee || member == &LensSimulation::saturation;
             const bool simpleLight = member == &LensSimulation::highlightBoost;
             const bool blurControl = member == &LensSimulation::amount || member == &LensSimulation::radius;
-            row->setVisible((!profileControl || profile) && (!customControl || !profile) &&
+            row->setVisible((!ringControl || (profile && profile->softFocusRing)) && (!profileControl || profile) && (!customControl || !profile) &&
                             (!maskControl || l.usesFocusMask()) && (!advancedLight || l.advancedHighlights) &&
                             (!simpleLight || !l.advancedHighlights) && (!blurControl || !profile || l.advancedBlur));
             if (profile && (member == &LensSimulation::apertureF || member == &LensSimulation::focusMetres)) {
@@ -599,7 +600,7 @@ void Inspector::buildLens()
             if (profile && member == &LensSimulation::vignetting) row->setEnabled(l.wholeImage);
             if (profile && member == &LensSimulation::vignetting) {
                 // Name the lens's own prediction so 100% has a concrete meaning.
-                const auto slice = psf::slice(QString::fromStdString(l.profileId), l.apertureF, l.focusMetres);
+                const auto slice = psf::slice(QString::fromStdString(l.profileId), l.apertureF, l.focusMetres, l.softFocus / 100);
                 QString help = QString::fromUtf8(baseHelp);
                 if (slice) help += QStringLiteral(" At f/%1 this profile predicts %2 EV in the corners.")
                                        .arg(l.apertureF, 0, 'g', 3).arg(slice->cornerEV, 0, 'f', 2);

@@ -667,9 +667,9 @@
     "name": "Varisoft Rokkor 85 mm f/2.8 (1978)",
     "category": "patent-simulation",
     "source": "https://patents.google.com/patent/US4124276A/en",
-    "attribution": "Yukio Okano, Akiyoshi Nakamura, Toshinobu Ogura, Minolta, US 4,124,276 (1978), embodiment 3 in its soft-focus state; FLX reconstruction",
+    "attribution": "Yukio Okano, Akiyoshi Nakamura, Toshinobu Ogura, Minolta, US 4,124,276 (1978), embodiment 3; FLX reconstruction",
     "description": "A lens of 1978 by Minolta. Known for its soft-focus ring: widening one air space adds spherical aberration, so a sharp core sits inside a glow that grows as the aperture opens.",
-    "assumptions": "Embodiment 3 (six elements in five groups, as the production lens): f=100, FNo 2.8, 28 degrees, scaled by 0.85. Soft state with the variable space dB0 at the patent’s 8.19 instead of 2.44; the focal length then becomes 80.8 mm, and FLX refocuses the image plane as the lens does. Stop midway in the 7.39 diaphragm space. Clear diameters pass the full f/2.8 bundle to 60% of the field. The patent quotes a back focal distance of 66.90 where its table traces to 75.80 in the normal state; the focal length matches (100.00).",
+    "assumptions": "Embodiment 3 (six elements in five groups, as the production lens): f=100, FNo 2.8, 28 degrees, scaled by 0.85. The soft-focus ring is traced at four positions, the variable space dB0 going linearly from the patent’s 2.44 (sharp) to 8.19 (softest), each refocused as the lens does; in the softest state the focal length then becomes 80.8 mm, and FLX refocuses the image plane as the lens does. Stop midway in the 7.39 diaphragm space. Clear diameters pass the full f/2.8 bundle to 60% of the field. The patent quotes a back focal distance of 66.90 where its table traces to 75.80 in the normal state; the focal length matches (100.00).",
     "scale": 0.85,
     "stop": 4,
     "focalMm": 80.84,
@@ -801,6 +801,21 @@
       "blades": 8,
       "curvature": 0,
       "source": "8 aperture blades, https://minolta.su/minolta-85mm-f2-8-varisoft-md3/; blade shape not published, modelled straight."
+    },
+    "softFocus": {
+      "surface": 9,
+      "thicknesses": [
+        2.44,
+        4.3567,
+        6.2733,
+        8.19
+      ],
+      "values": [
+        0,
+        0.3333,
+        0.6667,
+        1
+      ]
     }
   },
   "1983-olympus-reflex-500": {

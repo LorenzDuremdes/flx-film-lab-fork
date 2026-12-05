@@ -253,6 +253,9 @@ Recipe recipeFromJson(const QJsonObject &o)
     // Edits saved before the vignetting control keep their original look.
     if (!lens.isEmpty() && !lens.contains("vignetting"))
         r.lens.vignetting = 0;
+    // Edits saved before the soft-focus ring were rendered at its softest.
+    if (!lens.isEmpty() && !lens.contains("softFocus"))
+        r.lens.softFocus = 100;
     read(lens, "enabled", r.lens.enabled);
     read(lens, "inverted", r.lens.inverted);
     read(lens, "guides", r.lens.guides);

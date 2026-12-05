@@ -39,7 +39,7 @@ class OpticsChecks(unittest.TestCase):
             self.assertLess(abs(p['focalLengthMm']/d['focalMm']-1),d.get('nominalFocalTolerance',.005))
             raw=base64.b64decode(p['payload'],validate=True)
             self.assertEqual(hashlib.sha256(raw).hexdigest(),p['payloadSha256'])
-            total=math.prod(len(p[axis]) for axis in ['aperture','focusM','signedDefocus','field','wavelengthNm'])
+            total=math.prod(len(p[axis]) for axis in ['aperture','focusM','signedDefocus','field','wavelengthNm'])*len(p.get('softFocus',[1]))
             n=d.get('taps',TAPS)
             self.assertEqual(len(raw),6*n*total)
             taps=list(struct.iter_unpack('<hhH',raw))
@@ -131,10 +131,12 @@ class OpticsChecks(unittest.TestCase):
                 self.assertRegex(p['description'], r'^A lens of (1[89]|20)[0-9][0-9] .*Known', key)
                 self.assertIn(p['description'][10:14], p['name'], key)
 
-        def spot(key, field=0, signed=-1, aperture=0, focus=0, wave=1):
+        def spot(key, field=0, signed=-1, aperture=0, focus=0, wave=1, ring=-1):
+            # ring: the soft-focus ring position (default its softest)
             p = profiles[key]
-            nf, nd, nw, na = (len(p[a]) for a in ('field','signedDefocus','wavelengthNm','aperture'))
-            i = ((((focus*na+aperture % na)*nf+field % nf)*nd+p['signedDefocus'].index(signed))*nw+wave)
+            nf, nd, nw, na, nz = (len(p[a]) for a in ('field','signedDefocus','wavelengthNm','aperture','focusM'))
+            ring = ring % len(p.get('softFocus', [1]))
+            i = (((((ring*nz+focus)*na+aperture % na)*nf+field % nf)*nd+p['signedDefocus'].index(signed))*nw+wave)
             raw = base64.b64decode(p['payload'])[6*p['taps']*i:6*p['taps']*(i+1)]
             return [(x*p['supportMm']/32767, y*p['supportMm']/32767, w/65535)
                     for x,y,w in struct.iter_unpack('<hhH', raw) if w]
@@ -155,6 +157,9 @@ class OpticsChecks(unittest.TestCase):
             return sorted(math.hypot(x,y) for x,y,_ in s)[len(s)//2]
         self.assertGreater(radius(spot('1978-minolta-varisoft-85', signed=0)),
                            3*radius(spot('1932-zeiss-sonnar-50', signed=0)))
+        # Its soft-focus ring at the sharp position removes most of that spread.
+        self.assertLess(radius(spot('1978-minolta-varisoft-85', signed=0, ring=0)),
+                        .3*radius(spot('1978-minolta-varisoft-85', signed=0)))
 
     def test_raster_centroid(self):
         p=pack(asymmetric_fixture())
