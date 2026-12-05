@@ -1,8 +1,10 @@
 # Windows DNG fork changelog
 
-## Lens simulation: real lenses and lamp light (unreleased)
+## 2.2.0.4 (2026-12-05)
 
-Built on 2.2.0.3. Everything below is on the lens branch and merged to main; the README section **Lens Simulation** explains each part and how it is calculated.
+The lens simulation with real lenses, built on FLX Film Lab 2.2.0 and the fork's 2.2.0.3. The README section **Lens Simulation** explains each part and how it is calculated.
+
+### Lens
 
 - **Real lenses.** The optical profile menu now lists real lenses from oldest to newest: Tessar 75 mm (1902), Sonnar 5 cm f/1.5 (1932), Nikkor-N 5 cm f/1.1 (1956), Varisoft Rokkor 85 mm f/2.8 (1978) and Zuiko Reflex 500 mm f/8 (1983) are ray-traced from their patent prescriptions. The STF 135 mm f/2.8 [T4.5] (1999) has its apodization fitted to its T4.5, and the Otus 55 mm f/1.4 (2013) is an idealized model because no prescription is public. Petzval, Trioplan and anamorphic remain as labelled look models after them. Each name ends with the year the lens came out, and the text under the menu says what it is known for. Edits that use an earlier profile keep it. Sources are listed in docs/optical-profiles.md.
 - **Blur strength** for Custom Lens gives most of its track to low values: 1% sits at about a sixth of the slider and 18% at the middle, and it shows tenths of a percent, so subtle blur is easy to set. The value means the same as before, so edits look the same.
