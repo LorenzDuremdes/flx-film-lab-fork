@@ -15,7 +15,7 @@
 // description stays.
 struct ExportComment {
     bool editedWith = true, film = true, paper = true, filter = true;
-    bool lens = true;   // the lens simulation, when it is on
+    bool lens = true;   // the lens of the lens simulation, when it is on
     bool operator==(const ExportComment &) const = default;
     static ExportComment none() { return {false, false, false, false, false}; }
 };
@@ -33,53 +33,17 @@ struct Provenance {
     std::string software, description;
 };
 
-// The lens simulation in a few words, for the comment: "Soft Focus Portrait
-// f/8, focus 1.5 m, 6x9 format, background -0.5, bokeh only, highlight boost
-// 100%", or "Custom Lens (Anamorphic), entire image". Plain ASCII.
-inline std::string lensDescription(const Recipe &recipe, PackLibrary &packs)
+// The lens's name alone, for the comment: the optical profile's, "Soft
+// Focus Portrait", or the Custom Lens preset's. Plain ASCII.
+inline std::string lensDescription(const Recipe &recipe)
 {
     const LensSimulation &l = recipe.lens;
-    auto number = [](double v, int decimals) {
-        std::string s = QString::number(v, 'f', decimals).toStdString();
-        if (s.find('.') != std::string::npos) {
-            while (s.back() == '0') s.pop_back();
-            if (s.back() == '.') s.pop_back();
-        }
-        return s;
-    };
-    std::string out;
     if (!l.profileId.empty()) {
-        std::string name = "imported profile";
         for (const PsfInfo &p : psf::catalog(QString::fromStdString(l.profileId)))
-            if (p.id.toStdString() == l.profileId) name = p.name.toLatin1().toStdString();
-        out = name + " f/" + number(l.apertureF, 1) + ", focus " + number(l.focusMetres, 2) + " m";
-        if (l.format == "native") {
-            out += ", the profile's own format";
-        } else if (const LensFormat *f = lensFormat(l.format)) {
-            std::string fname = f->name;
-            out += ", " + fname.substr(0, fname.find(" (")) + " format";
-        } else {
-            bool instant = false;
-            try {
-                instant = !packs.pack(recipe.filmStock).frameMM.empty();
-            } catch (const std::exception &) {
-            }
-            out += instant ? ", instant film format" : recipe.filmFormat == "35 mm" ? ", 35 mm format" : ", 6x9 format";
-        }
-        out += ", background " + number(l.signedDefocus, 2);
-        if (l.advancedBlur) out += ", blur strength " + number(l.amount, 0) + "%";
-    } else {
-        out = "Custom Lens";
-        if (l.preset >= 0 && l.preset < 8) out += std::string(" (") + lensPresets[l.preset] + ")";
-        out += ", blur strength " + number(l.amount, 0) + "%";
+            if (p.id.toStdString() == l.profileId) return p.name.toLatin1().toStdString();
+        return "imported lens profile";
     }
-    out += l.wholeImage ? ", entire image" : ", bokeh only";
-    if (l.advancedHighlights) {
-        if (l.boost > 0) out += ", highlight boost +" + number(l.boost, 2) + " EV";
-    } else if (l.highlightBoost > 0) {
-        out += ", highlight boost " + number(l.highlightBoost, 0) + "%";
-    }
-    return out;
+    return l.preset >= 0 && l.preset < 8 ? lensPresets[l.preset] : "Custom Lens";
 }
 
 inline Provenance provenance(const Recipe &recipe, PackLibrary &packs, const std::string &version,
@@ -116,7 +80,7 @@ inline Provenance provenance(const Recipe &recipe, PackLibrary &packs, const std
         parts.push_back((motionPicture ? "print film: " : "paper: ") + name(recipe.printStock));
     }
     if (comment.lens && recipe.lens.active())
-        parts.push_back("lens simulation: " + lensDescription(recipe, packs));
+        parts.push_back("lens: " + lensDescription(recipe));
     if (!parts.empty())
         parts.front()[0] = char(std::toupper(static_cast<unsigned char>(parts.front()[0])));
     if (comment.editedWith)

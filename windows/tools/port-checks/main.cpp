@@ -269,12 +269,11 @@ void commentChecks(PackLibrary &packs)
         lensed.lens.apertureF = 8;
         lensed.lens.format = "8x10";
         const std::string withLens = said(lensed);
-        check(withLens.find("; lens simulation: Soft Focus Portrait f/8, focus 1.5 m, 8x10 inch format, background -0.5, "
-                            "bokeh only, highlight boost 100%") != std::string::npos,
-              "the lens simulation is named in the comment: " + withLens);
+        check(withLens.size() > 27 && withLens.substr(withLens.size() - 27) == "; lens: Soft Focus Portrait",
+              "the lens is named in the comment, by its name alone: " + withLens);
         ExportComment noLens;
         noLens.lens = false;
-        check(said(lensed, noLens).find("lens simulation") == std::string::npos, "and left out when switched off");
+        check(said(lensed, noLens).find("lens:") == std::string::npos, "and left out when switched off");
     }
     Recipe slide;
     slide.filmStock = "fujifilm_provia_100f";
