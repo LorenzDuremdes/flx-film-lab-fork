@@ -1,0 +1,31 @@
+#version 440
+// The light halation spreads from a lamp the raw clipped. A lamp is far
+// brighter than the clipping level: the camera lens spreads it in a near
+// halo c / r^2, and the raw clips out to the radius R where that halo still
+// reaches the clipping level, so the lamp held R^2 / c, which is 1 / (pi c)
+// times what each clipped pixel recorded (lensHaloConstants; the same
+// estimate as the diffraction stars, lens_starscale.comp). Only the clipped
+// cores carry it: the pixels near the frame's peak, judged in the light that
+// reaches the film. A pixel the Highlight boost already raised keeps what it
+// has, so the light is never counted twice. The film's exposure itself is
+// left as it was: only the halation is drawn from this texture.
+layout(local_size_x = 16, local_size_y = 16) in;
+
+layout(binding = 0) uniform sampler2D scene;    // the working RGB before filming.expose
+layout(binding = 1) uniform sampler2D exposed;  // filming.expose's linear irradiance
+layout(binding = 2, rgba32f) uniform writeonly image2D dst;
+layout(std140, binding = 3) uniform Lamps {
+    vec4 lamp; // x: 1 / (pi c), y: the frame's peak luminance
+} u;
+
+void main()
+{
+    ivec2 p = ivec2(gl_GlobalInvocationID.xy);
+    if (any(greaterThanEqual(p, imageSize(dst)))) return;
+    vec3 e = texelFetch(exposed, p, 0).rgb;
+    float y = dot(texelFetch(scene, p, 0).rgb, vec3(0.2627, 0.6780, 0.0593));
+    float peak = max(u.lamp.y, 1e-6);
+    float core = smoothstep(0.5, 0.9, y / peak);
+    float gain = max(1.0, u.lamp.x * peak / max(y, 1e-6));
+    imageStore(dst, p, vec4(e * mix(1.0, gain, core), 1.0));
+}

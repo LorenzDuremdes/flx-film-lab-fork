@@ -648,6 +648,19 @@ BuiltSetup SetupBuilder::build(const Recipe &recipe, float exposureEV, int width
         s.halation.bounces = h.bounces;
         s.halation.bounceDecay = h.bounceDecay;
         s.halation.renormalize = h.renormalize;
+        // A clipped lamp's halation is drawn from the light it really had,
+        // estimated from the camera lens's near halo as for the diffraction
+        // stars: 1 / (pi c) times each clipped pixel, c at about twice the
+        // smallest clipped radius worth a lamp (diffraction's 1 / R part).
+        if (recipe.halationEnabled && recipe.lens.scene) {
+            const LensSimulation &l = recipe.lens;
+            const double diagonal = std::hypot(double(width), double(height));
+            const LensHalo halo = lensHaloConstants(l.photoFNumber, l.photoWidestAperture, l.photoSensorDiagonalMm,
+                                                    diagonal);
+            const double c = halo.constant + halo.diffraction / (lensHaloTypicalRadius * diagonal);
+            s.halation.lampGain = float(1 / (3.14159265358979 * std::max(c, 1e-4)));
+            s.halation.lampPeak = float(std::exp2(l.scene->peakEV));
+        }
     }
     s.couplerDiffusionUm = film.dirCouplers ? film.dirCouplers->diffusionSizeUm : 0;
     putColumns(couplerMatrix, s.couplerMatrix);
@@ -960,7 +973,7 @@ BuiltSetup SetupBuilder::prepare(Recipe recipe, const Dump &picture, const std::
         recipe.exposureEV = double(autoExposureEV(picture, film));
     const float exposureEV = float(recipe.exposureEV);
 
-    if (recipe.lens.active() && picture.floats.size() >= picture.count())
+    if ((recipe.lens.active() || recipe.halationEnabled) && picture.floats.size() >= picture.count())
         recipe.lens.scene = measureLensSceneLight(picture.floats.data(), size_t(picture.width) * picture.height,
                                                   picture.channels);
     Recipe resolved = recipe;

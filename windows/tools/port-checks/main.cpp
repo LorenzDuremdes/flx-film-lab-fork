@@ -234,6 +234,25 @@ void instantChecks(PackLibrary &packs)
           "the pixel pitch is the 4x5 frame's: " + std::to_string(at70.setup.pixelSizeUm) + " um");
     check(at70.setup.curves.floats != at55.setup.curves.floats, "cold processing gives the setup its own curves");
     {
+        // Halation spreads a clipped lamp's real light, about 1 / (pi c) of
+        // each clipped pixel, read from the camera lens's halo; none without
+        // the picture measured.
+        Recipe lamps = r;
+        lamps.halationEnabled = true;
+        const BuiltSetup unmeasured = builder.build(lamps, 0, 3000, 2400);
+        lamps.lens.scene = LensSceneLight{0, -6, {0.02, 0.02, 0.02}, 1.5};
+        const BuiltSetup measured = builder.build(lamps, 0, 3000, 2400);
+        lamps.lens.photoFNumber = 8;
+        lamps.lens.photoWidestAperture = 1.8;
+        const BuiltSetup stopped = builder.build(lamps, 0, 3000, 2400);
+        const float g = measured.setup.halation.lampGain;
+        check(unmeasured.setup.halation.lampGain == 0 && std::abs(g - 1 / (3.14159265f * float(lensHaloC))) < 0.1f &&
+                  std::abs(measured.setup.halation.lampPeak - std::exp2(1.5f)) < 1e-4f &&
+                  stopped.setup.halation.lampGain > 5 && stopped.setup.halation.lampGain < 200,
+              "halation draws a clipped lamp's light from the camera lens's halo: x" + std::to_string(g) + ", f/8 x" +
+                  std::to_string(stopped.setup.halation.lampGain));
+    }
+    {
         // Diffraction stars follow the picture: at 100% a lamp's spikes are
         // lifted far beyond the physical iris, from the highlights only; with
         // Physical diffraction stars 100% is the iris itself.

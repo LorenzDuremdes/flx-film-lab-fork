@@ -234,6 +234,11 @@ inline LensHalo lensHaloConstants(double fNumber, double widest, double sensorDi
     h.diffraction = 550e-6 * fNumber / pitch / std::pow(3.14159265358979, 3);
     return h;
 }
+// A clipped lamp's radius, as a fraction of the frame's diagonal, where its
+// halo's diffraction part is read without measuring the lamp (Halation):
+// about 3.6 pixels of a 24 MP frame, as a street lamp at a distance clips.
+// A fraction, so the preview and the export agree.
+inline constexpr double lensHaloTypicalRadius = 0.0005;
 // The luminance of a typical lamp, cd/m^2, the one assumption behind
 // physically scaled diffraction stars. Light sources span a wide range: a
 // candle flame is about 8,000 and a fluorescent tube about 10,000 cd/m^2

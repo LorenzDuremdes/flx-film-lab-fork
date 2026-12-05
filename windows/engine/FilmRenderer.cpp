@@ -26,6 +26,9 @@ struct AccumulateBlock {
     Vec4 weight;
     IVec4 reset;
 };
+struct LampsBlock {
+    Vec4 lamp;
+};
 struct HalationBlock {
     Vec4 strength;
     IVec4 renormalize;
@@ -158,6 +161,8 @@ uint64_t FilmRenderer::filmKey(const RenderSetup &s) const
     h.value(a.bounces);
     h.value(a.bounceDecay);
     h.value(a.renormalize);
+    h.value(a.lampGain);
+    h.value(a.lampPeak);
     h.bytes(s.grain.tableDensityMax, sizeof s.grain.tableDensityMax);
     h.bytes(s.grain.cloudUm, sizeof s.grain.cloudUm);
     h.value(s.grain.samples);
@@ -215,7 +220,7 @@ void FilmRenderer::blur(QRhiTexture *from, QRhiTexture *to, float sigma)
 // 1b — agx model/diffusion.apply_halation_um: scatter first (core plus
 // tail), then the back-reflection's bounces (Renderer.encodeHalation).
 QRhiTexture *FilmRenderer::halation(QRhiTexture *source, QRhiTexture *destination,
-                                    QRhiTexture *scratch1, QRhiTexture *scratch2)
+                                    QRhiTexture *scratch1, QRhiTexture *scratch2, QRhiTexture *lamps)
 {
     const HalationParams &h = m_setup->halation;
     const RecipeParams &r = m_setup->recipe;
@@ -260,8 +265,11 @@ QRhiTexture *FilmRenderer::halation(QRhiTexture *source, QRhiTexture *destinatio
     // through another in a dispatch: it unbinds the read, which reads zero.
     QRhiTexture *accum = scratch1;
     QRhiTexture *blurTarget = scratch2;
+    // With the clipped lamps' light, the bounces spread that; the exposure
+    // they are added to stays the one the raw recorded.
+    QRhiTexture *spread = lamps ? lamps : current;
     for (int k = 0; k < bounces; ++k) {
-        blur(current, blurTarget, std::max(sigmaH * std::sqrt(float(k + 1)), 0.05f));
+        blur(spread, blurTarget, std::max(sigmaH * std::sqrt(float(k + 1)), 0.05f));
         const AccumulateBlock u{{decay[k], 0, 0, 0}, {k == 0 ? 1 : 0, 0, 0, 0}};
         pass("accumulate_scaled", {input(0, blurTarget), B::imageLoadStore(1, kCompute, accum, 0),
                                    B::uniformBuffer(2, kCompute, uniform(u))});
@@ -638,8 +646,16 @@ void FilmRenderer::load(const RenderSetup &s)
                          B::uniformBuffer(3, kCompute, filmU), B::bufferLoad(4, kCompute, gradients)});
     // 1b — scatter and halation, on linear irradiance before the curve
     QRhiTexture *exposed = raw;
-    if (s.stages.halation)
-        exposed = halation(raw, rawB, scratchA, scratchB);
+    if (s.stages.halation) {
+        QRhiTexture *lamps = nullptr;
+        if (s.halation.lampGain > 0 && s.recipe.halationAmount > 0) {
+            lamps = texture(QRhiTexture::RGBA32F, m_size, true);
+            const LampsBlock u{{s.halation.lampGain, s.halation.lampPeak, 0, 0}};
+            pass("halation_lamps", {input(0, source), input(1, raw), B::imageStore(2, kCompute, lamps, 0),
+                                    B::uniformBuffer(3, kCompute, uniform(u))});
+        }
+        exposed = halation(raw, rawB, scratchA, scratchB, lamps);
+    }
     pass("film_log", {input(0, exposed), B::imageStore(1, kCompute, logE, 0)});
 
     // 2 — filming.develop

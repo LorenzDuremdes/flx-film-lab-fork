@@ -126,7 +126,8 @@ private:
 
     // The stages of Renderer.render that take more than one pass.
     void blur(QRhiTexture *from, QRhiTexture *to, float sigma);
-    QRhiTexture *halation(QRhiTexture *source, QRhiTexture *destination, QRhiTexture *scratch1, QRhiTexture *scratch2);
+    QRhiTexture *halation(QRhiTexture *source, QRhiTexture *destination, QRhiTexture *scratch1, QRhiTexture *scratch2,
+                          QRhiTexture *lamps = nullptr);
     // where the grain's pixels lie in the frame, or in the shaped print
     struct Origin {
         uint32_t x, y;

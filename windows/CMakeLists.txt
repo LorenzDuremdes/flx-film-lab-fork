@@ -52,6 +52,7 @@ set(ENGINE_KERNELS
     engine/shaders/film_expose.comp
     engine/shaders/scatter_mix.comp
     engine/shaders/accumulate_scaled.comp
+    engine/shaders/halation_lamps.comp
     engine/shaders/halation_add.comp
     engine/shaders/film_log.comp
     engine/shaders/film_develop.comp

@@ -319,7 +319,7 @@ std::pair<Recipe, Metered> RenderEngine::resolve(const Recipe &recipe, const std
     working.lens.photoSensorDiagonalMm = m_sensorDiagonal;
     // Measured in advanced mode too: the advanced sliders' defaults are what
     // the simple boost would do to this picture.
-    if (working.lens.active()) {
+    if (working.lens.active() || working.halationEnabled) {
         if (!m_lensLight || m_lensLight->first != geometry) {
             const Dump &area = meteredArea(geometry);
             m_lensLight.emplace(geometry, measureLensSceneLight(area.floats.data(),

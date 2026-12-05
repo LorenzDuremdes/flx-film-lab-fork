@@ -105,6 +105,9 @@ struct HalationParams {
     int bounces = 1;
     float bounceDecay = 0;
     bool renormalize = false;
+    // The clipped lamps' light the halation spreads (halation_lamps.comp):
+    // 1 / (pi c) per clipped pixel, 0 for none; the frame's peak luminance.
+    float lampGain = 0, lampPeak = 1;
 };
 
 // The stock's grain (GrainDefaults); its Selwyn table is RenderSetup::selwyn.
