@@ -333,14 +333,38 @@ void Inspector::buildLens()
         for (const auto &profile : *profiles) picker->addItem(profile.name, profile.id);
     };
     populate();
-    auto chooseProfile = [this,profiles,defaultAperture](QString id) {
+    auto chooseProfile = [this,profiles,defaultAperture,apertureLimit](QString id) {
         edit([&](Recipe &r) {
+            const PsfInfo *before = nullptr;
+            for (const auto &p : *profiles) if (p.id == QString::fromStdString(r.lens.profileId)) before = &p;
+            const double beforeLimit = before ? apertureLimit(*before) : 0;
             r.lens.profileId = id.toStdString();
             for (const auto &p : *profiles) if (p.id == id) {
-                r.lens.apertureF = defaultAperture(p);
-                r.lens.focusMetres = p.focusMin;
-                r.lens.pupilShading = p.defaultPupilShading;
-                r.lens.vignetting = LensSimulation{}.vignetting;
+                if (!before) {
+                    // From Custom Lens: the photograph's aperture, the profile's own defaults.
+                    r.lens.apertureF = defaultAperture(p);
+                    r.lens.focusMetres = p.focusMin;
+                    r.lens.pupilShading = p.defaultPupilShading;
+                    r.lens.vignetting = LensSimulation{}.vignetting;
+                } else {
+                    // From another lens everything stays as set. The aperture
+                    // keeps its place in the lens's range, measured in stops:
+                    // wide open stays wide open, the smallest aperture stays the
+                    // smallest, halfway stays halfway. The focus distance stays
+                    // where the new lens can focus.
+                    const double limit = apertureLimit(p);
+                    if (before->apertureMin < beforeLimit && p.apertureMin < limit) {
+                        const double t = std::clamp(std::log(r.lens.apertureF / before->apertureMin) /
+                                                    std::log(beforeLimit / before->apertureMin), 0.0, 1.0);
+                        r.lens.apertureF = nearestApertureStop(p.apertureMin * std::pow(limit / p.apertureMin, t),
+                                                               p.apertureMin, limit);
+                    } else if (p.apertureMin < limit) {
+                        r.lens.apertureF = defaultAperture(p);
+                    } else {
+                        r.lens.apertureF = p.apertureMin; // a fixed aperture
+                    }
+                    r.lens.focusMetres = std::clamp(r.lens.focusMetres, p.focusMin, p.focusMax);
+                }
                 r.lens.enabled = true;
             }
         });
