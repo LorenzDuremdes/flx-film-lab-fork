@@ -356,8 +356,10 @@ void Inspector::buildLens()
                     // From another lens everything stays as set. The aperture
                     // keeps its place in the lens's range, measured in stops:
                     // wide open stays wide open, the smallest aperture stays the
-                    // smallest, halfway stays halfway. The focus distance stays
-                    // where the new lens can focus.
+                    // smallest, halfway stays halfway. The focus distance keeps
+                    // its place in the lens's focus range the same way (on a
+                    // log scale): at close focus stays at close focus, so going
+                    // back and forth between lenses returns to where you were.
                     const double limit = apertureLimit(p);
                     if (before->apertureMin < beforeLimit && p.apertureMin < limit) {
                         const double t = std::clamp(std::log(r.lens.apertureF / before->apertureMin) /
@@ -369,7 +371,13 @@ void Inspector::buildLens()
                     } else {
                         r.lens.apertureF = p.apertureMin; // a fixed aperture
                     }
-                    r.lens.focusMetres = std::clamp(r.lens.focusMetres, p.focusMin, p.focusMax);
+                    if (before->focusMin < before->focusMax && p.focusMin < p.focusMax) {
+                        const double t = std::clamp(std::log(r.lens.focusMetres / before->focusMin) /
+                                                    std::log(before->focusMax / before->focusMin), 0.0, 1.0);
+                        r.lens.focusMetres = p.focusMin * std::pow(p.focusMax / p.focusMin, t);
+                    } else {
+                        r.lens.focusMetres = p.focusMin;
+                    }
                 }
                 r.lens.enabled = true;
             }
