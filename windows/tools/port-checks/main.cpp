@@ -942,6 +942,11 @@ static void lensGuideChecks()
           "linear-band edges can be dragged away from the dots");
     lens.wholeImage = true;
     check(hit(0, 0) == Part::None, "global focus has no handles");
+    lens.profileId = "builtin:04-ultra-fast";
+    check(hit(4, -1) == Part::FocusOutline && lens.inFocusCharacter(),
+          "Entire image with an optical profile keeps the focus mask for its in-focus PSF");
+    lens.profileId.clear();
+    check(LensSimulation{}.signedDefocus == -1, "the default defocus lies behind the subject");
     Recipe saved;
     saved.lens = lens;
     auto restored = recipeFromJson(recipeToJson(saved)).lens;

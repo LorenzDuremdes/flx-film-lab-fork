@@ -263,7 +263,7 @@ void Inspector::buildLens()
             const auto &lens = m_doc.recipe().lens;
             row->setChecked(lens.*member);
             if (member == &LensSimulation::guides || member == &LensSimulation::inverted)
-                row->setVisible(!lens.wholeImage);
+                row->setVisible(lens.usesFocusMask());
         });
     };
     auto profiles = std::make_shared<std::vector<PsfInfo>>();
@@ -292,7 +292,7 @@ void Inspector::buildLens()
         m_refreshers.push_back([this, row, member, selected] {
             auto &l = m_doc.recipe().lens;
             row->setCurrent(l.*member);
-            if (member == &LensSimulation::mode) row->setVisible(!l.wholeImage);
+            if (member == &LensSimulation::mode) row->setVisible(l.usesFocusMask());
             if (member == &LensSimulation::shape)
                 row->setVisible(!selected());
         });
@@ -301,7 +301,7 @@ void Inspector::buildLens()
     auto *scope = new Choice(QStringLiteral("Apply lens simulation to"));
     scope->addItem(QStringLiteral("Bokeh only"), false);
     scope->addItem(QStringLiteral("Entire image"), true);
-    scope->setHelp(QStringLiteral("Bokeh only protects the sharp area defined by the focus mask. Entire image applies the lens across the frame, including the centre."));
+    scope->setHelp(QStringLiteral("Bokeh only keeps the sharp area defined by the focus mask untouched. Entire image also gives it the lens's in-focus character with an optical profile; the Custom Lens blurs the whole frame."));
     body->addWidget(scope);
     connect(scope, &Choice::chosen, this, [this](const QVariant &value) {
         edit([&](Recipe &r) { r.lens.wholeImage = value.toBool(); });
@@ -457,7 +457,7 @@ void Inspector::buildLens()
             const bool simpleLight = member == &LensSimulation::highlightBoost;
             const bool blurControl = member == &LensSimulation::amount || member == &LensSimulation::radius;
             row->setVisible((!profileControl || profile) && (!customControl || !profile) &&
-                            (!maskControl || !l.wholeImage) && (!advancedLight || l.advancedHighlights) &&
+                            (!maskControl || l.usesFocusMask()) && (!advancedLight || l.advancedHighlights) &&
                             (!simpleLight || !l.advancedHighlights) && (!blurControl || !profile || l.advancedBlur));
             if (profile && (member == &LensSimulation::apertureF || member == &LensSimulation::focusMetres)) {
                 const bool f = member == &LensSimulation::apertureF;

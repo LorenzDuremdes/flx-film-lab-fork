@@ -4,6 +4,11 @@
 
 - **Highlight boost** is now one percentage slider, on at 100% for new lens edits. It adapts to each picture: the threshold follows the brightest 0.1% of the frame, only light at least two stops above the median is lifted, and the lift depends on how far those highlights stand above the median. The EV, threshold, knee and saturation controls move under **Advanced highlight controls**. Lens presets keep your highlight boost. Existing edits open in advanced mode and render as before.
 
+## Windows Stills in-focus lens character (2026-12-05)
+
+- **Entire image** with an optical profile now keeps the focus mask. Sharp areas get the profile's in-focus point spread instead of being blurred, and the area outside the mask gets the chosen defocus. Custom Lens still blurs the whole frame.
+- **Background / foreground** defaults to −1, behind the subject. Saved edits keep their value. Older Entire image edits with a profile and a non-zero value now show their stored mask.
+
 ## Windows Stills lens profiles and coverage (2026-12-04)
 
 - Replaced the default optical list with ten [lens profiles and a point-highlight comparison](docs/optical-profiles.md#shipped-profiles). The collection includes nine original pupil models and one traced Tessar patent example. Saved edits using older profile IDs and imported atlases remain supported.

@@ -356,6 +356,10 @@ BuiltSetup SetupBuilder::build(const Recipe &recipe, float exposureEV, int width
         s.atlas = psf::slice(QString::fromStdString(l.profileId), l.apertureF, l.focusMetres);
         if (s.atlas) {
             s.lens.effects = {0, float(s.atlas->taps), float(l.signedDefocus), float(l.pupilShading / 100)};
+            // Entire image keeps the focus mask with a profile: 3 or 4 tell the
+            // shader to give the sharp area the in-focus PSF instead of the
+            // original pixels. The procedural lens has none and keeps mode 2.
+            if (l.wholeImage) s.lens.mask.z = float(3 + l.mode);
             // The profile's lens scaled to the chosen format (LensFormat):
             // relative to the frame, the blur grows with the diagonal.
             double scale = 1;

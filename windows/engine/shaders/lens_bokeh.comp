@@ -19,12 +19,17 @@ vec2 turn(vec2 p, float angle) {
     return vec2(c*p.x-s*p.y, s*p.x+c*p.y);
 }
 
+// mask.z: 0 elliptical, 1 linear, 2 global, 3 or 4 an elliptical or linear
+// mask whose sharp area still receives the profile's in-focus PSF.
+bool inFocusCharacter() { return u.mask.z > 2.5; }
+
 float defocus(vec2 pixel, float fieldRadius) {
-    if (u.mask.z > 1.5) return 1.0; // global
+    if (u.mask.z > 1.5 && u.mask.z < 2.5) return 1.0; // global
+    float shape = inFocusCharacter() ? u.mask.z - 3.0 : u.mask.z;
     vec2 d = turn(pixel - u.frame.xy * u.focus.xy, -u.mask.x);
     float axis = min(u.frame.x,u.frame.y) * u.focus.z;
     vec2 axes = axis * vec2(sqrt(u.focus.w), inversesqrt(u.focus.w));
-    float distanceToCentre = u.mask.z > 0.5 ? abs(d.y / axes.y) : length(d / axes);
+    float distanceToCentre = shape > 0.5 ? abs(d.y / axes.y) : length(d / axes);
     float f = smoothstep(1.0, 1.0 + u.mask.y, distanceToCentre);
     if (u.mask.w > 0.5) f = 1.0 - f;
     // Curvature bows the transition while keeping both protected limits.
@@ -143,12 +148,17 @@ void main() {
     float fieldRadius = min(length(offAxis), 1.0);
     float f = defocus(pixel, fieldRadius);
     float radius = f * u.aperture.x;
-    if (radius < 0.001) { imageStore(dst, id, sharp); return; }
+    // The in-focus PSF is traced at the profile's full support, so the sharp
+    // area is drawn too when Entire image asks for the lens's character.
+    bool character = inFocusCharacter() && u.effects.y > 0;
+    if (radius < 0.001 && !character) { imageStore(dst, id, sharp); return; }
 
     vec2 radial = fieldRadius > 0.00001 ? normalize(offAxis) : vec2(1,0);
     if (u.effects.y > 0) {
+        // The signed defocus follows the mask: zero, the in-focus PSF, in
+        // the sharp area and the chosen defocus beyond its fall-off.
         vec3 result=profileRadiance(pixel,radial,fieldRadius,f);
-        float blend=smoothstep(0.0,0.12,f)*smoothstep(0.0,0.75,u.aperture.x);
+        float blend=(character ? 1.0 : smoothstep(0.0,0.12,f))*smoothstep(0.0,0.75,u.aperture.x);
         imageStore(dst,id,vec4(mix(sharp.rgb,result,blend),sharp.a));
         return;
     }

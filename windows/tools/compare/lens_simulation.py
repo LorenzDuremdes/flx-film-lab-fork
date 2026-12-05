@@ -90,6 +90,13 @@ def check(app, root):
     protected = np.s_[54:80, 1105:1137]
     assert np.abs(full[protected] - atlas[protected]).max() > 20
     np.testing.assert_allclose(full, render("profile-entire-image-tiles", whole, tiled=True), atol=4, rtol=0)
+    # Entire image keeps the elliptical mask with a profile: the background
+    # matches Bokeh only, while the sharp area receives the in-focus PSF.
+    character = render("profile-in-focus-character", dict(profile, mode=2, focusShape=0))
+    assert np.abs(character[protected] - legacy[protected]).max() > 2
+    np.testing.assert_allclose(character[:, :200], atlas[:, :200], atol=4, rtol=0)
+    np.testing.assert_allclose(character, render("profile-in-focus-character-tiles",
+                               dict(profile, mode=2, focusShape=0), tiled=True), atol=4, rtol=0)
     near = render("profile-foreground",dict(profile,signedDefocus=0.7))
     assert np.abs(near-atlas).max() > 20
     # At zero nominal defocus, the portrait model keeps both a sharp core

@@ -76,7 +76,7 @@ struct LensSimulation {
     double aberration = 0;
     double diffusion = 0;
     std::string profileId; // empty selects procedural Custom Lens
-    double apertureF = 4, focusMetres = 1.5, signedDefocus = 1, pupilShading = 0;
+    double apertureF = 4, focusMetres = 1.5, signedDefocus = -1, pupilShading = 0;
     // The format an optical profile is simulated on (lensFormats): empty
     // follows the film format, "native" keeps the profile's own design frame.
     std::string format;
@@ -115,6 +115,11 @@ struct LensSimulation {
     static constexpr double defaultThreshold = -0.5, defaultKnee = 1, targetHeadroom = 4, minimumHighlightStops = 2;
     // The renderer and older sidecars encode whole-image coverage as mode 2.
     int renderMode() const { return wholeImage ? 2 : mode; }
+    // With an optical profile, Entire image keeps the focus mask: the sharp
+    // area receives the profile's in-focus PSF and the rest its defocus.
+    // The procedural lens has no in-focus PSF and blurs the whole frame.
+    bool inFocusCharacter() const { return wholeImage && !profileId.empty(); }
+    bool usesFocusMask() const { return !wholeImage || !profileId.empty(); }
     bool physical() const { return !profileId.empty() && !advancedBlur; }
     bool active() const { return enabled && (physical() || (amount > 0 && radius > 0)); }
     double strength() const { return physical() ? 100 : amount; }
@@ -136,7 +141,7 @@ struct LensControl {
 inline constexpr LensControl lensControls[] = {
     {"apertureF", "Profile aperture", &LensSimulation::apertureF, 0.1, 512, 2, " f/N", "Set the simulated f-number. Smaller numbers open the aperture and generally increase blur."},
     {"focusMetres", "Profile focus distance", &LensSimulation::focusMetres, 0.001, 1000000, 3, " m", "Set the subject distance used to focus the optical profile, in metres."},
-    {"signedDefocus", "Background / foreground", &LensSimulation::signedDefocus, -1, 1, 2, "", "Choose the blur outside the protected region. Negative places it behind the subject, positive in front, and zero at the focus distance."},
+    {"signedDefocus", "Background / foreground", &LensSimulation::signedDefocus, -1, 1, 2, "", "Choose the blur outside the sharp region. Negative places it behind the subject, positive in front, and zero at the focus distance."},
     {"pupilShading", "Pupil shading", &LensSimulation::pupilShading, 0, 100, 0, " %", "Darken the image where the profile predicts that the lens blocks incoming light."},
     {"amount", "Blur strength", &LensSimulation::amount, 0, 100, 0, " %", "Scale the spread of out-of-focus light. At zero the lens stage is bypassed."},
     {"highlightBoost", "Highlight boost", &LensSimulation::highlightBoost, 0, 400, 0, " %", "Brighten the brightest parts of this picture before the lens spreads their light, so small lights turn into luminous bokeh. The threshold and strength adapt to the picture: 100 % lifts its brightest highlights to stand well clear of the middle tones. Turn on Advanced highlight controls for exact EV, threshold and knee."},
