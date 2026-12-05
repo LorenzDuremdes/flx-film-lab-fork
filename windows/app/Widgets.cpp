@@ -43,6 +43,12 @@ void ValueSlider::setValue(double value)
     update();
 }
 
+void ValueSlider::setLogarithmic(bool logarithmic)
+{
+    m_logarithmic = logarithmic;
+    update();
+}
+
 void ValueSlider::setTint(const QColor &tint)
 {
     m_tint = tint;
@@ -75,7 +81,16 @@ double ValueSlider::valueAt(double x) const
     const double thumb = kThumb * m_scale;
     const double span = std::max(1.0, width() - thumb);
     const double t = std::clamp((x - thumb / 2) / span, 0.0, 1.0);
+    if (m_logarithmic && m_low > 0)
+        return m_low * std::pow(m_high / m_low, t);
     return m_low + t * (m_high - m_low);
+}
+
+double ValueSlider::fraction(double value) const
+{
+    if (m_logarithmic && m_low > 0)
+        return std::log(value / m_low) / std::log(m_high / m_low);
+    return (value - m_low) / (m_high - m_low);
 }
 
 void ValueSlider::moveTo(double value)
@@ -94,7 +109,7 @@ void ValueSlider::paintEvent(QPaintEvent *)
     p.setRenderHint(QPainter::Antialiasing);
     const double thumb = kThumb * m_scale, groove = 3 * m_scale;
     const double span = std::max(1.0, width() - thumb);
-    const double t = (m_value - m_low) / (m_high - m_low);
+    const double t = fraction(m_value);
     const double cy = height() / 2.0;
     const double x = thumb / 2 + t * span;
     const QColor fill = !isEnabled() ? theme::tertiary() : m_tint.isValid() ? m_tint : theme::accent();
@@ -142,12 +157,16 @@ void ValueSlider::mouseDoubleClickEvent(QMouseEvent *e)
 
 void ValueSlider::keyPressEvent(QKeyEvent *e)
 {
-    const double step = (m_high - m_low) / (e->modifiers() & Qt::ShiftModifier ? 10 : 100);
+    const bool shift = e->modifiers() & Qt::ShiftModifier;
+    const double step = (m_high - m_low) / (shift ? 10 : 100);
+    // logarithmic: a third of a stop, or a full stop with Shift
+    const double factor = std::pow(2.0, shift ? 0.5 : 1.0 / 6);
+    const bool ratio = m_logarithmic && m_low > 0;
     switch (e->key()) {
     case Qt::Key_Left:
-    case Qt::Key_Down: moveTo(m_value - step); break;
+    case Qt::Key_Down: moveTo(ratio ? m_value / factor : m_value - step); break;
     case Qt::Key_Right:
-    case Qt::Key_Up: moveTo(m_value + step); break;
+    case Qt::Key_Up: moveTo(ratio ? m_value * factor : m_value + step); break;
     case Qt::Key_Home: moveTo(m_low); break;
     case Qt::Key_End: moveTo(m_high); break;
     default: QWidget::keyPressEvent(e);
@@ -225,6 +244,11 @@ ParamSlider::ParamSlider(const QString &title, double low, double high, double d
 void ParamSlider::setTitle(const QString &title)
 {
     m_title->setText(title);
+}
+
+void ParamSlider::setLogarithmic(bool logarithmic)
+{
+    m_slider->setLogarithmic(logarithmic);
 }
 
 void ParamSlider::setRange(double low, double high)
