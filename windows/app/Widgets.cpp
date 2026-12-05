@@ -216,6 +216,15 @@ bool ValueSlider::event(QEvent *e)
 
 // MARK: - ParamSlider
 
+void ParamSlider::setSubItem(bool sub)
+{
+    layout()->setContentsMargins(sub ? theme::px(14) : 0, 1, 0, 1);
+    QFont font = theme::panelLabel();
+    if (sub) font.setBold(false);
+    m_title->setFont(font);
+    m_title->setStyleSheet(sub ? QStringLiteral("color: %1;").arg(theme::secondary().name()) : QString());
+}
+
 ParamSlider::ParamSlider(const QString &title, double low, double high, double defaultValue, int decimals,
                          const QString &unit, QWidget *parent)
     : QWidget(parent), m_default(defaultValue), m_decimals(decimals), m_unit(unit)

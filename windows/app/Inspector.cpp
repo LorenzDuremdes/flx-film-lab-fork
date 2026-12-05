@@ -568,6 +568,8 @@ void Inspector::buildLens()
         auto *row = new ParamSlider(QString::fromUtf8(p.title), p.low, p.high, LensSimulation{}.*p.member,
                                     p.decimals, QString::fromUtf8(p.unit));
         row->setHelp(QString::fromUtf8(p.help));
+        // the stars' threshold belongs to Diffraction stars above it
+        if (p.member == &LensSimulation::starThreshold) row->setSubItem(true);
         // every stop as wide as the next
         if (p.member == &LensSimulation::apertureF) row->setLogarithmic(true);
         // The blur radius grows linearly with Blur strength, but the track
@@ -1877,18 +1879,22 @@ void Inspector::buildFilmCharacter()
                                           "back: the red bloom around bright edges.")));
     body->addWidget(slider(QStringLiteral("Halation"), 0, 4, 1, 2, {}, &Recipe::halationAmount));
     body->addWidget(slider(QStringLiteral("Halation size"), 0.2, 4, 1, 2, {}, &Recipe::halationScale));
-    body->addWidget(slider(QStringLiteral("Lamp light"), 0, 200, 100, 0, QStringLiteral("%"), &Recipe::halationLamps,
+    auto *lampLight = slider(QStringLiteral("Lamp light"), 0, 200, 100, 0, QStringLiteral("%"), &Recipe::halationLamps,
                            QStringLiteral("How much of a clipped lamp's estimated real light the halation spreads. "
                                           "The raw clips a lamp far below its real brightness; 100% restores the "
                                           "estimate from the camera lens's halo, about 20-40 times what each clipped "
                                           "pixel recorded. Lower values give a weaker red halo around lamps, 0% only "
                                           "what the raw recorded; higher values a stronger one. Other highlights are "
-                                          "unaffected.")));
-    body->addWidget(slider(QStringLiteral("Lamp threshold"), 10, 95, 50, 0, QStringLiteral("%"), &Recipe::halationThreshold,
+                                          "unaffected."));
+    lampLight->setSubItem(true);
+    body->addWidget(lampLight);
+    auto *lampThreshold = slider(QStringLiteral("Threshold"), 10, 95, 50, 0, QStringLiteral("%"), &Recipe::halationThreshold,
                            QStringLiteral("How bright a highlight must be, as a share of the frame's brightest pixels, "
                                           "to count as a clipped lamp whose estimated light the halation spreads. Lower "
                                           "values include dimmer highlights such as reflections and lit windows; higher "
-                                          "values keep it to the brightest lamp cores.")));
+                                          "values keep it to the brightest lamp cores."));
+    lampThreshold->setSubItem(true);
+    body->addWidget(lampThreshold);
     auto *scatter = slider(QStringLiteral("Scatter"), 0, 4, 1, 2, {}, &Recipe::scatterAmount,
                            QStringLiteral("Scattering inside the emulsion itself, a much tighter effect than halation."));
     body->addWidget(scatter);

@@ -90,6 +90,9 @@ public:
     void setValue(double value);    // no signal
     double value() const { return m_slider->value(); }
     void setHelp(const QString &help);
+    // A setting of the slider above it: indented, its title in the secondary
+    // colour.
+    void setSubItem(bool sub);
 
 signals:
     void valueChanged(double value);
