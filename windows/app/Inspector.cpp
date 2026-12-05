@@ -564,12 +564,20 @@ void Inspector::buildLens()
         // to set: 1% sits at 16% of the track, 18% at the middle.
         if (p.member == &LensSimulation::amount) row->setExponent(2.5);
         body->addWidget(row);
+        // What the slider does to this lens at the current settings, in
+        // physical terms, so a characteristic this lens barely has is not
+        // mistaken for a control that does nothing.
+        auto *note = new QLabel;
+        note->setFont(theme::panelMono(10));
+        note->setWordWrap(true);
+        note->setVisible(false);
+        body->addWidget(note);
         connect(row, &ParamSlider::valueChanged, this, [this, member = p.member, selected, apertureLimit](double v) {
             if (const PsfInfo *profile = selected(); profile && member == &LensSimulation::apertureF)
                 v = nearestApertureStop(v, profile->apertureMin, apertureLimit(*profile));
             edit([&](Recipe &r) { r.lens.*member = v; r.lens.preset = 8; });
         });
-        m_refreshers.push_back([this, row, member = p.member, baseHelp = p.help, selected, defaultAperture, apertureLimit] {
+        m_refreshers.push_back([this, row, note, member = p.member, baseHelp = p.help, selected, defaultAperture, apertureLimit] {
             const LensSimulation &l = m_doc.recipe().lens;
             const auto *profile = selected();
             const bool characterControl = member == &LensSimulation::lensAmount || member == &LensSimulation::bokehGain ||
@@ -672,12 +680,119 @@ void Inspector::buildLens()
                                 : member == &LensSimulation::threshold ? std::clamp(simple.thresholdEV(), -6.0, 6.0)
                                                                        : simple.kneeEV());
             }
+            {
+                const QString text = profile && !row->isHidden() ? lensNote(member, *profile) : QString();
+                note->setText(text);
+                note->setVisible(!text.isEmpty());
+                note->setEnabled(row->isEnabled());
+            }
             row->setValue(l.*member);
             const bool polygon = member == &LensSimulation::blades || member == &LensSimulation::curve
                               || member == &LensSimulation::rotation;
             if (polygon) row->setEnabled(profile || l.shape == 1);
         });
     }
+}
+
+QString Inspector::lensNote(double LensSimulation::*member, const PsfInfo &profile) const
+{
+    const Recipe &r = m_doc.recipe();
+    LensSimulation l = r.lens;
+    // the photograph's metadata the renderer fills in (never saved)
+    if (const auto &resolved = m_doc.resolvedRecipe()) {
+        l.photoFocal35 = resolved->lens.photoFocal35;
+    }
+    const auto slice = psf::slice(QString::fromStdString(l.profileId), l.apertureF, l.focusMetres, l.softFocus / 100);
+    if (!slice || slice->data.empty()) return {};
+    const LensCharacter &c = slice->character;
+    double frameLong = r.frameLongMM(), frameShort = r.frameShortMM();
+    if (const ProfilePack *film = m_doc.filmPack()) std::tie(frameLong, frameShort) = film->frame(frameLong, frameShort);
+    if (frameLong <= 0 || frameShort <= 0) { frameLong = 36; frameShort = 24; }
+    auto num = [](double v, int digits = 2) { return QString::number(v, 'g', digits); };
+    auto pct = [](double v) {
+        return QString::number(v, 'f', std::abs(v) >= 10 ? 0 : std::abs(v) >= 1 ? 1 : std::abs(v) >= 0.1 ? 2 : 3);
+    };
+    // the atlas slice: header, field and defocus nodes, then per cell its support (.x)
+    const int nf = int(slice->data[0].x), nd = int(slice->data[0].y), taps = int(slice->data[0].w);
+    const int na = int(slice->data[1].y);
+    const int bounds = 1 + nf + nd + (na > 1 ? na : 0);
+    auto axisSupport = [&](double d) {
+        int lo = 0;
+        while (lo + 1 < nd - 1 && slice->data[1 + nf + lo + 1].x <= d) ++lo;
+        const int hi = std::min(lo + 1, nd - 1);
+        const double a = slice->data[1 + nf + lo].x, b = slice->data[1 + nf + hi].x;
+        const double t = hi > lo ? std::clamp((d - a) / (b - a), 0.0, 1.0) : 0.0;
+        return (1 - t) * slice->data[bounds + lo].x + t * slice->data[bounds + hi].x;
+    };
+    const double gain = l.characterGain(member);
+    if (member == &LensSimulation::bokehGain) {
+        if (std::abs(l.signedDefocus) < 1e-6) return QStringLiteral("Background / foreground is 0: no defocus blur.");
+        const double b = std::max(gain, 0.01);
+        const double support = axisSupport(l.signedDefocus * std::min(b, 1.0));
+        const double scale = lensBlurScale(l, slice->diagonalMm, slice->focalLengthMm, slice->apertureMax, frameLong,
+                                           frameShort, int(frameLong * 100), int(frameShort * 100));
+        const double projected = slice->supportPerDiagonal * std::hypot(frameLong, frameShort) / frameLong * scale * 100;
+        const double cap = (l.physical() ? LensSimulation::simpleRadiusCap : l.radius) * l.strength() / 100;
+        const double unit = std::min(cap, projected * l.strength() / 100) * std::max(b, 1.0);
+        QString text = QStringLiteral("%1 blur at the centre: Ø %2% of the long edge")
+                           .arg(l.signedDefocus < 0 ? QStringLiteral("Background") : QStringLiteral("Foreground"))
+                           .arg(pct(2 * unit * support));
+        if (cap < projected * l.strength() / 100) text += QStringLiteral(" (limited by Maximum radius)");
+        return text + QStringLiteral(".");
+    }
+    if (!l.wholeImage && member != &LensSimulation::offAxisGain && member != &LensSimulation::softFocus &&
+        member != &LensSimulation::lensAmount)
+        return {};
+    if (member == &LensSimulation::diffractionGain) {
+        const double formatDiagonal = lensFormatDiagonal(l, slice->diagonalMm, frameLong, frameShort);
+        double focal = slice->focalLengthMm * formatDiagonal / std::max(slice->diagonalMm, 1e-6);
+        if (l.photoFocal35 > 0) focal = l.photoFocal35 * formatDiagonal / std::hypot(36.0, 24.0);
+        const double distance = l.focusMetres * 1000;
+        const double m = distance > focal * 1.01 ? focal / (distance - focal) : 0;
+        const double airy = 2.44 * 0.58756 * l.apertureF * (1 + m) * gain; // diameter, um, green
+        return QStringLiteral("Airy disc Ø %1 µm at f/%2 on this format: %3% of the diagonal.")
+            .arg(num(airy, 3)).arg(num(l.apertureF, 3)).arg(pct(airy / 10 / formatDiagonal));
+    }
+    if (member == &LensSimulation::starGain && c.hasPupil && c.blades >= 3)
+        return QStringLiteral("%1 %2 blades: %3 spikes.")
+            .arg(c.blades).arg(c.bladeCurvature > 0 ? QStringLiteral("rounded") : QStringLiteral("straight"))
+            .arg(c.blades % 2 ? 2 * c.blades : c.blades);
+    if (member == &LensSimulation::distortionGain && !c.distortion.empty())
+        return QStringLiteral("Corners: %1% (%2).")
+            .arg(pct(100 * c.distortion.back() * gain))
+            .arg(c.distortion.back() < 0 ? QStringLiteral("barrel") : QStringLiteral("pincushion"));
+    if (member == &LensSimulation::chromaticGain && !c.lateralRed.empty())
+        return QStringLiteral("Corners: red %1%, blue %2% of the half diagonal from green.")
+            .arg(pct(100 * c.lateralRed.back() * gain)).arg(pct(100 * c.lateralBlue.back() * gain));
+    if (member == &LensSimulation::glareGain && c.veilingGlare > 0)
+        return QStringLiteral("%1% of the light spread as veiling glare%2.")
+            .arg(pct(100 * c.veilingGlare * gain))
+            .arg(c.veilingGlare < 0.005 ? QStringLiteral(" (coated lens: barely visible)") : QString());
+    if (member == &LensSimulation::castGain && c.hasCast())
+        return QStringLiteral("Transmission red %1, blue %2 of green.")
+            .arg(num(1 + (c.cast[0] / c.cast[1] - 1) * gain, 3)).arg(num(1 + (c.cast[2] / c.cast[1] - 1) * gain, 3));
+    if (member == &LensSimulation::vignetting)
+        return QStringLiteral("Corners: %1 EV.").arg(num(slice->cornerEV * l.vignetting / 100 * l.lensAmount / 100, 2));
+    if (member == &LensSimulation::softFocus && taps > 0) {
+        // the in-focus spot on axis (field 0, defocus 0), green
+        int focus = 0;
+        for (int d = 0; d < nd; ++d) if (std::abs(slice->data[1 + nf + d].x) < 1e-6) focus = d;
+        const size_t base = size_t(slice->data[0].z) + (size_t(focus) * 3 + 1) * size_t(taps);
+        double mass = 0, moment = 0;
+        for (int i = 0; i < taps && base + i < slice->data.size(); ++i) {
+            const Vec4 &v = slice->data[base + i];
+            if (v.z <= 0) continue;
+            const double x = v.x / v.z, y = v.y / v.z;
+            mass += v.z;
+            moment += v.z * (x * x + y * y);
+        }
+        if (mass <= 0) return {};
+        const double rms = std::sqrt(moment / mass) * slice->supportPerDiagonal * 2 *
+                           lensSharpScale(l, slice->diagonalMm, slice->focalLengthMm) * 100;
+        return QStringLiteral("In focus at f/%1: glow of %2% of the half diagonal (RMS).")
+            .arg(num(l.apertureF, 3)).arg(pct(rms));
+    }
+    return {};
 }
 
 // MARK: - Crop & Straighten
