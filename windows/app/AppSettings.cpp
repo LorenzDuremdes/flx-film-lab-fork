@@ -165,6 +165,7 @@ constexpr const char *kCommentEditedWithKey = "exportCommentEditedWith";
 constexpr const char *kCommentFilmKey = "exportCommentFilm";
 constexpr const char *kCommentPaperKey = "exportCommentPaper";
 constexpr const char *kCommentFilterKey = "exportCommentFilter";
+constexpr const char *kCommentLensKey = "exportCommentLens";
 constexpr const char *kFolderOrderKey = "folderOrder";
 } // namespace
 
@@ -175,6 +176,7 @@ ExportComment exportComment()
     comment.film = appSettings().value(kCommentFilmKey, true).toBool();
     comment.paper = appSettings().value(kCommentPaperKey, true).toBool();
     comment.filter = appSettings().value(kCommentFilterKey, true).toBool();
+    comment.lens = appSettings().value(kCommentLensKey, true).toBool();
     return comment;
 }
 
@@ -184,6 +186,7 @@ void setExportComment(const ExportComment &comment)
     appSettings().setValue(kCommentFilmKey, comment.film);
     appSettings().setValue(kCommentPaperKey, comment.paper);
     appSettings().setValue(kCommentFilterKey, comment.filter);
+    appSettings().setValue(kCommentLensKey, comment.lens);
 }
 
 bool foldersByDateShot()

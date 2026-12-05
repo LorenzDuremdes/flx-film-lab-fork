@@ -2,8 +2,30 @@
 layout(local_size_x=16, local_size_y=16) in;
 layout(binding=0) uniform sampler2D src;
 layout(binding=1, rgba32f) uniform writeonly image2D dst;
-layout(std140, binding=2) uniform Highlight { vec4 light; } u;
+layout(std140, binding=2) uniform Optics {
+    vec4 frame, focus, mask, aperture, profile, field, light, effects;
+} u;
 
+vec2 turn(vec2 p, float angle) {
+    float c = cos(angle), s = sin(angle);
+    return vec2(c*p.x-s*p.y, s*p.x+c*p.y);
+}
+// Same focus mask as lens_bokeh.comp; keep the two in step.
+float defocus(vec2 pixel, float fieldRadius) {
+    if (u.mask.z > 1.5) return 1.0; // global
+    vec2 d = turn(pixel - u.frame.xy * u.focus.xy, -u.mask.x);
+    float axis = min(u.frame.x,u.frame.y) * u.focus.z;
+    vec2 axes = axis * vec2(sqrt(u.focus.w), inversesqrt(u.focus.w));
+    float distanceToCentre = u.mask.z > 0.5 ? abs(d.y / axes.y) : length(d / axes);
+    float f = smoothstep(1.0, 1.0 + u.mask.y, distanceToCentre);
+    if (u.mask.w > 0.5) f = 1.0 - f;
+    return clamp(f + u.field.z * fieldRadius * f * (1.0-f), 0.0, 1.0);
+}
+
+// Prepares the radiance the aperture gathers from: boosted highlights, and
+// for a focus mask, premultiplied by how far each pixel is out of focus. The
+// sharp region then carries no weight in the pyramid, so its light cannot be
+// gathered into the blurred surroundings as a halo.
 void main() {
     ivec2 p = ivec2(gl_GlobalInvocationID.xy);
     if (any(greaterThanEqual(p, imageSize(dst)))) return;
@@ -11,5 +33,11 @@ void main() {
     float y = dot(colour.rgb, vec3(0.2627, 0.6780, 0.0593)); // working Rec.2020
     float selection = smoothstep(u.light.y, u.light.z, y);
     vec3 highlight = mix(vec3(y), colour.rgb, u.light.w) * exp2(u.light.x);
-    imageStore(dst, p, vec4(mix(colour.rgb, highlight, selection), colour.a));
+    vec3 rgb = mix(colour.rgb, highlight, selection);
+    // Only a plain focus mask (mode 0 or 1) premultiplies; see lens_bokeh.comp.
+    if (u.mask.z > 1.5) { imageStore(dst, p, vec4(rgb, 1.0)); return; }
+    vec2 pixel = vec2(p) + 0.5 + u.frame.zw;
+    vec2 offAxis = (pixel - 0.5 * u.frame.xy) / (0.5 * length(u.frame.xy));
+    float alpha = smoothstep(0.0, 0.12, defocus(pixel, min(length(offAxis), 1.0)));
+    imageStore(dst, p, vec4(rgb * alpha, alpha));
 }

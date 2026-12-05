@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.21)
-# the Mac release this port matches
-project(flx_film_lab_win VERSION 2.2.0 LANGUAGES C CXX)
+# the Mac release this port matches, and the fork's own release on it as a fourth number
+project(flx_film_lab_win VERSION 2.2.0.3 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -286,6 +286,10 @@ qt_add_executable(FLXFilmLab ${APP_SOURCES} ${ENGINE_SOURCES} ${MOTION_SOURCES}
     engine/GpuDecoder.cpp engine/AppleColour.cpp engine/LensCorrection.cpp engine/AppleRendering.cpp)
 set_target_properties(FLXFilmLab PROPERTIES MACOSX_BUNDLE OFF WIN32_EXECUTABLE ON)
 # the version, for the program, Explorer and the installer (tools/pc/package.cmd)
+# a version without a fourth number is the Mac release itself
+if(PROJECT_VERSION_TWEAK STREQUAL "")
+    set(PROJECT_VERSION_TWEAK 0)
+endif()
 configure_file(app/version.h.in ${CMAKE_CURRENT_BINARY_DIR}/version.h)
 file(WRITE ${CMAKE_CURRENT_BINARY_DIR}/version.txt "${PROJECT_VERSION}")
 target_include_directories(FLXFilmLab PRIVATE ${CMAKE_CURRENT_BINARY_DIR})

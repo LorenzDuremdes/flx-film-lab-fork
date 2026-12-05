@@ -490,7 +490,8 @@ void FilmRenderer::load(const RenderSetup &s)
     m_shapeU = uniform(s.shape);
     QRhiBuffer *encodeU = uniform(s.encode);
 
-    if (s.lens.aperture.x > 0) {
+    // A profile's vignetting runs the stage even when Blur strength is zero.
+    if (s.lens.aperture.x > 0 || s.lens.shading.x > 0) {
         LensBlock lens = s.lens;
         if (s.part) {
             lens.frame.z = float(s.part->boxX);
@@ -498,10 +499,13 @@ void FilmRenderer::load(const RenderSetup &s)
         }
         QRhiTexture *radiance = source;
         QRhiTexture *destination = m_printedMap; // free until the print stage
-        if (lens.light.x != 0 || lens.light.w != 1) {
+        // A focus mask needs the premultiplied radiance even without a boost:
+        // it keeps the sharp region out of the blur gathered around it.
+        const bool masked = lens.mask.z <= 1.5f;
+        if (masked || lens.light.x != 0 || lens.light.w != 1) {
             radiance = m_intermediate == QRhiTexture::RGBA32F ? rawB : texture(QRhiTexture::RGBA32F, m_size, true);
             pass("lens_highlights", {input(0, source), B::imageStore(1, kCompute, radiance, 0),
-                                     B::uniformBuffer(2, kCompute, uniform(lens.light))});
+                                     B::uniformBuffer(2, kCompute, uniform(lens))});
         }
 
         // Box-filter the boosted radiance before aperture sampling. The small
@@ -510,7 +514,8 @@ void FilmRenderer::load(const RenderSetup &s)
         for (int i = 1; i < 6; ++i) {
             levels[i] = levels[i - 1];
             const float maxFootprint = lens.effects.x > 0 ? lens.aperture.x * 3.2f :
-                lens.aperture.x * std::max(std::sqrt(lens.profile.w), 1.0f / std::sqrt(lens.profile.w));
+                lens.aperture.x * std::max(std::sqrt(lens.profile.w), 1.0f / std::sqrt(lens.profile.w))
+                    * (1.0f + 0.25f * lens.profile.z); // the feathered rim
             if (maxFootprint <= 4.0f * float(1 << (i - 1)))
                 continue;
             const QSize prev = levels[i - 1]->pixelSize();

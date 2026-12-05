@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <functional>
 #include <stdexcept>
 
 namespace {
@@ -350,14 +351,23 @@ BuiltSetup SetupBuilder::build(const Recipe &recipe, float exposureEV, int width
                            float(l.curve / 100), float(l.rotation) * rad};
         s.lens.profile = {float(l.edge / 100), float(l.center / 100), float(l.soft / 100), float(l.squeeze)};
         s.lens.field = {float(l.cat / 100), float(l.swirl / 100), float(l.field / 100), float(l.aberration / 100)};
-        s.lens.light = {float(l.boost), float(std::exp2(l.threshold - l.knee / 2)),
-                        float(std::exp2(l.threshold + l.knee / 2)), float(l.saturation / 100)};
+        s.lens.light = {float(l.boostEV()), float(std::exp2(l.thresholdEV() - l.kneeEV() / 2)),
+                        float(std::exp2(l.thresholdEV() + l.kneeEV() / 2)), float(l.boostSaturation() / 100)};
         s.lens.effects.x = float(l.diffusion / 100);
         s.atlas = psf::slice(QString::fromStdString(l.profileId), l.apertureF, l.focusMetres);
         if (s.atlas) {
             s.lens.effects = {0, float(s.atlas->taps), float(l.signedDefocus), float(l.pupilShading / 100)};
-            const double projected = s.atlas->supportPerDiagonal * std::hypot(double(width),double(height));
-            s.lens.aperture.x = float(std::min(l.pixels(width,height), projected*l.amount/100));
+            s.lens.shading.x = float(l.vignetting / 100);
+            // Entire image keeps the focus mask with a profile: 3 or 4 tell the
+            // shader to give the sharp area the in-focus PSF instead of the
+            // original pixels. The procedural lens has none and keeps mode 2.
+            if (l.wholeImage) s.lens.mask.z = float(3 + l.mode);
+            // The profile's lens scaled to the chosen format (LensFormat):
+            // relative to the frame, the blur grows with the diagonal.
+            const double scale = lensBlurScale(l, s.atlas->diagonalMm, s.atlas->focalLengthMm, s.atlas->apertureMax,
+                                               frameLong, frameShort, width, height);
+            const double projected = s.atlas->supportPerDiagonal * std::hypot(double(width),double(height)) * scale;
+            s.lens.aperture.x = float(std::min(l.pixels(width,height), projected*l.strength()/100));
             s.lens.field = {}; // aberrations follow the traced profile
         }
     }
@@ -468,6 +478,84 @@ BuiltSetup SetupBuilder::build(const Recipe &recipe, float exposureEV, int width
     return built;
 }
 
+// One linear scene colour through the film and the enlarger: the paper's
+// log exposure, or for a film that is scanned or viewed directly the mean
+// density of the film itself. meterFrame's per-cell reading. The function
+// keeps references to `film`, `probe` and `lut`.
+std::function<float(float3)> SetupBuilder::printPath(const ProfilePack &film, const BuiltSetup &probe,
+                                                    const std::vector<float> &lut, float exposureScale, bool scanFilm)
+{
+    const Mat3 matrix = film.rgbToXYZMatrix();
+    const std::vector<float> curves = film.normalizedDensityCurves();
+    const std::vector<float> &tables = probe.setup.spectral.floats;
+    const float3 factor{probe.setup.print.exposureFactorMidgray.x, probe.setup.print.exposureFactorMidgray.y,
+                        probe.setup.print.exposureFactorMidgray.z};
+    return [&film, &lut, &tables, matrix, curves, factor, exposureScale, scanFilm](float3 rgb) -> float {
+        const float3 xyz = matrix * rgb;
+        float b = xyz.x + xyz.y + xyz.z;
+        if (!std::isfinite(b))
+            b = 0;
+        const float2 tc = tcCoordinate(xyz, b, matrix, film.isMonochrome());
+        const float3 raw = max(sampleTcLutCPU(lut, film.tcLutSize, tc) * b * exposureScale, float3::all(0));
+        const float3 logRaw{std::log10(raw.x + 1e-10f), std::log10(raw.y + 1e-10f), std::log10(raw.z + 1e-10f)};
+        const float3 cmy = filmmath::sampleCurves(curves, logRaw, film.logExposureStart(), film.logExposureStep(),
+                                                  float3::all(1));
+        if (scanFilm)
+            return (cmy.x + cmy.y + cmy.z) / 3;
+        float3 printRaw;
+        for (int l = 0; l < kWavelengths; ++l) {
+            if (tables[size_t(kOffFilmValid + l)] == 0)
+                continue;
+            const float d = cmy.x * tables[size_t(kOffFilmChannelDensity + l * 3 + 0)]
+                + cmy.y * tables[size_t(kOffFilmChannelDensity + l * 3 + 1)]
+                + cmy.z * tables[size_t(kOffFilmChannelDensity + l * 3 + 2)] + tables[size_t(kOffFilmBaseDensity + l)];
+            const float light = std::pow(10.0f, -d) * tables[size_t(kOffPrintIlluminant + l)];
+            printRaw += light * float3{tables[size_t(kOffPaperSensitivity + l * 3 + 0)],
+                                       tables[size_t(kOffPaperSensitivity + l * 3 + 1)],
+                                       tables[size_t(kOffPaperSensitivity + l * 3 + 2)]};
+        }
+        printRaw *= factor;
+        return std::log10(std::max((printRaw.x + printRaw.y + printRaw.z) / 3, 0.0f) + 1e-10f);
+    };
+}
+
+// Print stops per scene stop for a neutral tone over the stop and a half
+// above `sceneEV` (log2 of linear scene light), with the recipe's film,
+// paper, exposure and grade. 0 where it cannot be read.
+double SetupBuilder::printContrast(const Recipe &recipe, double sceneEV)
+{
+    const ProfilePack &film = m_packs.pack(recipe.filmStock);
+    const ProfilePack &paper = m_packs.pack(recipe.printStock);
+    if (!film.rgbToXYZ)
+        return 0;
+    const BuiltSetup probe = build(recipe, float(recipe.exposureEV), 64, 64);
+    const bool scanFilm = probe.setup.print.flags.w != 0;
+    const std::vector<float> &lut = m_packs.tcLut(film, film.lensFilter(probe.resolved.lensFilter));
+    const float exposureScale = std::pow(2.0f, float(recipe.exposureEV));
+    const float grade = float(recipe.grade);
+    const auto print = printPath(film, probe, lut, exposureScale, scanFilm);
+    auto density = [&](double ev) {
+        const float v = print(float3::all(float(std::exp2(ev))));
+        // a scan's tones are stretched by the grade as Auto Brightness reads them
+        return scanFilm ? v * kGradeReference / std::max(grade, 1.0f)
+                        : tonecurve::neutralPaperDensity(paper, v, grade, film.softestGrade());
+    };
+    const double stops = 1.5;
+    const double c = std::abs(double(density(sceneEV + stops) - density(sceneEV))) / (stops * std::log10(2.0));
+    return std::isfinite(c) ? c : 0;
+}
+
+// The recipe's print contrast against Portra 400 on Endura at the reference
+// grade, both read at the same exposure and scene light.
+double SetupBuilder::printContrastRatio(const Recipe &recipe, double sceneEV)
+{
+    Recipe reference;
+    reference.exposureEV = recipe.exposureEV;
+    reference.grade = kGradeReference;
+    const double mine = printContrast(recipe, sceneEV), theirs = printContrast(reference, sceneEV);
+    return mine > 0 && theirs > 0 ? mine / theirs : 0;
+}
+
 // Meter a frame the way a printer reads a negative: block averages on a
 // coarse grid, through the film and the enlarger, the textured parts voting.
 std::optional<SetupBuilder::FrameMetering> SetupBuilder::meterFrame(const Dump &picture, const ProfilePack &film,
@@ -500,42 +588,11 @@ std::optional<SetupBuilder::FrameMetering> SetupBuilder::meterFrame(const Dump &
     }
     const float perCell = 1 / float(cell * cell);
 
-    const Mat3 matrix = film.rgbToXYZMatrix();
     const float exposureScale = std::pow(2.0f, exposureEV);
-    const std::vector<float> curves = film.normalizedDensityCurves();
-    const std::vector<float> &tables = probe.setup.spectral.floats;
-    const float3 factor{probe.setup.print.exposureFactorMidgray.x, probe.setup.print.exposureFactorMidgray.y,
-                        probe.setup.print.exposureFactorMidgray.z};
+    const auto print = printPath(film, probe, lut, exposureScale, scanFilm);
     std::vector<float> values(grid.size());
-    for (size_t i = 0; i < grid.size(); ++i) {
-        const float3 xyz = matrix * (grid[i] * perCell);
-        float b = xyz.x + xyz.y + xyz.z;
-        if (!std::isfinite(b))
-            b = 0;
-        const float2 tc = tcCoordinate(xyz, b, matrix, film.isMonochrome());
-        const float3 raw = max(sampleTcLutCPU(lut, film.tcLutSize, tc) * b * exposureScale, float3::all(0));
-        const float3 logRaw{std::log10(raw.x + 1e-10f), std::log10(raw.y + 1e-10f), std::log10(raw.z + 1e-10f)};
-        const float3 cmy = filmmath::sampleCurves(curves, logRaw, film.logExposureStart(), film.logExposureStep(),
-                                                  float3::all(1));
-        if (scanFilm) {
-            values[i] = (cmy.x + cmy.y + cmy.z) / 3;
-            continue;
-        }
-        float3 printRaw;
-        for (int l = 0; l < kWavelengths; ++l) {
-            if (tables[size_t(kOffFilmValid + l)] == 0)
-                continue;
-            const float d = cmy.x * tables[size_t(kOffFilmChannelDensity + l * 3 + 0)]
-                + cmy.y * tables[size_t(kOffFilmChannelDensity + l * 3 + 1)]
-                + cmy.z * tables[size_t(kOffFilmChannelDensity + l * 3 + 2)] + tables[size_t(kOffFilmBaseDensity + l)];
-            const float light = std::pow(10.0f, -d) * tables[size_t(kOffPrintIlluminant + l)];
-            printRaw += light * float3{tables[size_t(kOffPaperSensitivity + l * 3 + 0)],
-                                       tables[size_t(kOffPaperSensitivity + l * 3 + 1)],
-                                       tables[size_t(kOffPaperSensitivity + l * 3 + 2)]};
-        }
-        printRaw *= factor;
-        values[i] = std::log10(std::max((printRaw.x + printRaw.y + printRaw.z) / 3, 0.0f) + 1e-10f);
-    }
+    for (size_t i = 0; i < grid.size(); ++i)
+        values[i] = print(grid[i] * perCell);
 
     // the texture gate over 2x2 sectors of cells
     std::vector<float> votes;
@@ -714,10 +771,16 @@ BuiltSetup SetupBuilder::prepare(Recipe recipe, const Dump &picture, const std::
         recipe.exposureEV = double(autoExposureEV(picture, film));
     const float exposureEV = float(recipe.exposureEV);
 
+    if (recipe.lens.active() && !recipe.lens.advancedHighlights && picture.floats.size() >= picture.count())
+        recipe.lens.scene = measureLensSceneLight(picture.floats.data(), size_t(picture.width) * picture.height,
+                                                  picture.channels);
     Recipe resolved = recipe;
     if (recipe.autoDensity || recipe.autoGrade)
         if (const auto reading = readPrint(recipe, picture, exposureEV))
             resolved = applyAuto(recipe, *reading);
+    if (resolved.lens.active() && !resolved.lens.advancedHighlights && resolved.lens.highlightFollowsPrint
+        && resolved.lens.scene)
+        resolved.lens.printContrastRatio = printContrastRatio(resolved, resolved.lens.scene->medianEV);
     BuiltSetup built = build(resolved, exposureEV, picture.width, picture.height);
     built.setup.fileSeed = fnv1a(fileName);
     built.setup.grainSeed = fnv1a(film.stock) ^ (built.setup.fileSeed * 0x9E3779B9u);

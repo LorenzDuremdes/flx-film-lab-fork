@@ -2,10 +2,60 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstddef>
+#include <optional>
 #include <string>
+#include <vector>
+
+// How bright a picture's highlights are relative to its middle tones, in
+// stops of scene-linear luminance (1.0 = linear white). The simple Highlight
+// boost reads it so that the same percentage suits a dim night scene and a
+// bright beach. It is measured at render time and never saved.
+struct LensSceneLight {
+    double highlightEV = 0; // the brightest 0.1 % of the frame begins here
+    double medianEV = 0;
+    bool operator==(const LensSceneLight &) const = default;
+};
+
+// Reads `pixels` interleaved linear Rec.2020 values with `channels` per pixel.
+// At most about a million pixels are sampled. None for an empty or black frame.
+inline std::optional<LensSceneLight> measureLensSceneLight(const float *values, size_t pixels, int channels)
+{
+    if (!values || pixels == 0 || channels < 3)
+        return std::nullopt;
+    const size_t step = std::max<size_t>(1, pixels / 1'000'000);
+    std::vector<float> luminance;
+    luminance.reserve(pixels / step + 1);
+    for (size_t i = 0; i < pixels; i += step) {
+        const float *p = values + i * size_t(channels);
+        const float y = 0.2627f * p[0] + 0.6780f * p[1] + 0.0593f * p[2];
+        if (std::isfinite(y) && y > 1e-6f)
+            luminance.push_back(y);
+    }
+    if (luminance.size() < 16)
+        return std::nullopt;
+    auto at = [&](double fraction) {
+        const auto n = luminance.begin() + std::ptrdiff_t(fraction * double(luminance.size() - 1));
+        std::nth_element(luminance.begin(), n, luminance.end());
+        return double(*n);
+    };
+    const double median = at(0.5), highlight = at(0.999);
+    return LensSceneLight{std::log2(highlight), std::log2(median)};
+}
 
 struct LensSimulation {
     bool enabled = false, inverted = false, guides = true, wholeImage = false;
+    // Simple mode drives the highlight stage from one percentage. Advanced
+    // mode exposes EV, threshold, knee and saturation. Sidecars written before
+    // highlightBoost existed open in advanced mode so their look is unchanged.
+    bool advancedHighlights = false;
+    double highlightBoost = 100;
+    // Off (the default), the simple boost is a fixed lift in scene light: a
+    // harder film, paper or grade then makes small lights brighter. On, the
+    // lift is scaled by how much the film and paper steepen the picture
+    // compared with Portra 400 on Endura at the reference grade, so bokeh
+    // highlights look about the same on every stock.
+    bool highlightFollowsPrint = false;
     int mode = 0, shape = 0, preset = 0;
     double amount = 30;
     double boost = 0;
@@ -16,8 +66,8 @@ struct LensSimulation {
     double aspect = 1.8;
     double angle = 0;
     double falloff = 130;
-    double threshold = -0.5;
-    double knee = 1;
+    double threshold = defaultThreshold;
+    double knee = defaultKnee;
     double saturation = 100;
     double blades = 6;
     double curve = 20;
@@ -32,12 +82,79 @@ struct LensSimulation {
     double aberration = 0;
     double diffusion = 0;
     std::string profileId; // empty selects procedural Custom Lens
-    double apertureF = 4, focusMetres = 1.5, signedDefocus = 1, pupilShading = 0;
+    double apertureF = 4, focusMetres = 1.5, signedDefocus = -0.5, pupilShading = 0;
+    // Percent of the profile's predicted relative illumination. Sidecars
+    // written before this control existed read as 0 (see Recipe.cpp).
+    double vignetting = 100;
+    // The format an optical profile is simulated on (lensFormats): empty
+    // follows the film format, "native" keeps the profile's own design frame.
+    std::string format;
+    // With a profile, simple mode applies the physical blur (Blur strength
+    // 100 %, limited only by simpleRadiusCap). Advanced mode exposes Blur
+    // strength and Maximum radius. Edits from before this switch open in
+    // advanced mode on the profile's own format, so their look is unchanged.
+    bool advancedBlur = false;
+    // Whether the advanced blur and highlight values have been set up once.
+    // Turning advanced mode on starts at the simple mode's values only the
+    // first time; after that it brings back what you had.
+    bool advancedBlurSet = false, advancedHighlightsSet = false;
+    static constexpr double simpleRadiusCap = 12; // % of the long edge
+    // Measured by the renderer for the simple Highlight boost; never saved.
+    std::optional<LensSceneLight> scene;
+    // The photograph's focal length in 35 mm terms, from its metadata; 0
+    // where the file has none. Set by the renderer; never saved.
+    double photoFocal35 = 0;
+    // The film and paper's contrast around the picture's middle tones
+    // relative to Portra 400 on Endura at the reference grade (print stops
+    // per scene stop, divided). Set by the renderer; 0 when unknown; never
+    // saved.
+    double printContrastRatio = 0;
+
+    // Simple mode adapts to the picture. The selection is centred one stop
+    // below the brightest 0.1 % of the frame, but never closer than
+    // minimumHighlightStops to the median: only light that clearly stands out
+    // is lifted, so a flat frame or a night sky stays as it is and only its
+    // lamps glow. At 100 % the selected highlights are lifted
+    // until they sit about three stops above the median, by at least a
+    // quarter and at most three stops. Three stops is calibrated against DxO
+    // Analog Efex's Boost Highlights at 100 %: the film and print curves that
+    // follow the lens raise local contrast by about 1.5x (log-log), so a
+    // fourth stop made small specular points far brighter than there.
+    // A frame that already has that contrast still gets the
+    // minimum lift. Other percentages scale that lift, up to 4 EV.
+    // Without a measurement 100 % is +1 EV above the default transition.
+    double boostEV() const {
+        if (advancedHighlights) return boost;
+        double lift = scene ? std::clamp(targetHeadroom - (scene->highlightEV - scene->medianEV), 0.25, 3.0) : 1.0;
+        // A print twice as contrasty doubles how far a disc stands out, so
+        // following the print takes that factor off the boost's gain.
+        if (highlightFollowsPrint && printContrastRatio > 0)
+            lift = std::clamp(lift - std::log2(printContrastRatio), 0.0, 3.0);
+        return std::min(lift * highlightBoost / 100, 4.0);
+    }
+    double thresholdEV() const {
+        if (advancedHighlights) return threshold;
+        if (!scene) return defaultThreshold;
+        // The knee's lower edge sits at least minimumHighlightStops above the median.
+        return std::max(scene->highlightEV - 1, scene->medianEV + minimumHighlightStops + defaultKnee / 2);
+    }
+    double kneeEV() const { return advancedHighlights ? knee : defaultKnee; }
+    double boostSaturation() const { return advancedHighlights ? saturation : 100; }
+    static constexpr double defaultThreshold = -0.5, defaultKnee = 1, targetHeadroom = 3, minimumHighlightStops = 2;
     // The renderer and older sidecars encode whole-image coverage as mode 2.
     int renderMode() const { return wholeImage ? 2 : mode; }
-    bool active() const { return enabled && amount > 0 && radius > 0; }
+    // With an optical profile, Entire image keeps the focus mask: the sharp
+    // area receives the profile's in-focus PSF and the rest its defocus.
+    // The procedural lens has no in-focus PSF and blurs the whole frame.
+    bool inFocusCharacter() const { return wholeImage && !profileId.empty(); }
+    bool usesFocusMask() const { return !wholeImage || !profileId.empty(); }
+    bool physical() const { return !profileId.empty() && !advancedBlur; }
+    bool active() const {
+        return enabled && (physical() || (amount > 0 && radius > 0) || (!profileId.empty() && vignetting > 0));
+    }
+    double strength() const { return physical() ? 100 : amount; }
     double pixels(int width, int height) const {
-        return std::max(width, height) * (radius / 100) * (amount / 100);
+        return std::max(width, height) * ((physical() ? simpleRadiusCap : radius) / 100) * (strength() / 100);
     }
     bool operator==(const LensSimulation &) const = default;
 };
@@ -52,35 +169,129 @@ struct LensControl {
     const char *unit, *help;
 };
 inline constexpr LensControl lensControls[] = {
-    {"apertureF", "Profile aperture", &LensSimulation::apertureF, 0.1, 512, 2, " f/N", "Set the simulated f-number. Smaller numbers open the aperture and generally increase blur."},
-    {"focusMetres", "Profile focus distance", &LensSimulation::focusMetres, 0.001, 1000000, 3, " m", "Set the subject distance used to focus the optical profile, in metres."},
-    {"signedDefocus", "Background / foreground", &LensSimulation::signedDefocus, -1, 1, 2, "", "Choose the blur outside the protected region. Negative places it behind the subject, positive in front, and zero at the focus distance."},
-    {"pupilShading", "Pupil shading", &LensSimulation::pupilShading, 0, 100, 0, " %", "Darken the image where the profile predicts that the lens blocks incoming light."},
-    {"amount", "Blur strength", &LensSimulation::amount, 0, 100, 0, " %", "Scale the spread of out-of-focus light. At zero the lens stage is bypassed."},
-    {"boost", "Boost highlights", &LensSimulation::boost, 0, 4, 2, " EV", "Brighten highlights before the lens spreads their light. One EV doubles the light above the soft transition."},
-    {"radius", "Maximum radius", &LensSimulation::radius, 0, 3, 2, " %", "Limit the blur radius as a percentage of the long image edge at full strength."},
+    {"apertureF", "Profile aperture", &LensSimulation::apertureF, 0.1, 512, 2, " f/N", "Set the lens's f-number. Lower numbers open the aperture: more blur and usually darker corners. Higher numbers stop it down: less blur."},
+    {"focusMetres", "Profile focus distance", &LensSimulation::focusMetres, 0.001, 1000000, 3, " m", "Set the subject distance the optical profile is focused at, in metres. Closer distances usually give more blur at the same aperture, farther distances less."},
+    {"signedDefocus", "Background / foreground", &LensSimulation::signedDefocus, -1, 1, 2, "", "Choose where the blur outside the sharp region lies. Negative places it behind the subject, positive in front, zero at the focus distance. The further from zero, the stronger the defocus. At -0.5, the default, the background lies at twice the focus distance; at -1 it is at infinity."},
+    {"pupilShading", "Pupil shading", &LensSimulation::pupilShading, 0, 100, 0, " %", "Darken the image where the profile predicts that the lens blocks incoming light. Higher values darken more; 0% turns it off."},
+    {"vignetting", "Vignetting", &LensSimulation::vignetting, 0, 200, 0, " %", "Darken the frame toward the corners as the lens predicts at this aperture. 100% follows the profile, 0% turns it off, 200% doubles the falloff in stops. It also applies to sharp areas."},
+    {"amount", "Blur strength", &LensSimulation::amount, 0, 100, 0, " %", "Scale the spread of out-of-focus light. Higher values blur more; at zero no blur is applied. With Custom Lens the preview uses a lighter blur with softer bokeh edges; the export and the 100% loupe use full quality."},
+    {"highlightBoost", "Highlight boost", &LensSimulation::highlightBoost, 0, 400, 0, " %", "Brighten the brightest parts of the picture before the lens spreads their light, so small light sources form bright bokeh discs. The threshold and strength adapt to the picture: at 100 % its brightest highlights are lifted well above the middle tones. Higher values brighten more; 0 % turns it off. Turn on Advanced highlight controls for exact EV, threshold and knee."},
+    {"boost", "Boost highlights (EV)", &LensSimulation::boost, 0, 4, 2, " EV", "Brighten highlights before the lens spreads their light. Higher values give brighter bokeh highlights; one EV doubles the light above the soft transition, 0 EV turns it off."},
+    {"radius", "Maximum radius", &LensSimulation::radius, 0, 12, 2, " %", "Limit the blur radius as a percentage of the long image edge at full strength. Higher values allow larger blur."},
     {"cx", "Focus X", &LensSimulation::cx, 0, 100, 1, " %", nullptr},
     {"cy", "Focus Y", &LensSimulation::cy, 0, 100, 1, " %", nullptr},
-    {"size", "Focus radius", &LensSimulation::size, 0.5, 120, 1, " %", "Set the size of the sharp region. Drag its outline on the picture to resize both axes together."},
-    {"aspect", "Focus aspect ratio", &LensSimulation::aspect, 0.1, 10, 2, "", "Change the width of the focus region relative to its height. Drag an inner dot to adjust one axis."},
+    {"size", "Focus radius", &LensSimulation::size, 0.5, 120, 1, " %", "Set the size of the sharp region. Higher values enlarge it, lower values shrink it. Drag its outline on the picture to resize both axes together."},
+    {"aspect", "Focus aspect ratio", &LensSimulation::aspect, 0.1, 10, 2, "", "Change the width of the focus region relative to its height. Above 1 it is wider, below 1 taller. Drag an inner dot to adjust one axis."},
     {"angle", "Focus rotation", &LensSimulation::angle, -180, 180, 0, "°", "Rotate the focus ellipse or linear band around its centre."},
-    {"falloff", "Focus fall-off", &LensSimulation::falloff, 1, 500, 0, " %", "Set the distance from the focus boundary to full blur. Drag an outer dot or the outer outline on the picture."},
-    {"threshold", "Highlight threshold", &LensSimulation::threshold, -6, 6, 2, " EV", "Set the brightness where highlight boosting begins to take effect, in stops relative to linear white."},
-    {"knee", "Highlight soft knee", &LensSimulation::knee, 0.01, 4, 2, " EV", "Widen or narrow the brightness transition around the highlight threshold."},
-    {"saturation", "Highlight saturation", &LensSimulation::saturation, 0, 200, 0, " %", "Adjust the colour intensity of the light added by Boost highlights."},
-    {"blades", "Aperture blades", &LensSimulation::blades, 3, 16, 0, "", "Set the number of sides on the polygonal aperture."},
-    {"curve", "Blade curvature", &LensSimulation::curve, 0, 100, 0, " %", "Round the sides of the polygonal aperture. Higher values make the opening more circular."},
+    {"falloff", "Focus fall-off", &LensSimulation::falloff, 1, 500, 0, " %", "Set the distance from the focus boundary to full blur. Higher values give a gradual transition, lower values an abrupt one. Drag an outer dot or the outer outline on the picture."},
+    {"threshold", "Highlight threshold", &LensSimulation::threshold, -6, 6, 2, " EV", "Set the brightness where highlight boosting begins, in stops relative to linear white. Higher values boost only the brightest lights, lower values boost more of the picture."},
+    {"knee", "Highlight soft knee", &LensSimulation::knee, 0.01, 4, 2, " EV", "Set how gradually highlight boosting starts around the threshold. Higher values give a gentler transition, lower values a harder cut-off."},
+    {"saturation", "Highlight saturation", &LensSimulation::saturation, 0, 200, 0, " %", "Adjust the colour intensity of the light added by Boost highlights. 100% keeps the original colour, lower values turn it toward white, higher values make it more saturated."},
+    {"blades", "Aperture blades", &LensSimulation::blades, 3, 16, 0, "", "Set the number of sides on the polygonal aperture. More blades give rounder highlights, fewer give more angular shapes."},
+    {"curve", "Blade curvature", &LensSimulation::curve, 0, 100, 0, " %", "Round the sides of the polygonal aperture. Higher values make the opening more circular, lower values keep straight sides."},
     {"rotation", "Aperture rotation", &LensSimulation::rotation, -180, 180, 0, "°", "Rotate the aperture pattern that shapes out-of-focus highlights."},
-    {"edge", "Edge brightness", &LensSimulation::edge, 0, 400, 0, " %", "Give the rim of each out-of-focus highlight more light."},
-    {"center", "Center brightness", &LensSimulation::center, 0, 400, 0, " %", "Give the centre of each out-of-focus highlight more light."},
-    {"soft", "Edge softness", &LensSimulation::soft, 0, 100, 0, " %", "Soften the rim of out-of-focus highlights."},
-    {"squeeze", "Aperture aspect ratio", &LensSimulation::squeeze, 0.25, 4, 2, "", "Stretch out-of-focus highlights horizontally or vertically. At 1 their proportions are unchanged."},
-    {"cat", "Cat-eye", &LensSimulation::cat, 0, 100, 0, " %", "Clip the aperture toward the image edges to give highlights a cat-eye shape."},
-    {"swirl", "Swirl", &LensSimulation::swirl, 0, 100, 0, " %", "Flatten off-centre highlights along the radial direction to create a swirling pattern."},
-    {"field", "Field curvature", &LensSimulation::field, -100, 100, 0, " %", "Change how quickly blur builds toward the image edges within the focus transition."},
-    {"aberration", "Spherical aberration", &LensSimulation::aberration, -100, 100, 0, " %", "Shift light toward the centre or rim of out-of-focus highlights."},
-    {"diffusion", "Optical diffusion", &LensSimulation::diffusion, 0, 100, 0, " %", "Add a soft spread of light around blurred detail."},
+    {"edge", "Edge brightness", &LensSimulation::edge, 0, 400, 0, " %", "Give the rim of each out-of-focus highlight more light. Higher values give a brighter ring, like soap-bubble bokeh; 0% leaves the rim even."},
+    {"center", "Center brightness", &LensSimulation::center, 0, 400, 0, " %", "Give the centre of each out-of-focus highlight more light. Higher values give a brighter core; 0% leaves the centre even."},
+    {"soft", "Edge softness", &LensSimulation::soft, 0, 100, 0, " %", "Soften the rim of out-of-focus highlights. Higher values fade the edge gradually, lower values give a crisp edge. The size of the blur stays the same. While editing, the preview draws bokeh edges softer than the export; the export and the 100% loupe show them at full quality."},
+    {"squeeze", "Aperture aspect ratio", &LensSimulation::squeeze, 0.25, 4, 2, "", "Stretch out-of-focus highlights. Above 1 they become wider, below 1 taller, like anamorphic lenses. At 1 their proportions are unchanged."},
+    {"cat", "Cat-eye", &LensSimulation::cat, 0, 100, 0, " %", "Clip the aperture toward the image edges to give highlights a cat-eye shape. Higher values clip more; 0% keeps them round across the frame."},
+    {"swirl", "Swirl", &LensSimulation::swirl, 0, 100, 0, " %", "Flatten off-centre highlights along the radial direction to create a swirling pattern. Higher values swirl more; 0% turns it off."},
+    {"field", "Field curvature", &LensSimulation::field, -100, 100, 0, " %", "Change how quickly blur builds toward the image edges within the focus transition. Positive values blur the edges sooner, negative values later."},
+    {"aberration", "Spherical aberration", &LensSimulation::aberration, -100, 100, 0, " %", "Shift light within out-of-focus highlights. Positive values brighten the rim, negative values the centre; 0% leaves them even."},
+    {"diffusion", "Optical diffusion", &LensSimulation::diffusion, 0, 100, 0, " %", "Add a soft spread of light around blurred detail. Higher values give more glow; 0% turns it off."},
 };
+
+// Formats an optical profile can be simulated on, image area long side by
+// short side in mm. The profile's lens is scaled with the format so that the
+// photograph keeps its framing, as an equivalent lens would: at the same
+// f-number and subject distance the blur grows with the frame's diagonal.
+struct LensFormat { const char *key, *name; double longMM, shortMM; };
+inline constexpr LensFormat lensFormats[] = {
+    {"110", "110 (17 x 13 mm)", 17, 13},
+    {"half-frame", "Half frame (24 x 18 mm)", 24, 18},
+    {"35mm", "35 mm (36 x 24 mm)", 36, 24},
+    {"645", "6x4.5 (56 x 41.5 mm)", 56, 41.5},
+    {"6x6", "6x6 (56 x 56 mm)", 56, 56},
+    {"6x7", "6x7 (70 x 56 mm)", 70, 56},
+    {"6x9", "6x9 (84 x 56 mm)", 84, 56},
+    {"4x5", "4x5 inch (120 x 96 mm)", 120, 96},
+    {"5x7", "5x7 inch (170 x 120 mm)", 170, 120},
+    {"8x10", "8x10 inch (245 x 195 mm)", 245, 195},
+};
+inline const LensFormat *lensFormat(const std::string &key)
+{
+    for (const auto &f : lensFormats) if (key == f.key) return &f;
+    return nullptr;
+}
+// The diagonal a picture of `width` x `height` covers when laid on a frame as
+// large as it fits, mm.
+inline double fittedDiagonal(double frameLong, double frameShort, int width, int height)
+{
+    const double l = std::max(width, height), s = std::max(1, std::min(width, height));
+    const double scale = std::min(std::max(frameLong, frameShort) / l, std::min(frameLong, frameShort) / s);
+    return scale * std::hypot(l, s);
+}
+
+// How much larger the blur is, relative to the frame, than on the profile's
+// own design format. The lens is scaled so the picture keeps its framing on
+// `frameLong` x `frameShort`: the blur grows with the diagonal. With the
+// photograph's focal length known, the lens is also matched to its field of
+// view: at the same f-number and distance, blur relative to the frame goes
+// with the square of the focal length. Above the profile's largest sampled
+// f-number the blur shrinks as 1/N.
+inline double lensBlurScale(const LensSimulation &l, double designDiagonalMm, double designFocalMm,
+                            double sampledMaxF, double frameLong, double frameShort, int width, int height)
+{
+    if (designDiagonalMm <= 0) return 1;
+    double scale = 1;
+    if (l.format != "native") {
+        const LensFormat *f = lensFormat(l.format);
+        const double formatLong = f ? f->longMM : frameLong, formatShort = f ? f->shortMM : frameShort;
+        // the profile's design frame, taken as 3:2
+        const double designLong = designDiagonalMm * 3 / std::sqrt(13.0), designShort = designDiagonalMm * 2 / std::sqrt(13.0);
+        scale = fittedDiagonal(formatLong, formatShort, width, height) /
+                fittedDiagonal(designLong, designShort, width, height);
+    }
+    if (l.photoFocal35 > 0 && designFocalMm > 0) {
+        const double design35 = designFocalMm * std::hypot(36.0, 24.0) / designDiagonalMm;
+        const double ratio = l.photoFocal35 / design35;
+        scale *= ratio * ratio;
+    }
+    if (sampledMaxF > 0 && l.apertureF > sampledMaxF) scale *= sampledMaxF / l.apertureF;
+    return scale;
+}
+// The diagonal of the frame the lens is used on, mm: the chosen format, the
+// profile's own, or the film's frame.
+inline double lensFormatDiagonal(const LensSimulation &l, double designDiagonalMm, double frameLong, double frameShort)
+{
+    if (l.format == "native") return designDiagonalMm;
+    if (const LensFormat *f = lensFormat(l.format)) return std::hypot(f->longMM, f->shortMM);
+    return std::hypot(frameLong, frameShort);
+}
+// The largest f-number Profile aperture offers: at least the profile's own,
+// and as far as lenses for that format usually stop down: f/16 on small
+// formats, f/22 on 35 mm, f/32 on medium format, f/64 on large format. A
+// fixed-aperture profile stays fixed.
+inline double lensApertureLimit(double sampledMinF, double sampledMaxF, double formatDiagonalMm)
+{
+    if (sampledMaxF <= sampledMinF) return sampledMaxF;
+    const double typical = formatDiagonalMm < 35 ? 16 : formatDiagonalMm < 60 ? 22 : formatDiagonalMm < 120 ? 32 : 64;
+    return std::max(sampledMaxF, typical);
+}
+// Third stops, as lenses click, from f/1 to f/64.
+inline constexpr double apertureStops[] = {
+    1, 1.1, 1.2, 1.4, 1.6, 1.8, 2, 2.2, 2.5, 2.8, 3.2, 3.5, 4, 4.5, 5, 5.6, 6.3, 7.1, 8, 9, 10, 11,
+    13, 14, 16, 18, 20, 22, 25, 29, 32, 36, 40, 45, 51, 57, 64};
+// The third stop nearest `f` within [lo, hi]. The lens's own widest aperture,
+// lo, counts as a stop even where it falls between two, such as f/5.5.
+inline double nearestApertureStop(double f, double lo, double hi)
+{
+    double best = lo;
+    for (double s : apertureStops)
+        if (s > lo && s <= hi * 1.0001 && std::abs(std::log(s / f)) < std::abs(std::log(best / f)))
+            best = s;
+    return best;
+}
 
 inline constexpr const char *lensPresets[] = {
     "Neutral Modern", "Smooth Medium Format", "Vintage Soft Portrait",
@@ -104,6 +315,15 @@ inline void applyLensPreset(LensSimulation &l, int index)
     l.aspect = saved.aspect;
     l.angle = saved.angle;
     l.falloff = saved.falloff;
+    // The highlight strength is the photographer's choice, not part of a look.
+    // Preset EV values below apply in advanced mode.
+    l.advancedHighlights = saved.advancedHighlights;
+    l.highlightBoost = saved.highlightBoost;
+    l.highlightFollowsPrint = saved.highlightFollowsPrint;
+    l.format = saved.format;
+    l.advancedBlur = saved.advancedBlur;
+    l.advancedBlurSet = saved.advancedBlurSet;
+    l.advancedHighlightsSet = saved.advancedHighlightsSet;
     switch (index) {
     case 1: l.center = 75; l.soft = 55; l.amount = 45; break;
     case 2: l.diffusion = 35; l.aberration = -50; l.cat = 35; break;

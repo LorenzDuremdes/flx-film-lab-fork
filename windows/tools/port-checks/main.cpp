@@ -232,6 +232,23 @@ void instantChecks(PackLibrary &packs)
     check(std::abs(at70.setup.pixelSizeUm - pixelSizeUm(3000, 2400, 117.5, 88.9)) < 1e-6f,
           "the pixel pitch is the 4x5 frame's: " + std::to_string(at70.setup.pixelSizeUm) + " um");
     check(at70.setup.curves.floats != at55.setup.curves.floats, "cold processing gives the setup its own curves");
+    {
+        // The print contrast a Highlight boost that follows the print reads.
+        Recipe portraEndura;
+        const double reference = builder.printContrast(portraEndura, std::log2(0.18));
+        std::printf("print contrast, Portra 400 on Endura at grade 115: %.3f print stops per scene stop\n", reference);
+        check(reference > 0.5 && reference < 4, "Portra 400 on Endura has a plausible print contrast");
+        check(std::abs(builder.printContrastRatio(portraEndura, std::log2(0.18)) - 1) < 1e-6,
+              "Portra 400 on Endura at the reference grade is the reference");
+        Recipe harder = portraEndura;
+        harder.grade = 60;
+        Recipe softer = portraEndura;
+        softer.grade = 160;
+        const double hard = builder.printContrastRatio(harder, std::log2(0.18));
+        const double soft = builder.printContrastRatio(softer, std::log2(0.18));
+        std::printf("print contrast against the reference: grade 60 %.3f, grade 160 %.3f\n", hard, soft);
+        check(hard > 1 && soft < 1, "a harder grade prints more contrast, a softer one less");
+    }
 
     Recipe stillsLook;
     stillsLook.filmStock = "polaroid_polacolor_559";
@@ -262,6 +279,19 @@ void commentChecks(PackLibrary &packs)
               && provenance(portra, packs, "").software == "FLX Film Lab"
               && provenance(portra, packs, "2.1.0").software == "FLX Film Lab 2.1.0",
           "the film and its paper, FLX Film Lab and its version as the software: " + said(portra));
+    {
+        Recipe lensed = portra;
+        lensed.lens.enabled = true;
+        lensed.lens.profileId = "builtin:05-soft-focus";
+        lensed.lens.apertureF = 8;
+        lensed.lens.format = "8x10";
+        const std::string withLens = said(lensed);
+        check(withLens.size() > 27 && withLens.substr(withLens.size() - 27) == "; lens: Soft Focus Portrait",
+              "the lens is named in the comment, by its name alone: " + withLens);
+        ExportComment noLens;
+        noLens.lens = false;
+        check(said(lensed, noLens).find("lens:") == std::string::npos, "and left out when switched off");
+    }
     Recipe slide;
     slide.filmStock = "fujifilm_provia_100f";
     slide.printStock = "kodak_portra_endura";
@@ -942,6 +972,11 @@ static void lensGuideChecks()
           "linear-band edges can be dragged away from the dots");
     lens.wholeImage = true;
     check(hit(0, 0) == Part::None, "global focus has no handles");
+    lens.profileId = "builtin:04-ultra-fast";
+    check(hit(4, -1) == Part::FocusOutline && lens.inFocusCharacter(),
+          "Entire image with an optical profile keeps the focus mask for its in-focus PSF");
+    lens.profileId.clear();
+    check(LensSimulation{}.signedDefocus == -0.5, "the default background lies at twice the focus distance");
     Recipe saved;
     saved.lens = lens;
     auto restored = recipeFromJson(recipeToJson(saved)).lens;
@@ -953,6 +988,8 @@ static void lensGuideChecks()
           restored.falloff == lens.falloff, "returning to bokeh restores the previous mask");
     const auto old = recipeFromJson({{"lensSimulation", QJsonObject{{"mode", 2}}}}).lens;
     check(old.wholeImage && old.mode == 0, "legacy Global opens as Entire image with an elliptical fallback");
+    check(old.vignetting == 0 && LensSimulation{}.vignetting == 100,
+          "edits saved before the vignetting control keep their look; new profiles start at 100%");
     for (const LensControl &p : lensControls) {
         if (p.member != &LensSimulation::cx && p.member != &LensSimulation::cy)
             check(p.help && *p.help, "visible lens sliders describe their effect");
@@ -1125,6 +1162,42 @@ int main(int argc, char **argv)
                     }
                 }
             }
+            {
+                // Vignetting: the lens's predicted relative illumination at the focus plane.
+                auto apo = psf::slice("builtin:06-modern-apo", 1.4, 1.5);
+                const double cos4 = 4 * std::log2(std::cos(14.279161127 * 0.0174532925199433));
+                check(apo && std::abs(apo->cornerEV - cos4) < 0.01, "an unclipped pupil vignettes by the cos^4 law");
+                auto open = psf::slice("builtin:04-ultra-fast", 1, 1.5), stopped = psf::slice("builtin:04-ultra-fast", 4, 1.5);
+                check(open && stopped && open->cornerEV < stopped->cornerEV - 0.5 && stopped->cornerEV < 0,
+                      "pupil clipping deepens vignetting wide open");
+                if (open) {
+                    const auto h = open->data[0];
+                    const int corner = 1 + int(h.x) + int(h.y) + (int(h.x) - 1) * int(h.y);
+                    check(open->data[corner].z < 0.6f && open->data[1 + int(h.x) + int(h.y)].z == 1.0f,
+                          "the clipping part is stored for Pupil shading to leave out");
+                }
+                for (const auto &entry : psf::catalog())
+                    if (entry.id.startsWith("builtin:"))
+                        check(entry.defaultPupilShading == 0, "Vignetting, not Pupil shading, carries built-in edge falloff");
+                auto stf = psf::slice("builtin:01-apodized-stf", 2.8, 1.5);
+                check(stf && stf->cornerEV > -0.15, "a uniform transmission loss is not vignetting");
+                QFile source(":/lens-profiles/06-modern-apo.flxpsf");
+                check(source.open(QIODevice::ReadOnly), "profile for relative illumination");
+                QJsonObject o = QJsonDocument::fromJson(source.readAll()).object();
+                const QJsonArray curve{1.0, 0.8, 0.5};
+                const QJsonArray apertures{curve, curve, curve};
+                o.insert("relativeIllumination", QJsonArray{apertures, apertures});
+                QFile supplied(opticsDir.filePath("illumination.flxpsf"));
+                if (supplied.open(QIODevice::WriteOnly)) { supplied.write(QJsonDocument(o).toJson()); supplied.close(); }
+                auto measured = psf::slice(psf::importFile(supplied.fileName()), 2, 2);
+                check(measured && std::abs(measured->cornerEV + 1) < 1e-6, "a supplied relative illumination replaces the model");
+                o.insert("relativeIllumination", QJsonArray{apertures});
+                if (supplied.open(QIODevice::WriteOnly)) { supplied.write(QJsonDocument(o).toJson()); supplied.close(); }
+                bool refused = false;
+                try { psf::importFile(supplied.fileName()); } catch (const std::runtime_error &) { refused = true; }
+                check(refused, "relative illumination must match the focus and aperture axes");
+                QFile::remove(supplied.fileName());
+            }
             Recipe legacy = recipeFromJson({});
             check(!legacy.lens.active(), "legacy recipes bypass lens simulation");
             for (int i = 0; i < 8; ++i) {
@@ -1136,6 +1209,128 @@ int main(int argc, char **argv)
                 {"blades", 89}, {"squeeze", 0}, {"size", -1}, {"boost", 100}}}}).lens;
             check(limited.blades == 16 && limited.squeeze == 0.25 && limited.size == 0.5 && limited.boost == 4,
                   "lens sidecars stay inside supported optical ranges");
+            check(limited.advancedHighlights && limited.boostEV() == 4,
+                  "edits from before the Highlight boost slider keep their EV boost");
+            const auto disabledOld = recipeFromJson(QJsonObject{{"lensSimulation", QJsonObject{{"enabled", false}}}}).lens;
+            check(disabledOld.advancedHighlights && disabledOld.boostEV() == 0,
+                  "older lens sidecars without a boost stay unboosted");
+            LensSimulation simple;
+            check(!simple.advancedHighlights && simple.highlightBoost == 100 && simple.boostEV() == 1 &&
+                  simple.thresholdEV() == -0.5 && simple.kneeEV() == 1 && simple.boostSaturation() == 100,
+                  "new lens edits boost highlights by 100 % (1 EV)");
+            simple.enabled = true;
+            simple.highlightBoost = 150;
+            simple.boost = 3; // hidden advanced value must not render in simple mode
+            Recipe simpleRecipe;
+            simpleRecipe.lens = simple;
+            const auto reopened = recipeFromJson(recipeToJson(simpleRecipe)).lens;
+            check(reopened == simple && !reopened.advancedHighlights && reopened.boostEV() == 1.5,
+                  "simple highlight boost round trips through sidecars");
+            const auto strongest = recipeFromJson(QJsonObject{{"lensSimulation", QJsonObject{{"highlightBoost", 1000}}}}).lens;
+            check(strongest.highlightBoost == 400 && strongest.boostEV() == 4,
+                  "the simple highlight boost reaches the same 4 EV as the advanced one");
+            {
+                // A frame with 1 % small lights at linear white over mid grey.
+                std::vector<float> frame(4 * 10000, 0.18f);
+                for (int i = 0; i < 100; ++i)
+                    frame[4 * i] = frame[4 * i + 1] = frame[4 * i + 2] = 1.0f;
+                const auto light = measureLensSceneLight(frame.data(), 10000, 4);
+                check(light && std::abs(light->highlightEV) < 1e-4 && std::abs(light->medianEV - std::log2(0.18)) < 1e-4,
+                      "the simple highlight boost reads the brightest 0.1 % and the median of the frame");
+                LensSimulation adaptive;
+                adaptive.scene = light;
+                check(std::abs(adaptive.thresholdEV() - (std::log2(0.18) + 2.5)) < 1e-4 &&
+                      std::abs(adaptive.boostEV() - (3 + std::log2(0.18))) < 1e-4,
+                      "100 % lifts the highlights to three stops above the median");
+                adaptive.scene = LensSceneLight{3, -3}; // lamps far above the median
+                check(adaptive.thresholdEV() == 2, "bright lamps set the threshold one stop below themselves");
+                adaptive.scene = LensSceneLight{-2.5, -3}; // flat frame: nothing stands out
+                check(adaptive.thresholdEV() - adaptive.kneeEV() / 2 >= -3 + 2 &&
+                      adaptive.thresholdEV() - adaptive.kneeEV() / 2 > -2.5,
+                      "a flat frame's brightest areas stay below the selection");
+                adaptive.scene = light;
+                adaptive.highlightBoost = 50;
+                check(std::abs(adaptive.boostEV() - (3 + std::log2(0.18)) / 2) < 1e-4, "the percentage scales that lift");
+                adaptive.scene = LensSceneLight{3, -3}; // already very contrasty
+                adaptive.highlightBoost = 100;
+                check(adaptive.boostEV() == 0.25, "contrasty frames still get a gentle lift");
+                adaptive.scene = LensSceneLight{-1, -2}; // flat frame, highlights barely above the median
+                adaptive.highlightBoost = 400;
+                check(adaptive.boostEV() == 4, "the simple lift stays within the 4 EV limit");
+                adaptive.advancedHighlights = true;
+                adaptive.boost = 0.5;
+                check(adaptive.boostEV() == 0.5 && adaptive.thresholdEV() == adaptive.threshold,
+                      "advanced highlight controls ignore the frame's reading");
+                adaptive.advancedHighlights = false;
+                adaptive.highlightBoost = 100;
+                adaptive.scene = light;
+                adaptive.printContrastRatio = 2;
+                const double fixedLift = adaptive.boostEV();
+                check(std::abs(fixedLift - (3 + std::log2(0.18))) < 1e-4, "by default the boost ignores the print");
+                adaptive.highlightFollowsPrint = true;
+                adaptive.scene = LensSceneLight{-1, -3};
+                check(std::abs(adaptive.boostEV() - 0) < 1e-9,
+                      "a print twice as contrasty takes a stop off the boost");
+                adaptive.printContrastRatio = 0.5;
+                check(std::abs(adaptive.boostEV() - 2) < 1e-9, "a print half as contrasty adds a stop");
+                adaptive.printContrastRatio = 0;
+                check(std::abs(adaptive.boostEV() - 1) < 1e-9, "an unread print leaves the boost as it is");
+                Recipe following;
+                following.lens.highlightFollowsPrint = true;
+                following.lens.printContrastRatio = 1.7;
+                const auto followingBack = recipeFromJson(recipeToJson(following)).lens;
+                check(followingBack.highlightFollowsPrint && followingBack.printContrastRatio == 0,
+                      "following the print is saved; the print's reading is not");
+                Recipe measured;
+                measured.lens.scene = light;
+                check(!recipeToJson(measured).contains("lensSimulation"), "the frame's reading is never saved");
+                const std::vector<float> black(4 * 100, 0.0f);
+                check(!measureLensSceneLight(black.data(), 100, 4), "a black frame falls back to the fixed boost");
+            }
+            LensSimulation kept = simple;
+            applyLensPreset(kept, 3);
+            check(kept.highlightBoost == 150 && !kept.advancedHighlights && kept.boostEV() == 1.5,
+                  "lens presets keep the chosen highlight boost");
+            {
+                const auto older = recipeFromJson(QJsonObject{{"lensSimulation", QJsonObject{
+                    {"enabled", true}, {"profileId", "builtin:06-modern-apo"}, {"amount", 30}}}}).lens;
+                check(older.advancedBlur && older.format == "native" && older.strength() == 30,
+                      "edits from before the lens format keep their blur strength and the profile's own format");
+                LensSimulation physical;
+                physical.enabled = true;
+                physical.profileId = "builtin:06-modern-apo";
+                physical.amount = 0;
+                check(physical.physical() && physical.active() && physical.strength() == 100 &&
+                      std::abs(physical.pixels(6000, 4000) - 6000 * LensSimulation::simpleRadiusCap / 100) < 1e-9,
+                      "a profile without advanced blur controls applies its physical blur");
+                physical.format = "6x9";
+                Recipe formatted;
+                formatted.lens = physical;
+                check(recipeFromJson(recipeToJson(formatted)).lens == physical, "the lens format round trips");
+                check(std::abs(fittedDiagonal(36, 24, 6000, 4000) - std::hypot(36.0, 24.0)) < 1e-9 &&
+                      std::abs(fittedDiagonal(84, 56, 4000, 6000) - std::hypot(84.0, 56.0)) < 1e-9 &&
+                      std::abs(fittedDiagonal(56, 56, 6000, 4000) - std::hypot(56.0, 56.0 * 2 / 3)) < 1e-9,
+                      "a picture's diagonal on a format, as large as it fits");
+                check(lensFormat("8x10") && !lensFormat("9x12"), "lens formats are looked up by key");
+                LensSimulation scaled;
+                scaled.format = "native";
+                scaled.apertureF = 8;
+                check(lensBlurScale(scaled, 43.27, 135, 8, 36, 24, 6000, 4000) == 1, "the profile's own format and focal length keep the blur");
+                scaled.photoFocal35 = 50;
+                const double focalRatio = 50 / (135 * std::hypot(36.0, 24.0) / 43.27);
+                check(std::abs(lensBlurScale(scaled, 43.27, 135, 8, 36, 24, 6000, 4000) - focalRatio * focalRatio) < 1e-9,
+                      "a wider photograph blurs less, with the square of the focal length");
+                scaled.photoFocal35 = 0;
+                scaled.apertureF = 32;
+                check(std::abs(lensBlurScale(scaled, 43.27, 135, 8, 36, 24, 6000, 4000) - 0.25) < 1e-9,
+                      "beyond the profile's sampled f-numbers the blur shrinks as 1/N");
+                check(lensApertureLimit(2, 8, std::hypot(245.0, 195.0)) == 64 && lensApertureLimit(2, 8, std::hypot(84.0, 56.0)) == 32 &&
+                      lensApertureLimit(2, 8, std::hypot(36.0, 24.0)) == 22 && lensApertureLimit(8, 8, 300) == 8,
+                      "lenses stop down as far as usual for their format; a fixed aperture stays fixed");
+                check(nearestApertureStop(54.44, 2, 64) == 57 && nearestApertureStop(3.3, 2.8, 22) == 3.2 &&
+                      nearestApertureStop(5.6, 5.5, 22) == 5.6 && nearestApertureStop(5.52, 5.5, 22) == 5.5 &&
+                      nearestApertureStop(100, 2, 64) == 64, "Profile aperture moves in third stops from the lens's widest");
+            }
         }
         nameChecks();
         compressionChecks();

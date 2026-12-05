@@ -250,9 +250,32 @@ Recipe recipeFromJson(const QJsonObject &o)
         if (std::isfinite(value))
             r.lens.*p.member = std::clamp(p.member == &LensSimulation::blades ? std::round(value) : value, p.low, p.high);
     }
+    // Edits saved before the vignetting control keep their original look.
+    if (!lens.isEmpty() && !lens.contains("vignetting"))
+        r.lens.vignetting = 0;
     read(lens, "enabled", r.lens.enabled);
     read(lens, "inverted", r.lens.inverted);
     read(lens, "guides", r.lens.guides);
+    // Edits from before the single Highlight boost slider keep their EV,
+    // threshold and knee. New and reset edits start in simple mode at 100 %.
+    if (!lens.isEmpty() && !lens.contains("highlightBoost") && !lens.contains("advancedHighlights"))
+        r.lens.advancedHighlights = true;
+    read(lens, "advancedHighlights", r.lens.advancedHighlights);
+    read(lens, "highlightFollowsPrint", r.lens.highlightFollowsPrint);
+    // Edits from before the lens format keep their Blur strength, Maximum
+    // radius and the profile's own format.
+    if (!lens.isEmpty() && !lens.contains("advancedBlur")) {
+        r.lens.advancedBlur = true;
+        r.lens.format = "native";
+    }
+    read(lens, "advancedBlur", r.lens.advancedBlur);
+    // Edits saved in advanced mode before these flags keep their values.
+    r.lens.advancedBlurSet = r.lens.advancedBlur;
+    r.lens.advancedHighlightsSet = r.lens.advancedHighlights;
+    read(lens, "advancedBlurSet", r.lens.advancedBlurSet);
+    read(lens, "advancedHighlightsSet", r.lens.advancedHighlightsSet);
+    read(lens, "format", r.lens.format);
+    if (r.lens.format != "native" && !lensFormat(r.lens.format)) r.lens.format.clear();
     read(lens, "profileId", r.lens.profileId);
     const int renderMode = std::clamp(lens.value("mode").toInt(), 0, 2);
     r.lens.wholeImage = renderMode == 2;
@@ -406,9 +429,20 @@ QJsonObject recipeToJson(const Recipe &r)
     // left out at its identity, as the Mac's
     if (!r.geometry.isIdentity())
         o.insert("frameGeometry", frameGeometryToJson(r.geometry));
-    if (r.lens != LensSimulation{}) {
+    // The simple Highlight boost's reading of the frame is runtime-only.
+    LensSimulation saved = r.lens;
+    saved.scene.reset();
+    saved.photoFocal35 = 0;
+    saved.printContrastRatio = 0;
+    if (saved != LensSimulation{}) {
         QJsonObject lens{{"enabled", r.lens.enabled}, {"mode", r.lens.renderMode()}, {"shape", r.lens.shape},
-                         {"inverted", r.lens.inverted}, {"guides", r.lens.guides}, {"preset", r.lens.preset}};
+                         {"inverted", r.lens.inverted}, {"guides", r.lens.guides}, {"preset", r.lens.preset},
+                         {"advancedHighlights", r.lens.advancedHighlights},
+                         {"highlightFollowsPrint", r.lens.highlightFollowsPrint},
+                         {"advancedBlur", r.lens.advancedBlur},
+                         {"advancedBlurSet", r.lens.advancedBlurSet},
+                         {"advancedHighlightsSet", r.lens.advancedHighlightsSet}};
+        if (!r.lens.format.empty()) lens.insert("format", QString::fromStdString(r.lens.format));
         for (const LensControl &p : lensControls)
             lens.insert(p.key, r.lens.*p.member);
         if (r.lens.wholeImage) lens.insert("focusShape", r.lens.mode);

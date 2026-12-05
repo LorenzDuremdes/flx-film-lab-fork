@@ -23,6 +23,7 @@
 #endif
 
 #include <algorithm>
+#include <exception>
 #include <cmath>
 #include "DisplayColour.h"
 
@@ -251,16 +252,19 @@ try
     m_picture = std::move(picture.pixels);
     m_previewNeedsUpload = false;
     m_fileName = QFileInfo(path).fileName().toStdString();
+    m_focal35 = picture.mosaic.photo.focalLength35 > 0 ? double(picture.mosaic.photo.focalLength35)
+              : picture.mosaic.cropFactor > 0 ? double(picture.mosaic.focalLength * picture.mosaic.cropFactor) : 0;
     m_exposureReading.reset();
     m_printReading.reset();
     m_meteredArea.reset();
+    m_lensLight.reset();
     m_lastMasks.reset();
     m_coverages.clear();
     m_renderer->setDodgeBurn({}, 0, 0);
     ++m_sourceID;
     QString camera = QString::fromStdString(picture.mosaic.make + " " + picture.mosaic.model).trimmed();
     return {m_sourceID, m_picture.width, m_picture.height, camera, picture.mosaic.focalLength,
-            picture.mosaic.photo.shutter, picture.mosaic.exposure.iso};
+            picture.mosaic.photo.shutter, picture.mosaic.exposure.iso, picture.mosaic.photo.aperture};
 } catch (const GpuError &) {
     resetDevice();
     throw;
@@ -297,17 +301,33 @@ std::pair<Recipe, Metered> RenderEngine::resolve(const Recipe &recipe, const std
         working.exposureEV = double(m_exposureReading->ev);
         metered.exposureEV = working.exposureEV;
     }
-    if (!working.autoDensity && !working.autoGrade)
+    working.lens.photoFocal35 = m_focal35;
+    // Measured in advanced mode too: the advanced sliders' defaults are what
+    // the simple boost would do to this picture.
+    if (working.lens.active()) {
+        if (!m_lensLight || m_lensLight->first != geometry) {
+            const Dump &area = meteredArea(geometry);
+            m_lensLight.emplace(geometry, measureLensSceneLight(area.floats.data(),
+                                                                size_t(area.width) * area.height, area.channels));
+        }
+        working.lens.scene = m_lensLight->second;
+    }
+    if (!working.autoDensity && !working.autoGrade) {
+        readPrintContrast(working);
         return {working, metered};
+    }
     const PrintReadingKey key{working.filmStock, working.printStock, working.lensFilter, working.scanFilm,
                               working.exposureEV, working.filterShiftY, working.filterShiftM,
                               working.densityCurveGamma, geometry};
     if (!m_printReading || m_printReading->first != key)
         m_printReading.emplace(key, m_builder->readPrint(working, meteredArea(geometry),
                                                          float(working.exposureEV)));
-    if (!m_printReading->second)
+    if (!m_printReading->second) {
+        readPrintContrast(working);
         return {working, metered};
+    }
     Recipe resolved = m_builder->applyAuto(working, *m_printReading->second);
+    readPrintContrast(resolved);
     if (resolved.autoDensity)
         metered.brightness = resolved.brightness;
     if (resolved.autoGrade)
@@ -315,9 +335,32 @@ std::pair<Recipe, Metered> RenderEngine::resolve(const Recipe &recipe, const std
     return {resolved, metered};
 }
 
-BuiltSetup RenderEngine::setupFor(const Recipe &resolved, int width, int height, const std::string &fileName)
+void RenderEngine::readPrintContrast(Recipe &resolved)
+{
+    const LensSimulation &l = resolved.lens;
+    // read with the switch off too, so turning it on shows its value at once
+    if (!l.active() || l.advancedHighlights || !l.scene)
+        return;
+    const PrintContrastKey key{resolved.filmStock, resolved.printStock, resolved.lensFilter, resolved.scanFilm,
+                               resolved.processingTemperature, resolved.exposureEV, resolved.filterShiftY,
+                               resolved.filterShiftM, resolved.densityCurveGamma, resolved.grade, l.scene->medianEV};
+    if (!m_printContrast || m_printContrast->first != key) {
+        double ratio = 0;
+        try {
+            ratio = m_builder->printContrastRatio(resolved, l.scene->medianEV);
+        } catch (const std::exception &) {
+        }
+        m_printContrast.emplace(key, ratio);
+    }
+    resolved.lens.printContrastRatio = m_printContrast->second;
+}
+
+BuiltSetup RenderEngine::setupFor(const Recipe &resolved, int width, int height, const std::string &fileName, bool finalQuality)
 {
     BuiltSetup built = m_builder->build(resolved, float(resolved.exposureEV), width, height);
+    // The export and the 100% loupe gather bokeh with many more taps for
+    // crisp edges; the interactive preview stays light while editing.
+    built.setup.lens.shading.y = finalQuality ? 1.0f : 0.0f;
     // the effects' sizes follow the frame, so the preview blooms as the export does
     built.setup.effects = effectsFor(resolved.effects, std::max(width, height));
     built.setup.fileSeed = fnv1a(fileName);
@@ -386,7 +429,7 @@ try
     std::tie(out.resolved, out.metered) = resolve(recipe, metering);
     const double tResolve = double(clock.nsecsElapsed()) / 1e6;
     out.map = GeometryMap(out.resolved.geometry, m_picture.width, m_picture.height, wholeFrame);
-    BuiltSetup built = setupFor(out.resolved, m_picture.width, m_picture.height, m_fileName);
+    BuiltSetup built = setupFor(out.resolved, m_picture.width, m_picture.height, m_fileName, false);
     // while the crop is drawn, the corners levelling leaves empty are transparent
     shape(built.setup, out.map, wholeFrame);
     // blue first, the screen image's own byte order (QImage::Format_RGB32 on
@@ -464,7 +507,7 @@ QSize RenderEngine::exportOnce(const Recipe &recipe, const DecodeKey &key, const
     const qint64 inter = framePixels > 12'000'000 ? 8 : 16;
     qint64 need = framePixels * (16 + 11 * inter + 16 + 4);
     if (resolved.lens.active())
-        need += framePixels * (6 + ((resolved.lens.boost != 0 || resolved.lens.saturation != 100) && inter == 8 ? 16 : 0));
+        need += framePixels * (6 + ((resolved.lens.boostEV() != 0 || resolved.lens.boostSaturation() != 100) && inter == 8 ? 16 : 0));
     if (!whole.isIdentity)
         need += printPixels * (5 * inter + 16 + 4);
     if (resolved.effects && resolved.effects->isActive())

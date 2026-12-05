@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Packs.h"
+#include "PsfAtlas.h"
 #include "Recipe.h"
 
 #include <cctype>
@@ -14,8 +15,9 @@
 // description stays.
 struct ExportComment {
     bool editedWith = true, film = true, paper = true, filter = true;
+    bool lens = true;   // the lens of the lens simulation, when it is on
     bool operator==(const ExportComment &) const = default;
-    static ExportComment none() { return {false, false, false, false}; }
+    static ExportComment none() { return {false, false, false, false, false}; }
 };
 
 // What made a file, for its metadata (Exporter.Provenance on the Mac): FLX
@@ -30,6 +32,19 @@ struct ExportComment {
 struct Provenance {
     std::string software, description;
 };
+
+// The lens's name alone, for the comment: the optical profile's, "Soft
+// Focus Portrait", or the Custom Lens preset's. Plain ASCII.
+inline std::string lensDescription(const Recipe &recipe)
+{
+    const LensSimulation &l = recipe.lens;
+    if (!l.profileId.empty()) {
+        for (const PsfInfo &p : psf::catalog(QString::fromStdString(l.profileId)))
+            if (p.id.toStdString() == l.profileId) return p.name.toLatin1().toStdString();
+        return "imported lens profile";
+    }
+    return l.preset >= 0 && l.preset < 8 ? lensPresets[l.preset] : "Custom Lens";
+}
 
 inline Provenance provenance(const Recipe &recipe, PackLibrary &packs, const std::string &version,
                              const ExportComment &comment = {})
@@ -64,6 +79,8 @@ inline Provenance provenance(const Recipe &recipe, PackLibrary &packs, const std
         }
         parts.push_back((motionPicture ? "print film: " : "paper: ") + name(recipe.printStock));
     }
+    if (comment.lens && recipe.lens.active())
+        parts.push_back("lens: " + lensDescription(recipe));
     if (!parts.empty())
         parts.front()[0] = char(std::toupper(static_cast<unsigned char>(parts.front()[0])));
     if (comment.editedWith)

@@ -82,6 +82,14 @@ def pack(doc):
             raise ValueError('Invalid or non-increasing calibration axis')
     if grid[2][-1]>=360 or not 0<p['fieldDegrees']<90 or not 0<p['focalLengthMm']<math.inf:
         raise ValueError('Invalid image scale or azimuth')
+    if 'relativeIllumination' in p:
+        # Corner falloff relative to the axis, nested focus x aperture x field.
+        ri = p['relativeIllumination']
+        shape_ok = (isinstance(ri,list) and len(ri)==len(grid[0]) and
+                    all(isinstance(a,list) and len(a)==len(grid[1]) for a in ri) and
+                    all(isinstance(f,list) and len(f)==len(grid[3]) for a in ri for f in a))
+        if not shape_ok or any(type(v) not in (int,float) or not 0<v<=1 for a in ri for f in a for v in f):
+            raise ValueError('Relative illumination must match focus, aperture and field axes, values in (0,1]')
     taps = p['taps']
     kernels = p.pop('kernels')
     if (type(taps) is not int or not 1<=taps<=128 or len(kernels)!=math.prod(map(len,grid))

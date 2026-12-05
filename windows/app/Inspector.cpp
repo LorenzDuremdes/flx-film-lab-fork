@@ -24,6 +24,7 @@
 #include <QToolButton>
 #include <QVBoxLayout>
 
+#include <algorithm>
 #include <cmath>
 #include <optional>
 #include <tuple>
@@ -248,8 +249,8 @@ ToggleRow *Inspector::toggle(const QString &title, bool Recipe::*value, const QS
 
 void Inspector::buildLens()
 {
-    auto *section = new Section(QStringLiteral("Lens Simulation"),
-        QStringLiteral("Shape light before it reaches the film. Drag the focus guides on the picture."), false);
+    auto *section = new Section(QStringLiteral("Lens"),
+        QStringLiteral("Shape light before it reaches the film: defocus blur, bokeh and vignetting. Drag the focus guides on the picture to place the sharp area. With Custom Lens the preview draws bokeh edges softer while editing; the export and the 100% loupe show full quality."), false);
     m_content->layout()->addWidget(section);
     auto *body = section->body();
     auto toggleLens = [&](const char *name, bool LensSimulation::*member) {
@@ -262,7 +263,7 @@ void Inspector::buildLens()
             const auto &lens = m_doc.recipe().lens;
             row->setChecked(lens.*member);
             if (member == &LensSimulation::guides || member == &LensSimulation::inverted)
-                row->setVisible(!lens.wholeImage);
+                row->setVisible(lens.usesFocusMask());
         });
     };
     auto profiles = std::make_shared<std::vector<PsfInfo>>();
@@ -270,6 +271,21 @@ void Inspector::buildLens()
         auto id = QString::fromStdString(m_doc.recipe().lens.profileId);
         for (const auto &p : *profiles) if (p.id == id) return &p;
         return nullptr;
+    };
+    // A profile opens at the aperture the photograph was taken at, as far as
+    // the profile reaches; without one in the file, at the lens wide open
+    // (the first node of the profile's aperture axis, PsfInfo::apertureMin).
+    // Profile aperture runs from the lens's widest aperture to as far as
+    // lenses for the format stop down (lensApertureLimit), in third stops.
+    auto apertureLimit = [this](const PsfInfo &p) {
+        const Recipe &r = m_doc.recipe();
+        return lensApertureLimit(p.apertureMin, p.apertureMax,
+                                 lensFormatDiagonal(r.lens, p.diagonalMm, r.frameLongMM(), r.frameShortMM()));
+    };
+    auto defaultAperture = [this, apertureLimit](const PsfInfo &p) {
+        const double taken = m_doc.photoAperture();
+        return taken > 0 && std::isfinite(taken) ? nearestApertureStop(taken, p.apertureMin, apertureLimit(p))
+                                                 : p.apertureMin;
     };
     auto choice = [&](const char *name, int LensSimulation::*member, const QStringList &names) {
         auto *row = new Choice(QString::fromUtf8(name));
@@ -284,16 +300,16 @@ void Inspector::buildLens()
         m_refreshers.push_back([this, row, member, selected] {
             auto &l = m_doc.recipe().lens;
             row->setCurrent(l.*member);
-            if (member == &LensSimulation::mode) row->setVisible(!l.wholeImage);
+            if (member == &LensSimulation::mode) row->setVisible(l.usesFocusMask());
             if (member == &LensSimulation::shape)
                 row->setVisible(!selected());
         });
     };
-    toggleLens("Enable lens simulation", &LensSimulation::enabled);
-    auto *scope = new Choice(QStringLiteral("Apply lens simulation to"));
+    toggleLens("Enable lens", &LensSimulation::enabled);
+    auto *scope = new Choice(QStringLiteral("Apply lens to"));
     scope->addItem(QStringLiteral("Bokeh only"), false);
     scope->addItem(QStringLiteral("Entire image"), true);
-    scope->setHelp(QStringLiteral("Bokeh only protects the sharp area defined by the focus mask. Entire image applies the lens across the frame, including the centre."));
+    scope->setHelp(QStringLiteral("Bokeh only keeps the sharp area defined by the focus mask untouched. Entire image also gives it the lens's in-focus character with an optical profile; the Custom Lens blurs the whole frame."));
     body->addWidget(scope);
     connect(scope, &Choice::chosen, this, [this](const QVariant &value) {
         edit([&](Recipe &r) { r.lens.wholeImage = value.toBool(); });
@@ -313,13 +329,14 @@ void Inspector::buildLens()
         for (const auto &profile : *profiles) picker->addItem(profile.name, profile.id);
     };
     populate();
-    auto chooseProfile = [this,profiles](QString id) {
+    auto chooseProfile = [this,profiles,defaultAperture](QString id) {
         edit([&](Recipe &r) {
             r.lens.profileId = id.toStdString();
             for (const auto &p : *profiles) if (p.id == id) {
-                r.lens.apertureF = p.apertureMin;
+                r.lens.apertureF = defaultAperture(p);
                 r.lens.focusMetres = p.focusMin;
                 r.lens.pupilShading = p.defaultPupilShading;
+                r.lens.vignetting = LensSimulation{}.vignetting;
                 r.lens.enabled = true;
             }
         });
@@ -345,7 +362,7 @@ void Inspector::buildLens()
         const auto *p = selected();
         picker->setCurrent(p ? id : QString());
         static const QHash<QString, QString> origin = {
-            {"measured", "Measured physical lens profile"}, {"patent-simulation", "Patent-derived optical simulation"},
+            {"measured", "Measured physical lens profile"}, {"patent-simulation", "Patent-derived optical design"},
             {"generic-design", "Generic optical design family"}, {"artistic", "Artistically inspired approximation"}
         };
         info->setText(p ? origin.value(p->category) + " · " + p->attribution : id.isEmpty() ?
@@ -358,6 +375,101 @@ void Inspector::buildLens()
         if (p.member == &LensSimulation::radius)
             choice("Aperture shape", &LensSimulation::shape, {"Round", "Polygonal"});
         if (p.member == &LensSimulation::cx || p.member == &LensSimulation::cy) continue;
+        if (p.member == &LensSimulation::apertureF) {
+            auto *format = new Choice(QStringLiteral("Lens format"));
+            format->addItem(QStringLiteral("Follow film format"), QString());
+            for (const LensFormat &f : lensFormats)
+                format->addItem(QString::fromUtf8(f.name), QString::fromUtf8(f.key));
+            format->addItem(QStringLiteral("Profile's own design format"), QStringLiteral("native"));
+            format->setHelp(QStringLiteral(
+                "The frame the lens is used on. By default it follows the film format under Film & "
+                "Paper. The lens is scaled with the format so the picture keeps its framing, as an equivalent lens "
+                "would: at the same f-number and focus distance a larger format blurs more."));
+            body->addWidget(format);
+            connect(format, &Choice::chosen, this, [this](const QVariant &v) {
+                edit([&](Recipe &r) { r.lens.format = v.toString().toStdString(); });
+            });
+            m_refreshers.push_back([this, format, selected] {
+                format->setVisible(selected() != nullptr);
+                format->setCurrent(QString::fromStdString(m_doc.recipe().lens.format));
+            });
+        }
+        if (p.member == &LensSimulation::amount) {
+            auto *advanced = new ToggleRow(QStringLiteral("Advanced blur controls"));
+            advanced->setHelp(QStringLiteral(
+                "With an optical profile the blur follows the lens, aperture and format physically. Turn this on "
+                "to scale it with Blur strength and limit it with Maximum radius."));
+            body->addWidget(advanced);
+            connect(advanced, &ToggleRow::toggled, this, [this](bool on) {
+                edit([&](Recipe &r) {
+                    // Start exactly where the physical blur was, so the picture
+                    // does not change: full strength, the physical limit.
+                    // Only the first time: after that it brings back what you had.
+                    if (on && !r.lens.advancedBlur && !r.lens.advancedBlurSet) {
+                        r.lens.amount = 100;
+                        r.lens.radius = LensSimulation::simpleRadiusCap;
+                    }
+                    if (on) r.lens.advancedBlurSet = true;
+                    r.lens.advancedBlur = on;
+                });
+            });
+            m_refreshers.push_back([this, advanced, selected] {
+                advanced->setVisible(selected() != nullptr);
+                advanced->setChecked(m_doc.recipe().lens.advancedBlur);
+            });
+        }
+        if (p.member == &LensSimulation::highlightBoost) {
+            auto *follows = new ToggleRow(QStringLiteral("Highlight boost follows film and paper"));
+            follows->setHelp(QStringLiteral(
+                "Scale the boost by how contrasty the film, paper and Contrast print compared with Portra 400 on "
+                "Endura, so bokeh highlights stand out about equally on every stock. Off, the boost is a fixed lift "
+                "in scene light."));
+            body->addWidget(follows);
+            // what following the print does to this picture, shown while it is on
+            auto *followsValue = new QLabel;
+            followsValue->setFont(theme::panelMono(10));
+            body->addWidget(followsValue);
+            connect(follows, &ToggleRow::toggled, this, [this](bool on) {
+                edit([&](Recipe &r) { r.lens.highlightFollowsPrint = on; });
+            });
+            m_refreshers.push_back([this, follows, followsValue] {
+                const LensSimulation &l = m_doc.recipe().lens;
+                follows->setVisible(!l.advancedHighlights);
+                follows->setChecked(l.highlightFollowsPrint);
+                const auto &resolved = m_doc.resolvedRecipe();
+                const double ratio = resolved ? resolved->lens.printContrastRatio : 0;
+                followsValue->setVisible(!l.advancedHighlights && l.highlightFollowsPrint && ratio > 0);
+                if (ratio > 0)
+                    followsValue->setText(QStringLiteral("%1\u00d7 contrast, %2 EV")
+                                              .arg(ratio, 0, 'f', 2)
+                                              .arg(-std::log2(ratio), 0, 'f', 2));
+            });
+            auto *advanced = new ToggleRow(QStringLiteral("Advanced highlight controls"));
+            advanced->setHelp(QStringLiteral("Set the highlight boost in EV and adjust its threshold, knee and saturation by hand."));
+            body->addWidget(advanced);
+            connect(advanced, &ToggleRow::toggled, this, [this](bool on) {
+                edit([&](Recipe &r) {
+                    // The first time, start the advanced controls at exactly what the simple
+                    // boost does to this picture, so the picture does not
+                    // change. Leaving advanced mode returns to the simple
+                    // percentage as it was.
+                    if (on && !r.lens.advancedHighlights && !r.lens.advancedHighlightsSet) {
+                        LensSimulation simple = r.lens;
+                        if (const auto &resolved = m_doc.resolvedRecipe()) {
+                            simple.scene = resolved->lens.scene;
+                            simple.printContrastRatio = resolved->lens.printContrastRatio;
+                        }
+                        r.lens.boost = std::clamp(simple.boostEV(), 0.0, 4.0);
+                        r.lens.threshold = std::clamp(simple.thresholdEV(), -6.0, 6.0);
+                        r.lens.knee = simple.kneeEV();
+                        r.lens.saturation = simple.boostSaturation();
+                    }
+                    if (on) r.lens.advancedHighlightsSet = true;
+                    r.lens.advancedHighlights = on;
+                });
+            });
+            m_refreshers.push_back([this, advanced] { advanced->setChecked(m_doc.recipe().lens.advancedHighlights); });
+        }
         if (p.member == &LensSimulation::size) {
             choice("Focus mask shape", &LensSimulation::mode, {"Elliptical", "Linear"});
             toggleLens("Invert focus mask", &LensSimulation::inverted);
@@ -366,15 +478,20 @@ void Inspector::buildLens()
         auto *row = new ParamSlider(QString::fromUtf8(p.title), p.low, p.high, LensSimulation{}.*p.member,
                                     p.decimals, QString::fromUtf8(p.unit));
         row->setHelp(QString::fromUtf8(p.help));
+        // every stop as wide as the next
+        if (p.member == &LensSimulation::apertureF) row->setLogarithmic(true);
         body->addWidget(row);
-        connect(row, &ParamSlider::valueChanged, this, [this, member = p.member](double v) {
+        connect(row, &ParamSlider::valueChanged, this, [this, member = p.member, selected, apertureLimit](double v) {
+            if (const PsfInfo *profile = selected(); profile && member == &LensSimulation::apertureF)
+                v = nearestApertureStop(v, profile->apertureMin, apertureLimit(*profile));
             edit([&](Recipe &r) { r.lens.*member = v; r.lens.preset = 8; });
         });
-        m_refreshers.push_back([this, row, member = p.member, selected] {
+        m_refreshers.push_back([this, row, member = p.member, baseHelp = p.help, selected, defaultAperture, apertureLimit] {
             const LensSimulation &l = m_doc.recipe().lens;
             const auto *profile = selected();
             bool profileControl = member == &LensSimulation::apertureF || member == &LensSimulation::focusMetres ||
-                                  member == &LensSimulation::signedDefocus || member == &LensSimulation::pupilShading;
+                                  member == &LensSimulation::signedDefocus || member == &LensSimulation::pupilShading ||
+                                  member == &LensSimulation::vignetting;
             bool customControl = member == &LensSimulation::blades || member == &LensSimulation::curve ||
                                  member == &LensSimulation::edge || member == &LensSimulation::center ||
                                  member == &LensSimulation::soft || member == &LensSimulation::cat ||
@@ -383,14 +500,52 @@ void Inspector::buildLens()
             const bool maskControl = member == &LensSimulation::size || member == &LensSimulation::aspect ||
                                      member == &LensSimulation::angle || member == &LensSimulation::falloff ||
                                      member == &LensSimulation::field;
+            const bool advancedLight = member == &LensSimulation::boost || member == &LensSimulation::threshold ||
+                                       member == &LensSimulation::knee || member == &LensSimulation::saturation;
+            const bool simpleLight = member == &LensSimulation::highlightBoost;
+            const bool blurControl = member == &LensSimulation::amount || member == &LensSimulation::radius;
             row->setVisible((!profileControl || profile) && (!customControl || !profile) &&
-                            (!maskControl || !l.wholeImage));
+                            (!maskControl || l.usesFocusMask()) && (!advancedLight || l.advancedHighlights) &&
+                            (!simpleLight || !l.advancedHighlights) && (!blurControl || !profile || l.advancedBlur));
             if (profile && (member == &LensSimulation::apertureF || member == &LensSimulation::focusMetres)) {
                 const bool f = member == &LensSimulation::apertureF;
                 const double lo = f ? profile->apertureMin : profile->focusMin;
-                const double hi = f ? profile->apertureMax : profile->focusMax;
+                double hi = f ? profile->apertureMax : profile->focusMax;
+                if (f) hi = apertureLimit(*profile);
                 row->setRange(lo, std::max(lo + 0.001, hi));
                 row->setEnabled(lo < hi);
+                row->setDefault(f ? defaultAperture(*profile) : profile->focusMin);
+            }
+            if (profile && member == &LensSimulation::vignetting) {
+                // Name the lens's own prediction so 100% has a concrete meaning.
+                const auto slice = psf::slice(QString::fromStdString(l.profileId), l.apertureF, l.focusMetres);
+                QString help = QString::fromUtf8(baseHelp);
+                if (slice) help += QStringLiteral(" At f/%1 this profile predicts %2 EV in the corners.")
+                                       .arg(l.apertureF, 0, 'g', 3).arg(slice->cornerEV, 0, 'f', 2);
+                row->setHelp(help);
+            }
+            // Each slider's default, the value a reset returns to and the dot
+            // measures against, is the one the picture starts with here.
+            if (member == &LensSimulation::amount || member == &LensSimulation::radius) {
+                const bool physical = profile != nullptr; // advanced blur starts at the physical blur
+                row->setDefault(member == &LensSimulation::amount ? (physical ? 100 : LensSimulation{}.amount)
+                                                                  : (physical ? LensSimulation::simpleRadiusCap
+                                                                              : LensSimulation{}.radius));
+            }
+            if (profile && member == &LensSimulation::pupilShading)
+                row->setDefault(profile->defaultPupilShading);
+            if (advancedLight && member != &LensSimulation::saturation) {
+                // what the simple boost at 100 % does to this picture
+                LensSimulation simple = l;
+                simple.advancedHighlights = false;
+                simple.highlightBoost = 100;
+                if (const auto &resolved = m_doc.resolvedRecipe()) {
+                    simple.scene = resolved->lens.scene;
+                    simple.printContrastRatio = resolved->lens.printContrastRatio;
+                }
+                row->setDefault(member == &LensSimulation::boost ? std::clamp(simple.boostEV(), 0.0, 4.0)
+                                : member == &LensSimulation::threshold ? std::clamp(simple.thresholdEV(), -6.0, 6.0)
+                                                                       : simple.kneeEV());
             }
             row->setValue(l.*member);
             const bool polygon = member == &LensSimulation::blades || member == &LensSimulation::curve

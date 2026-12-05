@@ -93,7 +93,7 @@ private:
     Segmented *m_textSize;
     QComboBox *m_names, *m_preview;
     Switch *m_sidecars;
-    Switch *m_commentEditedWith, *m_commentFilm, *m_commentPaper, *m_commentFilter;
+    Switch *m_commentEditedWith, *m_commentFilm, *m_commentPaper, *m_commentFilter, *m_commentLens;
     QLabel *m_commentExample;
     QLabel *m_monitor;
     QRadioButton *m_carryLook, *m_defaultStocks, *m_followsFilm, *m_staysWithKind;

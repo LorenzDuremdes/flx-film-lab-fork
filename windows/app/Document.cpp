@@ -511,7 +511,7 @@ void Document::adopt(const RenderEngine::Source &source, const DecodeKey &key)
         m_selected.clear();
     }
     m_loaded = Loaded{key, source.id, source.width, source.height, source.camera,
-                      source.focalLength, source.shutter, source.iso};
+                      source.focalLength, source.shutter, source.iso, source.aperture};
     m_status = statusLine();
     syncLoupe();
     // the incoming edits may want a decode of their own

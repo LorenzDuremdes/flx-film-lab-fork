@@ -82,8 +82,8 @@ public:
         int id = 0;
         int width = 0, height = 0;
         QString camera;
-        // as the file says: mm, seconds, ISO; 0 where it does not
-        float focalLength = 0, shutter = 0, iso = 0;
+        // as the file says: mm, seconds, ISO, f-number; 0 where it does not
+        float focalLength = 0, shutter = 0, iso = 0, aperture = 0;
     };
     // The picture `key` names, decoded at its size. Throws std::runtime_error.
     DecodedPicture decode(const DecodeKey &key);
@@ -152,7 +152,7 @@ private:
     // only the ones whose geometry moved: dragging a mask's exposure or
     // contrast reweights coverages already drawn.
     void updateMasks(const std::vector<LocalMask> &masks);
-    BuiltSetup setupFor(const Recipe &resolved, int width, int height, const std::string &fileName);
+    BuiltSetup setupFor(const Recipe &resolved, int width, int height, const std::string &fileName, bool finalQuality = true);
 
     AppData m_data;
     std::unique_ptr<QRhi> m_rhi;
@@ -180,6 +180,7 @@ private:
     std::string m_fullFileName;
     PartRenderer m_loupe;
     std::string m_fileName;             // the grain's seed
+    double m_focal35 = 0;               // the picture's focal length in 35 mm terms, 0 if unknown
     int m_sourceID = 0;
 
     struct MeteredArea {
@@ -187,6 +188,8 @@ private:
         Dump pixels;
     };
     std::optional<MeteredArea> m_meteredArea;
+    // The simple Highlight boost's reading of the metered area, per crop.
+    std::optional<std::pair<FrameGeometry, std::optional<LensSceneLight>>> m_lensLight;
     std::optional<std::vector<LocalMask>> m_lastMasks;
     struct Coverage {
         maskraster::Geometry geometry;
@@ -210,4 +213,16 @@ private:
         bool operator==(const PrintReadingKey &) const = default;
     };
     std::optional<std::pair<PrintReadingKey, std::optional<SetupBuilder::PrintReading>>> m_printReading;
+    // The film and paper's contrast against Portra 400 on Endura, for a
+    // Highlight boost that follows the print; read again when one of these moves.
+    struct PrintContrastKey {
+        std::string film, paper;
+        std::optional<std::string> lensFilter;
+        std::optional<bool> scanFilm;
+        std::optional<double> processingTemperature;
+        double exposureEV = 0, filterY = 0, filterM = 0, gamma = 0, grade = 0, medianEV = 0;
+        bool operator==(const PrintContrastKey &) const = default;
+    };
+    std::optional<std::pair<PrintContrastKey, double>> m_printContrast;
+    void readPrintContrast(Recipe &resolved);
 };

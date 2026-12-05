@@ -99,6 +99,8 @@ public:
     static const std::vector<int> &previewSizes();
 
     bool hasImage() const { return m_loaded.has_value(); }
+    // the f-number the picture on screen was taken at, as its file says; 0 where it does not
+    double photoAperture() const { return m_loaded ? m_loaded->aperture : 0; }
     // Export renders the image on screen with the values on screen, so it
     // waits until nothing is still being decoded.
     bool canExport() const { return m_loaded && m_pending.isEmpty() && !m_isDecoding && !m_isExporting; }
@@ -277,7 +279,7 @@ private:
         int sourceID = 0;
         int width = 0, height = 0;
         QString camera;
-        float focalLength = 0, shutter = 0, iso = 0;    // mm, seconds, ISO; 0 where the file has none
+        float focalLength = 0, shutter = 0, iso = 0, aperture = 0;  // mm, seconds, ISO, f-number; 0 where the file has none
     };
 
     Look edits(const QString &path);
