@@ -76,7 +76,7 @@ struct LensSimulation {
     double aberration = 0;
     double diffusion = 0;
     std::string profileId; // empty selects procedural Custom Lens
-    double apertureF = 4, focusMetres = 1.5, signedDefocus = -1, pupilShading = 0;
+    double apertureF = 4, focusMetres = 1.5, signedDefocus = -0.5, pupilShading = 0;
     // Percent of the profile's predicted relative illumination. Sidecars
     // written before this control existed read as 0 (see Recipe.cpp).
     double vignetting = 100;
@@ -91,6 +91,9 @@ struct LensSimulation {
     static constexpr double simpleRadiusCap = 12; // % of the long edge
     // Measured by the renderer for the simple Highlight boost; never saved.
     std::optional<LensSceneLight> scene;
+    // The photograph's focal length in 35 mm terms, from its metadata; 0
+    // where the file has none. Set by the renderer; never saved.
+    double photoFocal35 = 0;
 
     // Simple mode adapts to the picture. The selection is centred one stop
     // below the brightest 0.1 % of the frame, but never closer than
@@ -146,7 +149,7 @@ struct LensControl {
 inline constexpr LensControl lensControls[] = {
     {"apertureF", "Profile aperture", &LensSimulation::apertureF, 0.1, 512, 2, " f/N", "Set the simulated f-number. Lower numbers open the aperture: more blur and usually darker corners. Higher numbers stop it down: less blur."},
     {"focusMetres", "Profile focus distance", &LensSimulation::focusMetres, 0.001, 1000000, 3, " m", "Set the subject distance the optical profile is focused at, in metres. Closer distances usually give more blur at the same aperture, farther distances less."},
-    {"signedDefocus", "Background / foreground", &LensSimulation::signedDefocus, -1, 1, 2, "", "Choose where the blur outside the sharp region lies. Negative places it behind the subject, positive in front, zero at the focus distance. The further from zero, the stronger the defocus."},
+    {"signedDefocus", "Background / foreground", &LensSimulation::signedDefocus, -1, 1, 2, "", "Choose where the blur outside the sharp region lies. Negative places it behind the subject, positive in front, zero at the focus distance. The further from zero, the stronger the defocus. At -0.5, the default, the background lies at twice the focus distance; at -1 it is at infinity."},
     {"pupilShading", "Pupil shading", &LensSimulation::pupilShading, 0, 100, 0, " %", "Darken the image where the profile predicts that the lens blocks incoming light. Higher values darken more; 0% turns it off."},
     {"vignetting", "Vignetting", &LensSimulation::vignetting, 0, 200, 0, " %", "Darken the frame toward the corners as the lens predicts at this aperture. 100% follows the profile, 0% turns it off, 200% doubles the falloff in stops. It also applies to sharp areas."},
     {"amount", "Blur strength", &LensSimulation::amount, 0, 100, 0, " %", "Scale the spread of out-of-focus light. Higher values blur more; at zero no blur is applied. With Custom Lens the preview uses a lighter blur with softer bokeh edges; the export and the 100% loupe use full quality."},
@@ -205,6 +208,41 @@ inline double fittedDiagonal(double frameLong, double frameShort, int width, int
     const double l = std::max(width, height), s = std::max(1, std::min(width, height));
     const double scale = std::min(std::max(frameLong, frameShort) / l, std::min(frameLong, frameShort) / s);
     return scale * std::hypot(l, s);
+}
+
+// How much larger the blur is, relative to the frame, than on the profile's
+// own design format. The lens is scaled so the picture keeps its framing on
+// `frameLong` x `frameShort`: the blur grows with the diagonal. With the
+// photograph's focal length known, the lens is also matched to its field of
+// view: at the same f-number and distance, blur relative to the frame goes
+// with the square of the focal length. Above the profile's largest sampled
+// f-number the blur shrinks as 1/N.
+inline double lensBlurScale(const LensSimulation &l, double designDiagonalMm, double designFocalMm,
+                            double sampledMaxF, double frameLong, double frameShort, int width, int height)
+{
+    if (designDiagonalMm <= 0) return 1;
+    double scale = 1;
+    if (l.format != "native") {
+        const LensFormat *f = lensFormat(l.format);
+        const double formatLong = f ? f->longMM : frameLong, formatShort = f ? f->shortMM : frameShort;
+        // the profile's design frame, taken as 3:2
+        const double designLong = designDiagonalMm * 3 / std::sqrt(13.0), designShort = designDiagonalMm * 2 / std::sqrt(13.0);
+        scale = fittedDiagonal(formatLong, formatShort, width, height) /
+                fittedDiagonal(designLong, designShort, width, height);
+    }
+    if (l.photoFocal35 > 0 && designFocalMm > 0) {
+        const double design35 = designFocalMm * std::hypot(36.0, 24.0) / designDiagonalMm;
+        const double ratio = l.photoFocal35 / design35;
+        scale *= ratio * ratio;
+    }
+    if (sampledMaxF > 0 && l.apertureF > sampledMaxF) scale *= sampledMaxF / l.apertureF;
+    return scale;
+}
+// The largest f-number Profile aperture offers: the profile's own range,
+// extended in proportion to the format (large-format lenses stop down further).
+inline double lensApertureLimit(double sampledMaxF, double formatScale)
+{
+    return std::min(512.0, sampledMaxF * std::max(1.0, formatScale));
 }
 
 inline constexpr const char *lensPresets[] = {

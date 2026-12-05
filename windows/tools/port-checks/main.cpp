@@ -946,7 +946,7 @@ static void lensGuideChecks()
     check(hit(4, -1) == Part::FocusOutline && lens.inFocusCharacter(),
           "Entire image with an optical profile keeps the focus mask for its in-focus PSF");
     lens.profileId.clear();
-    check(LensSimulation{}.signedDefocus == -1, "the default defocus lies behind the subject");
+    check(LensSimulation{}.signedDefocus == -0.5, "the default background lies at twice the focus distance");
     Recipe saved;
     saved.lens = lens;
     auto restored = recipeFromJson(recipeToJson(saved)).lens;
@@ -1262,6 +1262,19 @@ int main(int argc, char **argv)
                       std::abs(fittedDiagonal(56, 56, 6000, 4000) - std::hypot(56.0, 56.0 * 2 / 3)) < 1e-9,
                       "a picture's diagonal on a format, as large as it fits");
                 check(lensFormat("8x10") && !lensFormat("9x12"), "lens formats are looked up by key");
+                LensSimulation scaled;
+                scaled.format = "native";
+                scaled.apertureF = 8;
+                check(lensBlurScale(scaled, 43.27, 135, 8, 36, 24, 6000, 4000) == 1, "the profile's own format and focal length keep the blur");
+                scaled.photoFocal35 = 50;
+                const double focalRatio = 50 / (135 * std::hypot(36.0, 24.0) / 43.27);
+                check(std::abs(lensBlurScale(scaled, 43.27, 135, 8, 36, 24, 6000, 4000) - focalRatio * focalRatio) < 1e-9,
+                      "a wider photograph blurs less, with the square of the focal length");
+                scaled.photoFocal35 = 0;
+                scaled.apertureF = 32;
+                check(std::abs(lensBlurScale(scaled, 43.27, 135, 8, 36, 24, 6000, 4000) - 0.25) < 1e-9,
+                      "beyond the profile's sampled f-numbers the blur shrinks as 1/N");
+                check(lensApertureLimit(8, 6.8) > 54 && lensApertureLimit(8, 0.5) == 8, "larger formats stop down further");
             }
         }
         nameChecks();

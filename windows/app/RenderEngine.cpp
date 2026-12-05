@@ -251,6 +251,8 @@ try
     m_picture = std::move(picture.pixels);
     m_previewNeedsUpload = false;
     m_fileName = QFileInfo(path).fileName().toStdString();
+    m_focal35 = picture.mosaic.photo.focalLength35 > 0 ? double(picture.mosaic.photo.focalLength35)
+              : picture.mosaic.cropFactor > 0 ? double(picture.mosaic.focalLength * picture.mosaic.cropFactor) : 0;
     m_exposureReading.reset();
     m_printReading.reset();
     m_meteredArea.reset();
@@ -298,6 +300,7 @@ std::pair<Recipe, Metered> RenderEngine::resolve(const Recipe &recipe, const std
         working.exposureEV = double(m_exposureReading->ev);
         metered.exposureEV = working.exposureEV;
     }
+    working.lens.photoFocal35 = m_focal35;
     if (working.lens.active() && !working.lens.advancedHighlights) {
         if (!m_lensLight || m_lensLight->first != geometry) {
             const Dump &area = meteredArea(geometry);

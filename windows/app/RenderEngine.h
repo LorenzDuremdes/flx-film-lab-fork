@@ -180,6 +180,7 @@ private:
     std::string m_fullFileName;
     PartRenderer m_loupe;
     std::string m_fileName;             // the grain's seed
+    double m_focal35 = 0;               // the picture's focal length in 35 mm terms, 0 if unknown
     int m_sourceID = 0;
 
     struct MeteredArea {
