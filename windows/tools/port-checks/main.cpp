@@ -1287,7 +1287,12 @@ int main(int argc, char **argv)
                 scaled.apertureF = 32;
                 check(std::abs(lensBlurScale(scaled, 43.27, 135, 8, 36, 24, 6000, 4000) - 0.25) < 1e-9,
                       "beyond the profile's sampled f-numbers the blur shrinks as 1/N");
-                check(lensApertureLimit(8, 6.8) > 54 && lensApertureLimit(8, 0.5) == 8, "larger formats stop down further");
+                check(lensApertureLimit(2, 8, std::hypot(245.0, 195.0)) == 64 && lensApertureLimit(2, 8, std::hypot(84.0, 56.0)) == 32 &&
+                      lensApertureLimit(2, 8, std::hypot(36.0, 24.0)) == 22 && lensApertureLimit(8, 8, 300) == 8,
+                      "lenses stop down as far as usual for their format; a fixed aperture stays fixed");
+                check(nearestApertureStop(54.44, 2, 64) == 57 && nearestApertureStop(3.3, 2.8, 22) == 3.2 &&
+                      nearestApertureStop(5.6, 5.5, 22) == 5.6 && nearestApertureStop(5.52, 5.5, 22) == 5.5 &&
+                      nearestApertureStop(100, 2, 64) == 64, "Profile aperture moves in third stops from the lens's widest");
             }
         }
         nameChecks();
