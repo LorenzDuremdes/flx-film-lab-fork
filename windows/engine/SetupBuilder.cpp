@@ -125,19 +125,17 @@ void fillLensDiffraction(RenderSetup &s, const LensSimulation &l, const PsfSlice
         double spikes = 0;
         for (size_t i = 0; i < k.spikes.size() && bands < 24; ++i) {
             const double r = k.spikes[i].radius * unit;
-            if (r + k.spikeWidths[i] * unit > 0.35 * diagonalPx / 2) break;
+            // Spikes fall off as 1/r^2; past a tenth of the half diagonal they
+            // are too faint to see on a clipped light, and a longer reach
+            // made the loupe's tiles too large.
+            if (r + k.spikeWidths[i] * unit > lensStarReach * diagonalPx / 2) break;
             b.spikes[bands++] = {k.spikes[i].radius, float(k.spikes[i].energy * stars), k.spikeWidths[i], 0};
             spikes += k.spikes[i].energy * stars * k.directions;
             reach = std::max(reach, r + k.spikeWidths[i] * unit);
         }
-        // Brighter stars than the iris allows take their light from the
-        // centre, never more than it has.
-        if (used + spikes > 1) {
-            const double fit = (1 - used) / spikes;
-            for (int i = 0; i < bands; ++i) b.spikes[i].y = float(b.spikes[i].y * fit);
-            spikes = 1 - used;
-        }
-        used += spikes;
+        // Up to 100 % the spikes take their light from the centre, as the
+        // iris does. Beyond, they stand for light the raw clipped and add it.
+        used += spikes * std::min(1.0, 1 / std::max(stars, 1e-9));
     }
     if (rings == 0 && bands == 0) return;
     b.params = {float(unit * core), float(unit), k.rotation, 0};
@@ -145,6 +143,7 @@ void fillLensDiffraction(RenderSetup &s, const LensSimulation &l, const PsfSlice
     b.frame = {float(width), float(height), 0, 0};
     double spikeLight = 0;
     for (int i = 0; i < bands; ++i) spikeLight += b.spikes[i].y * k.directions;
+    spikeLight /= std::max(stars, 1.0); // the part taken from the centre
     b.counts = {float(rings), float(bands), float(bands ? k.directions : 0), float(spikeLight)};
     s.lensDiffractionActive = true;
     s.lensDiffractionReach = float(reach + 64);
