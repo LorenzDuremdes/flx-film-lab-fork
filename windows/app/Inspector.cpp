@@ -275,9 +275,17 @@ void Inspector::buildLens()
     // A profile opens at the aperture the photograph was taken at, as far as
     // the profile reaches; without one in the file, at the lens wide open
     // (the first node of the profile's aperture axis, PsfInfo::apertureMin).
-    auto defaultAperture = [this](const PsfInfo &p) {
+    // Profile aperture runs from the lens's widest aperture to as far as
+    // lenses for the format stop down (lensApertureLimit), in third stops.
+    auto apertureLimit = [this](const PsfInfo &p) {
+        const Recipe &r = m_doc.recipe();
+        return lensApertureLimit(p.apertureMin, p.apertureMax,
+                                 lensFormatDiagonal(r.lens, p.diagonalMm, r.frameLongMM(), r.frameShortMM()));
+    };
+    auto defaultAperture = [this, apertureLimit](const PsfInfo &p) {
         const double taken = m_doc.photoAperture();
-        return taken > 0 && std::isfinite(taken) ? std::clamp(taken, p.apertureMin, p.apertureMax) : p.apertureMin;
+        return taken > 0 && std::isfinite(taken) ? nearestApertureStop(taken, p.apertureMin, apertureLimit(p))
+                                                 : p.apertureMin;
     };
     auto choice = [&](const char *name, int LensSimulation::*member, const QStringList &names) {
         auto *row = new Choice(QString::fromUtf8(name));
@@ -437,10 +445,12 @@ void Inspector::buildLens()
                                     p.decimals, QString::fromUtf8(p.unit));
         row->setHelp(QString::fromUtf8(p.help));
         body->addWidget(row);
-        connect(row, &ParamSlider::valueChanged, this, [this, member = p.member](double v) {
+        connect(row, &ParamSlider::valueChanged, this, [this, member = p.member, selected, apertureLimit](double v) {
+            if (const PsfInfo *profile = selected(); profile && member == &LensSimulation::apertureF)
+                v = nearestApertureStop(v, profile->apertureMin, apertureLimit(*profile));
             edit([&](Recipe &r) { r.lens.*member = v; r.lens.preset = 8; });
         });
-        m_refreshers.push_back([this, row, member = p.member, baseHelp = p.help, selected, defaultAperture] {
+        m_refreshers.push_back([this, row, member = p.member, baseHelp = p.help, selected, defaultAperture, apertureLimit] {
             const LensSimulation &l = m_doc.recipe().lens;
             const auto *profile = selected();
             bool profileControl = member == &LensSimulation::apertureF || member == &LensSimulation::focusMetres ||
@@ -465,17 +475,7 @@ void Inspector::buildLens()
                 const bool f = member == &LensSimulation::apertureF;
                 const double lo = f ? profile->apertureMin : profile->focusMin;
                 double hi = f ? profile->apertureMax : profile->focusMax;
-                if (f) {
-                    // Larger formats stop down further: extend the range with the
-                    // format, as for a 3:2 picture, focal length aside.
-                    LensSimulation formatOnly = l;
-                    formatOnly.photoFocal35 = 0;
-                    formatOnly.apertureF = 0;
-                    const Recipe &r = m_doc.recipe();
-                    hi = lensApertureLimit(profile->apertureMax,
-                                           lensBlurScale(formatOnly, profile->diagonalMm, 0, 0, r.frameLongMM(),
-                                                         r.frameShortMM(), 3, 2));
-                }
+                if (f) hi = apertureLimit(*profile);
                 row->setRange(lo, std::max(lo + 0.001, hi));
                 row->setEnabled(lo < hi);
                 row->setDefault(f ? defaultAperture(*profile) : profile->focusMin);

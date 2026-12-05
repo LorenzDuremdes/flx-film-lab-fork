@@ -238,11 +238,37 @@ inline double lensBlurScale(const LensSimulation &l, double designDiagonalMm, do
     if (sampledMaxF > 0 && l.apertureF > sampledMaxF) scale *= sampledMaxF / l.apertureF;
     return scale;
 }
-// The largest f-number Profile aperture offers: the profile's own range,
-// extended in proportion to the format (large-format lenses stop down further).
-inline double lensApertureLimit(double sampledMaxF, double formatScale)
+// The diagonal of the frame the lens is used on, mm: the chosen format, the
+// profile's own, or the film's frame.
+inline double lensFormatDiagonal(const LensSimulation &l, double designDiagonalMm, double frameLong, double frameShort)
 {
-    return std::min(512.0, sampledMaxF * std::max(1.0, formatScale));
+    if (l.format == "native") return designDiagonalMm;
+    if (const LensFormat *f = lensFormat(l.format)) return std::hypot(f->longMM, f->shortMM);
+    return std::hypot(frameLong, frameShort);
+}
+// The largest f-number Profile aperture offers: at least the profile's own,
+// and as far as lenses for that format usually stop down: f/16 on small
+// formats, f/22 on 35 mm, f/32 on medium format, f/64 on large format. A
+// fixed-aperture profile stays fixed.
+inline double lensApertureLimit(double sampledMinF, double sampledMaxF, double formatDiagonalMm)
+{
+    if (sampledMaxF <= sampledMinF) return sampledMaxF;
+    const double typical = formatDiagonalMm < 35 ? 16 : formatDiagonalMm < 60 ? 22 : formatDiagonalMm < 120 ? 32 : 64;
+    return std::max(sampledMaxF, typical);
+}
+// Third stops, as lenses click, from f/1 to f/64.
+inline constexpr double apertureStops[] = {
+    1, 1.1, 1.2, 1.4, 1.6, 1.8, 2, 2.2, 2.5, 2.8, 3.2, 3.5, 4, 4.5, 5, 5.6, 6.3, 7.1, 8, 9, 10, 11,
+    13, 14, 16, 18, 20, 22, 25, 29, 32, 36, 40, 45, 51, 57, 64};
+// The third stop nearest `f` within [lo, hi]. The lens's own widest aperture,
+// lo, counts as a stop even where it falls between two, such as f/5.5.
+inline double nearestApertureStop(double f, double lo, double hi)
+{
+    double best = lo;
+    for (double s : apertureStops)
+        if (s > lo && s <= hi * 1.0001 && std::abs(std::log(s / f)) < std::abs(std::log(best / f)))
+            best = s;
+    return best;
 }
 
 inline constexpr const char *lensPresets[] = {
