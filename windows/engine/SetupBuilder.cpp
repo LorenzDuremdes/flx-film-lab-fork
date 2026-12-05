@@ -478,8 +478,6 @@ BuiltSetup SetupBuilder::build(const Recipe &recipe, float exposureEV, int width
     return built;
 }
 
-// Meter a frame the way a printer reads a negative: block averages on a
-// coarse grid, through the film and the enlarger, the textured parts voting.
 // One linear scene colour through the film and the enlarger: the paper's
 // log exposure, or for a film that is scanned or viewed directly the mean
 // density of the film itself. meterFrame's per-cell reading. The function
@@ -558,6 +556,8 @@ double SetupBuilder::printContrastRatio(const Recipe &recipe, double sceneEV)
     return mine > 0 && theirs > 0 ? mine / theirs : 0;
 }
 
+// Meter a frame the way a printer reads a negative: block averages on a
+// coarse grid, through the film and the enlarger, the textured parts voting.
 std::optional<SetupBuilder::FrameMetering> SetupBuilder::meterFrame(const Dump &picture, const ProfilePack &film,
                                                                     const BuiltSetup &probe, float exposureEV,
                                                                     bool scanFilm)
