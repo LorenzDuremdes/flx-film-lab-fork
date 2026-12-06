@@ -3,9 +3,9 @@
 Based on FLX Film Lab 2.2.0. This fork adds to Windows Stills:
 
 - **DxO PureRAW 6 import.** Open three-channel linear DNGs directly, including uncompressed, lossless JPEG and High-Fidelity JPEG XL files.
-- **Tiled export.** **Render in tiles**, in the inspector's Output section and in Settings, Export, renders Export and Export Selected in tiles: less GPU memory, so a high-resolution print exports where a whole one would run out of it, at the cost of speed. The print is the same either way. It is one setting for the app, kept between pictures and launches; presets and pasted settings do not change it.
+- **Tiled export.** **Render in tiles**, an on/off switch in the inspector's Output section and in Settings, Export, renders Export and Export Selected in tiles: less GPU memory, so a high-resolution print exports where a whole one would run out of it, at the cost of speed. The print is the same either way. It is one setting for the app, kept between pictures and launches; presets and pasted settings do not change it.
 - **Lens simulation.** The Lens panel shapes the light before it reaches the film: bokeh, highlight boost, diffraction, vignetting and the lens's other characteristics are computed in linear light. Choose a real lens traced from its patent, from the [Tessar (1902) to the Otus (2013)](docs/optical-profiles.md#shipped-profiles), a labelled look model, a procedural aperture, or import your own profile. Adjust focus and fall-off directly on the photo. A line under the lens gives its sharpness in focus. See [Lens Simulation](#lens-simulation).
-- **Round loupe.** The loupe magnifies the negative by a loupe's fixed steps, 2x to 50x, or shows the print at 100%. See [The loupe](#magnifications-windows).
+- **Round loupe.** The loupe magnifies the print as the window shows it, by the steps real loupes are made in (2x, 3x, 4x, 5x, 6x, 8x, 10x, 16x), or shows it at 100%. See [The loupe](#magnifications-windows).
 - **Reset all settings.** Edit > Reset All Settings (Ctrl+Shift+R), or the link under the last inspector section, returns the picture on screen to how a new picture opens with the default film and paper. One step to undo.
 - **7:6 crop** (6×7 medium format), and crop proportions named as they stand on the picture: on an upright picture 5:4 reads 4:5.
 - **Settings, Export.** A default **Output colour space** that every picture gets when settings come to it (opening without settings of its own, a preset, pasted settings, Reset All), Render in tiles, and the exported-file comment settings.
@@ -48,7 +48,7 @@ A patent example is the designer's published version of the lens; the production
   - Applying a preset does the same, so a preset does not carry its own aperture to another photograph.
   - It moves in third stops (2.8, 3.2, 3.5, 4 ...) down to where lenses for the format usually stop: f/16 below 35 mm, f/22 on 35 mm, f/32 on medium format, f/64 on 4x5 inch and larger.
   - Beyond the f-numbers sampled in the profile, the blur keeps the shape of the largest one and shrinks as 1/N. A fixed-aperture lens such as the mirror lens stays fixed.
-- Under the lens description a line gives its **sharpness in focus** at the centre (MTF50), first for the lens with diffraction, then with the photograph's sensor; see [Sharpness of the lens in focus](#sharpness-of-the-lens-in-focus).
+- Under the lens description a line gives its **sharpness in focus** at the centre: the verdict and MTF50 in line pairs per picture height, with smaller lines under it for the value in lp/mm on this format, the value with the photograph's sensor and how far to trust it. With Bokeh only it reads *Sharpness: as photographed*; see [Sharpness of the lens in focus](#sharpness-of-the-lens-in-focus).
 - Under each lens characteristic a line gives its physical value for the chosen lens at the current settings (for example the Airy disc in µm, or the share of light in veiling glare), so a characteristic the lens barely has is not mistaken for a control that does nothing.
 - **Soft focus** (lenses with a soft-focus ring, such as the Varisoft) turns the ring. It sits right under the lens description, in a box marked "Only on this lens".
   - 0% is the sharp position, 100% the softest: one widened air space adds spherical aberration, and a glow surrounds a sharp core.
@@ -114,9 +114,9 @@ These bands are a rule of thumb, not a standard.
 - *Diffraction* (with Entire image and Diffraction on): depends only on the f-number and the wavelength. The Airy disc, 2.44·λ·N across, is as many µm on 8x10 as on 35 mm, so relative to the picture it is far smaller on a large format. That is why large-format lenses stop down to f/64: f/64 on 8x10 is about as sharp per picture height as f/8 to f/11 on 35 mm.
 - *Sensor* (the photograph's own pixels): a sensor records at most one line pair per two pixels (the Nyquist limit), so at most half its pixel height in line pairs per picture height: 2,000 for a 24 MP sensor (4,000 px high), 2,750 for 45 MP (5,500 px high). Each pixel also averages the light over its own width, which lowers contrast as sinc(π·ν·p) for pixel pitch p. In practice a sharp lens on a 24 MP sensor gives an MTF50 of about 1,200–1,600 line pairs per picture height; Bayer demosaicing and an anti-aliasing filter lower it a little further, and these are not counted.
 
-The line gives the lens first, as MTF_lens = MTF_aberrations · MTF_diffraction, averaged over eight directions of the traced in-focus spot in green, and its verdict from the table above. It then adds the value with this photograph's sensor, MTF_lens · MTF_pixel, capped at the Nyquist limit. When the lens value is far above the sensor's limit, the sensor decides how sharp the picture can be; when it is far below, the lens does.
+The first line gives the verdict from the table above and MTF50 of the lens in line pairs per picture height (for example *Sharpness: soft*, with the value in lp/ph at the right, where a slider shows its value), from MTF_lens = MTF_aberrations · MTF_diffraction, averaged over eight directions of the traced in-focus spot in green. Smaller lines under it give the same MTF50 in lp/mm on the chosen format, with the f-number and whether diffraction is included; the value with this photograph's sensor, MTF_lens · MTF_pixel, capped at the Nyquist limit, and that limit; and how far to trust the number. Hovering explains MTF50, lp/ph and the bands. With **Bokeh only** the sharp area keeps the photograph's own sharpness, so the first line reads *Sharpness: as photographed*, and the lens's value is named as what Entire image would give. When the lens value is far above the sensor's limit, the sensor decides how sharp the picture can be; when it is far below, the lens does.
 
-**How far to trust it.** The line says so itself:
+**How far to trust it.** The last small line says so itself:
 - Patent lenses: an estimate from the patent design, with ideal glass and perfect assembly. Production lenses are usually softer; the absolute value may be off by roughly 20–30%, but comparisons between lenses and apertures hold.
 - Otus: an idealized model, since no prescription is public.
 - Petzval, Trioplan and Anamorphic: look models, not real lenses' values.
@@ -1366,7 +1366,7 @@ In the Windows fork, the comment settings above move to a fourth tab,
   changes it for the picture on screen.
 - **Render in tiles.** Export and Export Selected render a still in tiles, for
   less GPU memory and at the cost of speed; the print is the same. The same
-  setting as the square in the Output section, kept for every picture.
+  setting as the switch in the Output section, kept for every picture.
 - **Comment in exported files**, with **Lens** as a fifth item.
 
 ## Motion mode: log video
