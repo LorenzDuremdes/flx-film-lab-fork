@@ -62,7 +62,9 @@ private:
     void buildCrop();
     void buildLens();
     // A line under a lens slider: what it does to the chosen lens now, in
-    // physical terms (empty where there is nothing to show).
+    // physical terms (empty where there is nothing to show). With no member:
+    // the lens's sharpness in focus as verdict, value and detail lines,
+    // separated by tabs.
     QString lensNote(double LensSimulation::*member, const PsfInfo &profile) const;
     void buildStocks();
     void buildExposure();
