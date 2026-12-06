@@ -109,7 +109,7 @@ void fillLensDiffraction(RenderSetup &s, const LensSimulation &l, const PsfSlice
     const double unit = 587.56e-6 * N / pitch; // px per lambda N in green
     const LensCharacter &c = atlas.character;
     const double apodization = c.apodizationF > 0 ? c.apodization * std::pow(c.apodizationF / l.apertureF, 2) : 0;
-    const DiffractionKernel k = diffraction::kernel(c.hasPupil ? c.blades : 0, c.bladeCurvature, 0, c.obstruction,
+    const DiffractionKernel k = diffraction::kernel(c.hasPupil ? c.blades : 0, c.curvatureAt(l.apertureF, atlas.apertureMin), 0, c.obstruction,
                                                     apodization);
     double used = 0, reach = 0;
     int rings = 0;
