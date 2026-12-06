@@ -461,8 +461,8 @@ void Inspector::buildLens()
     sharpnessVerdict->setFont(theme::panelLabel());
     auto *sharpnessValue = new QLabel;
     sharpnessValue->setFont(theme::panelMono(11));
-    sharpnessTop->addWidget(sharpnessVerdict);
-    sharpnessTop->addStretch(1);
+    sharpnessVerdict->setWordWrap(true);
+    sharpnessTop->addWidget(sharpnessVerdict, 1);
     sharpnessTop->addWidget(sharpnessValue);
     sharpnessLayout->addLayout(sharpnessTop);
     auto *sharpnessDetail = new QLabel;
@@ -472,7 +472,7 @@ void Inspector::buildLens()
     sharpnessDetail->setStyleSheet(QStringLiteral("color: %1;").arg(theme::secondary().name()));
     sharpnessLayout->addWidget(sharpnessDetail);
     sharpness->setToolTip(QStringLiteral(
-        "How sharp the lens draws what is in focus, at the centre of the frame, at the current aperture and "
+        "An estimate of how sharp the lens draws what is in focus, at the centre of the frame, at the current aperture and "
         "soft-focus position, from the traced in-focus spot.\n\n"
         "MTF50 is the finest pattern of lines the lens still renders at half its contrast. lp/ph is line pairs per "
         "picture height: how many such line pairs fit along the short side of the picture, so it compares lenses "
@@ -869,15 +869,18 @@ QString Inspector::lensNote(double LensSimulation::*member, const PsfInfo &profi
             mass += v.z;
         }
         if (mass <= 0) return {};
-        const bool diffraction = l.wholeImage && l.characterGain(&LensSimulation::diffractionGain) > 0;
+        // Diffraction as Entire image applies it, also in Bokeh only, whose
+        // line says what Entire image would give.
+        double diffractionGain = l.characterGain(&LensSimulation::diffractionGain);
+        bool diffraction = diffractionGain > 0;
         double working = l.apertureF;
-        if (diffraction) {
+        auto setWorking = [&] {
             double focal = slice->focalLengthMm * formatDiagonal / std::max(slice->diagonalMm, 1e-6);
             if (l.photoFocal35 > 0) focal = l.photoFocal35 * formatDiagonal / std::hypot(36.0, 24.0);
             const double distance = l.focusMetres * 1000;
-            working *= 1 + (distance > focal * 1.01 ? focal / (distance - focal) : 0);
-            working *= l.characterGain(&LensSimulation::diffractionGain);
-        }
+            working = l.apertureF * (1 + (distance > focal * 1.01 ? focal / (distance - focal) : 0)) * diffractionGain;
+        };
+        if (diffraction) setWorking();
         auto mtf = [&](double nu) { // nu in cycles per mm
             double sum = 0;
             for (int k = 0; k < 8; ++k) {
@@ -898,58 +901,79 @@ QString Inspector::lensNote(double LensSimulation::*member, const PsfInfo &profi
             return value;
         };
         // the first frequency where contrast drops below half, in steps of 1%
-        double nu = 0.5, last = 1;
-        while (nu < 2000 && (last = mtf(nu)) > 0.5) nu *= 1.01;
+        auto mtf50 = [&] {
+            double f = 0.5;
+            while (f < 2000 && mtf(f) > 0.5) f *= 1.01;
+            return f;
+        };
+        // A model whose in-focus spot has no blur of its own (a look model's
+        // sharp core, an idealized design) has no sharpness to estimate: only
+        // diffraction softens it, and a real lens of its kind is softer. Its
+        // line says so and gives the diffraction limit as a ceiling, not as
+        // the lens's sharpness.
+        const bool wanted = diffraction;
+        diffraction = false;
+        const bool noBlur = mtf50() >= 2000;
+        diffraction = wanted;
+        if (noBlur && !diffraction) {
+            diffraction = true;
+            diffractionGain = 1;
+            setWorking();
+        }
+        const double nu = mtf50();
         const double shortSide = std::min(frameLong, frameShort) * formatDiagonal / std::hypot(frameLong, frameShort);
         auto lpph = [](double v) { return QLocale(QLocale::English).toString(qRound(v)); };
         QStringList detail;
         const QString where = QStringLiteral("at the centre, f/%1%2")
                                   .arg(num(l.apertureF, 3))
                                   .arg(diffraction ? QStringLiteral(", with diffraction") : QString());
-        QString verdict, value;
-        if (nu >= 2000) {
-            verdict = QStringLiteral("very sharp");
-            value = QStringLiteral("> %1 lp/ph").arg(lpph(2000 * shortSide));
-            detail << QStringLiteral("MTF50 %1: beyond 2000 lp/mm on this format.").arg(where);
+        // rough bands in line pairs per picture height (README, Sharpness of the lens in focus)
+        const double perHeight = nu * shortSide;
+        const QString verdict = noBlur ? QStringLiteral("not modelled")
+                              : perHeight < 500 ? QStringLiteral("soft") : perHeight < 1000 ? QStringLiteral("moderately sharp")
+                              : perHeight < 1500 ? QStringLiteral("sharp") : QStringLiteral("very sharp");
+        const QString value = noBlur ? QString() : QStringLiteral("%1 lp/ph").arg(lpph(perHeight));
+        if (noBlur) {
+            detail << QStringLiteral("This model draws what is in focus at the centre without blur of its own: only "
+                                     "diffraction softens it, so there is no lens sharpness to estimate. A real lens "
+                                     "of this kind is softer. Its character shows off the axis and out of focus.");
         } else {
-            // rough bands in line pairs per picture height (README, Sharpness of the lens in focus)
-            const double perHeight = nu * shortSide;
-            verdict = perHeight < 500 ? QStringLiteral("soft") : perHeight < 1000 ? QStringLiteral("moderately sharp")
-                    : perHeight < 1500 ? QStringLiteral("sharp") : QStringLiteral("very sharp");
-            value = QStringLiteral("%1 lp/ph").arg(lpph(perHeight));
             detail << QStringLiteral("MTF50 %1: %2 lp/mm on this format.").arg(where).arg(num(nu, 3));
-        }
-        // The photo's sensor: its pixels, each the width of its pitch, pass contrast as sinc(pi nu p) and
-        // record nothing finer than the Nyquist limit of half a line pair per pixel. Bayer demosaicing and
-        // any anti-aliasing filter soften it further; not counted.
-        if (l.photoShortEdgePx > 0) {
-            const double nyquist = l.photoShortEdgePx / 2; // line pairs per picture height
-            const double pitch = shortSide / l.photoShortEdgePx; // mm per pixel on the chosen format
-            auto sensor = [&](double f) {
-                const double x = 3.14159265358979 * f * pitch;
-                return x < 1e-9 ? 1.0 : std::abs(std::sin(x) / x);
-            };
-            double both = 0.5;
-            while (both * shortSide < nyquist && both < 2000 && mtf(both) * sensor(both) > 0.5) both *= 1.01;
-            const double withSensor = std::min(both * shortSide, nyquist);
-            detail << QStringLiteral("With this photo's sensor: %1 lp/ph (its limit: %2, at %3 px high).")
-                          .arg(lpph(withSensor)).arg(lpph(nyquist)).arg(lpph(l.photoShortEdgePx));
+            // The photo's sensor: its pixels, each the width of its pitch, pass contrast as sinc(pi nu p) and
+            // record nothing finer than the Nyquist limit of half a line pair per pixel. Bayer demosaicing and
+            // any anti-aliasing filter soften it further; not counted.
+            if (l.photoShortEdgePx > 0) {
+                const double nyquist = l.photoShortEdgePx / 2; // line pairs per picture height
+                const double pitch = shortSide / l.photoShortEdgePx; // mm per pixel on the chosen format
+                auto sensor = [&](double f) {
+                    const double x = 3.14159265358979 * f * pitch;
+                    return x < 1e-9 ? 1.0 : std::abs(std::sin(x) / x);
+                };
+                double both = 0.5;
+                while (both * shortSide < nyquist && both < 2000 && mtf(both) * sensor(both) > 0.5) both *= 1.01;
+                const double withSensor = std::min(both * shortSide, nyquist);
+                detail << QStringLiteral("With this photo's sensor: %1 lp/ph (its limit: %2, at %3 px high).")
+                              .arg(lpph(withSensor)).arg(lpph(nyquist)).arg(lpph(l.photoShortEdgePx));
+            }
         }
         // how far to trust the number
         if (profile.category == QStringLiteral("patent-simulation"))
             detail << QStringLiteral("An estimate from the patent design: production lenses are usually softer.");
         else if (profile.category == QStringLiteral("artistic"))
-            detail << QStringLiteral("A look model: not a real lens's value.");
+            detail << QStringLiteral("A look model, not a traced lens.");
         else
-            detail << QStringLiteral("An idealized model, not a measured value.");
+            detail << QStringLiteral("An idealized model, not a measured lens.");
         // Bokeh only leaves the sharp area as the camera recorded it: the lens's
         // value is what Entire image would give it.
         if (!l.wholeImage) {
-            detail.prepend(QStringLiteral("Bokeh only leaves the sharp area as photographed. With Apply lens to "
-                                          "Entire image this lens would draw it %1: %2.").arg(verdict, value));
+            if (!noBlur)
+                detail.prepend(QStringLiteral("Bokeh only leaves the sharp area as photographed. With Apply lens to "
+                                              "Entire image this lens would draw it %1: %2.").arg(verdict, value));
+            else
+                detail.prepend(QStringLiteral("Bokeh only leaves the sharp area as photographed."));
             return QStringLiteral("Sharpness: as photographed\t\t%1").arg(detail.join(QLatin1Char('\n')));
         }
-        return QStringLiteral("Sharpness: %1\t%2\t%3").arg(verdict, value, detail.join(QLatin1Char('\n')));
+        return QStringLiteral("Estimated sharpness: %1\t%2\t%3").arg(verdict, value, detail.join(QLatin1Char('\n')));
     }
     const double gain = l.characterGain(member);
     if (member == &LensSimulation::bokehGain) {
