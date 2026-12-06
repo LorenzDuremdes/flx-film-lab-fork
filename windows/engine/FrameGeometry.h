@@ -42,9 +42,15 @@ struct Affine {
 };
 
 // The proportions a crop keeps.
-enum class CropAspect { Original, ThreeTwo, FourThree, FiveFour, Panoramic, Custom, Free };
+// A fixed aspect is kept long side first ("5:4") and follows the turned
+// frame: on an upright frame a 5:4 crop stands as 4:5, unless it was stood
+// up or laid down by hand (FrameGeometry::portrait).
+enum class CropAspect { Original, ThreeTwo, FourThree, FiveFour, SevenSix, Panoramic, Custom, Free };
 const std::vector<CropAspect> &cropAspects();
 std::string cropAspectName(CropAspect aspect);     // its raw value: "Original", "3:2", ...
+// Its name as the crop stands: "4:5" for 5:4 stood upright; the raw value
+// for Original, Custom and Free.
+std::string cropAspectLabel(CropAspect aspect, bool portrait);
 CropAspect cropAspectNamed(const std::string &name);
 
 struct FrameGeometry {
