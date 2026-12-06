@@ -282,6 +282,7 @@ set(APP_SOURCES
     app/AppSettings.cpp
     app/Theme.cpp
     app/Vocabulary.cpp
+    app/Loupe.cpp
     app/Widgets.cpp
     app/Icons.cpp
     app/CurvesView.cpp

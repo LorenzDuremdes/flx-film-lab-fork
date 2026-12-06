@@ -276,7 +276,7 @@ try
     QString camera = QString::fromStdString(picture.mosaic.make + " " + picture.mosaic.model).trimmed();
     return {m_sourceID, m_picture.width, m_picture.height, camera, picture.mosaic.focalLength,
             picture.mosaic.photo.shutter, picture.mosaic.exposure.iso, picture.mosaic.photo.aperture,
-            picture.mosaic.photo.widestAperture, picture.mosaic.photo.smallestAperture};
+            picture.mosaic.photo.widestAperture, picture.mosaic.photo.smallestAperture, int(m_fullLongEdge)};
 } catch (const GpuError &) {
     resetDevice();
     throw;
@@ -919,7 +919,8 @@ void RenderEngine::printPart(PartRenderer &part, const Dump &full, const std::st
     }
 }
 
-QImage RenderEngine::renderLoupe(const Recipe &recipe, QPointF centre, int width, int height)
+QImage RenderEngine::renderLoupe(const Recipe &recipe, QPointF centre, int width, int height, QRect *window,
+                                QSize *print)
 try
 {
     if (m_full.floats.empty() || width <= 0 || height <= 0)
@@ -932,6 +933,10 @@ try
     const int ww = std::min(width, pw), wh = std::min(height, ph);
     const int wx = std::clamp(int(std::lround(centre.x() * pw - ww / 2.0)), 0, pw - ww);
     const int wy = std::clamp(int(std::lround(centre.y() * ph - wh / 2.0)), 0, ph - wh);
+    if (window)
+        *window = QRect(wx, wy, ww, wh);
+    if (print)
+        *print = QSize(pw, ph);
     // A box at most this wide on the GPU, a third of what is free: Bloom &
     // Glow at their widest reach furthest, and past it their farthest light
     // is the box's edge.

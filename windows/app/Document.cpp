@@ -3,6 +3,7 @@
 #include "Exif.h"
 #include "AppSettings.h"
 #include "Exporter.h"
+#include "Loupe.h"
 #include "Thumbnails.h"
 #include "AppleRendering.h"
 #include "DisplayColour.h"
@@ -141,6 +142,7 @@ Document::Document(const AppData &data, ImageLibrary &library, QObject *parent)
     if (std::find(sizes.begin(), sizes.end(), saved) != sizes.end())
         m_previewSize = saved;
     m_maskLinesHidden = appSettings().value("hideMaskLines", false).toBool();
+    m_loupeMagnification = loupe::chosen();
     m_presets = m_presetStore.load();
     m_history = std::make_unique<EditHistory<Look>>(
         this, [this] { return m_edits; }, [this](const Look &look) { restore(look); },
@@ -159,6 +161,9 @@ Document::Document(const AppData &data, ImageLibrary &library, QObject *parent)
     m_recordTimer.setInterval(800);
     connect(&m_recordTimer, &QTimer::timeout, this, [this] { recordCurrent(); });
     // the print kept for the sidebar once the frames have stopped coming
+    m_loupeIdle.setSingleShot(true);
+    m_loupeIdle.setInterval(400);
+    connect(&m_loupeIdle, &QTimer::timeout, this, [this] { requestLoupe(); });
     m_printTimer.setSingleShot(true);
     m_printTimer.setInterval(1500);
     connect(&m_printTimer, &QTimer::timeout, this, [this] { keepPrint(m_file); });
@@ -526,7 +531,7 @@ void Document::adopt(const RenderEngine::Source &source, const DecodeKey &key)
     }
     m_loaded = Loaded{key, source.id, source.width, source.height, source.camera,
                       source.focalLength, source.shutter, source.iso, source.aperture,
-                      source.widestAperture, source.smallestAperture};
+                      source.widestAperture, source.smallestAperture, source.fullLongEdge};
     m_status = statusLine();
     syncLoupe();
     // the incoming edits may want a decode of their own
@@ -1367,7 +1372,22 @@ void Document::moveLoupe(QPointF centre)
 {
     m_loupeCentre = QPointF(std::clamp(centre.x(), 0.0, 1.0), std::clamp(centre.y(), 0.0, 1.0));
     emit loupeChanged();
-    requestLoupe();
+    // a part printed in a few ms follows the drag; a slower one (a lens, a
+    // large part) is printed once the drag pauses, the preview's print under
+    // the loupe meanwhile, so the GPU is not kept busy with places passed
+    if (m_loupeMilliseconds < 40 || !m_loupeDragging)
+        requestLoupe();
+    else
+        m_loupeIdle.start();
+}
+
+void Document::setLoupeDragging(bool dragging)
+{
+    m_loupeDragging = dragging;
+    if (!dragging) {
+        m_loupeIdle.stop();
+        requestLoupe();
+    }
 }
 
 void Document::setLoupeSize(QSize pixels)
@@ -1376,6 +1396,26 @@ void Document::setLoupeSize(QSize pixels)
         return;
     m_loupeSize = pixels;
     requestLoupe();
+}
+
+void Document::setLoupeMagnification(double magnification)
+{
+    if (magnification == m_loupeMagnification)
+        return;
+    m_loupeMagnification = magnification;
+    loupe::choose(magnification);
+    emit loupeChanged();
+    emit changed();
+}
+
+double Document::previewToFull() const
+{
+    if (!m_loaded)
+        return 1;
+    const int previewLong = std::max(m_loaded->width, m_loaded->height);
+    const int fullLong = m_heldLongEdge > 0 ? m_heldLongEdge
+                       : m_loaded->fullLongEdge > 0 ? m_loaded->fullLongEdge : previewLong;
+    return previewLong > 0 ? double(fullLong) / previewLong : 1;
 }
 
 void Document::syncLoupe()
@@ -1393,20 +1433,28 @@ void Document::syncLoupe()
     m_loupeImage = {};
     const int generation = ++m_loupeGeneration;
     emit loupeChanged();
+    m_heldLongEdge = m_heldShortEdge = 0;
+    m_loupeMostPrinted = 1024;
+    m_loupeMilliseconds = 0;
     onEngine([this, wanted, generation] {
         QString error;
+        int longEdge = 0, shortEdge = 0;
         try {
             DecodedPicture full = m_engine->decode(wanted);
+            longEdge = std::max(full.pixels.width, full.pixels.height);
+            shortEdge = std::min(full.pixels.width, full.pixels.height);
             m_engine->holdFullFrame(std::move(full), wanted.path);
         } catch (const std::bad_alloc &) {
             error = QStringLiteral("There is not enough memory to hold the picture at full size for the loupe.");
         } catch (const std::exception &e) {
             error = QStringLiteral("Could not read the picture at full size: %1").arg(QString::fromUtf8(e.what()));
         }
-        QMetaObject::invokeMethod(this, [this, generation, error] {
+        QMetaObject::invokeMethod(this, [this, generation, error, longEdge, shortEdge] {
             if (generation != m_loupeGeneration)
                 return;
             m_loupeLoading = false;
+            m_heldLongEdge = error.isEmpty() ? longEdge : 0;
+            m_heldShortEdge = error.isEmpty() ? shortEdge : 0;
             if (!error.isEmpty()) {
                 m_error = error;
                 m_loupeOn = false;
@@ -1425,6 +1473,12 @@ void Document::closeLoupe()
     ++m_loupeGeneration;
     m_fullFrameKey.reset();
     m_loupeImage = {};
+    m_loupeWindow = {};
+    m_loupePrintSize = {};
+    m_loupeMostPrinted = 1024;
+    m_loupeMilliseconds = 0;
+    m_loupeIdle.stop();
+    m_heldLongEdge = m_heldShortEdge = 0;
     m_loupeLoading = false;
     m_loupeAgain = false;
     onEngine([this] { m_engine->releaseFullFrame(); });
@@ -1448,19 +1502,39 @@ void Document::requestLoupe()
     const int generation = m_loupeGeneration;
     onEngine([this, recipe, centre, size, generation] {
         QImage image;
+        QRect window;
+        QSize print;
         QString error;
+        QElapsedTimer clock;
+        clock.start();
         try {
-            image = m_engine->renderLoupe(recipe, centre, size.width(), size.height());
+            image = m_engine->renderLoupe(recipe, centre, size.width(), size.height(), &window, &print);
         } catch (const std::exception &e) {
             error = QString::fromUtf8(e.what());
         }
-        QMetaObject::invokeMethod(this, [this, image = std::move(image), error, generation]() mutable {
+        const double ms = double(clock.nsecsElapsed()) / 1e6;
+        QMetaObject::invokeMethod(this, [this, image = std::move(image), window, print, error, generation, size,
+                                         ms]() mutable {
             m_loupeInFlight = false;
             if (generation == m_loupeGeneration && m_loupeOn) {
-                if (!image.isNull())
+                m_loupeMilliseconds = ms;
+                if (!image.isNull()) {
                     m_loupeImage = std::move(image);
-                if (!error.isEmpty())
-                    m_error = error;
+                    m_loupeWindow = window;
+                    m_loupePrintSize = print;
+                }
+                if (!error.isEmpty()) {
+                    // a part too large for the GPU with these effects: a
+                    // smaller one, the preview's print enlarged past it,
+                    // rather than an error
+                    const int side = std::max(size.width(), size.height());
+                    if (side > 256) {
+                        m_loupeMostPrinted = std::max(256, std::min(m_loupeMostPrinted, side) / 2);
+                        m_loupeImage = {};
+                    } else {
+                        m_error = error;
+                    }
+                }
                 emit loupeChanged();
             }
             if (m_loupeAgain) {
