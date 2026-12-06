@@ -18,6 +18,7 @@ set(ENGINE_SOURCES
     engine/GpuGraph.cpp
     engine/FilmRenderer.cpp
     engine/PsfAtlas.cpp
+    engine/LensTracer.cpp
     engine/Diffraction.cpp
     engine/Packs.cpp
     engine/Recipe.cpp
@@ -114,22 +115,24 @@ function(flx_rounding name)
 endfunction()
 
 function(flx_profiles target)
+    # The traced lenses as prescriptions: PsfAtlas traces them on first use
+    # (engine/LensTracer) and keeps them in the lens cache. Their atlases in
+    # engine/data/lens-profiles stay in the repository as generate.py's
+    # reference for flxlens-trace --check, not in the app.
+    qt_add_resources(${target} "${target}_designs" PREFIX "/lens-designs"
+        BASE ${CMAKE_CURRENT_SOURCE_DIR}/../tools/optics
+        FILES ${CMAKE_CURRENT_SOURCE_DIR}/../tools/optics/designs.json)
+    # Atlases of the look models and fitted pupils (tools/optics/basis.py),
+    # which the C++ tracer does not make.
     qt_add_resources(${target} "${target}_psf" PREFIX "/lens-profiles" BASE engine/data/lens-profiles
         FILES
-            engine/data/lens-profiles/1902-zeiss-tessar-75.flxpsf
-            engine/data/lens-profiles/1932-zeiss-sonnar-50.flxpsf
-            engine/data/lens-profiles/1956-nikkor-n-50.flxpsf
-            engine/data/lens-profiles/1978-minolta-varisoft-85.flxpsf
-            engine/data/lens-profiles/1983-olympus-reflex-500.flxpsf
             engine/data/lens-profiles/1999-minolta-stf-135.flxpsf
             engine/data/lens-profiles/2013-zeiss-otus-55.flxpsf
             engine/data/lens-profiles/art-1-petzval.flxpsf
             engine/data/lens-profiles/art-2-trioplan.flxpsf
             engine/data/lens-profiles/art-3-anamorphic.flxpsf)
     qt_add_resources(${target} "${target}_legacy_psf" PREFIX "/legacy-lens-profiles" BASE engine/data/lens-profiles
-        FILES engine/data/lens-profiles/tronnier-50.flxpsf engine/data/lens-profiles/litten-triplet.flxpsf
-              engine/data/lens-profiles/crown-singlet.flxpsf
-              engine/data/lens-profiles/01-apodized-stf.flxpsf
+        FILES engine/data/lens-profiles/01-apodized-stf.flxpsf
               engine/data/lens-profiles/02-soap-bubble.flxpsf
               engine/data/lens-profiles/03-petzval.flxpsf
               engine/data/lens-profiles/04-ultra-fast.flxpsf
@@ -137,8 +140,7 @@ function(flx_profiles target)
               engine/data/lens-profiles/06-modern-apo.flxpsf
               engine/data/lens-profiles/07-anamorphic.flxpsf
               engine/data/lens-profiles/08-mirror.flxpsf
-              engine/data/lens-profiles/09-sonnar.flxpsf
-              engine/data/lens-profiles/10-tessar.flxpsf)
+              engine/data/lens-profiles/09-sonnar.flxpsf)
 endfunction()
 
 function(flx_tool name main)

@@ -1078,4 +1078,29 @@ std::string generate(const Json &designJson, int threads)
     return dump(profile) + "\n";
 }
 
+
+double focalLengthMm(const Json &designJson)
+{
+    const double scale = designJson.at("scale").toDouble();
+    Rows rows;
+    for (const Json &item : list(designJson.at("surfaces"))) {
+        const auto row = list(item);
+        if (row.size() < 4) throw std::runtime_error("a surface row needs five values");
+        Row s;
+        s.r = row[0].toDouble()*scale;
+        s.gap = row[1].toDouble()*scale;
+        s.nd = row[2].toDouble();
+        s.abbe = row[3].toDouble();
+        if (row.size() > 5)
+            if (const Json *m = row[5].find("mirror")) s.mirror = m->truthy();
+        rows.push_back(s);
+    }
+    if (const Json *soft = designJson.find("softFocus")) {
+        const auto thicknesses = numbers(soft->at("thicknesses"));
+        const size_t surface = size_t(soft->at("surface").toDouble());
+        if (!thicknesses.empty() && surface < rows.size()) rows[surface].gap = thicknesses.back()*scale;
+    }
+    return pythonRound(-1/paraxial(rows, rows.size(), 1, 0, WAVES[1]).second, 8);
+}
+
 }

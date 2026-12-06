@@ -1,6 +1,7 @@
 #pragma once
 #include "Setup.h"
 #include <QStringList>
+#include <functional>
 #include <memory>
 
 // Image-plane character from the trace, besides the blur: distortion and
@@ -48,6 +49,16 @@ void setUserDirectory(const QString &path);
 bool isLegacy(const QString &id);
 std::vector<PsfInfo> catalog(const QString &currentLegacy = {});
 QString importFile(const QString &path); // returns immutable content ID, throws on invalid profiles
+// Built-in lenses traced from their prescriptions are traced on first use
+// and kept in the lens cache. isReady: the profile can be read without
+// tracing (always true for shipped and imported atlases).
+bool isReady(const QString &id);
+// Traces every built-in lens not in the cache yet, one after another, on a
+// worker thread; returns how many it traces (0: nothing to do, progress is
+// never called). progress runs on that thread: before each lens with its
+// name, and once more with done == total at the end.
+int prepareBuiltins(std::function<void(int done, int total, const QString &name)> progress);
 // softFocus: the soft-focus ring, 0 sharp to 1 softest; ignored by profiles without one.
+// A built-in lens not traced yet is traced first, which takes a second or two.
 std::shared_ptr<const PsfSlice> slice(const QString &id, double aperture, double focusM, double softFocus = 1);
 }

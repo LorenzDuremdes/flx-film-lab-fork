@@ -64,6 +64,11 @@ double pythonRound(double value, int digits); // round(float, digits)
 // The designs of designs.json, in file order.
 std::vector<std::pair<std::string, Json>> designs(std::string_view designsJson);
 
+// The design's paraxial focal length as its profile states it
+// (focalLengthMm): at the last soft-focus position, rounded to 8 decimals.
+// Cheap: no ray is traced.
+double focalLengthMm(const Json &design);
+
 // The .flxpsf file generate.py writes for one design (with its final
 // newline). threads <= 0 uses every core; the bytes do not depend on it.
 std::string generate(const Json &design, int threads = 0);
