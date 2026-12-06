@@ -1,5 +1,9 @@
 # Windows DNG fork changelog
 
+## Unreleased
+
+- **Lens tracer in C++.** The optical profile generator (`tools/optics/generate.py`) now also exists in C++ as `flxlens-trace` (`windows/engine/LensTracer.cpp`). It writes the same bytes as the Python generator for every traced lens, which `flxlens-trace --check` verifies in the Windows build, and it traces a lens in about a second instead of minutes. The app itself does not use it yet; later it lets FLX trace lenses from their prescriptions instead of shipping the traced data.
+
 ## 2.2.0.5 (2026-12-05)
 
 The lens simulation of 2.2.0.4 with a sharpness estimate for each lens.
