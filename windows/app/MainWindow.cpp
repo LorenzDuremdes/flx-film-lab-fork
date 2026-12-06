@@ -274,6 +274,7 @@ SettingsDialog *MainWindow::showSettings()
         connect(m_settings, &SettingsDialog::textSizeChanged, this, &MainWindow::rebuildPanels);
         connect(m_settings, &SettingsDialog::vocabularyChanged, this,
                 [this](Vocabulary v) { m_inspector->setVocabulary(v); });
+        connect(m_settings, &SettingsDialog::exportChanged, this, [this] { m_inspector->refresh(); });
         connect(m_settings, &SettingsDialog::filmsChanged, this, [this] {
             m_inspector->listFilms();
             m_motionInspector->listFilms();
@@ -338,6 +339,12 @@ MainWindow::MainWindow(Document &document, MotionDocument &motion, QWidget *pare
                        [this] { m_doc.copySettings(); });
     m_paste = menuAction(edit, QStringLiteral("&Paste Settings"), QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_V), this,
                         [this] { m_doc.pasteSettings(); });
+    m_resetAll = menuAction(edit, QStringLiteral("Reset &All Settings"), QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_R),
+                            this, [this] { m_doc.resetAll(); });
+    m_resetAll->setToolTip(QStringLiteral(
+        "Every setting of this picture back to how a new picture opens with the default film and paper (Settings, "
+        "Film & Paper): film, paper, every slider, lens, white balance, crop, masks and gradients. Undo brings them "
+        "back."));
     edit->addSeparator();
     m_crop = menuAction(edit, QStringLiteral("C&rop"), QKeySequence(Qt::CTRL | Qt::Key_R), this,
                         [this] { m_doc.setCropping(!m_doc.isCropping()); });
@@ -767,6 +774,7 @@ void MainWindow::refresh()
     // while one is under way.
     const bool ready = m_doc.hasImage() && !m_doc.isBusy();
     m_copy->setEnabled(!motion && ready);
+    m_resetAll->setEnabled(!motion && ready);
     m_paste->setEnabled(!motion && ready && !m_doc.copiedSource().isEmpty());
     m_paste->setToolTip(!m_doc.copiedSource().isEmpty()
                             ? QStringLiteral("Paste the settings copied from %1 (Ctrl+Shift+V). This image keeps its own "
@@ -955,12 +963,6 @@ void MainWindow::rebuildSizeMenu()
     m_size->insertSeparator(2);
     m_size->addItem(QStringLiteral("Set Long Edge…"), 2);
     m_size->setItemData(3, true, kActionRole);
-    m_size->insertSeparator(4);
-    m_size->addItem(QStringLiteral("Render in tiles"), 3);
-    m_size->setItemData(5, true, kActionRole);
-    m_size->setItemData(5, renderInTiles() ? Qt::Checked : Qt::Unchecked, Qt::CheckStateRole);
-    m_size->setItemData(5, QStringLiteral("Always export still images in tiles to reduce GPU memory use."),
-                        Qt::ToolTipRole);
     m_size->setCurrentIndex(size.fullSize ? 0 : 1);
     m_size->updateGeometry();
 }
@@ -968,11 +970,6 @@ void MainWindow::rebuildSizeMenu()
 void MainWindow::chooseSize(int choice)
 {
     ExportSize size = exportSize();
-    if (choice == 3) {
-        setRenderInTiles(!renderInTiles());
-        rebuildSizeMenu();
-        return;
-    }
     if (choice == 2) {
         // Set Long Edge…: the number asked for, as the Mac's sheet asks
         QDialog dialog(this);

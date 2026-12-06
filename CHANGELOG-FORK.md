@@ -1,5 +1,13 @@
 # Windows DNG fork changelog
 
+## Unreleased
+
+- **Reset all settings.** Edit > Reset All Settings (Ctrl+Shift+R), and a link under the last inspector section, put every setting of the picture on screen back to how a new picture opens with the default film and paper (Settings, Film & Paper; Kodak Portra 400 and its own paper when none is set): film, paper, every slider, lens, white balance, crop, masks and gradients. One step to undo.
+- **7:6 crop.** A new fixed proportion between 5:4 and 65:24, the 6×7 medium format.
+- **Crop proportions follow the picture.** A fixed proportion already stood the crop upright on an upright picture; the menu now names it as it stands, so on an upright picture 5:4 reads 4:5 and 7:6 reads 6:7. The long side of the crop lies along the long side of the picture unless the crop is stood up or laid down by hand.
+- **Render in tiles in the Output section.** The option moved from the export size menu to the inspector's Output section, as a square that is filled black when on. It is one setting for the app: kept from picture to picture and between launches, and no preset or pasted settings change it. It is also in Settings, Export.
+- **Default output colour space.** Settings has a new Export tab with **Output colour space**: Each picture's own (as before) or one colour space that every picture gets whenever settings come to it: opening with no settings of its own, a preset, pasted settings and Reset All, overriding the one the preset or copied picture brings. The Output section still changes it for the picture on screen. The exported-file comment settings moved to this tab.
+
 ## 2.2.0.5 (2026-12-05)
 
 The lens simulation of 2.2.0.4 with a sharpness estimate for each lens.

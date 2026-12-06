@@ -978,7 +978,10 @@ void Inspector::buildCrop()
     auto *aspect = new Choice({});
     for (CropAspect a : cropAspects())
         aspect->addItem(QString::fromStdString(cropAspectName(a)), int(a));
-    aspect->setHelp(QStringLiteral("The crop's proportions. Original keeps the frame's own; Free has none."));
+    aspect->setHelp(QStringLiteral(
+        "The crop's proportions. Original keeps the frame's own; Free has none. A fixed proportion follows the "
+        "picture's orientation: 5:4 on a landscape picture is 4:5 on an upright one, the long side of the crop "
+        "along the long side of the picture. The button beside it stands the crop up or lays it down."));
     connect(aspect, &Choice::chosen, this, [this](const QVariant &v) { m_doc.setCropAspect(CropAspect(v.toInt())); });
     auto *swap = button(QString(), QStringLiteral("Stand the crop up, or lay it down."), icons::Icon::SwapAspect);
     connect(swap, &QToolButton::clicked, this, [this] { m_doc.swapCropOrientation(); });
@@ -1056,6 +1059,12 @@ void Inspector::buildCrop()
         const bool image = m_doc.hasImage();
         crop->setChecked(m_doc.isCropping());
         level->setChecked(m_doc.isLevelling());
+        // each proportion named as the crop would stand on this picture
+        const std::optional<PointD> frame = m_doc.turnedFrame();
+        const bool upright = g.portrait.value_or(frame && frame->y > frame->x);
+        for (int i = 0; i < aspect->combo()->count(); ++i)
+            aspect->combo()->setItemText(
+                i, QString::fromStdString(cropAspectLabel(CropAspect(aspect->combo()->itemData(i).toInt()), upright)));
         aspect->setCurrent(int(g.aspect));
         swap->setEnabled(image && g.aspect != CropAspect::Free);
         custom->setVisible(g.aspect == CropAspect::Custom);
@@ -2080,7 +2089,33 @@ void Inspector::buildOutput()
                            QStringLiteral("Pulls colours the film reached that the output space cannot show back "
                                           "inside it, moving chroma rather than clipping channels.")));
 
-    m_refreshers.push_back([=, this] { space->setCurrent(QString::fromStdString(m_doc.recipe().outputColorSpace)); });
+    auto *tiles = new CheckRow(QStringLiteral("Render in tiles"));
+    tiles->setHelp(QStringLiteral(
+        "Export and Export Selected render a still in tiles: less GPU memory, so a large print exports where a "
+        "whole one would run out of it, and slower. The print is the same either way. Kept for every picture and "
+        "between launches; presets and pasted settings never change it. Also in Settings, Export."));
+    connect(tiles, &CheckRow::toggled, this, [this](bool on) {
+        setRenderInTiles(on);
+        refresh();
+    });
+    body->addWidget(tiles);
+
+    m_refreshers.push_back([=, this] {
+        space->setCurrent(QString::fromStdString(m_doc.recipe().outputColorSpace));
+        tiles->setChecked(renderInTiles());
+    });
+
+    // every setting at once, after the last section
+    auto *resetAll = new LinkButton(QStringLiteral("Reset all settings"));
+    resetAll->setToolTip(QStringLiteral(
+        "Every setting of this picture back to how a new picture opens with the default film and paper (Settings, "
+        "Film & Paper): film, paper, every slider, lens, white balance, crop, masks and gradients (Ctrl+Shift+R). "
+        "Undo brings them back."));
+    connect(resetAll, &QPushButton::clicked, this, [this] { m_doc.resetAll(); });
+    auto *content = static_cast<QVBoxLayout *>(m_content->layout());
+    content->addSpacing(theme::px(10));
+    content->addWidget(resetAll, 0, Qt::AlignLeft);
+    m_refreshers.push_back([=, this] { resetAll->setEnabled(m_doc.canCopySettings()); });
 }
 
 void Inspector::setVocabulary(Vocabulary vocabulary)

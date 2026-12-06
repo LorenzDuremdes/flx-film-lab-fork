@@ -70,6 +70,16 @@ Recipe carryingLook(const Recipe &from, double defaultGrade)
     return r;
 }
 
+// The output colour space Settings put on every picture settings come to
+// (defaultOutputColorSpace), where it is set and one this version has.
+void withDefaultOutputSpace(Recipe &r, PackLibrary &packs)
+{
+    const std::string space = defaultOutputColorSpace();
+    const auto &spaces = packs.outputColorSpaces();
+    if (!space.empty() && std::find(spaces.begin(), spaces.end(), space) != spaces.end())
+        r.outputColorSpace = space;
+}
+
 const ProfilePack *tryPack(PackLibrary &packs, const std::string &stock)
 {
     try {
@@ -327,6 +337,7 @@ Look Document::edits(const QString &path)
     fresh.recipe = !m_file.isEmpty() && newPictures() == NewPictures::CarryLook
                        ? carryingLook(m_edits.recipe, defaultGrade())
                        : startingRecipe(*m_packs, defaultFilmSetting(), defaultPaperSetting());
+    withDefaultOutputSpace(fresh.recipe, *m_packs);
     return fresh;
 }
 
@@ -588,6 +599,7 @@ void Document::put(const Look &look)
     pasted.recipe.gradients = m_edits.recipe.gradients;
     pasted.recipe.geometry = m_edits.recipe.geometry;
     pasted.recipe.shaped = m_edits.recipe.shaped;
+    withDefaultOutputSpace(pasted.recipe, *m_packs);
 
     m_applyingEdits = true;
     m_edits = pasted;
@@ -1311,6 +1323,31 @@ void Document::resetFilmCharacter()
     });
 }
 
+// A fresh start with the default film and paper (Settings, Film & Paper;
+// Portra 400 and its own paper where none is set), whatever New Pictures says.
+void Document::resetAll()
+{
+    if (!canCopySettings())
+        return;
+    if (m_isCropping)
+        endCropping(true);
+    m_history->named("Reset All", [&] {
+        edited();
+        Look fresh;
+        fresh.recipe = startingRecipe(*m_packs, defaultFilmSetting(), defaultPaperSetting());
+        withDefaultOutputSpace(fresh.recipe, *m_packs);
+        m_applyingEdits = true;
+        m_edits = fresh;
+        m_applyingEdits = false;
+        m_selected.clear();
+        scheduleRecord();
+        // the white balance is decoded in
+        syncSource();
+        scheduleRender();
+        emit changed();
+    });
+}
+
 // MARK: - The loupe
 
 void Document::setLoupeOn(bool on)
@@ -1690,6 +1727,7 @@ void Document::pasteSettingsToSelected()
         pasted.recipe.gradients = before.recipe.gradients;
         pasted.recipe.geometry = before.recipe.geometry;
         pasted.recipe.shaped = before.recipe.shaped;
+        withDefaultOutputSpace(pasted.recipe, *m_packs);
         if (pasted == before)
             continue;
         m_editsByImage[path] = pasted;
