@@ -1,4 +1,8 @@
 #include "PsfAtlas.h"
+#include "LensTracer.h"
+#include <QDateTime>
+#include <QFileInfo>
+#include <QHash>
 #include <QCryptographicHash>
 #include <QDir>
 #include <QFile>
@@ -11,7 +15,10 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <map>
+#include <mutex>
 #include <stdexcept>
+#include <thread>
 
 namespace {
 constexpr int maxFile = 12 * 1024 * 1024;
@@ -313,6 +320,143 @@ std::shared_ptr<const PsfSlice> sample(const Profile &p,double fno,double metres
     result->cornerEV=std::log2(corner);
     return result;
 }
+
+// Built-in lenses traced from their prescriptions (tools/optics/designs.json,
+// embedded) instead of shipped as atlases. Each is traced once by the C++
+// tracer (LensTracer, byte for byte as generate.py) and kept in the lens
+// cache next to the imported profiles; a new tracer version or prescription
+// gets a new file.
+constexpr const char *kTracerVersion = "flx-lens-trace-1";
+struct BuiltinDesign {
+    lenstrace::Json json;
+    QString hash;   // of the tracer version and the prescription: the cache file's name
+};
+const std::map<QString, BuiltinDesign> &builtinDesigns() {
+    static const std::map<QString, BuiltinDesign> designs = [] {
+        std::map<QString, BuiltinDesign> out;
+        QFile f(":/lens-designs/designs.json");
+        if (!f.open(QIODevice::ReadOnly)) return out;
+        const QByteArray text = f.readAll();
+        try {
+            for (auto &[key, design] : lenstrace::designs(std::string_view(text.constData(), size_t(text.size())))) {
+                const QByteArray identity = QByteArray(kTracerVersion) + '\n' + QByteArray::fromStdString(lenstrace::dump(design));
+                out[QString::fromStdString(key)] = {design, digest(identity).left(16)};
+            }
+        } catch (const std::exception &) { out.clear(); }
+        return out;
+    }();
+    return designs;
+}
+const BuiltinDesign *designFor(const QString &id) {
+    if (!id.startsWith("builtin:")) return nullptr;
+    const auto &designs = builtinDesigns();
+    const auto it = designs.find(id.mid(8));
+    return it == designs.end() ? nullptr : &it->second;
+}
+QString cacheDir() {
+    return QFileInfo(userDir()).dir().filePath("lens-cache");
+}
+QString tracedPath(const QString &id, const BuiltinDesign &design) {
+    return cacheDir() + "/" + id.mid(8) + "-" + design.hash + ".flxpsf";
+}
+std::mutex traceMutex;              // one trace at a time; it uses every core
+std::map<QString, QByteArray> tracedInMemory; // when the cache cannot be written
+bool isTracedLocked(const QString &id, const BuiltinDesign &design) {
+    return tracedInMemory.count(id) || QFileInfo::exists(tracedPath(id, design));
+}
+// The traced atlas of a built-in design: from the cache, or traced now.
+QByteArray tracedBytes(const QString &id, const BuiltinDesign &design) {
+    std::lock_guard lock(traceMutex);
+    if (const auto it = tracedInMemory.find(id); it != tracedInMemory.end()) return it->second;
+    const QString path = tracedPath(id, design);
+    if (QFileInfo::exists(path)) {
+        try {
+            QByteArray bytes = readFile(path);
+            parse(bytes, id); // a damaged cache file is traced again
+            return bytes;
+        } catch (const std::exception &) { QFile::remove(path); }
+    }
+    std::string traced;
+    try { traced = lenstrace::generate(design.json); }
+    catch (const std::exception &error) { throw std::runtime_error(std::string("Cannot trace the lens: ") + error.what()); }
+    QByteArray bytes = QByteArray::fromStdString(traced);
+    QSaveFile out(path);
+    if (QDir().mkpath(cacheDir()) && out.open(QIODevice::WriteOnly) && out.write(bytes) == bytes.size() && out.commit()) {
+        // Earlier traces of this lens (an older tracer or prescription).
+        const QString stem = id.mid(8);
+        for (const QString &old : QDir(cacheDir()).entryList({stem + "-*.flxpsf"}, QDir::Files))
+            if (cacheDir() + "/" + old != path && old.size() == stem.size() + 24) QFile::remove(cacheDir() + "/" + old);
+    } else {
+        tracedInMemory[id] = bytes;
+    }
+    return bytes;
+}
+QByteArray bytesFor(const QString &id) {
+    if (const BuiltinDesign *design = designFor(id)) return tracedBytes(id, *design);
+    const QString path = pathFor(id);
+    require(!path.isEmpty(), "Unknown lens profile.");
+    auto bytes = readFile(path);
+    require(id.startsWith("builtin:") || digest(bytes) == id, "Lens profile checksum mismatch.");
+    return bytes;
+}
+// The menu's entry for a built-in design not traced yet, from its
+// prescription alone: everything but the character, which the trace finds.
+PsfInfo designInfo(const QString &id, const BuiltinDesign &design) {
+    const auto &d = design.json;
+    auto text = [&](const char *key) { const auto *v = d.find(key); return v ? QString::fromStdString(v->text).trimmed() : QString(); };
+    PsfInfo info;
+    info.id = id;
+    info.name = text("name");
+    info.category = text("category");
+    info.attribution = text("attribution");
+    info.source = text("source");
+    info.license = QStringLiteral("GPL-3.0-only (FLX-generated atlas)");
+    info.assumptions = text("assumptions");
+    info.description = text("description");
+    std::vector<double> apertures, focus{1.5, 4};
+    for (const auto &v : d.at("apertures").items) apertures.push_back(v.toDouble());
+    if (const auto *f = d.find("focusM")) { focus.clear(); for (const auto &v : f->items) focus.push_back(v.toDouble()); }
+    require(!apertures.empty() && !focus.empty(), "Invalid lens design.");
+    info.apertureMin = apertures.front(); info.apertureMax = apertures.back();
+    info.focusMin = focus.front(); info.focusMax = focus.back();
+    info.diagonalMm = 2 * lenstrace::focalLengthMm(d) * std::tan(d.at("fieldDegrees").toDouble() * 0.0174532925199433);
+    info.softFocusRing = d.has("softFocus");
+    return info;
+}
+// Parsed menu entries, so the menu reads each profile once per session and
+// not its rays at every rebuild. Keyed by file, its size and time.
+std::mutex infoMutex;
+struct CachedInfo { qint64 size = 0; QDateTime modified; PsfInfo info; };
+QHash<QString, CachedInfo> infoCache;
+PsfInfo infoFor(const QString &id) {
+    const BuiltinDesign *design = designFor(id);
+    QString path;
+    if (design) {
+        std::lock_guard lock(traceMutex);
+        if (const auto it = tracedInMemory.find(id); it != tracedInMemory.end()) return parse(it->second, id).info;
+        path = tracedPath(id, *design);
+        if (!QFileInfo::exists(path)) return designInfo(id, *design);
+    } else {
+        path = pathFor(id);
+        require(!path.isEmpty(), "Unknown lens profile.");
+    }
+    const QFileInfo file(path);
+    {
+        std::lock_guard lock(infoMutex);
+        const auto it = infoCache.constFind(path);
+        if (it != infoCache.constEnd() && it->size == file.size() && it->modified == file.lastModified()) {
+            PsfInfo info = it->info;
+            info.id = id;
+            return info;
+        }
+    }
+    const QByteArray bytes = design ? tracedBytes(id, *design) : bytesFor(id);
+    PsfInfo info = parse(bytes, id).info;
+    std::lock_guard lock(infoMutex);
+    infoCache.insert(path, {file.size(), file.lastModified(), info});
+    return info;
+}
+
 }
 
 void psf::setUserDirectory(const QString &path) {
@@ -331,20 +475,26 @@ bool psf::isLegacy(const QString &id) {
 }
 
 std::vector<PsfInfo> psf::catalog(const QString &currentLegacy) {
-    std::vector<PsfInfo> result;
-    for (QString dir : {QString(":/lens-profiles"),userDir()}) {
-        for (const QString &file : QDir(dir).entryList({"*.flxpsf"},QDir::Files,QDir::Name)) {
-            const QString stem=file.chopped(7);
-            const QString id=dir.startsWith(':')?"builtin:"+stem:stem;
-            try {
-                auto bytes=readFile(pathFor(id));
-                if (!id.startsWith("builtin:") && digest(bytes)!=id) continue;
-                result.push_back(parse(bytes,id).info);
-            } catch (const std::exception &) { continue; }
-        }
+    // The built-in lenses, shipped atlases and traced designs together,
+    // in file-name order (oldest to newest), then the imported profiles.
+    QStringList builtin;
+    for (const QString &file : QDir(":/lens-profiles").entryList({"*.flxpsf"},QDir::Files)) builtin << "builtin:"+file.chopped(7);
+    for (const auto &entry : builtinDesigns())
+        if (!isLegacy("builtin:"+entry.first)) builtin << "builtin:"+entry.first;
+    std::sort(builtin.begin(), builtin.end());
+    builtin.removeDuplicates();
+    QStringList ids = builtin;
+    for (const QString &file : QDir(userDir()).entryList({"*.flxpsf"},QDir::Files,QDir::Name)) {
+        const QString stem = file.chopped(7);
+        static const QRegularExpression installed("^[0-9a-f]{64}$");
+        if (installed.match(stem).hasMatch()) ids << stem;
     }
-    if (isLegacy(currentLegacy))
-        result.push_back(parse(readFile(pathFor(currentLegacy)), currentLegacy).info);
+    if (isLegacy(currentLegacy)) ids << currentLegacy;
+    std::vector<PsfInfo> result;
+    for (const QString &id : ids) {
+        try { result.push_back(infoFor(id)); }
+        catch (const std::exception &) { continue; }
+    }
     return result;
 }
 QString psf::importFile(const QString &path) {
@@ -355,6 +505,38 @@ QString psf::importFile(const QString &path) {
     QSaveFile out(pathFor(id));
     require(out.open(QIODevice::WriteOnly) && out.write(bytes)==bytes.size() && out.commit(),"Cannot save lens profile.");
     return id;
+}
+bool psf::isReady(const QString &id) {
+    const BuiltinDesign *design = designFor(id);
+    if (!design) return true;
+    // While a trace runs, its file appears only once it is complete.
+    std::unique_lock lock(traceMutex, std::try_to_lock);
+    if (!lock.owns_lock()) return QFileInfo::exists(tracedPath(id, *design));
+    return isTracedLocked(id, *design);
+}
+int psf::prepareBuiltins(std::function<void(int done, int total, const QString &name)> progress) {
+    // The menu's lenses first, then those only earlier edits use.
+    std::vector<std::pair<QString, QString>> missing; // id, name
+    for (int legacyPass = 0; legacyPass < 2; ++legacyPass)
+        for (const auto &[stem, design] : builtinDesigns()) {
+            const QString id = "builtin:" + stem;
+            if (isLegacy(id) != bool(legacyPass) || psf::isReady(id)) continue;
+            const auto *name = design.json.find("name");
+            missing.emplace_back(id, name ? QString::fromStdString(name->text) : stem);
+        }
+    if (missing.empty()) return 0;
+    std::thread([missing, progress] {
+        const int total = int(missing.size());
+        for (int i = 0; i < total; ++i) {
+            if (progress) progress(i, total, missing[size_t(i)].second);
+            // Trace, then read its menu entry once, so the menu needs no parse.
+            const QString &id = missing[size_t(i)].first;
+            try { (void)tracedBytes(id, *designFor(id)); (void)infoFor(id); }
+            catch (const std::exception &) {}
+        }
+        if (progress) progress(total, total, QString());
+    }).detach();
+    return int(missing.size());
 }
 std::shared_ptr<const PsfSlice> psf::slice(const QString &id,double aperture,double focusM,double softFocus) {
     struct Cache {
@@ -367,9 +549,7 @@ std::shared_ptr<const PsfSlice> psf::slice(const QString &id,double aperture,dou
     if (id.isEmpty()) return {};
     if (last.id!=id) {
         try {
-            auto bytes=readFile(pathFor(id));
-            if (!id.startsWith("builtin:") && digest(bytes)!=id) return {};
-            auto p=parse(bytes,id);
+            auto p=parse(bytesFor(id),id);
             last={id,std::move(p),0,0,-1,{}};
         } catch (const std::runtime_error &) { return {}; }
     }

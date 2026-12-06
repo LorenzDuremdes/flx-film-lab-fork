@@ -139,44 +139,6 @@ private:
     Switch *m_switch;
 };
 
-// A box that shows a filled black square when chosen, in place of a tick.
-class SquareCheck : public QAbstractButton
-{
-    Q_OBJECT
-public:
-    explicit SquareCheck(QWidget *parent = nullptr);
-    QSize sizeHint() const override;
-
-protected:
-    void paintEvent(QPaintEvent *) override;
-
-private:
-    double m_scale;     // the panels' text size when it was made (Theme)
-};
-
-// A title and a SquareCheck at the right, as a ToggleRow; a click on the
-// title chooses it too.
-class CheckRow : public QWidget
-{
-    Q_OBJECT
-public:
-    explicit CheckRow(const QString &title, QWidget *parent = nullptr);
-    void setChecked(bool on);       // no signal
-    bool isChecked() const;
-    void setHelp(const QString &help);
-    SquareCheck *box() const { return m_box; }
-
-signals:
-    void toggled(bool on);
-
-protected:
-    void mouseReleaseEvent(QMouseEvent *e) override;
-
-private:
-    QLabel *m_title;
-    SquareCheck *m_box;
-};
-
 // A collapsible inspector section: its title in capitals, an optional
 // subtitle, the controls, and a hairline under them (Section).
 class Section : public QWidget

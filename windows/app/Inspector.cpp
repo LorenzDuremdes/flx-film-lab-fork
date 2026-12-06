@@ -1,7 +1,11 @@
 #include "Inspector.h"
 #include "PsfAtlas.h"
+#include <QApplication>
 #include <QFileDialog>
+#include <QPointer>
+#include <QProgressBar>
 #include <QHash>
+#include <QLocale>
 #include <QMessageBox>
 #include "Icons.h"
 
@@ -410,16 +414,83 @@ void Inspector::buildLens()
     });
     body->addWidget(picker);
     body->addWidget(info);
-    // The lens's sharpness in focus, from its traced spot (lensNote).
-    auto *sharpness = new QLabel;
-    sharpness->setFont(theme::panelMono(10));
-    sharpness->setWordWrap(true);
+    // The traced lenses come as prescriptions and are traced on this
+    // computer, once after an install or update, on a worker thread. Until
+    // a lens is traced its menu entry has no character data and choosing it
+    // waits for the trace.
+    auto *tracing = new QLabel;
+    tracing->setFont(theme::panelMono(10));
+    tracing->setWordWrap(true);
+    tracing->setVisible(false);
+    auto *tracingBar = new QProgressBar;
+    tracingBar->setTextVisible(false);
+    tracingBar->setFixedHeight(theme::px(4));
+    tracingBar->setVisible(false);
+    body->addWidget(tracing);
+    body->addWidget(tracingBar);
+    QPointer<Inspector> self(this);
+    psf::prepareBuiltins([self, tracing, tracingBar, populate](int done, int total, const QString &name) {
+        QMetaObject::invokeMethod(qApp, [self, tracing, tracingBar, populate, done, total, name] {
+            if (!self) return;
+            // a finished lens gets its full menu entry
+            if (done > 0) {
+                populate();
+                self->refresh();
+            }
+            tracing->setVisible(done < total);
+            tracingBar->setVisible(done < total);
+            if (done >= total) return;
+            tracing->setText(QStringLiteral("Tracing the built-in lenses from their prescriptions, once after an install "
+                                            "or update: %1 of %2, %3").arg(done + 1).arg(total).arg(name));
+            tracingBar->setRange(0, total);
+            tracingBar->setValue(done);
+        }, Qt::QueuedConnection);
+    });
+    // The lens's sharpness in focus, from its traced spot (lensNote): one
+    // line to read at a glance, its verdict and MTF50 in line pairs per
+    // picture height, and under it, smaller, how it was found and what the
+    // photograph's sensor makes of it.
+    auto *sharpness = new QWidget;
+    auto *sharpnessLayout = new QVBoxLayout(sharpness);
+    sharpnessLayout->setContentsMargins(0, theme::px(2), 0, theme::px(2));
+    sharpnessLayout->setSpacing(theme::px(1));
+    auto *sharpnessTop = new QHBoxLayout;
+    sharpnessTop->setContentsMargins(0, 0, 0, 0);
+    sharpnessTop->setSpacing(theme::px(4));
+    auto *sharpnessVerdict = new QLabel;
+    sharpnessVerdict->setFont(theme::panelLabel());
+    auto *sharpnessValue = new QLabel;
+    sharpnessValue->setFont(theme::panelMono(11));
+    sharpnessTop->addWidget(sharpnessVerdict);
+    sharpnessTop->addStretch(1);
+    sharpnessTop->addWidget(sharpnessValue);
+    sharpnessLayout->addLayout(sharpnessTop);
+    auto *sharpnessDetail = new QLabel;
+    sharpnessDetail->setFont(theme::panelSmall());
+    sharpnessDetail->setWordWrap(true);
+    sharpnessDetail->setTextFormat(Qt::PlainText);
+    sharpnessDetail->setStyleSheet(QStringLiteral("color: %1;").arg(theme::secondary().name()));
+    sharpnessLayout->addWidget(sharpnessDetail);
+    sharpness->setToolTip(QStringLiteral(
+        "How sharp the lens draws what is in focus, at the centre of the frame, at the current aperture and "
+        "soft-focus position, from the traced in-focus spot.\n\n"
+        "MTF50 is the finest pattern of lines the lens still renders at half its contrast. lp/ph is line pairs per "
+        "picture height: how many such line pairs fit along the short side of the picture, so it compares lenses "
+        "across formats. lp/mm is the same on the film itself. Higher values are sharper.\n\n"
+        "Below 500 lp/ph: soft. 500 to 1,000: moderately sharp. 1,000 to 1,500: sharp. Above 1,500: very sharp.\n\n"
+        "With this photo's sensor: the lens and the photograph's own pixels together. A sensor records at most half "
+        "its pixel height in lp/ph. Film grain, Bayer demosaicing and an anti-aliasing filter are not counted."));
     body->addWidget(sharpness);
-    m_refreshers.push_back([this, sharpness, selected] {
+    m_refreshers.push_back([this, sharpness, sharpnessVerdict, sharpnessValue, sharpnessDetail, selected] {
         const auto *p = selected();
-        const QString text = p ? lensNote(nullptr, *p) : QString();
-        sharpness->setText(text);
-        sharpness->setVisible(!text.isEmpty());
+        // lensNote(nullptr) gives the verdict, the value and the detail, separated by tabs
+        const QStringList parts = (p ? lensNote(nullptr, *p) : QString()).split(QLatin1Char('\t'));
+        sharpness->setVisible(parts.size() == 3);
+        if (parts.size() != 3) return;
+        sharpnessVerdict->setText(parts[0]);
+        sharpnessValue->setText(parts[1]);
+        sharpnessDetail->setText(parts[2]);
+        sharpnessDetail->setVisible(!parts[2].isEmpty());
     });
     // A control only this lens has, such as the Varisoft's soft-focus ring,
     // sits right under its description, marked with the accent, so it is
@@ -662,7 +733,8 @@ void Inspector::buildLens()
             if (profile && member == &LensSimulation::vignetting) row->setEnabled(l.wholeImage);
             if (profile && member == &LensSimulation::vignetting) {
                 // Name the lens's own prediction so 100% has a concrete meaning.
-                const auto slice = psf::slice(QString::fromStdString(l.profileId), l.apertureF, l.focusMetres, l.softFocus / 100);
+                const QString id = QString::fromStdString(l.profileId);
+                const auto slice = psf::isReady(id) ? psf::slice(id, l.apertureF, l.focusMetres, l.softFocus / 100) : nullptr;
                 QString help = QString::fromUtf8(baseHelp);
                 if (slice) help += QStringLiteral(" At f/%1 this profile predicts %2 EV in the corners.")
                                        .arg(l.apertureF, 0, 'g', 3).arg(slice->cornerEV, 0, 'f', 2);
@@ -750,6 +822,9 @@ QString Inspector::lensNote(double LensSimulation::*member, const PsfInfo &profi
         l.photoFocal35 = resolved->lens.photoFocal35;
         l.photoShortEdgePx = resolved->lens.photoShortEdgePx;
     }
+    // A lens still being traced has no values yet; the GUI does not wait for it.
+    if (!psf::isReady(QString::fromStdString(l.profileId)))
+        return member ? QString() : QStringLiteral("Tracing this lens from its prescription; its values follow.");
     const auto slice = psf::slice(QString::fromStdString(l.profileId), l.apertureF, l.focusMetres, l.softFocus / 100);
     if (!slice || slice->data.empty()) return {};
     const LensCharacter &c = slice->character;
@@ -825,25 +900,25 @@ QString Inspector::lensNote(double LensSimulation::*member, const PsfInfo &profi
         // the first frequency where contrast drops below half, in steps of 1%
         double nu = 0.5, last = 1;
         while (nu < 2000 && (last = mtf(nu)) > 0.5) nu *= 1.01;
-        if (nu >= 2000)
-            return QStringLiteral("Sharpness in focus (centre, f/%1): MTF50 beyond 2000 lp/mm.").arg(num(l.apertureF, 3));
         const double shortSide = std::min(frameLong, frameShort) * formatDiagonal / std::hypot(frameLong, frameShort);
-        // rough bands in line pairs per picture height (README, Sharpness of the lens in focus)
-        const double perHeight = nu * shortSide;
-        const QString verdict = perHeight < 500 ? QStringLiteral("soft") : perHeight < 1000 ? QStringLiteral("moderately sharp")
-                              : perHeight < 1500 ? QStringLiteral("sharp") : QStringLiteral("very sharp");
-        QString text = QStringLiteral("Sharpness in focus (centre, f/%1%2): %3. MTF50 at %4 lp/mm, %5 line pairs per "
-                                      "picture height.")
-                           .arg(num(l.apertureF, 3))
-                           .arg(diffraction ? QStringLiteral(", with diffraction") : QString())
-                           .arg(verdict).arg(num(nu, 3)).arg(num(perHeight, 3));
-        // how far to trust the number
-        if (profile.category == QStringLiteral("patent-simulation"))
-            text += QStringLiteral(" An estimate from the patent design: production lenses are usually softer.");
-        else if (profile.category == QStringLiteral("artistic"))
-            text += QStringLiteral(" A look model: not a real lens's value.");
-        else
-            text += QStringLiteral(" An idealized model, not a measured value.");
+        auto lpph = [](double v) { return QLocale(QLocale::English).toString(qRound(v)); };
+        QStringList detail;
+        const QString where = QStringLiteral("at the centre, f/%1%2")
+                                  .arg(num(l.apertureF, 3))
+                                  .arg(diffraction ? QStringLiteral(", with diffraction") : QString());
+        QString verdict, value;
+        if (nu >= 2000) {
+            verdict = QStringLiteral("very sharp");
+            value = QStringLiteral("> %1 lp/ph").arg(lpph(2000 * shortSide));
+            detail << QStringLiteral("MTF50 %1: beyond 2000 lp/mm on this format.").arg(where);
+        } else {
+            // rough bands in line pairs per picture height (README, Sharpness of the lens in focus)
+            const double perHeight = nu * shortSide;
+            verdict = perHeight < 500 ? QStringLiteral("soft") : perHeight < 1000 ? QStringLiteral("moderately sharp")
+                    : perHeight < 1500 ? QStringLiteral("sharp") : QStringLiteral("very sharp");
+            value = QStringLiteral("%1 lp/ph").arg(lpph(perHeight));
+            detail << QStringLiteral("MTF50 %1: %2 lp/mm on this format.").arg(where).arg(num(nu, 3));
+        }
         // The photo's sensor: its pixels, each the width of its pitch, pass contrast as sinc(pi nu p) and
         // record nothing finer than the Nyquist limit of half a line pair per pixel. Bayer demosaicing and
         // any anti-aliasing filter soften it further; not counted.
@@ -857,12 +932,24 @@ QString Inspector::lensNote(double LensSimulation::*member, const PsfInfo &profi
             double both = 0.5;
             while (both * shortSide < nyquist && both < 2000 && mtf(both) * sensor(both) > 0.5) both *= 1.01;
             const double withSensor = std::min(both * shortSide, nyquist);
-            text += QStringLiteral(" With this photo's sensor (%1 px high, at most %2 line pairs per picture height): "
-                                   "MTF50 at %3 line pairs per picture height.")
-                        .arg(int(l.photoShortEdgePx)).arg(num(nyquist, 4)).arg(num(withSensor, 3));
+            detail << QStringLiteral("With this photo's sensor: %1 lp/ph (its limit: %2, at %3 px high).")
+                          .arg(lpph(withSensor)).arg(lpph(nyquist)).arg(lpph(l.photoShortEdgePx));
         }
-        if (!l.wholeImage) text += QStringLiteral(" Applies to the sharp area with Apply lens to Entire image.");
-        return text;
+        // how far to trust the number
+        if (profile.category == QStringLiteral("patent-simulation"))
+            detail << QStringLiteral("An estimate from the patent design: production lenses are usually softer.");
+        else if (profile.category == QStringLiteral("artistic"))
+            detail << QStringLiteral("A look model: not a real lens's value.");
+        else
+            detail << QStringLiteral("An idealized model, not a measured value.");
+        // Bokeh only leaves the sharp area as the camera recorded it: the lens's
+        // value is what Entire image would give it.
+        if (!l.wholeImage) {
+            detail.prepend(QStringLiteral("Bokeh only leaves the sharp area as photographed. With Apply lens to "
+                                          "Entire image this lens would draw it %1: %2.").arg(verdict, value));
+            return QStringLiteral("Sharpness: as photographed\t\t%1").arg(detail.join(QLatin1Char('\n')));
+        }
+        return QStringLiteral("Sharpness: %1\t%2\t%3").arg(verdict, value, detail.join(QLatin1Char('\n')));
     }
     const double gain = l.characterGain(member);
     if (member == &LensSimulation::bokehGain) {
@@ -2089,12 +2176,12 @@ void Inspector::buildOutput()
                            QStringLiteral("Pulls colours the film reached that the output space cannot show back "
                                           "inside it, moving chroma rather than clipping channels.")));
 
-    auto *tiles = new CheckRow(QStringLiteral("Render in tiles"));
+    auto *tiles = new ToggleRow(QStringLiteral("Render in tiles"));
     tiles->setHelp(QStringLiteral(
         "Export and Export Selected render a still in tiles: less GPU memory, so a large print exports where a "
         "whole one would run out of it, and slower. The print is the same either way. Kept for every picture and "
         "between launches; presets and pasted settings never change it. Also in Settings, Export."));
-    connect(tiles, &CheckRow::toggled, this, [this](bool on) {
+    connect(tiles, &ToggleRow::toggled, this, [this](bool on) {
         setRenderInTiles(on);
         refresh();
     });
