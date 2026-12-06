@@ -1253,10 +1253,19 @@ fitted preview cannot.
 
 On Windows the loupe is round, as a loupe on a light table is, and magnifies
 the negative by a loupe's fixed steps: 2x, 3x, 4x, 5x, 6x, 8x, 10x, 12x, 15x,
-22x, 30x and 50x, and 100% (pixel for pixel). Scroll over the loupe to step
-(up for more, 4x to 5x to 6x to 8x), or choose a step from the arrow beside the
-Loupe button or from Edit > Loupe Magnification. The step is kept between
-launches. Choosing one opens the loupe.
+22x, 30x and 50x. With Photographic control names 100% (pixel for pixel) is a
+step too, and takes the place of a magnification within a fifth of it, so the
+steps never read 100% then 104%; with Darkroom names there are only the
+magnifications. Scroll over the loupe to step (up for more, 4x to 5x to 6x to
+8x), or choose a step from the arrow beside the Loupe button or from Edit >
+Loupe Magnification. The step is kept between launches. Choosing one opens the
+loupe.
+
+Steps at or under the fitted print's own magnification are left out: a loupe
+that shows the print smaller than the window already does magnifies nothing.
+On a 1080p screen a 120 frame fitted into the window is already about 4x, so
+there the steps start at 5x. Past the print's edges the loupe shows the
+surround the print lies on.
 
 **What 8x means.** 8x shows 1 mm of the negative as 8 mm of the screen. The
 negative is the film format the print is made from (35 mm: 36 × 24 mm; 120:
@@ -1275,8 +1284,8 @@ The zoom as a percentage is what the loupe's label shows with
 it shows the magnification, "8x". The menu lists each step with the other
 name beside it, and above them the fitted print's own magnification: on a
 large screen a 35 mm frame fitted into the window is already about 10x to
-15x, so a 4x loupe can show the print smaller than the window does, as a
-4x loupe over a 35 mm negative covers most of the frame.
+15x, which is why the lower steps are not offered there: a real 4x loupe over
+a 35 mm negative covers most of the frame.
 
 **More pixels give a lower % at the same magnification, a larger format a
 higher one.** A loupe magnifies film, not pixels. On the same 36 mm frame a
@@ -1311,7 +1320,7 @@ is printed. A part also takes in the reach of every blur around it, so with a
 lens's wide bokeh or wide glows a part can need more GPU memory than there is;
 the loupe then halves the largest part it prints for that picture and enlarges
 the preview past it, instead of failing. A part that took more than 40 ms is
-printed again only once a drag pauses (0.12 s): while dragging, the preview's
+printed again only once a drag pauses (0.4 s) or ends: while dragging, the preview's
 print moves with the loupe and the last part stays where it lies on the
 print.
 

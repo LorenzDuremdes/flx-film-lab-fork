@@ -18,6 +18,7 @@
 #include "Widgets.h"
 
 #include <QAbstractItemView>
+#include <cmath>
 #include <QAction>
 #include <QApplication>
 #include <QWindow>
@@ -1268,12 +1269,15 @@ void MainWindow::listLoupeMagnifications()
             m_loupeMenu->addSeparator();
         }
     }
-    const double current = m_doc.loupeMagnification();
-    for (double m : loupe::steps(scale)) {
+    const double least = m_canvas->fittedZoom();
+    const double current = loupe::effective(scale, m_doc.loupeMagnification(), v, least);
+    for (double m : loupe::steps(scale, v, least)) {
         QString text = loupe::label(scale, m, v);
         if (scale.valid())
             text += QStringLiteral("  (%1)").arg(loupe::otherLabel(scale, m, v));
         if (m <= 0)
+            text += QStringLiteral("  pixel for pixel");
+        else if (scale.valid() && std::abs(scale.zoom(m) - 1) < 0.005)
             text += QStringLiteral("  pixel for pixel");
         QAction *a = m_loupeMenu->addAction(text);
         a->setCheckable(true);

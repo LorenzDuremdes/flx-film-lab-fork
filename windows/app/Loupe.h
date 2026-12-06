@@ -49,11 +49,17 @@ struct Scale {
     double magnificationOf(double zoom) const;
 };
 
-// The steps in the order of their zoom, those past 800% left out; the 100%
-// step among them where it falls.
-std::vector<double> steps(const Scale &scale);
+// The steps in the order of their zoom on this picture and screen. Left out:
+// those at or under `leastZoom` (the fitted print's own zoom: a loupe that
+// shows the print smaller than the window does magnifies nothing) and those
+// past 800%. With Darkroom names only a loupe's magnifications; with
+// Photographic ones the 100% step too, in place of a magnification within a
+// fifth of it, so that 100% is not followed by 104%.
+std::vector<double> steps(const Scale &scale, Vocabulary v, double leastZoom = 0);
 // The step after (up) or before `current`, or `current` at either end.
-double next(const Scale &scale, double current, bool up);
+double next(const Scale &scale, double current, bool up, Vocabulary v, double leastZoom = 0);
+// `current` where it is among the steps, else the step nearest it in zoom.
+double effective(const Scale &scale, double current, Vocabulary v, double leastZoom = 0);
 
 // "8x" with Darkroom names, "22%" with Photographic ones.
 QString label(const Scale &scale, double magnification, Vocabulary v);

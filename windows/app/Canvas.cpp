@@ -370,6 +370,7 @@ void Canvas::mousePressEvent(QMouseEvent *e)
     // so it moves with the pointer instead of jumping to centre on it
     if (m_doc.loupeOn() && !m_doc.isCropping() && e->button() == Qt::LeftButton && overLoupe(e->position())) {
         m_loupeGrab = e->position() - loupeRect().center();
+        m_doc.setLoupeDragging(true);
         setCursor(Qt::ClosedHandCursor);
         return;
     }
@@ -531,6 +532,7 @@ void Canvas::mouseReleaseEvent(QMouseEvent *e)
     }
     if (m_loupeGrab) {
         m_loupeGrab.reset();
+        m_doc.setLoupeDragging(false);
         setCursor(Qt::OpenHandCursor);
         return;
     }
@@ -963,7 +965,7 @@ void Canvas::wheelEvent(QWheelEvent *e)
     while (std::abs(m_loupeWheel) >= 120) {
         const bool up = m_loupeWheel > 0;
         m_loupeWheel -= up ? 120 : -120;
-        m_doc.setLoupeMagnification(loupe::next(scale, m_doc.loupeMagnification(), up));
+        m_doc.setLoupeMagnification(loupe::next(scale, m_doc.loupeMagnification(), up, loupe::vocabulary(), fittedZoom()));
     }
     e->accept();
 }
@@ -1015,7 +1017,8 @@ void Canvas::paintLoupe(QPainter &p)
     const QRectF square = loupeRect();
     const QPointF centre = square.center();
     const loupe::Scale scale{m_doc.filmMmPerPixel(), loupe::screenPixelsPerMm(this)};
-    const double magnification = m_doc.loupeMagnification();
+    const Vocabulary vocabulary = loupe::vocabulary();
+    const double magnification = loupe::effective(scale, m_doc.loupeMagnification(), vocabulary, fittedZoom());
     // screen pixels per pixel of the full-size print
     const double zoom = scale.valid() ? scale.zoom(magnification) : 1;
     // the full-size print's pixels under the loupe, printed where few enough
@@ -1032,7 +1035,8 @@ void Canvas::paintLoupe(QPainter &p)
     }
     QPainterPath clip;
     clip.addEllipse(square);
-    p.fillPath(clip, QColor(0, 0, 0, 153));
+    // beyond the print's edges, the surround it lies on
+    p.fillPath(clip, displaycolour::toScreen(surroundColour(m_surround)));
     p.setClipPath(clip);
     // the preview's print, under it all: at once, and wherever no part is printed
     const QImage &shown = m_doc.shownImage();
@@ -1069,7 +1073,7 @@ void Canvas::paintLoupe(QPainter &p)
     p.drawEllipse(square.adjusted(0.75, 0.75, -0.75, -0.75));
     // its magnification: "8x" with Darkroom names, the zoom in % with Photographic ones
     p.setFont(theme::mono(10));
-    const QString badge = loupe::label(scale, magnification, loupe::vocabulary());
+    const QString badge = loupe::label(scale, magnification, vocabulary);
     const QSizeF text = QFontMetricsF(p.font()).size(0, badge) + QSizeF(12, 4);
     const QRectF pill(centre.x() - text.width() / 2, square.bottom() - text.height() - 12, text.width(), text.height());
     p.setPen(Qt::NoPen);

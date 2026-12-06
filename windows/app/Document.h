@@ -242,6 +242,10 @@ public:
     // the largest side of a part the loupe prints at full size: 1024 at
     // first, halved for the picture each time a part does not fit the GPU
     int loupeMostPrinted() const { return m_loupeMostPrinted; }
+    // While the loupe is dragged a slow part (over 40 ms: a lens, wide
+    // glows) waits until the drag pauses for 0.4 s or ends; the preview's
+    // print moves with the loupe meanwhile.
+    void setLoupeDragging(bool dragging);
     // the loupe's magnification of the negative, 0 for 100% (Loupe.h); kept
     // between launches
     double loupeMagnification() const { return m_loupeMagnification; }
@@ -410,6 +414,7 @@ private:
     int m_loupeMostPrinted = 1024;
     double m_loupeMilliseconds = 0;             // the last part's print
     QTimer m_loupeIdle;                         // a slow part waits for the drag to pause
+    bool m_loupeDragging = false;
     double m_loupeMagnification = 8;
     int m_heldLongEdge = 0, m_heldShortEdge = 0;    // the frame held at full size for the loupe, 0 none
     std::optional<DecodeKey> m_fullFrameKey;    // what the picture held at full size, or on its way, decodes with

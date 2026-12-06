@@ -163,7 +163,7 @@ Document::Document(const AppData &data, ImageLibrary &library, QObject *parent)
     connect(&m_recordTimer, &QTimer::timeout, this, [this] { recordCurrent(); });
     // the print kept for the sidebar once the frames have stopped coming
     m_loupeIdle.setSingleShot(true);
-    m_loupeIdle.setInterval(120);
+    m_loupeIdle.setInterval(400);
     connect(&m_loupeIdle, &QTimer::timeout, this, [this] { requestLoupe(); });
     m_printTimer.setSingleShot(true);
     m_printTimer.setInterval(1500);
@@ -1376,10 +1376,19 @@ void Document::moveLoupe(QPointF centre)
     // a part printed in a few ms follows the drag; a slower one (a lens, a
     // large part) is printed once the drag pauses, the preview's print under
     // the loupe meanwhile, so the GPU is not kept busy with places passed
-    if (m_loupeMilliseconds < 40)
+    if (m_loupeMilliseconds < 40 || !m_loupeDragging)
         requestLoupe();
     else
         m_loupeIdle.start();
+}
+
+void Document::setLoupeDragging(bool dragging)
+{
+    m_loupeDragging = dragging;
+    if (!dragging) {
+        m_loupeIdle.stop();
+        requestLoupe();
+    }
 }
 
 void Document::setLoupeSize(QSize pixels)

@@ -60,35 +60,51 @@ double Scale::magnificationOf(double z) const
     return valid() ? z / (mmPerPixel * screenPixelsPerMm) : 0;
 }
 
-std::vector<double> steps(const Scale &scale)
+std::vector<double> steps(const Scale &scale, Vocabulary v, double leastZoom)
 {
     std::vector<double> out;
-    for (double m : magnifications())
-        if (!scale.valid() || scale.zoom(m) <= kMostZoom)
-            out.push_back(m);
-    if (scale.valid())
-        std::stable_sort(out.begin(), out.end(),
-                         [&](double a, double b) { return scale.zoom(a) < scale.zoom(b); });
+    if (!scale.valid())
+        return kMagnifications;
+    const bool pixel = v == Vocabulary::Photographic;
+    for (double m : kMagnifications) {
+        const double z = scale.zoom(m);
+        if (z <= leastZoom * 1.02 || z > kMostZoom)
+            continue;
+        if (pixel && z > 1 / 1.2 && z < 1.2)
+            continue;               // the 100% step stands in for it
+        out.push_back(m);
+    }
+    if (pixel && 1 > leastZoom * 1.02)
+        out.push_back(0);
+    std::stable_sort(out.begin(), out.end(), [&](double a, double b) { return scale.zoom(a) < scale.zoom(b); });
+    if (out.empty())                // a window that already shows more than 800%
+        out.push_back(pixel ? 0 : kMagnifications.back());
     return out;
 }
 
-double next(const Scale &scale, double current, bool up)
+double effective(const Scale &scale, double current, Vocabulary v, double leastZoom)
 {
-    const std::vector<double> s = steps(scale);
-    if (s.empty())
+    const std::vector<double> s = steps(scale, v, leastZoom);
+    if (std::find(s.begin(), s.end(), current) != s.end() || !scale.valid())
         return current;
-    auto at = std::find(s.begin(), s.end(), current);
-    if (at == s.end()) {
-        // not among them (past 800% on this picture): the nearest in zoom
-        at = std::min_element(s.begin(), s.end(), [&](double a, double b) {
-            return std::abs(std::log(scale.zoom(a) / scale.zoom(current)))
-                < std::abs(std::log(scale.zoom(b) / scale.zoom(current)));
-        });
-        return *at;
-    }
+    return *std::min_element(s.begin(), s.end(), [&](double a, double b) {
+        return std::abs(std::log(scale.zoom(a) / scale.zoom(current)))
+            < std::abs(std::log(scale.zoom(b) / scale.zoom(current)));
+    });
+}
+
+double next(const Scale &scale, double current, bool up, Vocabulary v, double leastZoom)
+{
+    const std::vector<double> s = steps(scale, v, leastZoom);
+    const double from = effective(scale, current, v, leastZoom);
+    auto at = std::find(s.begin(), s.end(), from);
+    if (at == s.end())
+        return from;
+    if (from != current && scale.valid() && (scale.zoom(from) > scale.zoom(current)) == up)
+        return from;                // the nearest step already lies that way
     if (up)
-        return at + 1 == s.end() ? current : *(at + 1);
-    return at == s.begin() ? current : *(at - 1);
+        return at + 1 == s.end() ? from : *(at + 1);
+    return at == s.begin() ? from : *(at - 1);
 }
 
 QString percent(double zoom)
