@@ -234,9 +234,14 @@ public:
     // empty size prints none (the preview's print is enough at that zoom)
     void setLoupeSize(QSize pixels);
     const QImage &loupeImage() const { return m_loupeImage; }
-    // where the loupe's image's top left corner lies from the point it is
-    // centred on, in pixels of the full-size print
-    QPointF loupeCorner() const { return m_loupeCorner; }
+    // where the loupe's image lies in the full-size print, and that print's
+    // size, both in its pixels: the image stays where it belongs on the
+    // print while the loupe moves on before the next one is printed
+    QRect loupeWindow() const { return m_loupeWindow; }
+    QSize loupePrintSize() const { return m_loupePrintSize; }
+    // the largest side of a part the loupe prints at full size: 1024 at
+    // first, halved for the picture each time a part does not fit the GPU
+    int loupeMostPrinted() const { return m_loupeMostPrinted; }
     // the loupe's magnification of the negative, 0 for 100% (Loupe.h); kept
     // between launches
     double loupeMagnification() const { return m_loupeMagnification; }
@@ -400,7 +405,11 @@ private:
     QPointF m_loupeCentre{0.5, 0.5};
     QSize m_loupeSize;
     QImage m_loupeImage;
-    QPointF m_loupeCorner;
+    QRect m_loupeWindow;
+    QSize m_loupePrintSize;
+    int m_loupeMostPrinted = 1024;
+    double m_loupeMilliseconds = 0;             // the last part's print
+    QTimer m_loupeIdle;                         // a slow part waits for the drag to pause
     double m_loupeMagnification = 8;
     int m_heldLongEdge = 0, m_heldShortEdge = 0;    // the frame held at full size for the loupe, 0 none
     std::optional<DecodeKey> m_fullFrameKey;    // what the picture held at full size, or on its way, decodes with

@@ -162,6 +162,9 @@ Document::Document(const AppData &data, ImageLibrary &library, QObject *parent)
     m_recordTimer.setInterval(800);
     connect(&m_recordTimer, &QTimer::timeout, this, [this] { recordCurrent(); });
     // the print kept for the sidebar once the frames have stopped coming
+    m_loupeIdle.setSingleShot(true);
+    m_loupeIdle.setInterval(120);
+    connect(&m_loupeIdle, &QTimer::timeout, this, [this] { requestLoupe(); });
     m_printTimer.setSingleShot(true);
     m_printTimer.setInterval(1500);
     connect(&m_printTimer, &QTimer::timeout, this, [this] { keepPrint(m_file); });
@@ -1370,7 +1373,13 @@ void Document::moveLoupe(QPointF centre)
 {
     m_loupeCentre = QPointF(std::clamp(centre.x(), 0.0, 1.0), std::clamp(centre.y(), 0.0, 1.0));
     emit loupeChanged();
-    requestLoupe();
+    // a part printed in a few ms follows the drag; a slower one (a lens, a
+    // large part) is printed once the drag pauses, the preview's print under
+    // the loupe meanwhile, so the GPU is not kept busy with places passed
+    if (m_loupeMilliseconds < 40)
+        requestLoupe();
+    else
+        m_loupeIdle.start();
 }
 
 void Document::setLoupeSize(QSize pixels)
@@ -1438,6 +1447,8 @@ void Document::syncLoupe()
     const int generation = ++m_loupeGeneration;
     emit loupeChanged();
     m_heldLongEdge = m_heldShortEdge = 0;
+    m_loupeMostPrinted = 1024;
+    m_loupeMilliseconds = 0;
     onEngine([this, wanted, generation] {
         QString error;
         int longEdge = 0, shortEdge = 0;
@@ -1475,7 +1486,11 @@ void Document::closeLoupe()
     ++m_loupeGeneration;
     m_fullFrameKey.reset();
     m_loupeImage = {};
-    m_loupeCorner = {};
+    m_loupeWindow = {};
+    m_loupePrintSize = {};
+    m_loupeMostPrinted = 1024;
+    m_loupeMilliseconds = 0;
+    m_loupeIdle.stop();
     m_heldLongEdge = m_heldShortEdge = 0;
     m_loupeLoading = false;
     m_loupeAgain = false;
@@ -1500,22 +1515,39 @@ void Document::requestLoupe()
     const int generation = m_loupeGeneration;
     onEngine([this, recipe, centre, size, generation] {
         QImage image;
-        QPointF corner;
+        QRect window;
+        QSize print;
         QString error;
+        QElapsedTimer clock;
+        clock.start();
         try {
-            image = m_engine->renderLoupe(recipe, centre, size.width(), size.height(), &corner);
+            image = m_engine->renderLoupe(recipe, centre, size.width(), size.height(), &window, &print);
         } catch (const std::exception &e) {
             error = QString::fromUtf8(e.what());
         }
-        QMetaObject::invokeMethod(this, [this, image = std::move(image), corner, error, generation]() mutable {
+        const double ms = double(clock.nsecsElapsed()) / 1e6;
+        QMetaObject::invokeMethod(this, [this, image = std::move(image), window, print, error, generation, size,
+                                         ms]() mutable {
             m_loupeInFlight = false;
             if (generation == m_loupeGeneration && m_loupeOn) {
+                m_loupeMilliseconds = ms;
                 if (!image.isNull()) {
                     m_loupeImage = std::move(image);
-                    m_loupeCorner = corner;
+                    m_loupeWindow = window;
+                    m_loupePrintSize = print;
                 }
-                if (!error.isEmpty())
-                    m_error = error;
+                if (!error.isEmpty()) {
+                    // a part too large for the GPU with these effects: a
+                    // smaller one, the preview's print enlarged past it,
+                    // rather than an error
+                    const int side = std::max(size.width(), size.height());
+                    if (side > 256) {
+                        m_loupeMostPrinted = std::max(256, std::min(m_loupeMostPrinted, side) / 2);
+                        m_loupeImage = {};
+                    } else {
+                        m_error = error;
+                    }
+                }
                 emit loupeChanged();
             }
             if (m_loupeAgain) {

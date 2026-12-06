@@ -1018,10 +1018,10 @@ void Canvas::paintLoupe(QPainter &p)
     const double magnification = m_doc.loupeMagnification();
     // screen pixels per pixel of the full-size print
     const double zoom = scale.valid() ? scale.zoom(magnification) : 1;
-    // the full-size print's pixels under the loupe, printed where 2048 or fewer a side
-    constexpr int kMostPrinted = 2048;
+    // the full-size print's pixels under the loupe, printed where few enough
+    // a side (1024 at most, fewer where a lens and wide glows will not fit)
     const int side = int(std::ceil(kLoupe * dpr / zoom)) + 2;
-    const bool printed = side <= kMostPrinted;
+    const bool printed = side <= m_doc.loupeMostPrinted();
     m_doc.setLoupeSize(printed ? QSize(side, side) : QSize());
 
     p.save();
@@ -1044,8 +1044,12 @@ void Canvas::paintLoupe(QPainter &p)
         drawZoomed(p, shown, at, previewZoom, dpr, m_loupeShrunk, m_loupeShrunkKey, m_loupeShrunkSize);
     }
     const QImage &part = m_doc.loupeImage();
-    if (printed && !part.isNull()) {
-        const QPointF at = centre + m_doc.loupeCorner() * (zoom / dpr);
+    const QSize print = m_doc.loupePrintSize();
+    if (printed && !part.isNull() && !print.isEmpty()) {
+        // where the part lies on the print, wherever the loupe is now
+        const QRect window = m_doc.loupeWindow();
+        const QPointF at(centre.x() + (window.x() - m_doc.loupeCentre().x() * print.width()) * zoom / dpr,
+                         centre.y() + (window.y() - m_doc.loupeCentre().y() * print.height()) * zoom / dpr);
         drawZoomed(p, part, at, zoom, dpr, m_loupePartShrunk, m_loupePartShrunkKey, m_loupePartShrunkSize);
     }
     if (m_doc.loupeLoading() && printed) {

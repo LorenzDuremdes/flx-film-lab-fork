@@ -138,10 +138,11 @@ public:
     // as the export prints those pixels: the box held with margins enough
     // for every blur that reaches into it. A null image when no frame is
     // held. Throws std::runtime_error.
-    // `corner`, where given, is set to where their top left corner lies from
-    // `centre`, in the print's pixels: at the print's edges they are not
-    // centred on it.
-    QImage renderLoupe(const Recipe &recipe, QPointF centre, int width, int height, QPointF *corner = nullptr);
+    // `window` and `print`, where given, are set to where in the print they
+    // lie (at its edges they are not centred on `centre`) and to the print's
+    // size, in its pixels.
+    QImage renderLoupe(const Recipe &recipe, QPointF centre, int width, int height, QRect *window = nullptr,
+                       QSize *print = nullptr);
 
     // The backend's name, once there is a device.
     QString backendName() const;

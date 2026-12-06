@@ -1301,12 +1301,19 @@ Steps past 800% are left out. The magnification is the image on the screen;
 a loupe's is stated for looking at its image from 25 cm, so from 50 cm the
 same 8x looks half as large to the eye as through the glass.
 
-**Which pixels it shows.** Where the loupe's circle needs at most 2048 × 2048
-pixels of the export (on the 4K screen above at 150% scaling, from about 22% up), that part is
-printed from the picture at full size as the export prints it and scaled to
-the zoom: averaged down below 100%, filtered up above it. Below that the
-loupe enlarges the preview's print, which also shows at once under every step
-while a part is printed.
+**Which pixels it shows.** Where the loupe's circle needs at most 1024 × 1024
+pixels of the export (on the 4K screen above at 150% scaling, from about 44%
+up; on a 1080p screen at 100% scaling, from about 29%), that part is printed
+from the picture at full size as the export prints it and scaled to the zoom:
+averaged down below 100%, filtered up above it. Below that the loupe enlarges
+the preview's print, which also shows at once under every step while a part
+is printed. A part also takes in the reach of every blur around it, so with a
+lens's wide bokeh or wide glows a part can need more GPU memory than there is;
+the loupe then halves the largest part it prints for that picture and enlarges
+the preview past it, instead of failing. A part that took more than 40 ms is
+printed again only once a drag pauses (0.12 s): while dragging, the preview's
+print moves with the loupe and the last part stays where it lies on the
+print.
 
 ![The loupe at 100% over Venice in fog, on Kodak EXR 200T printed on Fujifilm F-CP 3519](docs/images/loupe.jpg)
 

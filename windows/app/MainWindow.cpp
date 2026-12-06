@@ -362,7 +362,7 @@ MainWindow::MainWindow(Document &document, MotionDocument &motion, QWidget *pare
         "magnification, more pixels on the same format give a lower %, since each mm of film holds more of them; "
         "a larger format gives a higher %, since each pixel covers more film. 100% shows the export pixel for "
         "pixel. The screen's size is the one Windows reports.\n\n"
-        "Where the loupe needs at most 2048 x 2048 pixels of the export, they are printed at full size as the "
+        "Where the loupe needs at most 1024 x 1024 pixels of the export, they are printed at full size as the "
         "export prints them; at lower zooms it enlarges the preview. While it is open the picture is held at full "
         "size."));
     m_loupeMenu = new QMenu(QStringLiteral("Loupe &Magnification"), this);
