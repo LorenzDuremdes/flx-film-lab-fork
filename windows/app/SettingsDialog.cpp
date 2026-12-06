@@ -271,7 +271,7 @@ QWidget *SettingsDialog::buildExport()
         "opening with no settings of its own, a preset, pasted settings and Reset All. It overrides the one a "
         "preset or copied picture brings. The Output section still changes it for the picture on screen. Each "
         "picture's own: a picture keeps the colour space it opens with, a preset's or pasted one included.")));
-    m_tiles = new SquareCheck;
+    m_tiles = new Switch;
     connect(m_tiles, &QAbstractButton::clicked, this, [this](bool on) { chooseRenderInTiles(on); });
     stills->addRow(QStringLiteral("Render in tiles"), m_tiles);
     stills->addUnder(explanation(QStringLiteral(
