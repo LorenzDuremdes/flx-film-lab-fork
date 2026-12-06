@@ -70,15 +70,20 @@ void main() {
     if (u.gains.z > 0.0) {
         // Half of the glare lifts the frame evenly by its mean light; half
         // spreads locally around bright areas over a soft disc.
-        vec2 scale = vec2(textureSize(glareLevel, 0)) / vec2(textureSize(src, 0));
+        // Use the whole frame's normalization even when the final mip texel
+        // covers a partial block at an odd-sized image edge.
+        float stepSize = 1.0;
+        for (int i = 1; i < 6 && u.geometry.w > 4.0 * float(1 << i); ++i)
+            stepSize *= 2.0;
+        vec2 scale = ceil(u.frame.xy / stepSize) / u.frame.xy;
         vec3 spread = vec3(0);
         float total = 0.0;
         for (int i = 0; i < 32; ++i) {
             float t = sqrt((float(i) + 0.5) / 32.0);
             float angle = float(i) * 2.39996323;
-            vec2 at = local + u.geometry.w * t * vec2(cos(angle), sin(angle));
+            vec2 at = pixel + u.geometry.w * t * vec2(cos(angle), sin(angle));
             float w = exp(-2.0 * t * t);
-            spread += w * textureLod(glareLevel, at * scale / vec2(textureSize(glareLevel, 0)), 0.0).rgb;
+            spread += w * textureLod(glareLevel, (at * scale - u.frame.zw / stepSize) / vec2(textureSize(glareLevel, 0)), 0.0).rgb;
             total += w;
         }
         spread /= total;

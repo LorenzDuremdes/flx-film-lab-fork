@@ -16,6 +16,7 @@ set(ENGINE_SOURCES
     engine/Setup.cpp
     engine/Filters.cpp
     engine/GpuGraph.cpp
+    engine/LensPasses.cpp
     engine/FilmRenderer.cpp
     engine/PsfAtlas.cpp
     engine/LensTracer.cpp
@@ -294,6 +295,7 @@ set(APP_SOURCES
     app/EditNames.cpp
     app/Presets.cpp
     app/RenderEngine.cpp
+    app/TiledStages.cpp
     app/Exporter.cpp
     app/Exif.cpp
     app/MotionEngine.cpp

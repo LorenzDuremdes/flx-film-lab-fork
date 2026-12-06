@@ -183,7 +183,8 @@ private:
     // that reaches into it, the box at most `most` pixels a side. Its screen
     // image, its linear print, each where asked for, `window` alone.
     void printPart(PartRenderer &part, const Dump &full, const std::string &fileName, const Recipe &resolved,
-                   const QRect &window, int most, std::vector<uint8_t> *display, std::vector<float> *linear);
+                   const QRect &window, int most, std::vector<uint8_t> *display, std::vector<float> *linear,
+                   const RenderSetup *film = nullptr);
     // the loupe's: the frame at full size, and its renderer
     Dump m_full;
     std::string m_fullFileName;

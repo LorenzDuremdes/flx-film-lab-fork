@@ -1,6 +1,7 @@
 #include "RenderEngine.h"
 
 #include "Exporter.h"
+#include "TiledStages.h"
 #include "ExportRecovery.h"
 #include "FilmRenderer.h"
 #include "Filters.h"
@@ -24,6 +25,7 @@
 
 #include <algorithm>
 #include <exception>
+#include <utility>
 #include <cmath>
 #include "DisplayColour.h"
 
@@ -545,20 +547,37 @@ QSize RenderEngine::exportOnce(const Recipe &recipe, const DecodeKey &key, const
         if (qEnvironmentVariableIsSet("FLX_TIMING"))
             std::fprintf(stderr, "export in %d px tiles: the whole print needs %lld MB of the GPU's, which has %lld MB free\n",
                          tile, need >> 20, free >> 20);
-        linear.assign(size_t(pw) * ph * 4, 0);
         PartRenderer tiles;
         const std::string fileName = QFileInfo(key.path).fileName().toStdString();
+        BuiltSetup built = setupFor(resolved, w, h, fileName);
+        RenderSetup &film = built.setup;
+        const qint64 stageBudget = free < 0 ? qint64(512) << 20 : std::max<qint64>(1, free / 2);
+        if (film.lens.aperture.x > 0 || film.lens.shading.x > 0 || film.lensCharacterActive || film.lensDiffractionActive)
+            renderTiledLens(m_rhi.get(), picture.pixels, film, stageBudget, tile);
+
+        // Scene metering, lamp halation, crop and grain all use the original resolved setup.
+        // Only remove the passes whose full-resolution inputs cross a stage boundary.
+        film.lens = {};
+        film.lensDiffractionActive = film.lensCharacterActive = false;
+        const EffectsParams effects = std::exchange(film.effects, {});
+        auto curves = std::move(film.printCurves);
+        film.printCurves.clear();
+        linear.resize(size_t(pw) * ph * 4);
         for (int ty = 0; ty < ph; ty += tile)
             for (int tx = 0; tx < pw; tx += tile) {
                 const QRect window(tx, ty, std::min(tile, pw - tx), std::min(tile, ph - ty));
                 std::vector<float> part;
-                printPart(tiles, picture.pixels, fileName, resolved, window, most, nullptr, &part);
+                printPart(tiles, picture.pixels, fileName, resolved, window, most, nullptr, &part, &film);
                 for (int y = 0; y < window.height(); ++y)
                     std::memcpy(&linear[(size_t(ty + y) * pw + size_t(tx)) * 4], &part[size_t(y) * window.width() * 4],
                                 size_t(window.width()) * 16);
             }
+        tiles = {};
         picture.pixels.floats = {};
+        film.effects = effects;
+        film.printCurves = std::move(curves);
         out = QSize(pw, ph);
+        finishTiledPrint(m_rhi.get(), linear, out, film, stageBudget, tile);
     } else {
         FilmRenderer renderer(m_rhi.get(), FilmRenderer::Blur::Own);
         renderer.setPicture(picture.pixels.floats.data(), w, h);
@@ -758,15 +777,15 @@ std::pair<int, int> span(double lo, double hi, int margin, int limit, int align,
 } // namespace
 
 void RenderEngine::printPart(PartRenderer &part, const Dump &full, const std::string &fileName, const Recipe &resolved,
-                             const QRect &window, int most, std::vector<uint8_t> *display, std::vector<float> *linear)
+                             const QRect &window, int most, std::vector<uint8_t> *display, std::vector<float> *linear,
+                             const RenderSetup *film)
 {
     const int W = full.width, H = full.height;
     const GeometryMap map(resolved.geometry, W, H);
     const int pw = map.outputWidth(), ph = map.outputHeight();
     const int wx = window.x(), wy = window.y(), ww = window.width(), wh = window.height();
 
-    BuiltSetup built = setupFor(resolved, W, H, fileName);
-    RenderSetup &s = built.setup;
+    RenderSetup s = film ? *film : setupFor(resolved, W, H, fileName).setup;
     shape(s, map, false);
     const Reach reach = reachOf(s);
     constexpr int kAlign = 64;
@@ -774,7 +793,7 @@ void RenderEngine::printPart(PartRenderer &part, const Dump &full, const std::st
     // to the same 32-pixel grid as the full frame, including right/bottom tiles.
     const bool optics = s.lens.aperture.x > 0 || s.lensCharacterActive || s.lensDiffractionActive;
     const int budgetSide = most;
-    if (optics)
+    if (optics || film)
         most = std::max(W, H) + 2 * kAlign;
     QRect box, made;
     if (map.isIdentity) {
@@ -797,14 +816,14 @@ void RenderEngine::printPart(PartRenderer &part, const Dump &full, const std::st
         box = QRect(bx, by, bw, bh);
     }
 
-    if (optics) {
+    if (optics || film) {
         box.setLeft(box.left() / kAlign * kAlign);
         box.setTop(box.top() / kAlign * kAlign);
         if (map.isIdentity) made = box;
-        // A very wide downstream Glow can consume the whole frame even
-        // for one output pixel. Reject an unaffordable footprint explicitly.
-        if (qint64(box.width()) * box.height() > qint64(budgetSide) * budgetSide) {
-            if (linear && std::max(ww, wh) > 128) {
+        const int maxSide = m_rhi->resourceLimit(QRhi::TextureSizeMax);
+        if (qint64(box.width()) * box.height() > qint64(budgetSide) * budgetSide ||
+            std::max({box.width(), box.height(), made.width(), made.height()}) > maxSide) {
+            if (linear && std::max(ww, wh) > (film ? 1 : 128)) {
                 const bool vertical = ww >= wh;
                 const int split = (vertical ? ww : wh) / 2;
                 QRect first = window, second = window;
@@ -813,7 +832,7 @@ void RenderEngine::printPart(PartRenderer &part, const Dump &full, const std::st
                 std::vector<float> output(size_t(ww) * wh * 4);
                 for (const QRect &slice : {first, second}) {
                     std::vector<float> pixels;
-                    printPart(part, full, fileName, resolved, slice, budgetSide, nullptr, &pixels);
+                    printPart(part, full, fileName, resolved, slice, budgetSide, nullptr, &pixels, film);
                     for (int y = 0; y < slice.height(); ++y)
                         std::memcpy(&output[(size_t(slice.y()-wy+y)*ww + slice.x()-wx)*4],
                                     &pixels[size_t(y)*slice.width()*4], size_t(slice.width())*16);
@@ -821,6 +840,8 @@ void RenderEngine::printPart(PartRenderer &part, const Dump &full, const std::st
                 *linear = std::move(output);
                 return;
             }
+            if (film)
+                fail("The GPU cannot hold the film input needed for one output pixel.");
             fail("Lens and film effects need more tile memory. Reduce maximum blur radius or downstream glow size.");
         }
     }

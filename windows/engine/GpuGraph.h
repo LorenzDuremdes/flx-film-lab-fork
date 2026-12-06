@@ -66,6 +66,12 @@ protected:
     // a kernel run once a pixel of m_passSize
     void pass(const char *kernel, std::initializer_list<B> bindings);
 
+    QRhiTexture *lensBokeh(const RenderSetup &s, const LensBlock &lens, QRhiTexture *source,
+                           QRhiTexture *destination, QRhiTexture *scratch = nullptr);
+    QRhiTexture *lensDiffraction(const RenderSetup &s, const LensBlock &lens, QRhiTexture *source, QRhiTexture *original);
+    QRhiTexture *lensCharacter(const RenderSetup &s, const LensBlock &lens, QRhiTexture *source);
+    void applyPrintCurves(QRhiTexture *printed, const RenderSetup &s);
+
     // a Gaussian over all four channels, through `temp`; none below 0.3
     QRhiTexture *blurAll(QRhiTexture *from, QRhiTexture *to, QRhiTexture *temp, float sigma);
     // Glow's bloom, haze, glow and halation on `print`, in textures of its
