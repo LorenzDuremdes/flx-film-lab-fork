@@ -934,10 +934,9 @@ QString Inspector::lensNote(double LensSimulation::*member, const PsfInfo &profi
                               : perHeight < 1500 ? QStringLiteral("sharp") : QStringLiteral("very sharp");
         const QString value = noBlur ? QString() : QStringLiteral("%1 lp/ph").arg(lpph(perHeight));
         if (noBlur) {
-            detail << QStringLiteral("This model draws what is in focus without blur of its own: only diffraction "
-                                     "softens it, to at most %1 lp/ph (MTF50 %2 lp/mm at f/%3). A real lens of this "
-                                     "kind is softer.")
-                          .arg(lpph(perHeight)).arg(num(nu, 3)).arg(num(l.apertureF, 3));
+            detail << QStringLiteral("This model draws what is in focus at the centre without blur of its own: only "
+                                     "diffraction softens it, so there is no lens sharpness to estimate. A real lens "
+                                     "of this kind is softer. Its character shows off the axis and out of focus.");
         } else {
             detail << QStringLiteral("MTF50 %1: %2 lp/mm on this format.").arg(where).arg(num(nu, 3));
             // The photo's sensor: its pixels, each the width of its pitch, pass contrast as sinc(pi nu p) and
