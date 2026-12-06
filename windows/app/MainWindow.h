@@ -93,7 +93,7 @@ private:
     MotionCanvas *m_motionCanvas;
     MotionInspector *m_motionInspector;
     QAction *m_undo, *m_redo, *m_loupe, *m_hideMaskLines, *m_original;
-    QAction *m_copy, *m_paste, *m_export, *m_exportMenu, *m_exportLUT, *m_crop, *m_turnLeft, *m_turnRight;
+    QAction *m_copy, *m_paste, *m_resetAll, *m_export, *m_exportMenu, *m_exportLUT, *m_crop, *m_turnLeft, *m_turnRight;
     QAction *m_logFootage, *m_stillsMode, *m_motionMode, *m_editMenu;
     QAction *m_showSidebar, *m_openFolder, *m_exportSelected, *m_previous, *m_next;
     QAction *m_copyLook, *m_pasteLook;

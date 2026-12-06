@@ -199,6 +199,10 @@ public:
     void resetTone();
     void resetColour();
     void resetFilmCharacter();
+    // Every setting of the picture on screen as a picture with no settings of
+    // its own opens with the default film and paper: film, paper, every
+    // slider, lens, white balance, crop, masks and gradients. One step to undo.
+    void resetAll();
 
     // Undo and redo for the image on screen (EditHistory): one step per
     // gesture, each image with its own history for the session.
