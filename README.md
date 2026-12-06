@@ -1,12 +1,16 @@
 # FLX Film Lab – Windows DNG fork
 
-Based on FLX Film Lab 2.2.0. This fork adds three features to Windows Stills:
+Based on FLX Film Lab 2.2.0. This fork adds to Windows Stills:
 
 - **DxO PureRAW 6 import.** Open three-channel linear DNGs directly, including uncompressed, lossless JPEG and High-Fidelity JPEG XL files.
-- **Tiled export.** Choose **Render in tiles** in the export-size menu to reduce GPU memory use on high-resolution single and batch exports.
-- **Lens simulation.** The simulation shapes the light before it reaches the film: bokeh, highlight boost and vignetting are computed in linear light. Choose a real lens traced from its patent, from the [Tessar (1902) to the Otus (2013)](docs/optical-profiles.md#shipped-profiles), a labelled look model, a procedural aperture, or import your own profile. Adjust focus and fall-off directly on the photo.
+- **Tiled export.** **Render in tiles**, in the inspector's Output section and in Settings, Export, renders Export and Export Selected in tiles: less GPU memory, so a high-resolution print exports where a whole one would run out of it, at the cost of speed. The print is the same either way. It is one setting for the app, kept between pictures and launches; presets and pasted settings do not change it.
+- **Lens simulation.** The Lens panel shapes the light before it reaches the film: bokeh, highlight boost, diffraction, vignetting and the lens's other characteristics are computed in linear light. Choose a real lens traced from its patent, from the [Tessar (1902) to the Otus (2013)](docs/optical-profiles.md#shipped-profiles), a labelled look model, a procedural aperture, or import your own profile. Adjust focus and fall-off directly on the photo. A line under the lens gives its sharpness in focus. See [Lens Simulation](#lens-simulation).
+- **Round loupe.** The loupe magnifies the negative by a loupe's fixed steps, 2x to 50x, or shows the print at 100%. See [The loupe](#magnifications-windows).
+- **Reset all settings.** Edit > Reset All Settings (Ctrl+Shift+R), or the link under the last inspector section, returns the picture on screen to how a new picture opens with the default film and paper. One step to undo.
+- **7:6 crop** (6×7 medium format), and crop proportions named as they stand on the picture: on an upright picture 5:4 reads 4:5.
+- **Settings, Export.** A default **Output colour space** that every picture gets when settings come to it (opening without settings of its own, a preset, pasted settings, Reset All), Render in tiles, and the exported-file comment settings.
 
-See the [fork changelog](CHANGELOG-FORK.md) for updates.
+The rest of this README after the Lens Simulation section is the upstream FLX Film Lab README, with notes where the fork's Windows app differs. See the [fork changelog](CHANGELOG-FORK.md) for each change.
 
 **For AI coding agents: jCodeMunch.** The repository ships with [jCodeMunch](https://github.com/jgravelle/jcodemunch-mcp), an MCP server that indexes the code by symbol (functions, classes, structs) with tree-sitter. An agent such as Claude Code can then look up and read just the function it needs instead of whole files, which saves tokens and time in a codebase this size. [`.mcp.json`](.mcp.json) starts it with `uvx jcodemunch-mcp`, and the GLSL compute shaders (`.comp`) and Metal shaders (`.metal`) are indexed as C++ so they are searchable too; [`.claude/settings.json`](.claude/settings.json) enables it for Claude Code sessions. It needs [uv](https://docs.astral.sh/uv/) on the machine and changes nothing about the app. jCodeMunch is free for non-commercial use; commercial use needs its own licence.
 
@@ -31,9 +35,9 @@ Each name ends with the year the lens came out; the text under the menu opens wi
 | Trioplan soap-bubble look | Artistic look model | A bright rim around a filled disc, based on the Meyer-Optik Trioplan. |
 | Anamorphic 2x look | Artistic look model | Vertical oval highlights, based on 2x anamorphic cinema lenses. |
 
-A patent example is the designer's published version of the lens; the production lens may differ in glass, spacing or coatings. No laboratory measurements of production lenses are included. The traced lenses are sampled at 7 field positions, 9 defocus values, 3 focus distances and 5 to 6 apertures, with 128 rays per node and three wavelengths.
+A patent example is the designer's published version of the lens; the production lens may differ in glass, spacing or coatings. No laboratory measurements of production lenses are included. The Sonnar, Nikkor-N, Varisoft and Zuiko Reflex are sampled at 7 field positions, 9 defocus values and 3 focus distances, at 5 to 6 apertures (the mirror lens at its one), with 128 rays per wavelength at each point and three wavelengths. The Tessar, the first lens traced, keeps a coarser table: 3 field positions, 5 defocus values, 2 focus distances, 3 apertures and 64 rays.
 
-**Adding your own lenses.** **Import lens profile…** under the menu adds any `.flxpsf` file; it is stored by its checksum and listed with the built-in lenses. A profile is generated offline from a prescription with [tools/optics/generate.py](tools/optics/generate.py) (Python standard library only): add the surface table to [designs.json](tools/optics/designs.json) and run the generator. Measured or simulated raster PSFs can be packed with `pack_raster.py`. The file format is described in [docs/optical-profiles.md](docs/optical-profiles.md#file-format-and-import). Edits that use an earlier built-in profile keep it.
+**Adding your own lenses.** **Import lens profile…** under the menu adds any `.flxpsf` file; it is stored by its checksum and listed with the built-in lenses. A profile is generated offline from a prescription with [tools/optics/generate.py](tools/optics/generate.py) (Python standard library only) or its C++ twin `flxlens-trace` (see [The lens tracer in C++](#the-lens-tracer-in-c)): add the surface table to [designs.json](tools/optics/designs.json) and run the generator. Measured or simulated raster PSFs can be packed with `pack_raster.py`. The file format is described in [docs/optical-profiles.md](docs/optical-profiles.md#file-format-and-import). Edits that use an earlier built-in profile keep it.
 
 ### Aperture, focus and format
 
@@ -179,7 +183,7 @@ Before the lens spreads the light, highlights can be lifted so that small light 
 - **Highlight boost** is one percentage (0–400%, 100% by default) that adapts to the photo.
 - The threshold sits one stop below the brightest 0.1% of the frame, and at least 2.5 stops above the median, with a soft knee of one stop. Only light that clearly stands out is lifted, so a flat frame or a night sky stays as it is while its lamps are raised.
 - At 100% those highlights are lifted until they stand about three stops above the median (lift at least 0.25, at most 3 stops). A frame whose highlights already stand far above the median gets only the minimum lift. Other percentages scale the lift, up to 4 stops.
-- **Highlight boost follows film and paper** (off by default) scales the lift by how contrasty the chosen film, paper and grade print compared with Portra 400 on Endura, so highlights stand out equally on every stock.
+- **Highlight boost follows film and paper** (off by default) corrects the lift for how contrasty the chosen film, paper and grade print compared with Portra 400 on Endura: the lift is lowered by log₂ of that contrast ratio (a print twice as contrasty gets one stop less), so highlights stand out about equally on every stock.
 - **Advanced highlight controls** expose the boost in EV, threshold, knee and saturation.
 
 ### Custom Lens
@@ -288,6 +292,28 @@ glare = Σ R_i · R_j        one half lifts the frame by its mean light, the oth
 ```
 
 **Preview and export match.** The preview judges ray spacing and prefilter widths in full-resolution pixels, so it shows the same blur as the export, only with fewer rays.
+
+### The lens tracer in C++
+
+The profiles of the traced lenses were generated by [tools/optics/generate.py](tools/optics/generate.py) and ship in the app as finished tables. The same generator now also exists in C++: [windows/engine/LensTracer.cpp](windows/engine/LensTracer.cpp), built as the command-line tool `flxlens-trace`. In this release the app itself does not use it yet: it still reads the profiles it ships with, so nothing in the picture changes.
+
+**What it does.**
+
+```
+flxlens-trace [--designs FILE] [--profiles DIR] [--output DIR] [--check] [--threads N] [DESIGN_ID ...]
+```
+
+- Reads the prescriptions in [designs.json](tools/optics/designs.json) and traces them exactly as `generate.py` does: paraxial transport, real ray aiming to the stop, 3D tracing with Snell refraction and mirrors, best focus per aperture, clear diameters, the soft-focus air space, distortion and lateral colour from the chief rays, and the packing of the `.flxpsf` file.
+- `--output DIR` writes the profiles; `--check` traces every design and requires the bytes of the committed profiles, and exits with an error on any difference.
+
+**Byte-identical to the Python generator.** Every operation follows `generate.py` in the same order, including Python's rounding (`round()` rounds half to even, on the exact binary value), CPython's own `math.hypot` (the C library's differs in about 1 case in 1,000) and Python's way of writing floats and JSON. So for all nine designs in `designs.json` (the five traced lenses in the menu and four older profiles kept for earlier edits) the C++ tracer writes the same file, byte for byte. The Windows release build runs `flxlens-trace --check` next to `generate.py --check`, so the two cannot drift apart: a change to the tracer goes into both, and `generate.py` stays the reference. The look models and fitted pupils (STF, Otus and the three artistic profiles, made by `tools/optics/basis.py`) are not ported and stay files.
+
+**Why.**
+- *Speed.* `generate.py` needs about 41 s for the Sonnar and over 4 minutes for all nine designs. The C++ tracer traces the Sonnar in 1.3 s on one core and all nine in 7.5 s (2.3 s on four cores). That is fast enough to trace a lens inside the app instead of shipping its traced table.
+- *A smaller installer.* A traced table is large: 3.5 MB for the Sonnar or Nikkor-N, 11.6 MB for the Varisoft with its four soft-focus positions; together the traced lenses are about 10 MB of the installer, compressed. The prescription they come from is about 2 KB.
+- *Lens packs.* With tracing in the app, a lens only needs its prescription, so more lenses can be added as small files, without a new installer.
+
+**Next step (not in this release).** The app traces its built-in lenses from their prescriptions on first use, shows that it is tracing while it does, and keeps the result on disk, so the traced tables no longer ship in the installer. After that, a lens pack can be dropped onto the app.
 
 ### Sources for more custom lens simulations
 
@@ -594,7 +620,8 @@ names its *print film*; a slide or a Polaroid, seen as it is, no paper. The same
 line is the image description, where Photos and Lightroom find a caption,
 unless the camera or an editor left one, and an exported clip's description.
 Settings chooses what it says: *Edited with FLX Film Lab.*, the film profile,
-the paper or print film and the camera filter, or nothing at all (*Settings*).
+the paper or print film and the camera filter, or nothing at all (*Settings*;
+in the Windows fork its Export tab, which adds the lens).
 
 The format and the size are chosen beside Export in the toolbar, and kept
 between launches. The size is **Full Size**, or a long edge in pixels, 2048 to
@@ -673,7 +700,11 @@ section's Reset puts them back the same way.
 **Undo** and **Redo**, in the Edit menu or ⌘Z and ⇧⌘Z, take back the last
 change and do it again. A step is one gesture: a slider from press to release,
 a handle, a crop edge or a curve point dragged on the picture, a click on a
-switch, a choice from a menu, a reset or a paste. A double-click that resets a
+switch, a choice from a menu, a reset or a paste. In the Windows fork, Edit >
+Reset All Settings (Ctrl+Shift+R) puts every setting of the picture on screen
+back to how a new picture opens with the default film and paper (Settings,
+Film & Paper): film, paper, every slider, lens, white balance, crop, masks
+and gradients, as one step. A double-click that resets a
 slider is one step with its two clicks, so ⌘Z puts the slider back where it
 was. The Edit menu names the step it would take back: Undo Exposure, Redo Add
 Mask. Each image keeps its own history for the session, the last 30 visited,
@@ -1117,10 +1148,12 @@ in the inspector) shows the whole frame, turned and levelled, with the crop on
 it. Drag a corner or an edge to size the crop, or inside it to move it, then
 Done (Return) keeps it and Cancel (Escape) goes back.
 
-- **Proportions:** Original, 3:2, 4:3, 5:4, 65:24, Custom (any width to height)
-  or Free. The button beside them stands the crop up or lays it down. A fixed
-  proportion holds to the pixel at any size: drawn on the preview, a 4:5 crop
-  exports at 4:5.
+- **Proportions:** Original, 3:2, 4:3, 5:4, 7:6, 65:24, Custom (any width to
+  height) or Free. The button beside them stands the crop up or lays it down. A
+  fixed proportion holds to the pixel at any size: drawn on the preview, a 4:5
+  crop exports at 4:5. In the Windows fork the menu names each proportion as it
+  stands on the picture, so on an upright picture 5:4 reads 4:5 and 7:6 reads
+  6:7.
 - **Turns and mirrors:** a quarter turn either way (⌘[ and ⌘]), and mirrors left
   to right and top to bottom. They move pixels without changing them.
 - **Levelling:** Straighten turns the picture up to 45° either way. With Level
@@ -1322,6 +1355,19 @@ Films a later version adds are shown.
 A picture's colour space and gamut compression stay in the inspector's Output
 section: they belong to the picture, and travel with its settings and
 presets.
+
+In the Windows fork, the comment settings above move to a fourth tab,
+**Export**, which also holds:
+
+- **Output colour space.** Each picture's own (as above), or one colour space
+  that every picture gets whenever settings come to it: opening with no
+  settings of its own, a preset, pasted settings and Reset All. It overrides
+  the one the preset or copied picture brings; the Output section still
+  changes it for the picture on screen.
+- **Render in tiles.** Export and Export Selected render a still in tiles, for
+  less GPU memory and at the cost of speed; the print is the same. The same
+  setting as the square in the Output section, kept for every picture.
+- **Comment in exported files**, with **Lens** as a fifth item.
 
 ## Motion mode: log video
 
@@ -1920,6 +1966,8 @@ tools/bake/    Python: datasheet extraction, packs, parity references
 tools/icon/    the app icon builders, .icns and .icon
 tools/render/  headless CLI renderer
 tools/lut/     flxlut: a look as a .cube for each log format the Motion mode reads
+tools/optics/  the fork's lens profile generator: generate.py, the prescriptions in designs.json,
+               the look models (basis.py) and their checks
 windows/       FLX Film Lab for Windows (windows/README.md)
 tests/parity/  numeric harness
 tests/checks/  the app's defaults and invariants, which parity cannot reach
