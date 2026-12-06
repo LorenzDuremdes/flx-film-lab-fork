@@ -42,10 +42,6 @@ The menu lists seven real lenses from oldest to newest, then three look models. 
 
 A patent example is the designer's published version of the lens. The production lens may differ in glass, spacing or coatings. No laboratory measurements of production lenses are included.
 
-![Comparison of optical profiles on point highlights](images/lens-basis.png)
-
-The chart shows the profiles shipped before the real lenses and has not been redrawn yet. Each row shows the same synthetic highlight rendered with the Windows lens shader on an RX 6700 XT. The columns sample an on-axis background point, an off-axis background point and an on-axis point at the focus distance.
-
 **Existing edits.** Edits that use an earlier profile keep it: Apodized / Smooth Trans Focus, Trioplan / Soap Bubble, Classic Petzval, Ultra-fast Vintage, Soft Focus Portrait, Modern APO / Neutral, Anamorphic Cinema, Catadioptric / Mirror Lens, Classic Sonnar, Classic Tessar, Tronnier double Gauss, Litten-Aklin-Altman triplet and symmetric crown singlet. They are no longer offered for new edits. Earlier procedural edits retain their saved aperture settings in Custom Lens. Historical prescription references include the [Tronnier patent](https://patents.google.com/patent/US2673491A/en) and the [triplet patent](https://patents.google.com/patent/US2503751A/en).
 
 ## Generation

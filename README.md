@@ -143,7 +143,6 @@ c = 0.015 · (N_open / N)^1.5      near halo of aberrations: 15% wide open, abou
 
 - Without an f-number in the photograph's metadata, c = 0.015. All of these values are estimates, not measurements of the camera lens.
 - Mist, snow or a dirty lens widen the halo. That matters because a wider halo clips a larger area around the same lamp, so R grows and E = R²/c would overestimate the lamp: a street lamp in fog would get far brighter stars than the same lamp on a clear night. To correct for it, the halo is measured at 2R: a clean 1/r² halo is a quarter of the clipping level there. Where it is h instead, with h above a quarter, c becomes c · 4h, which lowers the estimate by the same factor the halo widened.
-- Counting every clipped pixel as lamp surface made the stars about fifty times too strong, since most of a clipped area is halo.
 - The spikes' share of the light is the Fourier transform of the iris, which Lendermann et al. (2018) validated against photographs of a real 7-blade iris.
 
 **Upper bound.** At most a lamp of 50,000 cd/m². The photograph's f-number, shutter time t and ISO give the scene luminance at which the sensor clips (ISO 12232's saturation-based speed):
@@ -173,9 +172,13 @@ The lamp's luminance over L_clip is how much more light it had; the Highlight bo
 
 Before the lens spreads the light, highlights can be lifted so that small light sources form bright discs, as they do on film.
 
+**Why it is needed.** A digital sensor clips: every pixel brighter than its saturation point is recorded at the same value. A lamp, a sun reflection or a specular highlight was often many stops brighter than that in the real scene. Film has no hard ceiling: its long shoulder keeps separating those lights, and halation and lens blur spread their full energy. A clipped raw pixel holds only a fraction of that energy, so without a boost a blurred lamp becomes a dull grey disc and the film's shoulder never sees the light it would have received. Highlight boost estimates the missing light and adds it back in scene-linear light, before the lens, so blur, halation and the film's response work with it.
+
+**An estimate, not a measurement.** Once a pixel has clipped, its true brightness cannot be read from the raw file. The boost therefore follows a reasoned rule based on the picture's own brightness distribution instead of a measured value. Higher percentages assume the clipped lights were brighter; lower percentages stay closer to what the sensor recorded; 0% leaves the raw data unchanged.
+
 - **Highlight boost** is one percentage (0–400%, 100% by default) that adapts to the photo.
-- The threshold sits one stop below the brightest 0.1% of the frame, and at least 2.5 stops above the median.
-- At 100% those highlights are lifted until they stand about three stops above the median (lift at least 0.25, at most 3 stops).
+- The threshold sits one stop below the brightest 0.1% of the frame, and at least 2.5 stops above the median, with a soft knee of one stop. Only light that clearly stands out is lifted, so a flat frame or a night sky stays as it is while its lamps are raised.
+- At 100% those highlights are lifted until they stand about three stops above the median (lift at least 0.25, at most 3 stops). A frame whose highlights already stand far above the median gets only the minimum lift. Other percentages scale the lift, up to 4 stops.
 - **Highlight boost follows film and paper** (off by default) scales the lift by how contrasty the chosen film, paper and grade print compared with Portra 400 on Endura, so highlights stand out equally on every stock.
 - **Advanced highlight controls** expose the boost in EV, threshold, knee and saturation.
 
