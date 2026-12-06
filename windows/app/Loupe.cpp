@@ -2,8 +2,6 @@
 
 #include "AppSettings.h"
 
-#include <QScreen>
-#include <QWidget>
 
 #include <algorithm>
 #include <cmath>
@@ -35,32 +33,19 @@ void choose(double magnification)
     appSettings().setValue("loupeMagnification", magnification);
 }
 
-double screenPixelsPerMm(const QWidget *widget)
-{
-    const QScreen *screen = widget ? widget->screen() : nullptr;
-    if (!screen)
-        return 96 / 25.4;
-    const double dpr = screen->devicePixelRatio();
-    const QSizeF mm = screen->physicalSize();
-    // a size under 5 cm is no screen's: a projector's or a missing EDID
-    if (mm.width() > 50 && screen->geometry().width() > 0)
-        return screen->geometry().width() * dpr / mm.width();
-    return 96 * dpr / 25.4;
-}
-
 double Scale::zoom(double magnification) const
 {
     if (magnification <= 0)
         return 1;
-    return magnification * mmPerPixel * screenPixelsPerMm;
+    return magnification * fitted;
 }
 
 double Scale::magnificationOf(double z) const
 {
-    return valid() ? z / (mmPerPixel * screenPixelsPerMm) : 0;
+    return valid() ? z / fitted : 0;
 }
 
-std::vector<double> steps(const Scale &scale, Vocabulary v, double leastZoom)
+std::vector<double> steps(const Scale &scale, Vocabulary v)
 {
     std::vector<double> out;
     if (!scale.valid())
@@ -68,13 +53,13 @@ std::vector<double> steps(const Scale &scale, Vocabulary v, double leastZoom)
     const bool pixel = v == Vocabulary::Photographic;
     for (double m : kMagnifications) {
         const double z = scale.zoom(m);
-        if (z <= leastZoom * 1.02 || z > kMostZoom)
+        if (z > kMostZoom)
             continue;
         if (pixel && z > 1 / 1.2 && z < 1.2)
             continue;               // the 100% step stands in for it
         out.push_back(m);
     }
-    if (pixel && 1 > leastZoom * 1.02)
+    if (pixel && 1 > scale.fitted * 1.02)
         out.push_back(0);
     std::stable_sort(out.begin(), out.end(), [&](double a, double b) { return scale.zoom(a) < scale.zoom(b); });
     if (out.empty())                // a window that already shows more than 800%
@@ -82,9 +67,9 @@ std::vector<double> steps(const Scale &scale, Vocabulary v, double leastZoom)
     return out;
 }
 
-double effective(const Scale &scale, double current, Vocabulary v, double leastZoom)
+double effective(const Scale &scale, double current, Vocabulary v)
 {
-    const std::vector<double> s = steps(scale, v, leastZoom);
+    const std::vector<double> s = steps(scale, v);
     if (std::find(s.begin(), s.end(), current) != s.end() || !scale.valid())
         return current;
     return *std::min_element(s.begin(), s.end(), [&](double a, double b) {
@@ -93,10 +78,10 @@ double effective(const Scale &scale, double current, Vocabulary v, double leastZ
     });
 }
 
-double next(const Scale &scale, double current, bool up, Vocabulary v, double leastZoom)
+double next(const Scale &scale, double current, bool up, Vocabulary v)
 {
-    const std::vector<double> s = steps(scale, v, leastZoom);
-    const double from = effective(scale, current, v, leastZoom);
+    const std::vector<double> s = steps(scale, v);
+    const double from = effective(scale, current, v);
     auto at = std::find(s.begin(), s.end(), from);
     if (at == s.end())
         return from;

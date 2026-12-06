@@ -468,8 +468,8 @@ a video mode. That is where most of the work in this repository went.
     for each, on its values as the file will hold them.
   - The finished print's RGB histogram, and behind the curves the histogram
     of what they are given.
-  - A round loupe at a loupe's magnifications of the negative (2x to 50x) or
-    at 100%, its pixels the export's.
+  - A round loupe at a loupe's magnifications of the print as the window
+    shows it (2x to 50x) or at 100%, its pixels the export's.
 - **Undo and redo**, one step per gesture, with a history for each image.
 - **Folders of pictures and clips**, with culling, batch paste and export, and
   settings kept between launches (*A folder of pictures*).
@@ -1251,68 +1251,53 @@ fitted preview cannot.
 
 ### Magnifications (Windows)
 
-On Windows the loupe is round, as a loupe on a light table is, and magnifies
-the negative by a loupe's fixed steps: 2x, 3x, 4x, 5x, 6x, 8x, 10x, 12x, 15x,
-22x, 30x and 50x. With Photographic control names 100% (pixel for pixel) is a
+On Windows the loupe is round and magnifies the print as the window shows it,
+as a loupe magnifies the print it lies on, by a loupe's fixed steps: 2x, 3x,
+4x, 5x, 6x, 8x, 10x, 12x, 15x, 22x, 30x and 50x. 6x shows the fitted print 6
+times as large. With Photographic control names 100% (pixel for pixel) is a
 step too, and takes the place of a magnification within a fifth of it, so the
 steps never read 100% then 104%; with Darkroom names there are only the
 magnifications. Scroll over the loupe to step (up for more, 4x to 5x to 6x to
 8x), or choose a step from the arrow beside the Loupe button or from Edit >
 Loupe Magnification. The step is kept between launches. Choosing one opens the
-loupe.
+loupe. Past the print's edges the loupe shows the surround the print lies on.
 
-Steps at or under the fitted print's own magnification are left out: a loupe
-that shows the print smaller than the window already does magnifies nothing.
-On a 1080p screen a 120 frame fitted into the window is already about 4x, so
-there the steps start at 5x. Past the print's edges the loupe shows the
-surround the print lies on.
-
-**What 8x means.** 8x shows 1 mm of the negative as 8 mm of the screen. The
-negative is the film format the print is made from (35 mm: 36 × 24 mm; 120:
-84 × 56 mm; a stock with its own frame size uses that), and the picture's
-pixels are spread over it. So on screen:
+**Labels.** With **Darkroom** control names (Settings, Interface) the loupe's
+label shows the magnification, "8x"; with **Photographic** names the zoom in
+%, screen pixels per pixel of the export. The menu lists each step with the
+other name beside it, and above them the fitted print's own zoom.
 
 ```
-mm of film per pixel   = format width (mm) / picture width (px)
-                          (the smaller of the long and the short side's value)
-screen px per mm       = screen width (px) / screen width (mm), as Windows reports it
-zoom (screen px per export px) = magnification × mm of film per pixel × screen px per mm
+fitted zoom = the print's width on screen (px) / the print's width (px)
+zoom        = magnification × fitted zoom      (100% = one export pixel to one screen pixel)
 ```
 
-The zoom as a percentage is what the loupe's label shows with
-**Photographic** control names (Settings, Interface); with **Darkroom** names
-it shows the magnification, "8x". The menu lists each step with the other
-name beside it, and above them the fitted print's own magnification: on a
-large screen a 35 mm frame fitted into the window is already about 10x to
-15x, which is why the lower steps are not offered there: a real 4x loupe over
-a 35 mm negative covers most of the frame.
+**More pixels give a lower % at the same magnification.** The window fits the
+whole print into the same width whatever its pixels, so a picture with more
+of them is shown smaller per pixel, and 8x of it is a lower %. A larger window
+gives a higher %. With the print 1320 screen pixels wide (a 1080p screen with
+the sidebar and the inspector open):
 
-**More pixels give a lower % at the same magnification, a larger format a
-higher one.** A loupe magnifies film, not pixels. On the same 36 mm frame a
-45.7 MP picture (8256 px wide) holds 229 pixels per mm and a 24 MP picture
-(6000 px) 167, so the same 8x, showing the same 4.5 mm of film across a
-36 mm wide part of the screen, needs fewer screen pixels per picture pixel for
-the 45.7 MP picture. The same picture on the 120 format spreads its pixels over
-84 mm instead of 36, so each pixel covers 2.3 times more film: at 8x the
-loupe shows 2.3 times fewer mm of the scene, each pixel larger.
+| Picture | fitted | 4x | 8x | 15x | 100% is |
+|---|---|---|---|---|---|
+| 16 MP (4928 × 3264) | 27% | 107% | 214% | 402% | 3.7x |
+| 24 MP (6000 × 4000) | 22% | 88% | 176% | 330% | 4.5x |
+| 45.7 MP (8256 × 5504) | 16% | 64% | 128% | 240% | 6.3x |
+| 100 MP (11648 × 8736) | 11% | 45% | 91% | 170% | 8.8x |
 
-On a 27-inch 4K screen (3840 px over 597 mm, 6.4 px per mm):
+Steps past 800% are left out.
 
-| Picture, format | 4x | 8x | 15x | 100% is |
-|---|---|---|---|---|
-| 24 MP (6000 × 4000), 35 mm | 15% | 31% | 58% | 26x |
-| 45.7 MP (8256 × 5504), 35 mm | 11% | 22% | 42% | 36x |
-| 45.7 MP (8256 × 5504), 120 | 26% | 52% | 98% | 15x |
-| 100 MP (11648 × 8736, 4:3), 120 | 16% | 33% | 62% | 24x |
-
-On a 24-inch 1080p screen (3.6 px per mm) every percentage is 56% of these.
-Steps past 800% are left out. The magnification is the image on the screen;
-a loupe's is stated for looking at its image from 25 cm, so from 50 cm the
-same 8x looks half as large to the eye as through the glass.
+**Why not the negative.** A loupe on a light table magnifies the negative:
+8x shows 1 mm of film as 8 mm. That depends on the film format and the
+screen's size in mm, and the fitted window already shows a 120 negative about
+4x and a 35 mm one about 10x, so the lower steps magnified little or nothing.
+The steps are of the print as it is seen, as a loupe on a print, so 2x always
+doubles what the window shows. The film format still decides the grain's,
+the halation's and the lens's sizes on the print, which the loupe shows as the
+export has them.
 
 **Which pixels it shows.** Where the loupe's circle needs at most 1024 × 1024
-pixels of the export (on the 4K screen above at 150% scaling, from about 44%
-up; on a 1080p screen at 100% scaling, from about 29%), that part is printed
+pixels of the export (on a 1080p screen at 100% scaling, from a zoom of about 29%), that part is printed
 from the picture at full size as the export prints it and scaled to the zoom:
 averaged down below 100%, filtered up above it. Below that the loupe enlarges
 the preview's print, which also shows at once under every step while a part

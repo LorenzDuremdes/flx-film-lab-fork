@@ -961,11 +961,11 @@ void Canvas::wheelEvent(QWheelEvent *e)
     if (!m_doc.loupeOn() || m_doc.isCropping() || originalShowing() || !overLoupe(e->position()))
         return QWidget::wheelEvent(e);
     m_loupeWheel += e->angleDelta().y();
-    const loupe::Scale scale{m_doc.filmMmPerPixel(), loupe::screenPixelsPerMm(this)};
+    const loupe::Scale scale{fittedZoom()};
     while (std::abs(m_loupeWheel) >= 120) {
         const bool up = m_loupeWheel > 0;
         m_loupeWheel -= up ? 120 : -120;
-        m_doc.setLoupeMagnification(loupe::next(scale, m_doc.loupeMagnification(), up, loupe::vocabulary(), fittedZoom()));
+        m_doc.setLoupeMagnification(loupe::next(scale, m_doc.loupeMagnification(), up, loupe::vocabulary()));
     }
     e->accept();
 }
@@ -1005,8 +1005,8 @@ void drawZoomed(QPainter &p, const QImage &image, QPointF corner, double zoom, q
 
 } // namespace
 
-// A round loupe over the print, at a loupe's magnification of the negative
-// (Loupe.h): 8x shows 1 mm of the film format as 8 mm of the screen. Where
+// A round loupe over the print, at a loupe's magnification of the print as
+// the window fits it (Loupe.h): 8x shows it 8 times as large. Where
 // that needs few enough pixels of the full-size print, they are printed as
 // the export prints them and scaled to the zoom; further out, where a part
 // would be too large to print at each move, the preview's print is scaled
@@ -1016,9 +1016,9 @@ void Canvas::paintLoupe(QPainter &p)
     const qreal dpr = devicePixelRatioF();
     const QRectF square = loupeRect();
     const QPointF centre = square.center();
-    const loupe::Scale scale{m_doc.filmMmPerPixel(), loupe::screenPixelsPerMm(this)};
+    const loupe::Scale scale{fittedZoom()};
     const Vocabulary vocabulary = loupe::vocabulary();
-    const double magnification = loupe::effective(scale, m_doc.loupeMagnification(), vocabulary, fittedZoom());
+    const double magnification = loupe::effective(scale, m_doc.loupeMagnification(), vocabulary);
     // screen pixels per pixel of the full-size print
     const double zoom = scale.valid() ? scale.zoom(magnification) : 1;
     // the full-size print's pixels under the loupe, printed where few enough

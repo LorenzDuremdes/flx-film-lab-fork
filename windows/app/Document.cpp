@@ -3,7 +3,6 @@
 #include "Exif.h"
 #include "AppSettings.h"
 #include "Exporter.h"
-#include "Filters.h"
 #include "Loupe.h"
 #include "Thumbnails.h"
 #include "AppleRendering.h"
@@ -1407,27 +1406,6 @@ void Document::setLoupeMagnification(double magnification)
     loupe::choose(magnification);
     emit loupeChanged();
     emit changed();
-}
-
-double Document::filmMmPerPixel()
-{
-    if (!m_loaded)
-        return 0;
-    const int previewLong = std::max(m_loaded->width, m_loaded->height);
-    const int previewShort = std::min(m_loaded->width, m_loaded->height);
-    if (previewLong <= 0)
-        return 0;
-    int longEdge = m_heldLongEdge, shortEdge = m_heldShortEdge;
-    if (longEdge <= 0) {
-        longEdge = m_loaded->fullLongEdge > 0 ? m_loaded->fullLongEdge : previewLong;
-        shortEdge = int(std::lround(double(longEdge) * previewShort / previewLong));
-    }
-    // the frame as the engine takes it: the film's own where it has one
-    const Recipe &r = m_edits.recipe;
-    std::pair<double, double> frame{r.frameLongMM(), r.frameShortMM()};
-    if (const ProfilePack *film = filmPack())
-        frame = film->frame(r.frameLongMM(), r.frameShortMM());
-    return pixelSizeUm(longEdge, shortEdge, frame.first, frame.second) / 1000.0;
 }
 
 double Document::previewToFull() const

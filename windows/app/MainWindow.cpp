@@ -355,14 +355,13 @@ MainWindow::MainWindow(Document &document, MotionDocument &motion, QWidget *pare
                          [this] { m_doc.setLoupeOn(!m_doc.loupeOn()); });
     m_loupe->setCheckable(true);
     m_loupe->setToolTip(QStringLiteral(
-        "Loupe (Ctrl+L): a round magnifier over the print, as a loupe on the negative on a light table. Drag it over "
-        "the print; scroll over it, or use the arrow beside this button, to change its magnification.\n\n"
-        "8x shows 1 mm of the negative as 8 mm of the screen, on the film format the print is made from. The "
-        "Photographic names show the same step as a zoom in %, screen pixels per pixel of the export: "
-        "magnification x film format width (mm) x screen pixels per mm / picture width (px). At the same "
-        "magnification, more pixels on the same format give a lower %, since each mm of film holds more of them; "
-        "a larger format gives a higher %, since each pixel covers more film. 100% shows the export pixel for "
-        "pixel. The screen's size is the one Windows reports.\n\n"
+        "Loupe (Ctrl+L): a round magnifier over the print. Drag it over the print; scroll over it, or use the "
+        "arrow beside this button, to change its magnification.\n\n"
+        "8x shows the print 8 times as large as the window shows it, as a loupe on a print. The Photographic "
+        "names show the same step as a zoom in %, screen pixels per pixel of the export: magnification x the "
+        "print's width on screen / its width in pixels. At the same magnification a picture with more pixels "
+        "gives a lower %, since the window fits more of them into the same width; a larger window gives a "
+        "higher %. 100% shows the export pixel for pixel.\n\n"
         "Where the loupe needs at most 1024 x 1024 pixels of the export, they are printed at full size as the "
         "export prints them; at lower zooms it enlarges the preview. While it is open the picture is held at full "
         "size."));
@@ -1256,22 +1255,15 @@ void MainWindow::closeEvent(QCloseEvent *e)
 void MainWindow::listLoupeMagnifications()
 {
     m_loupeMenu->clear();
-    const loupe::Scale scale{m_doc.filmMmPerPixel(), loupe::screenPixelsPerMm(m_canvas)};
+    const loupe::Scale scale{m_canvas->fittedZoom()};
     const Vocabulary v = loupe::vocabulary();
     if (scale.valid()) {
-        const double fitted = m_canvas->fittedZoom();
-        if (fitted > 0) {
-            QAction *a = m_loupeMenu->addAction(
-                QStringLiteral("The fitted print: %1 (%2)")
-                    .arg(v == Vocabulary::Darkroom ? loupe::times(scale.magnificationOf(fitted)) : loupe::percent(fitted),
-                         v == Vocabulary::Darkroom ? loupe::percent(fitted) : loupe::times(scale.magnificationOf(fitted))));
-            a->setEnabled(false);
-            m_loupeMenu->addSeparator();
-        }
+        QAction *a = m_loupeMenu->addAction(QStringLiteral("The fitted print: %1").arg(loupe::percent(scale.fitted)));
+        a->setEnabled(false);
+        m_loupeMenu->addSeparator();
     }
-    const double least = m_canvas->fittedZoom();
-    const double current = loupe::effective(scale, m_doc.loupeMagnification(), v, least);
-    for (double m : loupe::steps(scale, v, least)) {
+    const double current = loupe::effective(scale, m_doc.loupeMagnification(), v);
+    for (double m : loupe::steps(scale, v)) {
         QString text = loupe::label(scale, m, v);
         if (scale.valid())
             text += QStringLiteral("  (%1)").arg(loupe::otherLabel(scale, m, v));

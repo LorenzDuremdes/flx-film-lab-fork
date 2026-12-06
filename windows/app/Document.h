@@ -222,7 +222,7 @@ public:
     const QImage &original() const { return m_original; }
 
     // The loupe (Ctrl+L): a round magnifier dragged over the print, at a
-    // loupe's magnification of the negative (Loupe.h) or at 100%. While it
+    // loupe's magnification of the fitted print (Loupe.h) or at 100%. While it
     // is open the picture is held at full size, decoded as the export
     // decodes it, and only the part under the loupe is printed from it.
     bool loupeOn() const { return m_loupeOn; }
@@ -250,9 +250,6 @@ public:
     // between launches
     double loupeMagnification() const { return m_loupeMagnification; }
     void setLoupeMagnification(double magnification);
-    // mm of film per pixel of the full-size print, on the format the recipe
-    // prints from; 0 with no picture
-    double filmMmPerPixel();
     // pixels of the full-size print per pixel of the preview's
     double previewToFull() const;
     bool holdsFullFrame() const { return m_heldLongEdge > 0; }
