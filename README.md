@@ -143,7 +143,6 @@ c = 0.015 · (N_open / N)^1.5      near halo of aberrations: 15% wide open, abou
 
 - Without an f-number in the photograph's metadata, c = 0.015. All of these values are estimates, not measurements of the camera lens.
 - Mist, snow or a dirty lens widen the halo. That matters because a wider halo clips a larger area around the same lamp, so R grows and E = R²/c would overestimate the lamp: a street lamp in fog would get far brighter stars than the same lamp on a clear night. To correct for it, the halo is measured at 2R: a clean 1/r² halo is a quarter of the clipping level there. Where it is h instead, with h above a quarter, c becomes c · 4h, which lowers the estimate by the same factor the halo widened.
-- Counting every clipped pixel as lamp surface made the stars about fifty times too strong, since most of a clipped area is halo.
 - The spikes' share of the light is the Fourier transform of the iris, which Lendermann et al. (2018) validated against photographs of a real 7-blade iris.
 
 **Upper bound.** At most a lamp of 50,000 cd/m². The photograph's f-number, shutter time t and ISO give the scene luminance at which the sensor clips (ISO 12232's saturation-based speed):
