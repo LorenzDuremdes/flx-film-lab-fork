@@ -1005,9 +1005,15 @@ QString Inspector::lensNote(double LensSimulation::*member, const PsfInfo &profi
             .arg(num(airy, 3)).arg(num(l.apertureF, 3)).arg(pct(airy / 10 / formatDiagonal));
     }
     if (member == &LensSimulation::starGain && c.hasPupil && c.blades >= 3)
-        return QStringLiteral("%1 %2 blades: %3 spikes.")
+    {
+        // Rounded blades straighten as the lens stops down (curvatureAt).
+        const bool straightened = c.bladeCurvature > 0 &&
+                                  c.curvatureAt(l.apertureF, slice->apertureMin) < 0.5 * c.bladeCurvature;
+        return QStringLiteral("%1 %2 blades%3: %4 spikes.")
             .arg(c.blades).arg(c.bladeCurvature > 0 ? QStringLiteral("rounded") : QStringLiteral("straight"))
+            .arg(straightened ? QStringLiteral(", nearly straight at f/%1").arg(num(l.apertureF, 3)) : QString())
             .arg(c.blades % 2 ? 2 * c.blades : c.blades);
+    }
     if (member == &LensSimulation::distortionGain && !c.distortion.empty())
         return QStringLiteral("Corners: %1% (%2).")
             .arg(pct(100 * c.distortion.back() * gain))

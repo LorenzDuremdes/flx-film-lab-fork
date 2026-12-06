@@ -49,6 +49,7 @@ set(ENGINE_KERNELS
     engine/shaders/lens_diffraction.comp
     engine/shaders/lens_starsource.comp
     engine/shaders/lens_starscale.comp
+    engine/shaders/lens_starcentre.comp
     engine/shaders/lens_character.comp
     engine/shaders/film_expose.comp
     engine/shaders/scatter_mix.comp
