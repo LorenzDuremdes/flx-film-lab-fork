@@ -145,6 +145,16 @@ void setRenderInTiles(bool enabled)
     appSettings().setValue("renderInTiles", enabled);
 }
 
+std::string defaultOutputColorSpace()
+{
+    return appSettings().value("defaultOutputColorSpace").toString().toStdString();
+}
+
+void setDefaultOutputColorSpace(const std::string &space)
+{
+    setOrRemove("defaultOutputColorSpace", space);
+}
+
 ExportSize exportSize()
 {
     const int stored = appSettings().value(kExportLongEdgeKey).toInt();

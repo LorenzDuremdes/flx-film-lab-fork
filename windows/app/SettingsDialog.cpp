@@ -164,16 +164,19 @@ SettingsDialog::SettingsDialog(Document &document, QWidget *parent)
     layout->setContentsMargins(20, 14, 20, 20);
     layout->setSpacing(12);
     // the tabs, where the Mac's settings window has them, at the top
-    m_tabs = new Segmented({QStringLiteral("General"), QStringLiteral("Film && Paper"), QStringLiteral("Films")});
-    m_tabs->setFixedWidth(300);
+    m_tabs = new Segmented({QStringLiteral("General"), QStringLiteral("Film && Paper"), QStringLiteral("Films"),
+                            QStringLiteral("Export")});
+    m_tabs->setFixedWidth(380);
     connect(m_tabs, &Segmented::chosen, this, [this](int i) { showPage(Page(i)); });
     layout->addWidget(m_tabs, 0, Qt::AlignHCenter);
     m_general = buildGeneral();
     m_filmAndPaper = buildFilmAndPaper();
     m_films = buildFilms();
+    m_export = buildExport();
     layout->addWidget(m_general);
     layout->addWidget(m_filmAndPaper);
     layout->addWidget(m_films, 1);
+    layout->addWidget(m_export);
     showPage(Page::General);
 }
 
@@ -241,6 +244,42 @@ QWidget *SettingsDialog::buildGeneral()
         "always kept in the app's library too; of the two, the newer counts.")));
     layout->addWidget(library);
 
+    return page;
+}
+
+// How Export and Export Selected make a still, over each picture's own
+// settings and presets, and what an exported picture's or clip's comment says.
+QWidget *SettingsDialog::buildExport()
+{
+    auto *page = new QWidget;
+    auto *layout = new QVBoxLayout(page);
+    layout->setContentsMargins(0, 0, 0, 0);
+    layout->setSpacing(8);
+
+    layout->addWidget(heading(QStringLiteral("Stills")));
+    auto *stills = new Group;
+    m_outputSpace = combo();
+    m_outputSpace->addItem(QStringLiteral("Each picture's own"), QString());
+    for (const std::string &name : m_doc.packs().outputColorSpaces())
+        m_outputSpace->addItem(QString::fromStdString(name), QString::fromStdString(name));
+    connect(m_outputSpace, &QComboBox::activated, this, [this](int i) {
+        chooseDefaultOutputColorSpace(m_outputSpace->itemData(i).toString().toStdString());
+    });
+    stills->addRow(QStringLiteral("Output colour space"), m_outputSpace);
+    stills->addUnder(explanation(QStringLiteral(
+        "The colour space a picture is printed and exported in, put on it whenever settings come to it: a picture "
+        "opening with no settings of its own, a preset, pasted settings and Reset All. It overrides the one a "
+        "preset or copied picture brings. The Output section still changes it for the picture on screen. Each "
+        "picture's own: a picture keeps the colour space it opens with, a preset's or pasted one included.")));
+    m_tiles = new SquareCheck;
+    connect(m_tiles, &QAbstractButton::clicked, this, [this](bool on) { chooseRenderInTiles(on); });
+    stills->addRow(QStringLiteral("Render in tiles"), m_tiles);
+    stills->addUnder(explanation(QStringLiteral(
+        "Export and Export Selected render a still in tiles: less GPU memory, so a large print exports where a "
+        "whole one would run out of it, and slower. The print is the same either way. The same setting as in the "
+        "Output section: kept for every picture, and no preset or pasted settings change it.")));
+    layout->addWidget(stills);
+
     layout->addSpacing(8);
     layout->addWidget(heading(QStringLiteral("Comment in Exported Files")));
     auto *comment = new Group;
@@ -266,6 +305,7 @@ QWidget *SettingsDialog::buildGeneral()
     m_commentExample = explanation(QString());
     comment->addUnder(m_commentExample);
     layout->addWidget(comment);
+    layout->addStretch(1);
     return page;
 }
 
@@ -427,6 +467,7 @@ void SettingsDialog::showPage(Page page)
     m_general->setVisible(page == Page::General);
     m_filmAndPaper->setVisible(page == Page::FilmAndPaper);
     m_films->setVisible(page == Page::Films);
+    m_export->setVisible(page == Page::Export);
     refresh();
 }
 
@@ -463,6 +504,19 @@ void SettingsDialog::chooseExportComment(const ExportComment &comment)
 {
     setExportComment(comment);
     refresh();
+}
+
+void SettingsDialog::chooseDefaultOutputColorSpace(const std::string &space)
+{
+    setDefaultOutputColorSpace(space);
+    refresh();
+}
+
+void SettingsDialog::chooseRenderInTiles(bool on)
+{
+    setRenderInTiles(on);
+    refresh();
+    emit exportChanged();
 }
 
 QString SettingsDialog::commentExampleText()
@@ -579,6 +633,9 @@ void SettingsDialog::refresh()
     m_names->setCurrentIndex(m_names->findData(int(darkroom ? Vocabulary::Darkroom : Vocabulary::Photographic)));
     m_preview->setCurrentIndex(m_preview->findData(m_doc.previewSize()));
     m_sidecars->setChecked(m_doc.library().savesSidecars());
+    const int space = m_outputSpace->findData(QString::fromStdString(defaultOutputColorSpace()));
+    m_outputSpace->setCurrentIndex(space >= 0 ? space : 0);
+    m_tiles->setChecked(renderInTiles());
     const ExportComment comment = exportComment();
     m_commentEditedWith->setChecked(comment.editedWith);
     m_commentFilm->setChecked(comment.film);

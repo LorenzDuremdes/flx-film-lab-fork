@@ -250,14 +250,21 @@ void pictureChecks(MainWindow &window, Document &doc, const QString &pictures, c
     check(!chosen.fullSize && chosen.longEdge == ExportSize::kStandardLongEdge && chosen.limit() == 2048 && sizeMenu
               && sizeMenu->currentIndex() == 1 && sizeMenu->itemText(1) == QStringLiteral("2048 px Long Edge"),
           QStringLiteral("the toolbar's size: 2048 px on the long edge (%1)").arg(sizeMenu ? sizeMenu->currentText() : "no menu"));
+    // Render in tiles, in the inspector's Output section: one setting for the
+    // app, its square showing it, the export size untouched
     const bool previousTiles = renderInTiles();
-    window.chooseSize(3);
-    check(renderInTiles() != previousTiles && exportSize() == chosen && sizeMenu
-              && sizeMenu->currentIndex() == 1
-              && sizeMenu->itemData(sizeMenu->count() - 1, Qt::CheckStateRole).toInt()
-                     == (renderInTiles() ? Qt::Checked : Qt::Unchecked),
-          QStringLiteral("Render in tiles toggles independently of the export size"));
-    window.chooseSize(3);
+    CheckRow *tilesRow = nullptr;
+    for (CheckRow *row : window.findChildren<CheckRow *>())
+        if (row->toolTip().startsWith(QStringLiteral("Export and Export Selected render a still in tiles")))
+            tilesRow = row;
+    if (tilesRow)
+        tilesRow->box()->click();
+    check(tilesRow && renderInTiles() != previousTiles && tilesRow->isChecked() == renderInTiles()
+              && exportSize() == chosen && sizeMenu && sizeMenu->currentIndex() == 1,
+          QStringLiteral("Render in tiles toggles in the Output section, independently of the export size"));
+    if (tilesRow)
+        tilesRow->box()->click();
+    check(renderInTiles() == previousTiles, QStringLiteral("Render in tiles toggles back"));
     // the full-size prints of the batch above, their sizes to shrink
     auto sizeOf = [](const QString &path) { return QImageReader(path).size(); };
     auto shrunkTo = [](QSize full, int longEdge) {

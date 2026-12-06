@@ -7,6 +7,7 @@ enum CropAspect: String, Codable, CaseIterable, Identifiable {
     case threeTwo = "3:2"
     case fourThree = "4:3"
     case fiveFour = "5:4"
+    case sevenSix = "7:6"
     case panoramic = "65:24"
     case custom = "Custom"
     case free = "Free"
@@ -19,6 +20,7 @@ enum CropAspect: String, Codable, CaseIterable, Identifiable {
         case .threeTwo: return 3.0 / 2.0
         case .fourThree: return 4.0 / 3.0
         case .fiveFour: return 5.0 / 4.0
+        case .sevenSix: return 7.0 / 6.0
         case .panoramic: return 65.0 / 24.0
         case .original, .custom, .free: return nil
         }

@@ -402,6 +402,84 @@ void ToggleRow::setHelp(const QString &help)
     setToolTip(help);
 }
 
+// MARK: - SquareCheck, CheckRow
+
+SquareCheck::SquareCheck(QWidget *parent)
+    : QAbstractButton(parent), m_scale(theme::panelScale())
+{
+    setCheckable(true);
+    setCursor(Qt::PointingHandCursor);
+    setFocusPolicy(Qt::TabFocus);
+    setFixedSize(sizeHint());
+}
+
+QSize SquareCheck::sizeHint() const
+{
+    const int side = int(std::lround(16 * m_scale));
+    return {side, side};
+}
+
+void SquareCheck::paintEvent(QPaintEvent *)
+{
+    QPainter p(this);
+    p.setRenderHint(QPainter::Antialiasing);
+    const double frame = std::max(1.0, 1.5 * m_scale);
+    const QRectF r = QRectF(rect()).adjusted(frame / 2, frame / 2, -frame / 2, -frame / 2);
+    const QColor edge = !isEnabled() ? QColor(90, 90, 90) : hasFocus() ? theme::accent().lighter(140)
+                                                                         : QColor(200, 200, 200);
+    // a light ground, so the black square shows on the dark panels
+    p.setPen(QPen(edge, frame));
+    p.setBrush(isChecked() ? QColor(isEnabled() ? 225 : 140, isEnabled() ? 225 : 140, isEnabled() ? 225 : 140)
+                           : QColor(0, 0, 0, 0));
+    p.drawRoundedRect(r, 2 * m_scale, 2 * m_scale);
+    if (isChecked()) {
+        const double inset = 3 * m_scale;
+        p.setPen(Qt::NoPen);
+        p.setBrush(Qt::black);
+        p.drawRect(r.adjusted(inset, inset, -inset, -inset));
+    }
+}
+
+CheckRow::CheckRow(const QString &title, QWidget *parent)
+    : QWidget(parent)
+{
+    m_title = new QLabel(title);
+    m_title->setFont(theme::panelLabel());
+    m_box = new SquareCheck;
+    auto *layout = new QHBoxLayout(this);
+    layout->setContentsMargins(0, 1, 0, 1);
+    layout->addWidget(m_title);
+    layout->addStretch(1);
+    layout->addWidget(m_box);
+    setCursor(Qt::PointingHandCursor);
+    connect(m_box, &QAbstractButton::clicked, this, [this](bool on) { emit toggled(on); });
+}
+
+void CheckRow::setChecked(bool on)
+{
+    m_box->setChecked(on);
+}
+
+bool CheckRow::isChecked() const
+{
+    return m_box->isChecked();
+}
+
+void CheckRow::setHelp(const QString &help)
+{
+    setToolTip(help);
+    m_box->setToolTip(help);
+}
+
+void CheckRow::mouseReleaseEvent(QMouseEvent *e)
+{
+    if (e->button() == Qt::LeftButton && rect().contains(e->position().toPoint()) && m_box->isEnabled()) {
+        m_box->setChecked(!m_box->isChecked());
+        emit toggled(m_box->isChecked());
+    }
+    QWidget::mouseReleaseEvent(e);
+}
+
 // MARK: - Section
 
 class Section::Header : public QAbstractButton

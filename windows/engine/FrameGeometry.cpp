@@ -39,8 +39,8 @@ Affine Affine::inverted() const
 const std::vector<CropAspect> &cropAspects()
 {
     static const std::vector<CropAspect> all{CropAspect::Original, CropAspect::ThreeTwo, CropAspect::FourThree,
-                                             CropAspect::FiveFour, CropAspect::Panoramic, CropAspect::Custom,
-                                             CropAspect::Free};
+                                             CropAspect::FiveFour, CropAspect::SevenSix, CropAspect::Panoramic,
+                                             CropAspect::Custom, CropAspect::Free};
     return all;
 }
 
@@ -51,6 +51,7 @@ std::string cropAspectName(CropAspect aspect)
     case CropAspect::ThreeTwo: return "3:2";
     case CropAspect::FourThree: return "4:3";
     case CropAspect::FiveFour: return "5:4";
+    case CropAspect::SevenSix: return "7:6";
     case CropAspect::Panoramic: return "65:24";
     case CropAspect::Custom: return "Custom";
     case CropAspect::Free: return "Free";
@@ -66,6 +67,15 @@ CropAspect cropAspectNamed(const std::string &name)
     return CropAspect::Original;
 }
 
+std::string cropAspectLabel(CropAspect aspect, bool portrait)
+{
+    const std::string name = cropAspectName(aspect);
+    const size_t colon = name.find(':');
+    if (!portrait || colon == std::string::npos)
+        return name;
+    return name.substr(colon + 1) + ":" + name.substr(0, colon);
+}
+
 namespace {
 
 // long side over short, where the preset fixes it
@@ -75,6 +85,7 @@ std::optional<double> longOverShort(CropAspect a)
     case CropAspect::ThreeTwo: return 3.0 / 2.0;
     case CropAspect::FourThree: return 4.0 / 3.0;
     case CropAspect::FiveFour: return 5.0 / 4.0;
+    case CropAspect::SevenSix: return 7.0 / 6.0;
     case CropAspect::Panoramic: return 65.0 / 24.0;
     default: return std::nullopt;
     }

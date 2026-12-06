@@ -62,8 +62,16 @@ struct ExportSize {
     QString phrase() const;
     bool operator==(const ExportSize &) const = default;
 };
+// Export and Export Selected render a still in tiles, to use less GPU memory
+// (Output section and Settings, Export). One setting for the app, kept
+// between pictures and launches; no preset or picture's settings change it.
 bool renderInTiles();
 void setRenderInTiles(bool enabled);
+// The output colour space every picture gets as settings come to it from
+// elsewhere (Settings, Export): opening with no settings of its own, a
+// preset, pasted settings, Reset All. Empty: they keep the one they bring.
+std::string defaultOutputColorSpace();
+void setDefaultOutputColorSpace(const std::string &space);
 ExportSize exportSize();
 void setExportSize(const ExportSize &size);
 

@@ -19,23 +19,26 @@ class QLabel;
 class QPushButton;
 class QRadioButton;
 class Segmented;
+class SquareCheck;
 class StockPicker;
 class Switch;
 
 // The app's own settings (File > Settings…, Ctrl+,; SettingsView.swift): how
 // it looks and works, the same for every picture and clip, kept between
 // launches. What belongs to a picture, its output colour space among it,
-// stays in the inspector and travels with its settings and presets. Each
-// change applies at once; the window stays open beside the app's. Three tabs:
-// General; Film & Paper, what a picture opens with and how the paper follows
-// the film; and Films, which the Film menu lists.
+// stays in the inspector and travels with its settings and presets; Export
+// can put one colour space on every picture over them. Each change applies at
+// once; the window stays open beside the app's. Four tabs: General; Film &
+// Paper, what a picture opens with and how the paper follows the film; Films,
+// which the Film menu lists; and Export, how exports are made and what their
+// comment says.
 class SettingsDialog : public QDialog
 {
     Q_OBJECT
 public:
     explicit SettingsDialog(Document &document, QWidget *parent = nullptr);
 
-    enum class Page { General, FilmAndPaper, Films };
+    enum class Page { General, FilmAndPaper, Films, Export };
     void showPage(Page page);
     Page page() const { return m_page; }
 
@@ -46,6 +49,11 @@ public:
     void chooseSidecars(bool on);
     // What an exported picture's or clip's comment names (ExportComment).
     void chooseExportComment(const ExportComment &comment);
+    // The output colour space put on every picture over its presets and
+    // pasted settings, empty for none (defaultOutputColorSpace), and Render
+    // in tiles.
+    void chooseDefaultOutputColorSpace(const std::string &space);
+    void chooseRenderInTiles(bool on);
     // A film in the Film menu or left out; a group's films, every film with
     // an empty group.
     void chooseFilmShown(const std::string &stock, bool shown);
@@ -77,6 +85,8 @@ signals:
     void vocabularyChanged(Vocabulary vocabulary);
     // the Film menus list the films again
     void filmsChanged();
+    // the inspector shows Render in tiles again
+    void exportChanged();
 
 protected:
     void showEvent(QShowEvent *) override;
@@ -85,14 +95,17 @@ private:
     QWidget *buildGeneral();
     QWidget *buildFilmAndPaper();
     QWidget *buildFilms();
+    QWidget *buildExport();
 
     Document &m_doc;
     Page m_page = Page::General;
     Segmented *m_tabs;
-    QWidget *m_general, *m_filmAndPaper, *m_films;
+    QWidget *m_general, *m_filmAndPaper, *m_films, *m_export;
     Segmented *m_textSize;
     QComboBox *m_names, *m_preview;
     Switch *m_sidecars;
+    QComboBox *m_outputSpace;
+    SquareCheck *m_tiles;
     Switch *m_commentEditedWith, *m_commentFilm, *m_commentPaper, *m_commentFilter, *m_commentLens;
     QLabel *m_commentExample;
     QLabel *m_monitor;
