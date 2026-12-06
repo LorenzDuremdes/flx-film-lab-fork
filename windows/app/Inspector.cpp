@@ -1,6 +1,9 @@
 #include "Inspector.h"
 #include "PsfAtlas.h"
+#include <QApplication>
 #include <QFileDialog>
+#include <QPointer>
+#include <QProgressBar>
 #include <QHash>
 #include <QLocale>
 #include <QMessageBox>
@@ -411,6 +414,38 @@ void Inspector::buildLens()
     });
     body->addWidget(picker);
     body->addWidget(info);
+    // The traced lenses come as prescriptions and are traced on this
+    // computer, once after an install or update, on a worker thread. Until
+    // a lens is traced its menu entry has no character data and choosing it
+    // waits for the trace.
+    auto *tracing = new QLabel;
+    tracing->setFont(theme::panelMono(10));
+    tracing->setWordWrap(true);
+    tracing->setVisible(false);
+    auto *tracingBar = new QProgressBar;
+    tracingBar->setTextVisible(false);
+    tracingBar->setFixedHeight(theme::px(4));
+    tracingBar->setVisible(false);
+    body->addWidget(tracing);
+    body->addWidget(tracingBar);
+    QPointer<Inspector> self(this);
+    psf::prepareBuiltins([self, tracing, tracingBar, populate](int done, int total, const QString &name) {
+        QMetaObject::invokeMethod(qApp, [self, tracing, tracingBar, populate, done, total, name] {
+            if (!self) return;
+            // a finished lens gets its full menu entry
+            if (done > 0) {
+                populate();
+                self->refresh();
+            }
+            tracing->setVisible(done < total);
+            tracingBar->setVisible(done < total);
+            if (done >= total) return;
+            tracing->setText(QStringLiteral("Tracing the built-in lenses from their prescriptions, once after an install "
+                                            "or update: %1 of %2, %3").arg(done + 1).arg(total).arg(name));
+            tracingBar->setRange(0, total);
+            tracingBar->setValue(done);
+        }, Qt::QueuedConnection);
+    });
     // The lens's sharpness in focus, from its traced spot (lensNote): one
     // line to read at a glance, its verdict and MTF50 in line pairs per
     // picture height, and under it, smaller, how it was found and what the
@@ -698,7 +733,8 @@ void Inspector::buildLens()
             if (profile && member == &LensSimulation::vignetting) row->setEnabled(l.wholeImage);
             if (profile && member == &LensSimulation::vignetting) {
                 // Name the lens's own prediction so 100% has a concrete meaning.
-                const auto slice = psf::slice(QString::fromStdString(l.profileId), l.apertureF, l.focusMetres, l.softFocus / 100);
+                const QString id = QString::fromStdString(l.profileId);
+                const auto slice = psf::isReady(id) ? psf::slice(id, l.apertureF, l.focusMetres, l.softFocus / 100) : nullptr;
                 QString help = QString::fromUtf8(baseHelp);
                 if (slice) help += QStringLiteral(" At f/%1 this profile predicts %2 EV in the corners.")
                                        .arg(l.apertureF, 0, 'g', 3).arg(slice->cornerEV, 0, 'f', 2);
@@ -786,6 +822,9 @@ QString Inspector::lensNote(double LensSimulation::*member, const PsfInfo &profi
         l.photoFocal35 = resolved->lens.photoFocal35;
         l.photoShortEdgePx = resolved->lens.photoShortEdgePx;
     }
+    // A lens still being traced has no values yet; the GUI does not wait for it.
+    if (!psf::isReady(QString::fromStdString(l.profileId)))
+        return member ? QString() : QStringLiteral("Tracing this lens from its prescription; its values follow.");
     const auto slice = psf::slice(QString::fromStdString(l.profileId), l.apertureF, l.focusMetres, l.softFocus / 100);
     if (!slice || slice->data.empty()) return {};
     const LensCharacter &c = slice->character;
