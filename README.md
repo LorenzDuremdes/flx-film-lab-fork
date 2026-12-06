@@ -173,9 +173,13 @@ The lamp's luminance over L_clip is how much more light it had; the Highlight bo
 
 Before the lens spreads the light, highlights can be lifted so that small light sources form bright discs, as they do on film.
 
+**Why it is needed.** A digital sensor clips: every pixel brighter than its saturation point is recorded at the same value. A lamp, a sun reflection or a specular highlight was often many stops brighter than that in the real scene. Film has no hard ceiling: its long shoulder keeps separating those lights, and halation and lens blur spread their full energy. A clipped raw pixel holds only a fraction of that energy, so without a boost a blurred lamp becomes a dull grey disc and the film's shoulder never sees the light it would have received. Highlight boost estimates the missing light and adds it back in scene-linear light, before the lens, so blur, halation and the film's response work with it.
+
+**An estimate, not a measurement.** Once a pixel has clipped, its true brightness cannot be read from the raw file. The boost therefore follows a reasoned rule based on the picture's own brightness distribution instead of a measured value. Higher percentages assume the clipped lights were brighter; lower percentages stay closer to what the sensor recorded; 0% leaves the raw data unchanged.
+
 - **Highlight boost** is one percentage (0–400%, 100% by default) that adapts to the photo.
-- The threshold sits one stop below the brightest 0.1% of the frame, and at least 2.5 stops above the median.
-- At 100% those highlights are lifted until they stand about three stops above the median (lift at least 0.25, at most 3 stops).
+- The threshold sits one stop below the brightest 0.1% of the frame, and at least 2.5 stops above the median, with a soft knee of one stop. Only light that clearly stands out is lifted, so a flat frame or a night sky stays as it is while its lamps are raised.
+- At 100% those highlights are lifted until they stand about three stops above the median (lift at least 0.25, at most 3 stops). A frame whose highlights already stand far above the median gets only the minimum lift. Other percentages scale the lift, up to 4 stops.
 - **Highlight boost follows film and paper** (off by default) scales the lift by how contrasty the chosen film, paper and grade print compared with Portra 400 on Endura, so highlights stand out equally on every stock.
 - **Advanced highlight controls** expose the boost in EV, threshold, knee and saturation.
 
