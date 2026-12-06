@@ -167,6 +167,15 @@ flx_tool(flxport-checks tools/port-checks/main.cpp)
 target_sources(flxport-checks PRIVATE app/EditNames.cpp app/Vocabulary.cpp app/Presets.cpp)
 target_include_directories(flxport-checks PRIVATE app)
 
+# The optical profile generator (tools/optics/generate.py) in C++, engine/
+# LensTracer: --check traces every lens of tools/optics/designs.json and
+# requires the committed profiles' bytes.
+qt_add_executable(flxlens-trace tools/lens-trace/main.cpp engine/LensTracer.cpp)
+set_target_properties(flxlens-trace PROPERTIES MACOSX_BUNDLE OFF WIN32_EXECUTABLE OFF)
+target_include_directories(flxlens-trace PRIVATE engine)
+target_link_libraries(flxlens-trace PRIVATE Qt6::Core)
+flx_rounding(flxlens-trace)
+
 # The port's RAW decoder, against Apple's (tools/mac-reference/flxdecode).
 # On the CPU, and on the GPU with these kernels (GpuDecoder), as the film's.
 set(RAW_KERNELS
