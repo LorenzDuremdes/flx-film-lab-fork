@@ -9,8 +9,10 @@
 namespace loupe {
 
 namespace {
-// the magnifications loupes and magnifiers are made in, and 30x and 50x past them
-const std::vector<double> kMagnifications = {2, 2.5, 3, 4, 5, 6, 8, 10, 12, 15, 22, 30, 50};
+// the magnifications loupes for negatives and slides are made in: Peak and
+// Kaiser 2x, Rodenstock 3x, Peak, Kaiser and Rodenstock 4x, Peak 5x,
+// Rodenstock 6x, Peak and Kaiser 8x, Schneider 10x, Peak's 8-16x zoom at 16x
+const std::vector<double> kMagnifications = {2, 3, 4, 5, 6, 8, 10, 16};
 constexpr double kMostZoom = 8;     // 800%
 }
 

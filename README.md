@@ -469,7 +469,7 @@ a video mode. That is where most of the work in this repository went.
   - The finished print's RGB histogram, and behind the curves the histogram
     of what they are given.
   - A round loupe at a loupe's magnifications of the print as the window
-    shows it (2x to 50x) or at 100%, its pixels the export's.
+    shows it (2x to 16x) or at 100%, its pixels the export's.
 - **Undo and redo**, one step per gesture, with a history for each image.
 - **Folders of pictures and clips**, with culling, batch paste and export, and
   settings kept between launches (*A folder of pictures*).
@@ -1252,9 +1252,11 @@ fitted preview cannot.
 ### Magnifications (Windows)
 
 On Windows the loupe is round and magnifies the print as the window shows it,
-as a loupe magnifies the print it lies on, by a loupe's fixed steps: 2x, 2.5x,
-3x, 4x, 5x, 6x, 8x, 10x, 12x, 15x, 22x, 30x and 50x. 6x shows the fitted print 6
-times as large. With Photographic control names 100% (pixel for pixel) is a
+as a loupe magnifies the print it lies on, by the steps real loupes for negatives and slides
+are made in: 2x, 3x, 4x, 5x, 6x, 8x, 10x and 16x (Peak and Kaiser 2x,
+Rodenstock 3x, Peak, Kaiser and Rodenstock 4x, Peak 5x, Rodenstock 6x, Peak and
+Kaiser 8x, Schneider 10x, and the top of Peak's 8-16x zoom). 6x shows the
+fitted print 6 times as large. With Photographic control names 100% (pixel for pixel) is a
 step too, and takes the place of a magnification within a fifth of it, so the
 steps never read 100% then 104%; with Darkroom names there are only the
 magnifications. Scroll over the loupe to step (up for more, 4x to 5x to 6x to
@@ -1278,12 +1280,12 @@ of them is shown smaller per pixel, and 8x of it is a lower %. A larger window
 gives a higher %. With the print 1320 screen pixels wide (a 1080p screen with
 the sidebar and the inspector open):
 
-| Picture | fitted | 4x | 8x | 15x | 100% is |
+| Picture | fitted | 4x | 8x | 16x | 100% is |
 |---|---|---|---|---|---|
-| 16 MP (4928 × 3264) | 27% | 107% | 214% | 402% | 3.7x |
-| 24 MP (6000 × 4000) | 22% | 88% | 176% | 330% | 4.5x |
-| 45.7 MP (8256 × 5504) | 16% | 64% | 128% | 240% | 6.3x |
-| 100 MP (11648 × 8736) | 11% | 45% | 91% | 170% | 8.8x |
+| 16 MP (4928 × 3264) | 27% | 107% | 214% | 429% | 3.7x |
+| 24 MP (6000 × 4000) | 22% | 88% | 176% | 352% | 4.5x |
+| 45.7 MP (8256 × 5504) | 16% | 64% | 128% | 256% | 6.3x |
+| 100 MP (11648 × 8736) | 11% | 45% | 91% | 181% | 8.8x |
 
 Steps past 800% are left out.
 
