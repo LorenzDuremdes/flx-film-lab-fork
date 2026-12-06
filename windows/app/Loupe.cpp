@@ -9,8 +9,8 @@
 namespace loupe {
 
 namespace {
-// the magnifications loupes are made in, and 30x and 50x past them
-const std::vector<double> kMagnifications = {2, 3, 4, 5, 6, 8, 10, 12, 15, 22, 30, 50};
+// the magnifications loupes and magnifiers are made in, and 30x and 50x past them
+const std::vector<double> kMagnifications = {1.5, 2, 2.5, 3, 4, 5, 6, 8, 10, 12, 15, 22, 30, 50};
 constexpr double kMostZoom = 8;     // 800%
 }
 

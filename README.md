@@ -469,7 +469,7 @@ a video mode. That is where most of the work in this repository went.
   - The finished print's RGB histogram, and behind the curves the histogram
     of what they are given.
   - A round loupe at a loupe's magnifications of the print as the window
-    shows it (2x to 50x) or at 100%, its pixels the export's.
+    shows it (1.5x to 50x) or at 100%, its pixels the export's.
 - **Undo and redo**, one step per gesture, with a history for each image.
 - **Folders of pictures and clips**, with culling, batch paste and export, and
   settings kept between launches (*A folder of pictures*).
@@ -1252,8 +1252,8 @@ fitted preview cannot.
 ### Magnifications (Windows)
 
 On Windows the loupe is round and magnifies the print as the window shows it,
-as a loupe magnifies the print it lies on, by a loupe's fixed steps: 2x, 3x,
-4x, 5x, 6x, 8x, 10x, 12x, 15x, 22x, 30x and 50x. 6x shows the fitted print 6
+as a loupe magnifies the print it lies on, by a loupe's fixed steps: 1.5x, 2x,
+2.5x, 3x, 4x, 5x, 6x, 8x, 10x, 12x, 15x, 22x, 30x and 50x. 6x shows the fitted print 6
 times as large. With Photographic control names 100% (pixel for pixel) is a
 step too, and takes the place of a magnification within a fifth of it, so the
 steps never read 100% then 104%; with Darkroom names there are only the
