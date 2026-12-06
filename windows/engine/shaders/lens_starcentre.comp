@@ -1,0 +1,88 @@
+#version 440
+layout(local_size_x=16, local_size_y=16) in;
+// Where in its clipped core a lamp's light sits. The core is as wide as the
+// camera lens's halo made it at the clipping level (lens_starscale.comp),
+// not as wide as the lamp: the lamp itself is small and far brighter. Spikes
+// drawn from the whole core spread its light over a bar as wide as the core
+// and dim it by about pi R / 2. So each lamp's extra light is gathered at the
+// middle of its core, the points farthest from its edge, a pixel or two
+// across (along the middle line of a long light such as a tube). This pass
+// writes each core pixel's weight times its coverage in r, its position
+// times its coverage in g and b (for the core's centroid) and the coverage
+// in a; lens_starscale.comp divides by the weights' sum over the core, read
+// from the pyramid of this texture, so no light is added or lost.
+layout(binding=0) uniform sampler2D level0;
+layout(binding=1, rgba32f) uniform writeonly image2D dst;
+layout(std140, binding=2) uniform Diffraction {
+    vec4 params, channel, frame, counts;
+    vec4 rings[12];
+    vec4 spikes[34];
+    vec4 star;
+    vec4 halo;
+} u;
+layout(binding=3) uniform sampler2D level1;
+layout(binding=4) uniform sampler2D level2;
+layout(binding=5) uniform sampler2D level3;
+layout(binding=6) uniform sampler2D level4;
+layout(binding=7) uniform sampler2D level5;
+layout(binding=8) uniform sampler2D level6;
+layout(binding=9) uniform sampler2D level7;
+
+// Same as lens_starscale.comp; keep the two in step.
+float coverage(sampler2D tex, vec2 globalPixel, float stepSize) {
+    vec2 grid = globalPixel / stepSize - 0.5;
+    ivec2 a = ivec2(floor(grid)) - ivec2(u.frame.zw / stepSize);
+    ivec2 hi = textureSize(tex,0)-1;
+    vec2 f = fract(grid);
+    return mix(mix(texelFetch(tex,clamp(a,ivec2(0),hi),0).a,
+                   texelFetch(tex,clamp(a+ivec2(1,0),ivec2(0),hi),0).a,f.x),
+               mix(texelFetch(tex,clamp(a+ivec2(0,1),ivec2(0),hi),0).a,
+                   texelFetch(tex,clamp(a+ivec2(1,1),ivec2(0),hi),0).a,f.x),f.y);
+}
+float coverageAt(int level, vec2 p) {
+    if (level == 1) return coverage(level1,p,2.0);
+    if (level == 2) return coverage(level2,p,4.0);
+    if (level == 3) return coverage(level3,p,8.0);
+    if (level == 4) return coverage(level4,p,16.0);
+    if (level == 5) return coverage(level5,p,32.0);
+    if (level == 6) return coverage(level6,p,64.0);
+    return coverage(level7,p,128.0);
+}
+
+void main() {
+    ivec2 id = ivec2(gl_GlobalInvocationID.xy);
+    if (any(greaterThanEqual(id, imageSize(dst)))) return;
+    float core = texelFetch(level0, id, 0).a;
+    if (core <= 0.0) { imageStore(dst, id, vec4(0)); return; }
+    vec2 pixel = vec2(id) + 0.5 + u.frame.zw;
+    float area = 4.0;
+    for (int level = 1; level <= 7; ++level) {
+        float size = exp2(float(level));
+        float c = coverageAt(level, pixel);
+        area = max(area, c * size * size);
+        if (c < 0.5) break;
+    }
+    float radius = sqrt(area / 3.14159265);
+    // The distance to the core's edge, the nearest of sixteen directions.
+    ivec2 hi = textureSize(level0, 0) - 1;
+    int steps = min(64, int(ceil(2.0 * radius)) + 2);
+    float edge = float(steps);
+    for (int d = 0; d < 16; ++d) {
+        float angle = float(d) * 0.392699082;
+        vec2 dir = vec2(cos(angle), sin(angle));
+        for (int s = 1; s <= steps; ++s) {
+            if (float(s) >= edge) break;
+            ivec2 at = id + ivec2(round(float(s) * dir));
+            if (any(lessThan(at, ivec2(0))) || any(greaterThan(at, hi)) || texelFetch(level0, at, 0).a < 0.5) {
+                edge = float(s);
+                break;
+            }
+        }
+    }
+    // Halves every 0.3 px closer to the edge, about 1 at the middle of a
+    // round core; relative to the core's radius so that a small lamp next
+    // to a large one keeps its share in the pyramid. A round core's light
+    // ends up in about six pixels.
+    float w = exp2(clamp((edge - radius) / 0.3, -100.0, 20.0));
+    imageStore(dst, id, vec4(w * core, pixel * core, core));
+}

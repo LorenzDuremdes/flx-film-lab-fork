@@ -213,6 +213,7 @@ std::shared_ptr<const PsfSlice> sample(const Profile &p,double fno,double metres
     result->diagonalMm=p.diagonalMm;
     result->focalLengthMm=p.focalLengthMm;
     result->apertureMax=p.aperture.back();
+    result->apertureMin=p.aperture.front();
     result->character=p.info.character;
     auto &data=result->data;
     const auto nf=p.field.size(), nd=p.defocus.size(), nw=p.wave.size();

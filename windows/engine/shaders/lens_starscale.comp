@@ -10,7 +10,8 @@ layout(local_size_x=16, local_size_y=16) in;
 // quarter of the clipping level; where it is h > 1/4, c is taken as c 4h, so
 // a misty halo lowers the estimate. At least what the raw recorded, never
 // more than a lamp of lensLampLuminance (spikes.w). The spikes carry what
-// the Highlight boost did not restore.
+// the Highlight boost did not restore. That light is drawn from the middle
+// of the core, where the lamp is (lens_starcentre.comp).
 layout(binding=0) uniform sampler2D level0;
 layout(binding=1, rgba32f) uniform writeonly image2D dst;
 layout(std140, binding=2) uniform Diffraction {
@@ -29,18 +30,38 @@ layout(binding=8) uniform sampler2D level6;
 layout(binding=9) uniform sampler2D level7;
 // The picture before the boost and the blur, for the halo outside the core.
 layout(binding=10) uniform sampler2D original;
+// Levels 1-7 above are the pyramid of lens_starcentre.comp's output: the
+// core's coverage in a, its weights in r. This is its full-resolution level.
+layout(binding=11) uniform sampler2D centre0;
 
-float coverage(sampler2D tex, vec2 globalPixel, float stepSize) {
+// The coverage (a) and the weights (r) around a point, bilinear.
+vec4 coverage(sampler2D tex, vec2 globalPixel, float stepSize) {
     vec2 grid = globalPixel / stepSize - 0.5;
     ivec2 a = ivec2(floor(grid)) - ivec2(u.frame.zw / stepSize);
     ivec2 hi = textureSize(tex,0)-1;
     vec2 f = fract(grid);
-    return mix(mix(texelFetch(tex,clamp(a,ivec2(0),hi),0).a,
-                   texelFetch(tex,clamp(a+ivec2(1,0),ivec2(0),hi),0).a,f.x),
-               mix(texelFetch(tex,clamp(a+ivec2(0,1),ivec2(0),hi),0).a,
-                   texelFetch(tex,clamp(a+ivec2(1,1),ivec2(0),hi),0).a,f.x),f.y);
+    return mix(mix(texelFetch(tex,clamp(a,ivec2(0),hi),0),
+                   texelFetch(tex,clamp(a+ivec2(1,0),ivec2(0),hi),0),f.x),
+               mix(texelFetch(tex,clamp(a+ivec2(0,1),ivec2(0),hi),0),
+                   texelFetch(tex,clamp(a+ivec2(1,1),ivec2(0),hi),0),f.x),f.y);
 }
-float coverageAt(int level, vec2 p) {
+// The sum of the 2x2 texels nearest a point.
+vec4 block(sampler2D tex, vec2 globalPixel, float stepSize) {
+    ivec2 a = ivec2(floor(globalPixel / stepSize - 0.5)) - ivec2(u.frame.zw / stepSize);
+    ivec2 hi = textureSize(tex,0)-1;
+    return texelFetch(tex,clamp(a,ivec2(0),hi),0) + texelFetch(tex,clamp(a+ivec2(1,0),ivec2(0),hi),0)
+         + texelFetch(tex,clamp(a+ivec2(0,1),ivec2(0),hi),0) + texelFetch(tex,clamp(a+ivec2(1,1),ivec2(0),hi),0);
+}
+vec4 blockAt(int level, vec2 p) {
+    if (level == 1) return block(level1,p,2.0);
+    if (level == 2) return block(level2,p,4.0);
+    if (level == 3) return block(level3,p,8.0);
+    if (level == 4) return block(level4,p,16.0);
+    if (level == 5) return block(level5,p,32.0);
+    if (level == 6) return block(level6,p,64.0);
+    return block(level7,p,128.0);
+}
+vec4 coverageAt(int level, vec2 p) {
     if (level == 1) return coverage(level1,p,2.0);
     if (level == 2) return coverage(level2,p,4.0);
     if (level == 3) return coverage(level3,p,8.0);
@@ -61,11 +82,20 @@ void main() {
     float area = 4.0;
     for (int level = 1; level <= 7; ++level) {
         float size = exp2(float(level));
-        float c = coverageAt(level, pixel);
+        float c = coverageAt(level, pixel).a;
         area = max(area, c * size * size);
         if (c < 0.5) break;
     }
     float radius = sqrt(area / 3.14159265);
+    // The core's light gathers at its middle (lens_starcentre.comp): this
+    // pixel's weight over the weights' mean across the core. Both sums come
+    // from a level whose texels are four times the core's radius, so the
+    // 2x2 texels nearest the core's centroid hold all of it; summed, not
+    // interpolated, so that a core across a texel border counts whole.
+    int sums = clamp(int(ceil(log2(max(radius, 1.0)))) + 2, 1, 7);
+    vec4 around = blockAt(sums, pixel);
+    vec4 whole = blockAt(sums, around.gb / max(around.a, 1e-6));
+    float gather = texelFetch(centre0, id, 0).r / max(here.a, 1e-6) * whole.a / max(whole.r, 1e-30);
     // The halo at twice the radius, relative to the clipping level. This
     // pixel may sit anywhere in the core, so of eight points 2R away the
     // dimmer half, which lie outside the core, stand for the halo.
@@ -84,5 +114,5 @@ void main() {
     float c = (u.halo.x + u.halo.y / max(radius, 0.5)) * max(1.0, 4.0 * halo);
     float lamp = max(1.0 / (3.14159265 * c), 1.0);
     float extra = clamp(u.star.z * lamp - 1.0, 0.0, u.spikes[0].w);
-    imageStore(dst, id, vec4(here.rgb * extra, here.a));
+    imageStore(dst, id, vec4(here.rgb * (extra * gather), here.a));
 }

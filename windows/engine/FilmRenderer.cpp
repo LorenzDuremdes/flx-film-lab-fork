@@ -581,19 +581,35 @@ void FilmRenderer::load(const RenderSetup &s)
                 };
                 reduce(extra);
                 if (diffraction.star.x > 1.5f) {
-                    // Each lamp's light from the size of its clipped area.
+                    // Where in each clipped core its lamp sits: the core's
+                    // middle, with weights and coverage in one pyramid.
+                    QRhiTexture *centre[8] = {texture(QRhiTexture::RGBA32F, m_size, true)};
+                    pass("lens_starcentre", {B::sampledTexture(0, kCompute, extra[0], m_linear),
+                                             B::imageStore(1, kCompute, centre[0], 0),
+                                             B::uniformBuffer(2, kCompute, uniform(diffraction)),
+                                             B::sampledTexture(3, kCompute, extra[1], m_linear),
+                                             B::sampledTexture(4, kCompute, extra[2], m_linear),
+                                             B::sampledTexture(5, kCompute, extra[3], m_linear),
+                                             B::sampledTexture(6, kCompute, extra[4], m_linear),
+                                             B::sampledTexture(7, kCompute, extra[5], m_linear),
+                                             B::sampledTexture(8, kCompute, extra[6], m_linear),
+                                             B::sampledTexture(9, kCompute, extra[7], m_linear)});
+                    reduce(centre);
+                    // Each lamp's light from the size of its clipped area,
+                    // gathered at the core's middle.
                     QRhiTexture *scaled[8] = {texture(QRhiTexture::RGBA32F, m_size, true)};
                     pass("lens_starscale", {B::sampledTexture(0, kCompute, extra[0], m_linear),
                                             B::imageStore(1, kCompute, scaled[0], 0),
                                             B::uniformBuffer(2, kCompute, uniform(diffraction)),
-                                            B::sampledTexture(3, kCompute, extra[1], m_linear),
-                                            B::sampledTexture(4, kCompute, extra[2], m_linear),
-                                            B::sampledTexture(5, kCompute, extra[3], m_linear),
-                                            B::sampledTexture(6, kCompute, extra[4], m_linear),
-                                            B::sampledTexture(7, kCompute, extra[5], m_linear),
-                                            B::sampledTexture(8, kCompute, extra[6], m_linear),
-                                            B::sampledTexture(9, kCompute, extra[7], m_linear),
-                                            B::sampledTexture(10, kCompute, original, m_linear)});
+                                            B::sampledTexture(3, kCompute, centre[1], m_linear),
+                                            B::sampledTexture(4, kCompute, centre[2], m_linear),
+                                            B::sampledTexture(5, kCompute, centre[3], m_linear),
+                                            B::sampledTexture(6, kCompute, centre[4], m_linear),
+                                            B::sampledTexture(7, kCompute, centre[5], m_linear),
+                                            B::sampledTexture(8, kCompute, centre[6], m_linear),
+                                            B::sampledTexture(9, kCompute, centre[7], m_linear),
+                                            B::sampledTexture(10, kCompute, original, m_linear),
+                                            B::sampledTexture(11, kCompute, centre[0], m_linear)});
                     reduce(scaled);
                     for (int i = 0; i < 8; ++i) extra[i] = scaled[i];
                 }

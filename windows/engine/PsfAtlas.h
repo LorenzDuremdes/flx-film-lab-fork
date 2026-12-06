@@ -1,6 +1,7 @@
 #pragma once
 #include "Setup.h"
 #include <QStringList>
+#include <algorithm>
 #include <functional>
 #include <memory>
 
@@ -21,6 +22,17 @@ struct LensCharacter {
     bool hasPupil = false;
     int blades = 0;
     double bladeCurvature = 1, obstruction = 0, apodization = 0, apodizationF = 0;
+    // Rounded blades bow out to a fixed arc, cut so the opening is about
+    // round two stops below the widest aperture. Closed further, the opening
+    // shrinks while the arc stays, so its sides straighten: the bulge over a
+    // side's chord, relative to a circle's, falls about as the opening's
+    // radius, 1/N. Stopped well down a rounded iris is a polygon again and
+    // draws its stars. `widest` is the lens's widest f-number (0: unknown,
+    // the curvature as given).
+    double curvatureAt(double fNumber, double widest) const {
+        if (!(widest > 0) || !(fNumber > 0)) return bladeCurvature;
+        return bladeCurvature * std::min(1.0, 2 * widest / fNumber);
+    }
     bool hasCast() const { return cast[0] != 1 || cast[1] != 1 || cast[2] != 1; }
     bool empty() const { return distortion.empty() && lateralRed.empty() && veilingGlare <= 0 && !hasCast(); }
 };
@@ -30,6 +42,7 @@ struct PsfSlice {
     double supportPerDiagonal = 0;
     double diagonalMm = 0; // the image diagonal the profile was designed for
     double focalLengthMm = 0, apertureMax = 0; // the design's focal length; its largest sampled f-number
+    double apertureMin = 0; // its widest sampled f-number
     // Corner illumination relative to the centre at this aperture and focus,
     // in stops (negative or zero). Each field cell's .y holds the curve.
     double cornerEV = 0;

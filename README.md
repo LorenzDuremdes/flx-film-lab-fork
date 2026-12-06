@@ -122,6 +122,8 @@ The line gives the lens first, as MTF_lens = MTF_aberrations · MTF_diffraction,
 
 **Spikes.**
 - As many spikes as blades for an even count, twice as many for an odd count, weaker for rounded blades.
+- Rounded blades are cut to an arc that makes the opening about round two stops below the widest aperture. Closed further, the opening shrinks while the arc stays, so the sides straighten: the curvature falls as `curvature · min(1, 2 · N_widest / N)`. The Otus (9 rounded blades, f/1.4) is round to f/2.8 and nearly a straight-sided nonagon at f/22, where it draws clear stars.
+- A lamp's extra light (below) is drawn from the middle of its clipped core, a few pixels across, not from the whole core. The core is as wide as the camera lens's halo made it at the clipping level; the lamp itself is far smaller. Spikes drawn from the whole core were as wide as the core and about π R / 2 times fainter.
 - Blade counts follow the production lenses where published: Sonnar 16 curved, Varisoft 8, STF and Otus 9 rounded. The Tessar and Nikkor-N are modelled round; the Zuiko Reflex has no iris but diffracts around its central mirror.
 - Each spike is read at points at most 0.11% of the half diagonal apart, so it stays a thin line however far it reaches.
 
