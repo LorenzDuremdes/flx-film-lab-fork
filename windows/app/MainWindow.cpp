@@ -274,7 +274,7 @@ SettingsDialog *MainWindow::showSettings()
         connect(m_settings, &SettingsDialog::textSizeChanged, this, &MainWindow::rebuildPanels);
         connect(m_settings, &SettingsDialog::vocabularyChanged, this,
                 [this](Vocabulary v) { m_inspector->setVocabulary(v); });
-        connect(m_settings, &SettingsDialog::exportChanged, this, [this] { m_inspector->refresh(); });
+        connect(m_settings, &SettingsDialog::exportChanged, this, [this] { m_inspector->showExportSettings(); });
         connect(m_settings, &SettingsDialog::filmsChanged, this, [this] {
             m_inspector->listFilms();
             m_motionInspector->listFilms();
