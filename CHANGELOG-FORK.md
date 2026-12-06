@@ -1,5 +1,9 @@
 # Windows DNG fork changelog
 
+## Unreleased
+
+- **Round loupe with a loupe's magnifications.** The loupe is round and magnifies the negative by fixed steps, 2x to 50x, or shows the print at 100%. 8x shows 1 mm of the film format as 8 mm of the screen, from the screen's size as Windows reports it. Scroll over the loupe to step (up for more), or choose from the arrow beside the Loupe button or Edit > Loupe Magnification; the step is kept. With Darkroom control names the label reads "8x", with Photographic names the same step as a zoom in %, which is lower for a picture with more pixels on the same format and higher on a larger format. Up to 2048 × 2048 export pixels under the loupe are printed at full size; below that zoom it enlarges the preview. The README section **The loupe** gives the calculation.
+
 ## 2.2.0.5 (2026-12-05)
 
 The lens simulation of 2.2.0.4 with a sharpness estimate for each lens.

@@ -465,7 +465,8 @@ a video mode. That is where most of the work in this repository went.
     for each, on its values as the file will hold them.
   - The finished print's RGB histogram, and behind the curves the histogram
     of what they are given.
-  - A loupe that shows the print at 100%, its pixels the export's.
+  - A round loupe at a loupe's magnifications of the negative (2x to 50x) or
+    at 100%, its pixels the export's.
 - **Undo and redo**, one step per gesture, with a history for each image.
 - **Folders of pictures and clips**, with culling, batch paste and export, and
   settings kept between launches (*A folder of pictures*).
@@ -1244,6 +1245,65 @@ switching is immediate after that.
 over the print. It shows what the export will: the grain, the halation, the
 couplers' edges and the sharpness at the size they come out at, which a
 fitted preview cannot.
+
+### Magnifications (Windows)
+
+On Windows the loupe is round, as a loupe on a light table is, and magnifies
+the negative by a loupe's fixed steps: 2x, 3x, 4x, 5x, 6x, 8x, 10x, 12x, 15x,
+22x, 30x and 50x, and 100% (pixel for pixel). Scroll over the loupe to step
+(up for more, 4x to 5x to 6x to 8x), or choose a step from the arrow beside the
+Loupe button or from Edit > Loupe Magnification. The step is kept between
+launches. Choosing one opens the loupe.
+
+**What 8x means.** 8x shows 1 mm of the negative as 8 mm of the screen. The
+negative is the film format the print is made from (35 mm: 36 × 24 mm; 120:
+84 × 56 mm; a stock with its own frame size uses that), and the picture's
+pixels are spread over it. So on screen:
+
+```
+mm of film per pixel   = format width (mm) / picture width (px)
+                          (the smaller of the long and the short side's value)
+screen px per mm       = screen width (px) / screen width (mm), as Windows reports it
+zoom (screen px per export px) = magnification × mm of film per pixel × screen px per mm
+```
+
+The zoom as a percentage is what the loupe's label shows with
+**Photographic** control names (Settings, Interface); with **Darkroom** names
+it shows the magnification, "8x". The menu lists each step with the other
+name beside it, and above them the fitted print's own magnification: on a
+large screen a 35 mm frame fitted into the window is already about 10x to
+15x, so a 4x loupe can show the print smaller than the window does, as a
+4x loupe over a 35 mm negative covers most of the frame.
+
+**More pixels give a lower % at the same magnification, a larger format a
+higher one.** A loupe magnifies film, not pixels. On the same 36 mm frame a
+45.7 MP picture (8256 px wide) holds 229 pixels per mm and a 24 MP picture
+(6000 px) 167, so the same 8x, showing the same 4.5 mm of film across a
+36 mm wide part of the screen, needs fewer screen pixels per picture pixel for
+the 45.7 MP picture. The same picture on the 120 format spreads its pixels over
+84 mm instead of 36, so each pixel covers 2.3 times more film: at 8x the
+loupe shows 2.3 times fewer mm of the scene, each pixel larger.
+
+On a 27-inch 4K screen (3840 px over 597 mm, 6.4 px per mm):
+
+| Picture, format | 4x | 8x | 15x | 100% is |
+|---|---|---|---|---|
+| 24 MP (6000 × 4000), 35 mm | 15% | 31% | 58% | 26x |
+| 45.7 MP (8256 × 5504), 35 mm | 11% | 22% | 42% | 36x |
+| 45.7 MP (8256 × 5504), 120 | 26% | 52% | 98% | 15x |
+| 100 MP (11648 × 8736, 4:3), 120 | 16% | 33% | 62% | 24x |
+
+On a 24-inch 1080p screen (3.6 px per mm) every percentage is 56% of these.
+Steps past 800% are left out. The magnification is the image on the screen;
+a loupe's is stated for looking at its image from 25 cm, so from 50 cm the
+same 8x looks half as large to the eye as through the glass.
+
+**Which pixels it shows.** Where the loupe's circle needs at most 2048 × 2048
+pixels of the export (on the 4K screen above at 150% scaling, from about 22% up), that part is
+printed from the picture at full size as the export prints it and scaled to
+the zoom: averaged down below 100%, filtered up above it. Below that the
+loupe enlarges the preview's print, which also shows at once under every step
+while a part is printed.
 
 ![The loupe at 100% over Venice in fog, on Kodak EXR 200T printed on Fujifilm F-CP 3519](docs/images/loupe.jpg)
 

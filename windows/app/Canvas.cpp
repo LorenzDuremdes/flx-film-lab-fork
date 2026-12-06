@@ -2,11 +2,13 @@
 #include "DisplayColour.h"
 
 #include "Document.h"
+#include "Loupe.h"
 #include "Theme.h"
 
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QMouseEvent>
+#include <QWheelEvent>
 #include <QFontMetricsF>
 #include <QPainter>
 #include <QPainterPath>
@@ -366,8 +368,7 @@ void Canvas::mousePressEvent(QMouseEvent *e)
         return QWidget::mousePressEvent(e);
     // the loupe, over everything else on the print: held where it was taken,
     // so it moves with the pointer instead of jumping to centre on it
-    if (m_doc.loupeOn() && !m_doc.isCropping() && e->button() == Qt::LeftButton
-        && loupeRect().contains(e->position())) {
+    if (m_doc.loupeOn() && !m_doc.isCropping() && e->button() == Qt::LeftButton && overLoupe(e->position())) {
         m_loupeGrab = e->position() - loupeRect().center();
         setCursor(Qt::ClosedHandCursor);
         return;
@@ -485,6 +486,7 @@ void Canvas::mouseMoveEvent(QMouseEvent *e)
         // over a handle, the cursor says it can be dragged
         bool over = lensGuidesVisible() && !m_doc.displayImage().isNull() &&
                     lensguides::hit(e->position(), lensTransform(), m_doc.recipe().lens) != lensguides::Part::None;
+        over = over || (m_doc.loupeOn() && overLoupe(e->position()));
         for (const PointD &h : selectedHandles()) {
             const QPointF v = toView(h);
             over = over || std::hypot(v.x() - e->position().x(), v.y() - e->position().y()) < 13.5;
@@ -937,43 +939,135 @@ QRectF Canvas::loupeRect() const
     return {c.x() - kLoupe / 2, c.y() - kLoupe / 2, kLoupe, kLoupe};
 }
 
-// The print at 100% under a square dragged over it: one pixel of the export
-// to one pixel of the screen, as the export will have it.
+double Canvas::fittedZoom() const
+{
+    const QImage &shown = m_doc.shownImage();
+    if (shown.isNull())
+        return 0;
+    return pictureRect().width() * devicePixelRatioF() / (shown.width() * m_doc.previewToFull());
+}
+
+bool Canvas::overLoupe(QPointF at) const
+{
+    const QPointF d = at - loupeRect().center();
+    return d.x() * d.x() + d.y() * d.y() <= kLoupe * kLoupe / 4;
+}
+
+// The wheel over the loupe steps its magnification: up for more, as 4x to 8x.
+void Canvas::wheelEvent(QWheelEvent *e)
+{
+    if (!m_doc.loupeOn() || m_doc.isCropping() || originalShowing() || !overLoupe(e->position()))
+        return QWidget::wheelEvent(e);
+    m_loupeWheel += e->angleDelta().y();
+    const loupe::Scale scale{m_doc.filmMmPerPixel(), loupe::screenPixelsPerMm(this)};
+    while (std::abs(m_loupeWheel) >= 120) {
+        const bool up = m_loupeWheel > 0;
+        m_loupeWheel -= up ? 120 : -120;
+        m_doc.setLoupeMagnification(loupe::next(scale, m_doc.loupeMagnification(), up));
+    }
+    e->accept();
+}
+
+namespace {
+
+// `image` drawn so that its pixel (0, 0) lands at `corner` and each of its
+// pixels takes `zoom` pixels of the screen: one to one where zoom is 1,
+// averaged down into `cache` where it is under 1, filtered up where over.
+void drawZoomed(QPainter &p, const QImage &image, QPointF corner, double zoom, qreal dpr, QImage &cache, qint64 &key,
+                QSize &size)
+{
+    if (image.isNull())
+        return;
+    if (std::abs(zoom - 1) < 1e-6) {
+        // whole pixels of the screen, so none is filtered
+        QImage one = image;
+        one.setDevicePixelRatio(dpr);
+        p.drawImage(QPointF(std::round(corner.x() * dpr) / dpr, std::round(corner.y() * dpr) / dpr), one);
+        return;
+    }
+    if (zoom < 1) {
+        const QSize wanted(std::max(1, int(std::lround(image.width() * zoom))),
+                           std::max(1, int(std::lround(image.height() * zoom))));
+        if (key != image.cacheKey() || size != wanted) {
+            cache = image.scaled(wanted, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
+            cache.setDevicePixelRatio(dpr);
+            key = image.cacheKey();
+            size = wanted;
+        }
+        p.drawImage(corner, cache);
+        return;
+    }
+    p.setRenderHint(QPainter::SmoothPixmapTransform);
+    p.drawImage(QRectF(corner, QSizeF(image.width(), image.height()) * (zoom / dpr)), image);
+}
+
+} // namespace
+
+// A round loupe over the print, at a loupe's magnification of the negative
+// (Loupe.h): 8x shows 1 mm of the film format as 8 mm of the screen. Where
+// that needs few enough pixels of the full-size print, they are printed as
+// the export prints them and scaled to the zoom; further out, where a part
+// would be too large to print at each move, the preview's print is scaled
+// instead, as it is under the loupe meanwhile.
 void Canvas::paintLoupe(QPainter &p)
 {
     const qreal dpr = devicePixelRatioF();
-    const int side = int(std::lround(kLoupe * dpr));
-    m_doc.setLoupeSize(QSize(side, side));
     const QRectF square = loupeRect();
+    const QPointF centre = square.center();
+    const loupe::Scale scale{m_doc.filmMmPerPixel(), loupe::screenPixelsPerMm(this)};
+    const double magnification = m_doc.loupeMagnification();
+    // screen pixels per pixel of the full-size print
+    const double zoom = scale.valid() ? scale.zoom(magnification) : 1;
+    // the full-size print's pixels under the loupe, printed where 2048 or fewer a side
+    constexpr int kMostPrinted = 2048;
+    const int side = int(std::ceil(kLoupe * dpr / zoom)) + 2;
+    const bool printed = side <= kMostPrinted;
+    m_doc.setLoupeSize(printed ? QSize(side, side) : QSize());
+
     p.save();
     for (int i = 8; i > 0; i -= 2) {                // its shadow
         p.setPen(Qt::NoPen);
         p.setBrush(QColor(0, 0, 0, 18));
-        p.drawRoundedRect(square.adjusted(-i * 0.5, -i * 0.5 + 3, i * 0.5, i * 0.5 + 3), 8 + i * 0.5, 8 + i * 0.5);
+        p.drawEllipse(square.adjusted(-i * 0.5, -i * 0.5 + 3, i * 0.5, i * 0.5 + 3));
     }
     QPainterPath clip;
-    clip.addRoundedRect(square, 8, 8);
+    clip.addEllipse(square);
     p.fillPath(clip, QColor(0, 0, 0, 153));
     p.setClipPath(clip);
-    QImage image = m_doc.loupeImage();
-    if (!image.isNull()) {
-        image.setDevicePixelRatio(dpr);
-        p.drawImage(square.topLeft(), image);
+    // the preview's print, under it all: at once, and wherever no part is printed
+    const QImage &shown = m_doc.shownImage();
+    const double toFull = m_doc.previewToFull();
+    if (!shown.isNull()) {
+        const double previewZoom = zoom * toFull;       // screen pixels per pixel of the preview
+        const QPointF at(centre.x() - m_doc.loupeCentre().x() * shown.width() * previewZoom / dpr,
+                         centre.y() - m_doc.loupeCentre().y() * shown.height() * previewZoom / dpr);
+        drawZoomed(p, shown, at, previewZoom, dpr, m_loupeShrunk, m_loupeShrunkKey, m_loupeShrunkSize);
     }
-    if (m_doc.loupeLoading()) {
-        p.setPen(Qt::white);
+    const QImage &part = m_doc.loupeImage();
+    if (printed && !part.isNull()) {
+        const QPointF at = centre + m_doc.loupeCorner() * (zoom / dpr);
+        drawZoomed(p, part, at, zoom, dpr, m_loupePartShrunk, m_loupePartShrunkKey, m_loupePartShrunkSize);
+    }
+    if (m_doc.loupeLoading() && printed) {
         p.setFont(theme::small());
-        p.drawText(square, Qt::AlignCenter, QStringLiteral("Reading the picture at full size…"));
+        const QString reading = QStringLiteral("Reading the picture at full size…");
+        const QSizeF text = QFontMetricsF(p.font()).size(0, reading) + QSizeF(14, 6);
+        const QRectF pill(centre.x() - text.width() / 2, square.top() + 28, text.width(), text.height());
+        p.setPen(Qt::NoPen);
+        p.setBrush(QColor(0, 0, 0, 150));
+        p.drawRoundedRect(pill, pill.height() / 2, pill.height() / 2);
+        p.setPen(Qt::white);
+        p.drawText(pill, Qt::AlignCenter, reading);
     }
     p.setClipping(false);
     p.setBrush(Qt::NoBrush);
     p.setPen(QPen(QColor(255, 255, 255, 217), 1.5));
-    p.drawRoundedRect(square.adjusted(0.75, 0.75, -0.75, -0.75), 8, 8);
-    // "100%"
+    p.drawEllipse(square.adjusted(0.75, 0.75, -0.75, -0.75));
+    // its magnification: "8x" with Darkroom names, the zoom in % with Photographic ones
     p.setFont(theme::mono(10));
-    const QString badge = QStringLiteral("100%");
-    const QSizeF text = QFontMetricsF(p.font()).size(0, badge) + QSizeF(10, 4);
-    const QRectF pill(square.right() - text.width() - 6, square.bottom() - text.height() - 6, text.width(), text.height());
+    const QString badge = loupe::label(scale, magnification, loupe::vocabulary());
+    const QSizeF text = QFontMetricsF(p.font()).size(0, badge) + QSizeF(12, 4);
+    const QRectF pill(centre.x() - text.width() / 2, square.bottom() - text.height() - 12, text.width(), text.height());
     p.setPen(Qt::NoPen);
     p.setBrush(QColor(0, 0, 0, 128));
     p.drawRoundedRect(pill, pill.height() / 2, pill.height() / 2);

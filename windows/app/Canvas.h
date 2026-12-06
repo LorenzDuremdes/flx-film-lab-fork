@@ -27,6 +27,9 @@ public:
     explicit Canvas(Document &document, QWidget *parent = nullptr);
     void setSurround(Surround surround);
     Surround surround() const { return m_surround; }
+    // screen pixels per pixel of the full-size print, as the print is fitted
+    // on the canvas; 0 with none
+    double fittedZoom() const;
 
 signals:
     void openRequested();
@@ -37,6 +40,7 @@ protected:
     void mousePressEvent(QMouseEvent *) override;
     void mouseMoveEvent(QMouseEvent *) override;
     void mouseReleaseEvent(QMouseEvent *) override;
+    void wheelEvent(QWheelEvent *) override;
 
 private:
     QRect pictureRect() const;
@@ -73,11 +77,18 @@ private:
     LensSimulation m_lensStart;
     QTransform m_lensStartTransform;
     QPointF m_lensGrab;
-    // MARK: the loupe (LoupeView), over the part of the print it shows
-    static constexpr double kLoupe = 300;          // its side, in the screen's points
-    QRectF loupeRect() const;
+    // MARK: the loupe (LoupeView), a round magnifier over the part of the print it shows
+    static constexpr double kLoupe = 300;          // its diameter, in the screen's points
+    QRectF loupeRect() const;                       // the square around its circle
+    bool overLoupe(QPointF at) const;
     void paintLoupe(QPainter &p);
     std::optional<QPointF> m_loupeGrab;             // where in the loupe a drag took hold of it
+    int m_loupeWheel = 0;                           // a wheel's turn not yet a whole step (120 to a notch)
+    // the preview's print and the loupe's part, scaled down once for a zoom
+    // under 1:1 with a filter that averages
+    QImage m_loupeShrunk, m_loupePartShrunk;
+    qint64 m_loupeShrunkKey = 0, m_loupePartShrunkKey = 0;
+    QSize m_loupeShrunkSize, m_loupePartShrunkSize;
     int m_handle = -1;                          // the handle being dragged, -1 none
     std::vector<PointD> m_handleOrigin;         // the selected item's points as the drag began
     QPointF m_handleStart;

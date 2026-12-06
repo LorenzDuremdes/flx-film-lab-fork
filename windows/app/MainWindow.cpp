@@ -8,6 +8,7 @@
 #include "Exporter.h"
 #include "FolderSidebar.h"
 #include "Inspector.h"
+#include "Loupe.h"
 #include "MotionCanvas.h"
 #include "MotionDocument.h"
 #include "MotionInspector.h"
@@ -345,8 +346,21 @@ MainWindow::MainWindow(Document &document, MotionDocument &motion, QWidget *pare
     m_loupe = menuAction(edit, QStringLiteral("&Loupe"), QKeySequence(Qt::CTRL | Qt::Key_L), this,
                          [this] { m_doc.setLoupeOn(!m_doc.loupeOn()); });
     m_loupe->setCheckable(true);
-    m_loupe->setToolTip(QStringLiteral("The print at 100% (Ctrl+L), as the export will have it: drag the loupe over "
-                                       "the print. While it is open the picture is held at full size."));
+    m_loupe->setToolTip(QStringLiteral(
+        "Loupe (Ctrl+L): a round magnifier over the print, as a loupe on the negative on a light table. Drag it over "
+        "the print; scroll over it, or use the arrow beside this button, to change its magnification.\n\n"
+        "8x shows 1 mm of the negative as 8 mm of the screen, on the film format the print is made from. The "
+        "Photographic names show the same step as a zoom in %, screen pixels per pixel of the export: "
+        "magnification x film format width (mm) x screen pixels per mm / picture width (px). At the same "
+        "magnification, more pixels on the same format give a lower %, since each mm of film holds more of them; "
+        "a larger format gives a higher %, since each pixel covers more film. 100% shows the export pixel for "
+        "pixel. The screen's size is the one Windows reports.\n\n"
+        "Where the loupe needs at most 2048 x 2048 pixels of the export, they are printed at full size as the "
+        "export prints them; at lower zooms it enlarges the preview. While it is open the picture is held at full "
+        "size."));
+    m_loupeMenu = new QMenu(QStringLiteral("Loupe &Magnification"), this);
+    connect(m_loupeMenu, &QMenu::aboutToShow, this, [this] { listLoupeMagnifications(); });
+    edit->addMenu(m_loupeMenu);
     m_crop->setToolTip(QStringLiteral("Crop, turn and level the print (Ctrl+R): the whole frame shows with the crop on "
                                       "it. Return keeps the crop, Escape goes back."));
     m_hideMaskLines = menuAction(edit, QStringLiteral("&Hide Mask Lines"), QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_H),
@@ -585,7 +599,12 @@ MainWindow::MainWindow(Document &document, MotionDocument &motion, QWidget *pare
     QWidget *settingsGroup =
         place(group({button(m_copy, icons::Icon::Copy), button(m_paste, icons::Icon::Paste), m_presetsButton}));
     QWidget *viewGroup = place(group({button(m_crop, icons::Icon::Crop), button(m_original, icons::Icon::Original),
-                                      button(m_loupe, icons::Icon::Loupe)}));
+                                      [&] {
+                                          QToolButton *b = button(m_loupe, icons::Icon::Loupe);
+                                          b->setMenu(m_loupeMenu);
+                                          b->setPopupMode(QToolButton::MenuButtonPopup);
+                                          return b;
+                                      }()}));
     QWidget *lookGroup = place(group({button(m_copyLook, icons::Icon::Copy), button(m_pasteLook, icons::Icon::Paste)}));
     QWidget *logGroup = place(group({button(m_logFootage, icons::Icon::Original)}));
 
@@ -1231,4 +1250,41 @@ void MainWindow::closeEvent(QCloseEvent *e)
     m_doc.prepareToQuit();
     m_motion.prepareToQuit();
     QMainWindow::closeEvent(e);
+}
+
+// The loupe's magnifications, in the order of their zoom on this picture and
+// screen: named as the Control names setting names them, the other name
+// beside each, and the fitted print's own above them.
+void MainWindow::listLoupeMagnifications()
+{
+    m_loupeMenu->clear();
+    const loupe::Scale scale{m_doc.filmMmPerPixel(), loupe::screenPixelsPerMm(m_canvas)};
+    const Vocabulary v = loupe::vocabulary();
+    if (scale.valid()) {
+        const double fitted = m_canvas->fittedZoom();
+        if (fitted > 0) {
+            QAction *a = m_loupeMenu->addAction(
+                QStringLiteral("The fitted print: %1 (%2)")
+                    .arg(v == Vocabulary::Darkroom ? loupe::times(scale.magnificationOf(fitted)) : loupe::percent(fitted),
+                         v == Vocabulary::Darkroom ? loupe::percent(fitted) : loupe::times(scale.magnificationOf(fitted))));
+            a->setEnabled(false);
+            m_loupeMenu->addSeparator();
+        }
+    }
+    const double current = m_doc.loupeMagnification();
+    for (double m : loupe::steps(scale)) {
+        QString text = loupe::label(scale, m, v);
+        if (scale.valid())
+            text += QStringLiteral("  (%1)").arg(loupe::otherLabel(scale, m, v));
+        if (m <= 0)
+            text += QStringLiteral("  pixel for pixel");
+        QAction *a = m_loupeMenu->addAction(text);
+        a->setCheckable(true);
+        a->setChecked(m == current);
+        connect(a, &QAction::triggered, this, [this, m] {
+            m_doc.setLoupeMagnification(m);
+            if (!m_doc.loupeOn())
+                m_doc.setLoupeOn(true);
+        });
+    }
 }

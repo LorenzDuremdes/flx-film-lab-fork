@@ -217,18 +217,32 @@ public:
     const QImage &originalShown() const { return m_originalShown; }
     const QImage &original() const { return m_original; }
 
-    // The loupe (Ctrl+L): the print at 100%, one pixel of the export to one
-    // of the screen, under a square dragged over the print. While it is open
-    // the picture is held at full size, decoded as the export decodes it,
-    // and only the part under the loupe is printed from it.
+    // The loupe (Ctrl+L): a round magnifier dragged over the print, at a
+    // loupe's magnification of the negative (Loupe.h) or at 100%. While it
+    // is open the picture is held at full size, decoded as the export
+    // decodes it, and only the part under the loupe is printed from it.
     bool loupeOn() const { return m_loupeOn; }
     void setLoupeOn(bool on);
     // the loupe's centre, in fractions of the print as it shows
     QPointF loupeCentre() const { return m_loupeCentre; }
     void moveLoupe(QPointF centre);
-    // the loupe's size in pixels of the screen, one to a pixel of the print
+    // the part printed for the loupe, in pixels of the full-size print; an
+    // empty size prints none (the preview's print is enough at that zoom)
     void setLoupeSize(QSize pixels);
     const QImage &loupeImage() const { return m_loupeImage; }
+    // where the loupe's image's top left corner lies from the point it is
+    // centred on, in pixels of the full-size print
+    QPointF loupeCorner() const { return m_loupeCorner; }
+    // the loupe's magnification of the negative, 0 for 100% (Loupe.h); kept
+    // between launches
+    double loupeMagnification() const { return m_loupeMagnification; }
+    void setLoupeMagnification(double magnification);
+    // mm of film per pixel of the full-size print, on the format the recipe
+    // prints from; 0 with no picture
+    double filmMmPerPixel();
+    // pixels of the full-size print per pixel of the preview's
+    double previewToFull() const;
+    bool holdsFullFrame() const { return m_heldLongEdge > 0; }
     bool loupeLoading() const { return m_loupeLoading; }
     // reading the picture or printing the loupe's part: for the tests
     bool loupeBusy() const { return m_loupeLoading || m_loupeInFlight || m_loupeAgain; }
@@ -284,6 +298,7 @@ private:
         QString camera;
         float focalLength = 0, shutter = 0, iso = 0, aperture = 0;  // mm, seconds, ISO, f-number; 0 where the file has none
         float widestAperture = 0, smallestAperture = 0;              // the camera lens's range there; 0 where unknown
+        int fullLongEdge = 0;                                        // the full-size frame's, 0 where unknown
     };
 
     Look edits(const QString &path);
@@ -381,6 +396,9 @@ private:
     QPointF m_loupeCentre{0.5, 0.5};
     QSize m_loupeSize;
     QImage m_loupeImage;
+    QPointF m_loupeCorner;
+    double m_loupeMagnification = 8;
+    int m_heldLongEdge = 0, m_heldShortEdge = 0;    // the frame held at full size for the loupe, 0 none
     std::optional<DecodeKey> m_fullFrameKey;    // what the picture held at full size, or on its way, decodes with
     int m_loupeGeneration = 0;                  // a read made stale by a newer one, or by putting the loupe away
     std::optional<std::pair<Look, QString>> m_copied;
