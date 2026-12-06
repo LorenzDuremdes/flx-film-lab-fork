@@ -903,7 +903,13 @@ QString Inspector::lensNote(double LensSimulation::*member, const PsfInfo &profi
             detail << QStringLiteral("A look model: not a real lens's value.");
         else
             detail << QStringLiteral("An idealized model, not a measured value.");
-        if (!l.wholeImage) detail << QStringLiteral("Applies to the sharp area with Apply lens to Entire image.");
+        // Bokeh only leaves the sharp area as the camera recorded it: the lens's
+        // value is what Entire image would give it.
+        if (!l.wholeImage) {
+            detail.prepend(QStringLiteral("Bokeh only leaves the sharp area as photographed. With Apply lens to "
+                                          "Entire image this lens would draw it %1: %2.").arg(verdict, value));
+            return QStringLiteral("Sharpness: as photographed\t\t%1").arg(detail.join(QLatin1Char('\n')));
+        }
         return QStringLiteral("Sharpness: %1\t%2\t%3").arg(verdict, value, detail.join(QLatin1Char('\n')));
     }
     const double gain = l.characterGain(member);
@@ -2131,12 +2137,12 @@ void Inspector::buildOutput()
                            QStringLiteral("Pulls colours the film reached that the output space cannot show back "
                                           "inside it, moving chroma rather than clipping channels.")));
 
-    auto *tiles = new CheckRow(QStringLiteral("Render in tiles"));
+    auto *tiles = new ToggleRow(QStringLiteral("Render in tiles"));
     tiles->setHelp(QStringLiteral(
         "Export and Export Selected render a still in tiles: less GPU memory, so a large print exports where a "
         "whole one would run out of it, and slower. The print is the same either way. Kept for every picture and "
         "between launches; presets and pasted settings never change it. Also in Settings, Export."));
-    connect(tiles, &CheckRow::toggled, this, [this](bool on) {
+    connect(tiles, &ToggleRow::toggled, this, [this](bool on) {
         setRenderInTiles(on);
         refresh();
     });

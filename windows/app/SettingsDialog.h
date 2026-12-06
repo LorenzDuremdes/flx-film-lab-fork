@@ -19,7 +19,6 @@ class QLabel;
 class QPushButton;
 class QRadioButton;
 class Segmented;
-class SquareCheck;
 class StockPicker;
 class Switch;
 
@@ -105,7 +104,7 @@ private:
     QComboBox *m_names, *m_preview;
     Switch *m_sidecars;
     QComboBox *m_outputSpace;
-    SquareCheck *m_tiles;
+    Switch *m_tiles;
     Switch *m_commentEditedWith, *m_commentFilm, *m_commentPaper, *m_commentFilter, *m_commentLens;
     QLabel *m_commentExample;
     QLabel *m_monitor;

@@ -36,7 +36,7 @@ public:
     void setVocabulary(Vocabulary vocabulary);
     // The films Settings leaves in the Film menu changed: listed again.
     void listFilms() { refresh(); }
-    // Settings changed Render in tiles: its square shown again.
+    // Settings changed Render in tiles: its switch shown again.
     void showExportSettings() { refresh(); }
 
 private:
