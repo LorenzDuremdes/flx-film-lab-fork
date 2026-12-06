@@ -499,7 +499,8 @@ a video mode. That is where most of the work in this repository went.
     for each, on its values as the file will hold them.
   - The finished print's RGB histogram, and behind the curves the histogram
     of what they are given.
-  - A loupe that shows the print at 100%, its pixels the export's.
+  - A round loupe at a loupe's magnifications of the print as the window
+    shows it (2x to 16x) or at 100%, its pixels the export's.
 - **Undo and redo**, one step per gesture, with a history for each image.
 - **Folders of pictures and clips**, with culling, batch paste and export, and
   settings kept between launches (*A folder of pictures*).
@@ -1285,6 +1286,68 @@ switching is immediate after that.
 over the print. It shows what the export will: the grain, the halation, the
 couplers' edges and the sharpness at the size they come out at, which a
 fitted preview cannot.
+
+### Magnifications (Windows)
+
+On Windows the loupe is round and magnifies the print as the window shows it,
+as a loupe magnifies the print it lies on, by the steps real loupes for negatives and slides
+are made in: 2x, 3x, 4x, 5x, 6x, 8x, 10x and 16x (Peak and Kaiser 2x,
+Rodenstock 3x, Peak, Kaiser and Rodenstock 4x, Peak 5x, Rodenstock 6x, Peak and
+Kaiser 8x, Schneider 10x, and the top of Peak's 8-16x zoom). 6x shows the
+fitted print 6 times as large. With Photographic control names 100% (pixel for pixel) is a
+step too, and takes the place of a magnification within a fifth of it, so the
+steps never read 100% then 104%; with Darkroom names there are only the
+magnifications. Scroll over the loupe to step (up for more, 4x to 5x to 6x to
+8x), or choose a step from the arrow beside the Loupe button or from Edit >
+Loupe Magnification. The step is kept between launches. Choosing one opens the
+loupe. Past the print's edges the loupe shows the surround the print lies on.
+
+**Labels.** With **Darkroom** control names (Settings, Interface) the loupe's
+label shows the magnification, "8x"; with **Photographic** names the zoom in
+%, screen pixels per pixel of the export. The menu lists each step with the
+other name beside it, and above them the fitted print's own zoom.
+
+```
+fitted zoom = the print's width on screen (px) / the print's width (px)
+zoom        = magnification × fitted zoom      (100% = one export pixel to one screen pixel)
+```
+
+**More pixels give a lower % at the same magnification.** The window fits the
+whole print into the same width whatever its pixels, so a picture with more
+of them is shown smaller per pixel, and 8x of it is a lower %. A larger window
+gives a higher %. With the print 1320 screen pixels wide (a 1080p screen with
+the sidebar and the inspector open):
+
+| Picture | fitted | 4x | 8x | 16x | 100% is |
+|---|---|---|---|---|---|
+| 16 MP (4928 × 3264) | 27% | 107% | 214% | 429% | 3.7x |
+| 24 MP (6000 × 4000) | 22% | 88% | 176% | 352% | 4.5x |
+| 45.7 MP (8256 × 5504) | 16% | 64% | 128% | 256% | 6.3x |
+| 100 MP (11648 × 8736) | 11% | 45% | 91% | 181% | 8.8x |
+
+Steps past 800% are left out.
+
+**Why not the negative.** A loupe on a light table magnifies the negative:
+8x shows 1 mm of film as 8 mm. That depends on the film format and the
+screen's size in mm, and the fitted window already shows a 120 negative about
+4x and a 35 mm one about 10x, so the lower steps magnified little or nothing.
+The steps are of the print as it is seen, as a loupe on a print, so 2x always
+doubles what the window shows. The film format still decides the grain's,
+the halation's and the lens's sizes on the print, which the loupe shows as the
+export has them.
+
+**Which pixels it shows.** Where the loupe's circle needs at most 1024 × 1024
+pixels of the export (on a 1080p screen at 100% scaling, from a zoom of about 29%), that part is printed
+from the picture at full size as the export prints it and scaled to the zoom:
+averaged down below 100%, filtered up above it. Below that the loupe enlarges
+the preview's print, which also shows at once under every step while a part
+is printed. A part also takes in the reach of every blur around it, so with a
+lens's wide bokeh or wide glows a part can need more GPU memory than there is;
+the loupe then halves the largest part it prints for that picture and enlarges
+the preview past it, instead of failing. A part that took more than 40 ms is
+printed again only once a drag pauses (0.4 s) or ends: while dragging, the preview's
+print moves with the loupe and the last part stays where it lies on the
+print.
 
 ![The loupe at 100% over Venice in fog, on Kodak EXR 200T printed on Fujifilm F-CP 3519](docs/images/loupe.jpg)
 

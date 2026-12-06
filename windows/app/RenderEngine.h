@@ -86,6 +86,9 @@ public:
         float focalLength = 0, shutter = 0, iso = 0, aperture = 0;
         // the camera lens's f-number range at that focal length; 0 where unknown
         float widestAperture = 0, smallestAperture = 0;
+        // the full-size frame's long edge, which the preview is a reduced
+        // copy of; 0 where the file does not say (a rendered picture)
+        int fullLongEdge = 0;
     };
     // The picture `key` names, decoded at its size. Throws std::runtime_error.
     DecodedPicture decode(const DecodeKey &key);
@@ -135,7 +138,11 @@ public:
     // as the export prints those pixels: the box held with margins enough
     // for every blur that reaches into it. A null image when no frame is
     // held. Throws std::runtime_error.
-    QImage renderLoupe(const Recipe &recipe, QPointF centre, int width, int height);
+    // `window` and `print`, where given, are set to where in the print they
+    // lie (at its edges they are not centred on `centre`) and to the print's
+    // size, in its pixels.
+    QImage renderLoupe(const Recipe &recipe, QPointF centre, int width, int height, QRect *window = nullptr,
+                       QSize *print = nullptr);
 
     // The backend's name, once there is a device.
     QString backendName() const;

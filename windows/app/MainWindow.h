@@ -102,6 +102,8 @@ private:
     bool m_followingScreen = false;
     SettingsDialog *m_settings = nullptr;
     QMenu *m_presets;
+    QMenu *m_loupeMenu;                 // the loupe's magnifications, beside its button and in the Edit menu
+    void listLoupeMagnifications();
     QComboBox *m_format, *m_size, *m_codec, *m_compression;
     QString m_compressionKey;           // what the compression menu lists, to make it again only when it changes
     QButtonGroup *m_surround, *m_modes;
