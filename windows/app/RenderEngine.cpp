@@ -1034,9 +1034,7 @@ Reach reachOf(const RenderSetup &s)
         // from the depth a blur's radius and three blocks of 8 pixels away.
         const float mode = s.lens.mask.z;
         if (s.depth && s.lens.depth.x > 0.5f && (mode <= 1.5f || (mode > 2.5f && mode < 4.5f)))
-            blur = std::max(blur + std::max(int(std::ceil(extent)), 6), int(std::ceil(extent)) + 32) +
-                   // and leaves out what lies beside something sharp (lens_highlights.comp's besideSharp)
-                   int(std::ceil(0.0015 * std::max(s.lens.frame.x, s.lens.frame.y)));
+            blur = std::max(blur + std::max(int(std::ceil(extent)), 6), int(std::ceil(extent)) + 32);
         reach.film += blur;
     }
     if (s.lensDiffractionActive)
