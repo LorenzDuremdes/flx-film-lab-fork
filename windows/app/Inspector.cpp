@@ -324,20 +324,25 @@ void Inspector::buildLens()
     };
     toggleLens("Enable lens", &LensSimulation::enabled);
     auto *scope = new Choice(QStringLiteral("Apply lens to"));
-    scope->addItem(QStringLiteral("Bokeh only"), false);
     scope->addItem(QStringLiteral("Entire image"), true);
+    scope->addItem(QStringLiteral("Bokeh only"), false);
     scope->setHelp(QStringLiteral(
-        "Bokeh only blurs what lies outside the focus mask and leaves the sharp area exactly as it was: with an "
-        "optical profile only Bokeh and Off-axis aberrations apply. Entire image keeps the focus mask for where the "
-        "blur goes, and also gives the sharp area the lens's in-focus rendering (its sharpness or softness, from "
-        "the traced point spread) and applies the lens's other characteristics to the whole frame: diffraction "
-        "and its stars, distortion, lateral colour, lens bloom, colour cast and vignetting. The Custom Lens has "
-        "no in-focus rendering and blurs the whole frame."));
+        "Entire image keeps the focus mask for where the blur goes, and also gives the sharp area the lens's "
+        "in-focus rendering (its sharpness or softness, from the traced point spread) and applies the lens's "
+        "other characteristics to the whole frame: diffraction and its stars, distortion, lateral colour, lens "
+        "bloom, colour cast and vignetting. Bokeh only blurs what lies outside the focus mask and leaves the "
+        "sharp area exactly as it was: only Bokeh and Off-axis aberrations apply."));
     body->addWidget(scope);
     connect(scope, &Choice::chosen, this, [this](const QVariant &value) {
         edit([&](Recipe &r) { r.lens.wholeImage = value.toBool(); });
     });
-    m_refreshers.push_back([this, scope] { scope->setCurrent(m_doc.recipe().lens.wholeImage); });
+    // The Custom Lens has no in-focus rendering or other characteristics:
+    // it blurs outside the focus mask either way, so the choice is hidden.
+    m_refreshers.push_back([this, scope] {
+        const auto &l = m_doc.recipe().lens;
+        scope->setCurrent(l.wholeImage);
+        scope->setVisible(!l.profileId.empty());
+    });
     auto *picker = new Choice(QStringLiteral("Optical profile"));
     picker->setHelp(QStringLiteral(
         "A lens traced from its patent, or a labelled look model. The preview reads a quarter (of 128) or half "
@@ -663,18 +668,18 @@ void Inspector::buildLens()
                 physicalStars->setEnabled(m_doc.recipe().lens.wholeImage);
             });
         }
-        if (p.member == &LensSimulation::size) {
-            choice("Focus mask shape", &LensSimulation::mode, {"Elliptical", "Linear"});
-            toggleLens("Invert focus mask", &LensSimulation::inverted);
-            toggleLens("Show focus mask guides", &LensSimulation::guides);
-        }
         auto *row = new ParamSlider(QString::fromUtf8(p.title), p.low, p.high, LensSimulation{}.*p.member,
                                     p.decimals, QString::fromUtf8(p.unit));
         row->setHelp(QString::fromUtf8(p.help));
         // the stars' threshold belongs to Diffraction stars above it
         if (p.member == &LensSimulation::starThreshold) row->setSubItem(true);
+        // Focus fall-off and Background / foreground shape the blur around
+        // Focus radius, so they sit under it.
+        if (p.member == &LensSimulation::falloff || p.member == &LensSimulation::signedDefocus) row->setSubItem(true);
         // every stop as wide as the next
         if (p.member == &LensSimulation::apertureF) row->setLogarithmic(true);
+        // Large radii reach past the corners; the track keeps small ones precise.
+        if (p.member == &LensSimulation::size || p.member == &LensSimulation::falloff) row->setLogarithmic(true);
         // The blur radius grows linearly with Blur strength, but the track
         // gives most of its length to small values so subtle bokeh is easy
         // to set: 1% sits at 16% of the track, 18% at the middle.
@@ -689,10 +694,19 @@ void Inspector::buildLens()
         note->setWordWrap(true);
         note->setVisible(false);
         target->addWidget(note);
+        if (p.member == &LensSimulation::angle) {
+            choice("Focus mask shape", &LensSimulation::mode, {"Elliptical", "Linear"});
+            toggleLens("Invert focus mask", &LensSimulation::inverted);
+            toggleLens("Show focus mask guides", &LensSimulation::guides);
+        }
         connect(row, &ParamSlider::valueChanged, this, [this, member = p.member, selected, apertureLimit](double v) {
             if (const PsfInfo *profile = selected(); profile && member == &LensSimulation::apertureF)
                 v = nearestApertureStop(v, profile->apertureMin, apertureLimit(*profile));
-            edit([&](Recipe &r) { r.lens.*member = v; r.lens.preset = 8; });
+            edit([&](Recipe &r) {
+                if (member == &LensSimulation::signedDefocus) v = LensSimulation::withoutDeadZone(v, r.lens.signedDefocus);
+                r.lens.*member = v;
+                r.lens.preset = 8;
+            });
         });
         m_refreshers.push_back([this, row, note, member = p.member, baseHelp = p.help, selected, defaultAperture, apertureLimit] {
             const LensSimulation &l = m_doc.recipe().lens;

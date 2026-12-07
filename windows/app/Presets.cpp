@@ -90,6 +90,7 @@ std::vector<PresetStore::File> PresetStore::files() const
                 p.look.whiteBalance = whiteBalanceNamed(o.value("whiteBalance").toString());
                 p.look.customTemperature = o.value("customTemperature").toDouble();
                 p.look.customTint = o.value("customTint").toDouble();
+                p.keepsAperture = o.value("keepsProfileAperture").toBool();
                 f.preset = std::move(p);
             }
         }
@@ -126,11 +127,13 @@ void PresetStore::save(const Preset &preset) const
     look.masks.clear();
     look.geometry = {};
     look.shaped = false;
-    const QJsonObject o{{"name", preset.name},
+    QJsonObject o{{"name", preset.name},
                         {"recipe", recipeToJson(look)},
                         {"whiteBalance", whiteBalanceName(preset.look.whiteBalance)},
                         {"customTemperature", preset.look.customTemperature},
                         {"customTint", preset.look.customTint}};
+    if (preset.keepsAperture)
+        o.insert("keepsProfileAperture", true);
     QString path;
     for (const File &f : files())
         if (f.preset && f.preset->name == preset.name)

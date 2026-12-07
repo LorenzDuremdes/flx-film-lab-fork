@@ -633,13 +633,13 @@ void Document::reloadPresets()
     emit changed();
 }
 
-void Document::savePreset(const QString &name)
+void Document::savePreset(const QString &name, bool keepsAperture)
 {
     const QString trimmed = name.trimmed();
     if (!canCopySettings() || trimmed.isEmpty())
         return;
     try {
-        m_presetStore.save({trimmed, m_edits});
+        m_presetStore.save({trimmed, m_edits, keepsAperture});
     } catch (const std::exception &e) {
         m_error = QStringLiteral("Could not save the preset %1: %2").arg(trimmed, QString::fromUtf8(e.what()));
     }
@@ -663,12 +663,12 @@ void Document::applyPreset(const Preset &preset)
         return;
     }
     // A preset's optical profile opens at the aperture matching this
-    // photograph's (lensMatchingAperture), as choosing the profile does, not
-    // at the preset's own.
+    // photograph's (lensMatchingAperture), as choosing the profile does,
+    // unless the preset was saved with its own Profile aperture.
     Look look = preset.look;
     LensSimulation &lens = look.recipe.lens;
     const double taken = photoAperture();
-    if (!lens.profileId.empty() && taken > 0 && std::isfinite(taken)) {
+    if (!preset.keepsAperture && !lens.profileId.empty() && taken > 0 && std::isfinite(taken)) {
         const QString id = QString::fromStdString(lens.profileId);
         for (const PsfInfo &p : psf::catalog(psf::isLegacy(id) ? id : QString()))
             if (p.id == id) {

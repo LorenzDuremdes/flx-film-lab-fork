@@ -1,5 +1,15 @@
 # Windows DNG fork changelog
 
+## Unreleased
+
+- **Entire image is the default.** Apply lens to starts at Entire image and lists it first. Edits saved with Bokeh only keep it.
+- **Focus radius for the Custom Lens.** The Custom Lens always blurs outside the focus mask, also when Entire image was chosen; it used to blur the whole frame without a focus area. Apply lens to is shown only with an optical profile, where it matters. Edits saved as Custom Lens with Entire image (or the old Global mode) now get the focus mask.
+- **Focus controls together.** Focus radius comes first, with Focus fall-off and Background / foreground as sub-items under it, then the aspect ratio, rotation, mask shape and guides.
+- **Larger Focus radius and fall-off.** Focus radius reaches 400% of the short edge (was 120%) and Focus fall-off 1000% (was 500%), on a logarithmic track, so the sharp area can reach past the corners and only the edges get part of the blur.
+- **Background / foreground skips zero.** At zero the background lay at the focus distance: nothing outside the sharp area blurred, so the focus radius, fall-off and focus point seemed to do nothing. The slider now skips the band between -0.1 and 0.1, and saved edits at zero open at -0.1.
+- **No sharper ring around the focus.** A lens with spherical aberration draws a tighter spot a little to one side of focus (the Sonnar wide open toward the foreground), so the zone between Focus radius and the fall-off looked sharper than the sharp area. Moving away from the focus, the blur now never shrinks: a defocus step that would be tighter keeps the spot of the step before it.
+- **Presets can keep Profile aperture.** Save Settings as Preset has a checkbox *Save Profile aperture (f/N)*, on by default, shown with an optical profile. On, the preset opens the lens at that f-number; off, it opens at the aperture matching the photograph, as before.
+
 ## 2.2.0.5 (2026-12-06)
 
 The lens simulation of 2.2.0.4 with a sharpness estimate for each lens, lenses traced on the computer by a C++ tracer instead of shipped as tables (about 10 MB smaller installer), stronger diffraction stars on stopped-down lenses, a round loupe, Reset All Settings, a 7:6 crop and an Export tab in Settings.

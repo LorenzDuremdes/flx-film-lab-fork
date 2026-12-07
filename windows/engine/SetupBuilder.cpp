@@ -513,7 +513,7 @@ BuiltSetup SetupBuilder::build(const Recipe &recipe, float exposureEV, int width
         constexpr float rad = 0.01745329252f;
         s.lens.frame = {float(width), float(height), 0, 0};
         s.lens.focus = {float(l.cx / 100), float(l.cy / 100), float(l.size / 100), float(l.aspect)};
-        s.lens.mask = {float(l.angle) * rad, float(l.falloff / 100), float(l.renderMode()), float(l.inverted)};
+        s.lens.mask = {float(l.angle) * rad, float(l.falloff / 100), float(l.mode), float(l.inverted)};
         s.lens.aperture = {float(l.pixels(width, height)), l.shape ? float(std::round(l.blades)) : 0,
                            float(l.curve / 100), float(l.rotation) * rad};
         s.lens.profile = {float(l.edge / 100), float(l.center / 100), float(l.soft / 100), float(l.squeeze)};
@@ -526,7 +526,8 @@ BuiltSetup SetupBuilder::build(const Recipe &recipe, float exposureEV, int width
             s.lens.effects = {0, float(s.atlas->taps), float(l.signedDefocus), float(l.pupilShading / 100)};
             // Entire image keeps the focus mask with a profile: 3 or 4 tell the
             // shader to give the sharp area the in-focus PSF instead of the
-            // original pixels. The procedural lens has none and keeps mode 2.
+            // original pixels. The procedural lens has none: it blurs outside
+            // the focus mask with either choice.
             if (l.wholeImage) s.lens.mask.z = float(3 + l.mode);
             // The profile's lens scaled to the chosen format (LensFormat):
             // relative to the frame, the blur grows with the diagonal.

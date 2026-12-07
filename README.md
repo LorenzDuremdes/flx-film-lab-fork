@@ -61,10 +61,14 @@ A patent example is the designer's published version of the lens; the production
 
 ### Focus area
 
-The sharp area is an ellipse or a band drawn on the photo, with a fall-off to full blur. **Apply lens to** chooses what the lens touches:
+The sharp area is an ellipse or a band drawn on the photo, with a fall-off to full blur. **Focus radius** sets its size as a share of the short edge (up to 400%, past the corners), **Focus fall-off** under it the distance to full blur as a share of the radius (up to 1000%): with the outer outline beyond the frame the edges get only part of the blur. **Background / foreground** sets where the blur lies; it skips the band between -0.1 and 0.1, because at zero the background would lie at the focus distance and nothing would blur. A lens with spherical aberration can draw a tighter spot a little to one side of focus than in focus (the Sonnar wide open toward the foreground); FLX never lets the blur shrink away from the focus, so the transition is never sharper than the sharp area.
 
-- **Bokeh only** blurs what lies outside the mask and leaves the sharp area exactly as it was. With a profile only **Bokeh** and **Off-axis aberrations** apply; the other characteristics are greyed out.
-- **Entire image** keeps the mask for where the blur goes, and also gives the sharp area the lens's in-focus point spread from the trace: its sharpness or softness, such as the Varisoft's glow, without blurring what should be sharp. The lens's other characteristics apply to the whole frame: diffraction and its stars, distortion, lateral colour, lens bloom, colour cast and vignetting. The Custom Lens has no in-focus rendering and blurs the whole frame.
+With a profile, **Apply lens to** chooses what the lens touches:
+
+- **Entire image** (the default) keeps the mask for where the blur goes, and also gives the sharp area the lens's in-focus point spread from the trace: its sharpness or softness, such as the Varisoft's glow, without blurring what should be sharp. The lens's other characteristics apply to the whole frame: diffraction and its stars, distortion, lateral colour, lens bloom, colour cast and vignetting.
+- **Bokeh only** blurs what lies outside the mask and leaves the sharp area exactly as it was. Only **Bokeh** and **Off-axis aberrations** apply; the other characteristics are greyed out.
+
+The Custom Lens has no in-focus rendering: it always blurs outside the focus mask.
  Light from the sharp subject is kept out of the blur gathered around it, so bright edges do not leave a halo in the background.
 
 ### Lens character

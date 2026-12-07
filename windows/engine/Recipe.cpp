@@ -283,9 +283,15 @@ Recipe recipeFromJson(const QJsonObject &o)
     read(lens, "format", r.lens.format);
     if (r.lens.format != "native" && !lensFormat(r.lens.format)) r.lens.format.clear();
     read(lens, "profileId", r.lens.profileId);
-    const int renderMode = std::clamp(lens.value("mode").toInt(), 0, 2);
-    r.lens.wholeImage = renderMode == 2;
-    r.lens.mode = r.lens.wholeImage ? std::clamp(lens.value("focusShape").toInt(), 0, 1) : renderMode;
+    // Without a saved mode the lens keeps its default, Entire image.
+    if (lens.contains("mode")) {
+        const int renderMode = std::clamp(lens.value("mode").toInt(), 0, 2);
+        r.lens.wholeImage = renderMode == 2;
+        r.lens.mode = r.lens.wholeImage ? std::clamp(lens.value("focusShape").toInt(), 0, 1) : renderMode;
+    }
+    // Background / foreground skips the band around zero, where nothing
+    // outside the focus mask would blur.
+    r.lens.signedDefocus = LensSimulation::withoutDeadZone(r.lens.signedDefocus, -1);
     r.lens.shape = std::clamp(lens.value("shape").toInt(), 0, 1);
     r.lens.preset = std::clamp(lens.value("preset").toInt(), 0, 8);
     if (o.value("effects").isObject())

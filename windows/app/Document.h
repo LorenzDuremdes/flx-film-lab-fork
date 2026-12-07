@@ -129,7 +129,7 @@ public:
 
     const std::vector<Preset> &presets() const { return m_presets; }
     void reloadPresets();
-    void savePreset(const QString &name);
+    void savePreset(const QString &name, bool keepsAperture = false);
     void applyPreset(const Preset &preset);
     void deletePreset(const QString &name);
     QString presetsFolder();

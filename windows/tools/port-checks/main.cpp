@@ -1038,12 +1038,20 @@ static void lensGuideChecks()
     check(hit(4, -1) == Part::FocusOutline && hit(-4, 1.65) == Part::Falloff,
           "linear-band edges can be dragged away from the dots");
     lens.wholeImage = true;
-    check(hit(0, 0) == Part::None, "global focus has no handles");
+    check(hit(4, -1) == Part::FocusOutline && !lens.inFocusCharacter(),
+          "the Custom Lens keeps its focus mask with Entire image");
     lens.profileId = "builtin:04-ultra-fast";
     check(hit(4, -1) == Part::FocusOutline && lens.inFocusCharacter(),
           "Entire image with an optical profile keeps the focus mask for its in-focus PSF");
     lens.profileId.clear();
     check(LensSimulation{}.signedDefocus == -0.5, "the default background lies at twice the focus distance");
+    check(LensSimulation{}.wholeImage, "Apply lens to starts at Entire image");
+    check(recipeFromJson({}).lens.wholeImage && !recipeFromJson({{"lensSimulation", QJsonObject{{"mode", 0}}}}).lens.wholeImage,
+          "a new edit opens at Entire image, a saved Bokeh only stays Bokeh only");
+    check(LensSimulation::withoutDeadZone(0.02, -0.5) == 0.1 && LensSimulation::withoutDeadZone(0, -0.5) == -0.1 &&
+              LensSimulation::withoutDeadZone(-0.3, 0.5) == -0.3 &&
+              recipeFromJson({{"lensSimulation", QJsonObject{{"signedDefocus", 0}}}}).lens.signedDefocus == -0.1,
+          "Background / foreground skips the band around zero, where nothing would blur");
     Recipe saved;
     saved.lens = lens;
     auto restored = recipeFromJson(recipeToJson(saved)).lens;

@@ -67,15 +67,15 @@ inline void resize(LensSimulation &lens, const LensSimulation &start, Part part,
     const double before = radius(grab, start.mode == 0);
     const double after = radius(now, start.mode == 0);
     if (part == Part::Falloff) {
-        lens.falloff = std::clamp(start.falloff + 100 * (after - before), 1.0, 500.0);
+        lens.falloff = std::clamp(start.falloff + 100 * (after - before), 1.0, 1000.0);
     } else if (part == Part::FocusOutline) {
-        if (before > 0) lens.size = std::clamp(start.size * (after / before), 0.5, 120.0);
+        if (before > 0) lens.size = std::clamp(start.size * (after / before), 0.5, 400.0);
     } else if (part == Part::Horizontal || part == Part::Vertical) {
         const bool horizontal = part == Part::Horizontal;
         const double axis = horizontal ? grab.x() : grab.y();
         if (axis == 0) return;
         const double factor = std::max(0.01, std::abs((horizontal ? now.x() : now.y()) / axis));
-        lens.size = std::clamp(start.size * std::sqrt(factor), 0.5, 120.0);
+        lens.size = std::clamp(start.size * std::sqrt(factor), 0.5, 400.0);
         lens.aspect = std::clamp(horizontal ? start.aspect * factor : start.aspect / factor, 0.1, 10.0);
     }
 }
