@@ -386,8 +386,10 @@ void Inspector::buildLens()
         for (const auto &profile : *profiles) picker->addItem(profile.name, profile.id);
     };
     populate();
-    auto chooseProfile = [this,profiles,defaultAperture,apertureLimit](QString id) {
-        edit([&](Recipe &r) {
+    // what choosing a profile does to the edit; hovering it in the menu
+    // shows the same on a copy
+    auto applyProfile = [profiles,defaultAperture,apertureLimit](Recipe &r, const QString &id) {
+        {
             const PsfInfo *before = nullptr;
             for (const auto &p : *profiles) if (p.id == QString::fromStdString(r.lens.profileId)) before = &p;
             const double beforeLimit = before ? apertureLimit(*before) : 0;
@@ -428,9 +430,23 @@ void Inspector::buildLens()
                 }
                 r.lens.enabled = true;
             }
-        });
+        }
     };
+    auto chooseProfile = [this, applyProfile](QString id) { edit([&](Recipe &r) { applyProfile(r, id); }); };
     connect(picker,&Choice::chosen,this,[chooseProfile](const QVariant &v) { chooseProfile(v.toString()); });
+    // hovering a lens in the open menu shows it until the menu closes, as for
+    // films and papers (Settings, General)
+    connect(picker, &Choice::hovered, this, [this, applyProfile](const QVariant &v) {
+        if (!previewsStockOnHover())
+            return;
+        const QString id = v.toString();
+        if (id.toStdString() == m_doc.recipe().lens.profileId) {
+            m_doc.endStockPreview();
+            return;
+        }
+        m_doc.previewEdit([applyProfile, id](Recipe &r) { applyProfile(r, id); });
+    });
+    connect(picker, &Choice::hoverEnded, this, [this] { m_doc.endStockPreview(); });
     auto *importButton = addButton(QStringLiteral("Import lens profile…"));
     connect(importButton,&QPushButton::clicked,this,[this,populate,chooseProfile] {
         const auto path = QFileDialog::getOpenFileName(this,QStringLiteral("Import lens profile"),{},QStringLiteral("FLX PSF atlas (*.flxpsf)"));
@@ -697,11 +713,12 @@ void Inspector::buildLens()
             // right under Focus fall-off
             auto *lock = new ToggleRow(QStringLiteral("Lock fall-off to focus shape"));
             lock->setHelp(QStringLiteral(
-                "On, the fall-off's outer boundary is the focus shape grown by Focus fall-off: same shape, aspect "
-                "ratio and rotation. Off, it gets its own shape, aspect ratio and rotation, for example an oval "
+                "The padlock: closed (locked), the fall-off's outer boundary is the focus shape grown by Focus fall-off: same shape, aspect "
+                "ratio and rotation. Open, it gets its own shape, aspect ratio and rotation, for example an oval "
                 "fall-off around a round sharp area, so the blur arrives sooner above and below than at the sides. "
                 "Its size still follows Focus fall-off. Unlocking starts from the current shape, so the picture does "
                 "not change; on the picture its outline is dashed."));
+            lock->setLockIcon(true);
             body->addWidget(lock);
             connect(lock, &ToggleRow::toggled, this, [this](bool on) {
                 edit([&](Recipe &r) {

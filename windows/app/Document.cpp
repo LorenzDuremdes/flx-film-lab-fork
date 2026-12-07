@@ -585,6 +585,7 @@ void Document::previewFilm(const std::string &stock)
         return;
     }
     // passing over several items reads and renders only the one the pointer stays on
+    m_hoverEdit = {};
     m_hoverStock = {true, stock};
     m_hoverTimer.start();
 }
@@ -595,12 +596,32 @@ void Document::previewPaper(const std::string &stock)
         endStockPreview();
         return;
     }
+    m_hoverEdit = {};
     m_hoverStock = {false, stock};
+    m_hoverTimer.start();
+}
+
+void Document::previewEdit(std::function<void(Recipe &)> change)
+{
+    if (!change) {
+        endStockPreview();
+        return;
+    }
+    m_hoverStock = {};
+    m_hoverEdit = std::move(change);
     m_hoverTimer.start();
 }
 
 void Document::showHoveredStock()
 {
+    if (m_hoverEdit) {
+        Recipe next = m_edits.recipe;
+        m_hoverEdit(next);
+        m_hoverRecipe = next;
+        scheduleRender();
+        requestLoupe();
+        return;
+    }
     const auto &[film, stock] = m_hoverStock;
     if (stock.empty())
         return;
@@ -632,6 +653,7 @@ void Document::endStockPreview()
 {
     m_hoverTimer.stop();
     m_hoverStock = {};
+    m_hoverEdit = {};
     if (!m_hoverRecipe)
         return;
     m_hoverRecipe.reset();

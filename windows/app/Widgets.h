@@ -120,12 +120,15 @@ class Switch : public QAbstractButton
 public:
     explicit Switch(QWidget *parent = nullptr);
     QSize sizeHint() const override;
+    // drawn as a padlock, closed when on, instead of a switch
+    void setLockIcon(bool lock);
 
 protected:
     void paintEvent(QPaintEvent *) override;
 
 private:
     double m_scale;     // the panels' text size when it was made (Theme)
+    bool m_lock = false;
 };
 
 class ToggleRow : public QWidget
@@ -137,6 +140,7 @@ public:
     void setChecked(bool on);       // no signal
     bool isChecked() const;
     void setHelp(const QString &help);
+    void setLockIcon(bool lock) { m_switch->setLockIcon(lock); }
 
 signals:
     void toggled(bool on);

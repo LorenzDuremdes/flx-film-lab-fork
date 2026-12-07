@@ -232,7 +232,7 @@ QWidget *SettingsDialog::buildGeneral()
         "Exports carry their own profile and are never changed for a monitor.")));
     m_hoverPreview = new Switch;
     connect(m_hoverPreview, &QAbstractButton::clicked, this, [](bool on) { setPreviewsStockOnHover(on); });
-    preview->addRow(QStringLiteral("Preview films and papers on hover"), m_hoverPreview);
+    preview->addRow(QStringLiteral("Preview films, papers and lenses on hover"), m_hoverPreview);
     preview->addUnder(explanation(QStringLiteral(
         "While the Film or Paper menu is open, the film or paper under the pointer is shown on the picture; it is "
         "applied only when you click it, and the picture returns to the current one when the menu closes. Each "

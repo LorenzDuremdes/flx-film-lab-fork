@@ -72,7 +72,7 @@ With Entire image, **Out-of-focus blur** off adds no blur: the whole frame gets 
 
 The Custom Lens has no in-focus rendering: it always blurs outside the focus mask.
 
-**Lock fall-off to focus shape** (on by default) makes the outer outline the focus shape grown by Focus fall-off. Off, the fall-off has its own **Fall-off shape** (ellipse or band), aspect ratio and rotation, so a round sharp area can fade out in an oval. Along each line from the focus centre the blur grows from the focus outline to the outer one; where the outer outline lies inside the focus shape the blur is full at once. The outer outline is then dashed, and its dots resize and turn it on their own.
+**Lock fall-off to focus shape**, a padlock (closed by default), makes the outer outline the focus shape grown by Focus fall-off. Off, the fall-off has its own **Fall-off shape** (ellipse or band), aspect ratio and rotation, so a round sharp area can fade out in an oval. Along each line from the focus centre the blur grows from the focus outline to the outer one; where the outer outline lies inside the focus shape the blur is full at once. The outer outline is then dashed, and its dots resize and turn it on their own.
 
 On the photo, dragging the centre moves the shape, dragging an outline scales it, and dragging a dot along the outline turns it (toward or away from the centre it stretches that axis). The turn starts only after the pointer has moved 20 pixels along the outline, so a resize that wanders sideways does not turn the shape; Shift snaps to 15°.
  Light from the sharp subject is kept out of the blur gathered around it, so bright edges do not leave a halo in the background.
@@ -1419,8 +1419,8 @@ keeps it between launches. Its General tab:
   together, so nothing is cut short. The toolbar keeps the system's size.
 - **Control names.** Photographic or Darkroom, for the Stills sliders (*How
   shadows and highlights are controlled*).
-- **Preview films and papers on hover** (Windows fork). Pointing at a film
-  or paper in its menu shows the picture with it, as Lightroom previews
+- **Preview films, papers and lenses on hover** (Windows fork). Pointing at a film,
+  paper or optical profile in its menu shows the picture with it, as Lightroom previews
   presets; only a click applies it. On by default.
 - **Preview size.** The Stills preview's long side, 1024 to 4096 px
   (*Performance*).

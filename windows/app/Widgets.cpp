@@ -359,13 +359,49 @@ Switch::Switch(QWidget *parent)
 
 QSize Switch::sizeHint() const
 {
+    if (m_lock)
+        return {int(std::lround(20 * m_scale)), int(std::lround(18 * m_scale))};
     return {int(std::lround(28 * m_scale)), int(std::lround(16 * m_scale))};
+}
+
+void Switch::setLockIcon(bool lock)
+{
+    m_lock = lock;
+    updateGeometry();
+    update();
 }
 
 void Switch::paintEvent(QPaintEvent *)
 {
     QPainter p(this);
     p.setRenderHint(QPainter::Antialiasing);
+    if (m_lock) {
+        // a padlock: closed and in the accent colour when on, its shackle
+        // lifted and swung open when off
+        const bool on = isChecked();
+        const QColor colour = !isEnabled() ? QColor(90, 90, 90) : on ? theme::accent() : QColor(150, 150, 150);
+        const double h = height(), w = h * 0.62, x0 = (width() - w) / 2;
+        const QRectF body(x0, h * 0.46, w, h * 0.48);
+        const double stroke = std::max(1.5, h * 0.1), lift = on ? 0 : h * 0.14;
+        const double sw = w * 0.66, sx = x0 + (w - sw) / 2;
+        QPainterPath shackle;
+        shackle.moveTo(sx, body.top());
+        shackle.lineTo(sx, h * 0.3 - lift);
+        shackle.arcTo(QRectF(sx, h * 0.08 - lift, sw, sw), 180, -180);
+        shackle.lineTo(sx + sw, on ? body.top() : h * 0.3 - lift);
+        p.setPen(QPen(colour, stroke, Qt::SolidLine, Qt::RoundCap));
+        p.setBrush(Qt::NoBrush);
+        p.drawPath(shackle);
+        p.setPen(Qt::NoPen);
+        p.setBrush(colour);
+        p.drawRoundedRect(body, h * 0.08, h * 0.08);
+        if (hasFocus()) {
+            p.setBrush(Qt::NoBrush);
+            p.setPen(QPen(theme::accent().lighter(140), 1));
+            p.drawRoundedRect(QRectF(rect()).adjusted(0.5, 0.5, -0.5, -0.5), 3, 3);
+        }
+        return;
+    }
     const QRectF r = QRectF(rect()).adjusted(0.5, 0.5, -0.5, -0.5);
     const bool on = isChecked();
     p.setPen(Qt::NoPen);

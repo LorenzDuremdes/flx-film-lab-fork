@@ -129,6 +129,9 @@ public:
     void previewFilm(const std::string &stock);
     void previewPaper(const std::string &stock);
     void endStockPreview();
+    // The same for any other menu (the lens profiles): the picture rendered
+    // with `change` applied to a copy of the edits, until endStockPreview.
+    void previewEdit(std::function<void(Recipe &)> change);
     // The mask view while a Bloom (1) or Glow (2) slider is dragged with Alt:
     // its selection shown alone, spread by its Size or not; 0 the print.
     void setEffectMask(int effect, bool spread);
@@ -388,6 +391,7 @@ private:
     // the recipe shown while hovering over a film or paper (previewFilm)
     std::optional<Recipe> m_hoverRecipe;
     std::pair<bool, std::string> m_hoverStock;  // film (true) or paper, waiting for m_hoverTimer
+    std::function<void(Recipe &)> m_hoverEdit;  // previewEdit's, waiting for m_hoverTimer
     void showHoveredStock();
     int m_effectMask = 0;
     bool m_effectMaskSpread = false;
