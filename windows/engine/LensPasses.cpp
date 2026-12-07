@@ -37,7 +37,9 @@ QRhiTexture *GpuGraph::lensBokeh(const RenderSetup &s, const LensBlock &lens, QR
                          : storage(&empty, sizeof(empty));
     // One layer of the picture through the aperture: `light` is what the
     // gather reads, `under` the picture it is drawn over, `spread` the front
-    // layer's reach (lens_near; anything where there is no front layer).
+    // layer's reach (lens_near), null for the layer behind and for the focus
+    // shape alone. The front layer is lens_bokeh.comp compiled with
+    // FRONT_LAYER, the kernel lens_front.
     const auto layer = [&](const LensBlock &block, QRhiTexture *light, QRhiTexture *under, QRhiTexture *to,
                            QRhiTexture *radiance, bool premultiplied, QRhiTexture *spread) {
         const auto depth = [&](int binding) { return B::sampledTexture(binding, kCompute, depthMap, m_linear); };
@@ -69,10 +71,16 @@ QRhiTexture *GpuGraph::lensBokeh(const RenderSetup &s, const LensBlock &lens, QR
         }
         m_passSize = size;
         auto level = [&](int i) { return B::sampledTexture(i < 6 ? 3 + i : 4 + i, kCompute, levels[i], m_linear); };
-        pass("lens_bokeh", {input(0, under), B::imageStore(1, kCompute, to, 0),
-                            B::uniformBuffer(2, kCompute, uniform(block)), level(0), level(1), level(2),
-                            level(3), level(4), level(5), B::bufferLoad(9, kCompute, atlas), level(6), level(7),
-                            depth(12), B::sampledTexture(13, kCompute, spread, m_linear)});
+        if (spread)
+            pass("lens_front", {input(0, under), B::imageStore(1, kCompute, to, 0),
+                                B::uniformBuffer(2, kCompute, uniform(block)), level(0), level(1), level(2),
+                                level(3), level(4), level(5), B::bufferLoad(9, kCompute, atlas), level(6), level(7),
+                                depth(12), B::sampledTexture(13, kCompute, spread, m_linear)});
+        else
+            pass("lens_bokeh", {input(0, under), B::imageStore(1, kCompute, to, 0),
+                                B::uniformBuffer(2, kCompute, uniform(block)), level(0), level(1), level(2),
+                                level(3), level(4), level(5), B::bufferLoad(9, kCompute, atlas), level(6), level(7),
+                                depth(12)});
     };
     const bool masked = lens.mask.z <= 1.5f;
     // A depth map beside a focus shape draws the scene in two layers
@@ -80,14 +88,14 @@ QRhiTexture *GpuGraph::lensBokeh(const RenderSetup &s, const LensBlock &lens, QR
     // in front of it, spread over the first by its own blur.
     const bool layers = s.depth && lens.depth.x > 0.5f && (masked || (lens.mask.z > 2.5f && lens.mask.z < 4.5f));
     if (!layers) {
-        layer(lens, source, source, destination, scratch, masked, depthMap);
+        layer(lens, source, source, destination, scratch, masked, nullptr);
         return destination;
     }
     LensBlock behind = lens;
     behind.depth.x = 2;
     QRhiTexture *base = texture(QRhiTexture::RGBA32F, size, true);
     // premultiplied in Entire image too: sharp things must not glow into the blur
-    layer(behind, source, source, base, scratch, true, depthMap);
+    layer(behind, source, source, base, scratch, true, nullptr);
 
     // Where the front layer spreads to: each block's largest defocus in
     // front, carried as far as that blur reaches (lens_near.comp).
