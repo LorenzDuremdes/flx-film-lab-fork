@@ -1841,6 +1841,8 @@ void Document::exportSelected(const QString &folder, ExportFormat format, int lo
         const ProfilePack *film = tryPack(*m_packs, e.recipe.filmStock);
         QString filmName = film ? QString::fromStdString(film->name) : QStringLiteral("film");
         filmName.remove(QLatin1Char(' '));
+        if (const std::string lens = lensFileName(e.recipe); !lens.empty())
+            filmName += QLatin1Char('_') + QString::fromStdString(lens);
         const QString stem = QFileInfo(path).completeBaseName() + QLatin1Char('_') + filmName;
         QString name = stem + QLatin1Char('.') + extension;
         for (int n = 2; taken.count(name.toLower()) || QFileInfo::exists(QDir(folder).filePath(name)); ++n)
