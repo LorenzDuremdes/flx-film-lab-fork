@@ -728,6 +728,8 @@ void RenderEngine::releaseFullFrame()
     m_fullKey.reset();
     m_fullMosaic = {};
     m_loupe = {};
+    m_loupeFromLensed.reset();
+    flushGpuReleases(m_rhi.get());
 }
 
 namespace {
