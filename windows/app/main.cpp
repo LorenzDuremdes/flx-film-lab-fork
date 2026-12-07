@@ -20,6 +20,11 @@
 //   --display-colour F  every monitor's colour mode and profile, and what the previews do with them, to F
 //   --self-test RAWS    with --library: the folder workflow driven in the app, four of RAWS' files
 //                       copied into DIR (SelfTest); --self-test-clips CLIPS for Motion's too
+//   --loupe-drag-test OTHER  the loupe dragged on the file, then through opening OTHER and back, as
+//                       a hand drags it; each step's parts and stalls go to the log
+//
+// A log of what takes how long (DebugLog.h): to the file FLX_LOG names, or to
+// flx-debug.log beside the app where a file of that name is there already.
 //
 // The file may be a folder: it opens in the sidebar, in the half that has its
 // kind of file, and --screenshot waits for the sidebar's first pictures too.

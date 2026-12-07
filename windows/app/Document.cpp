@@ -1574,7 +1574,7 @@ void Document::syncLoupe()
     m_heldLongEdge = m_heldShortEdge = 0;
     m_loupeMostPrinted = 1024;
     m_loupeMilliseconds = 0;
-    m_lensFramePending = m_lensFrameFailed = false;
+    m_lensFramePending = m_lensFrameFailed = m_lensFrameJustMade = false;
     m_lensFraction = -1;
     flxlog::line("loupe: asks for %s at full size (read %d)", qPrintable(QFileInfo(wanted.path).fileName()), generation);
     QElapsedTimer asked;
@@ -1642,7 +1642,7 @@ void Document::closeLoupe()
     m_heldLongEdge = m_heldShortEdge = 0;
     m_loupeLoading = false;
     m_loupeAgain = false;
-    m_lensFramePending = m_lensFrameFailed = false;
+    m_lensFramePending = m_lensFrameFailed = m_lensFrameJustMade = false;
     m_lensFraction = -1;
     m_lensTimer.stop();
     flxlog::line("loupe: closed");
@@ -1709,6 +1709,13 @@ void Document::requestLoupe()
                 m_lensFramePending = lensPending;
                 if (!lensPending)
                     m_lensFraction = -1;
+                // The first part from a frame just made uploads its box and
+                // runs the film for it (65 ms where the next take 9): not a
+                // reason to wait for the next drag's first pause.
+                if (!lensPending && m_lensFrameJustMade) {
+                    m_lensFrameJustMade = false;
+                    m_loupeMilliseconds = 0;
+                }
                 if (!image.isNull()) {
                     m_loupeImage = std::move(image);
                     m_loupeWindow = window;
@@ -1790,8 +1797,10 @@ void Document::advanceLensFrame()
                 m_lensFramePending = false;
                 m_lensFraction = -1;
                 // from the frame now, in a few ms: the drag is followed again
-                if (made.state == RenderEngine::LensFrame::Ready)
+                if (made.state == RenderEngine::LensFrame::Ready) {
+                    m_lensFrameJustMade = true;
                     requestLoupe();
+                }
             }
             emit loupeChanged();
         }, Qt::QueuedConnection);

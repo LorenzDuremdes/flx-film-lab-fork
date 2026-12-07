@@ -461,6 +461,7 @@ private:
     // the lens's frame for the loupe (advanceLensFrame): asked for by the last
     // part, a tile of it being made, given up after an error
     bool m_lensFramePending = false, m_lensStepInFlight = false, m_lensFrameFailed = false;
+    bool m_lensFrameJustMade = false;           // the next part is the first from it
     double m_lensFraction = -1;
     QTimer m_lensTimer;                         // tries again while something else wants the GPU
     QElapsedTimer m_sinceLoupeMove;

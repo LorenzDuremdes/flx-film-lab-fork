@@ -1382,6 +1382,17 @@ printed again only once a drag pauses (0.4 s) or ends: while dragging, the previ
 print moves with the loupe and the last part stays where it lies on the
 print.
 
+**With a lens.** A lens's blur reaches far: with a soft-focus profile a part of
+170 pixels needs a box of 2800 × 2800 around it, 350 to 780 ms a part on an
+RX 6700 XT. So the loupe also makes the whole frame through the lens once, as
+the export does, and keeps it while the lens's settings stay; a part printed
+from it needs only the film and paper around it, 9 ms. A 24 MP frame takes
+about 6 seconds of the graphics card. It is made a tile at a time (65 to
+380 ms each), and only while nothing else needs the card: not while the loupe
+moves or prints a part, a slider redraws the picture, a picture is opened or
+exported, or a menu item is previewed. The loupe says how far it is (*Lens at
+full size… 40%*). Until it is whole, a part is printed when a drag pauses.
+
 ![The loupe at 100% over Venice in fog, on Kodak EXR 200T printed on Fujifilm F-CP 3519](docs/images/loupe.jpg)
 
 While the loupe is open the picture is held at full size on the GPU, decoded
