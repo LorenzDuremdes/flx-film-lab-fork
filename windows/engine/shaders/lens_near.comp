@@ -1,0 +1,92 @@
+#version 440
+layout(local_size_x=16, local_size_y=16) in;
+// Where the layer in front of the focus spreads to (lens_bokeh.comp, depth.x
+// 3): for each block of 8 x 8 pixels, how far out of focus the most blurred
+// point in front is whose blur reaches it. A blurred point in front of the
+// focus covers what lies beside it, so the pixels around it gather the front
+// layer too, at that point's defocus.
+// Three steps, by depth.x: 4 takes each block's largest defocus in front
+// from the depth map and the focus shape; 5 spreads it along the rows and 6
+// along the columns, each value as far as its own blur reaches. The square
+// that leaves is a little more than the disc, which only costs taps.
+layout(binding=0) uniform sampler2D src;
+layout(binding=1, rgba32f) uniform writeonly image2D dst;
+layout(std140, binding=2) uniform Optics {
+    vec4 frame, focus, mask, aperture, profile, field, light, effects, shading, character, outer, depth;
+} u;
+// The scene's inverse depth at each pixel of this tile, 0 at infinity.
+layout(binding=3) uniform sampler2D depthMap;
+const float block = 8.0;
+
+vec2 turn(vec2 p, float angle) {
+    float c = cos(angle), s = sin(angle);
+    return vec2(c*p.x-s*p.y, s*p.x+c*p.y);
+}
+// The focus shape and the depth's defocus, as in lens_bokeh.comp; keep them in step.
+float shapeDistance(vec2 rel, float angle, float aspect, float linear) {
+    vec2 d = turn(rel, -angle);
+    float axis = min(u.frame.x,u.frame.y) * u.focus.z;
+    vec2 axes = axis * vec2(sqrt(aspect), inversesqrt(aspect));
+    return linear > 0.5 ? abs(d.y / axes.y) : length(d / axes);
+}
+float fallOff(vec2 pixel, float shape) {
+    vec2 rel = pixel - u.frame.xy * u.focus.xy;
+    float inner = shapeDistance(rel, u.mask.x, u.focus.w, shape);
+    if (u.outer.w < 0.5) return smoothstep(1.0, 1.0 + u.mask.y, inner);
+    if (inner <= 1.0) return 0.0;
+    float outer = shapeDistance(rel, u.outer.x, u.outer.y, u.outer.z) / (1.0 + u.mask.y);
+    float span = 1.0 / max(outer, 0.000001) - 1.0 / inner;
+    if (span <= 0.000001) return 1.0;
+    return smoothstep(0.0, 1.0, (1.0 - 1.0 / inner) / span);
+}
+float depthDefocus(vec2 pixel) {
+    vec2 uv = (pixel - u.frame.zw) / vec2(textureSize(depthMap, 0));
+    float s = clamp((textureLod(depthMap, uv, 0.0).r / u.depth.z - 1.0) * u.depth.y, -1.0, 1.0);
+    return u.depth.w > 0.0 ? s * smoothstep(u.depth.w, 2.0 * u.depth.w, abs(s)) : s;
+}
+// How far in front of the focus `pixel` is out of focus: the front layer's defocus.
+float frontDefocus(vec2 pixel) {
+    float shape = u.mask.z > 2.5 ? u.mask.z - 3.0 : u.mask.z;
+    float f = fallOff(pixel, shape);
+    if (u.mask.w > 0.5) f = 1.0 - f;
+    f *= max(depthDefocus(pixel), 0.0);
+    vec2 offAxis = (pixel - 0.5 * u.frame.xy) / (0.5 * length(u.frame.xy));
+    return clamp(f + u.field.z * min(length(offAxis), 1.0) * f * (1.0-f), 0.0, 1.0);
+}
+// How far a point this far out of focus spreads, in blocks: aperture.x is
+// the blur's radius in pixels at full defocus and aperture.y the largest
+// drawn. A blur does not grow quite in proportion to the defocus: the disc's
+// soft rim, and an optical profile's aberrations near the focus, add to it.
+// aperture.z is how many times the proportional radius it can be and
+// aperture.w how many pixels more. A block and a half more covers the
+// blocks' own size. Too far only costs taps; too short cuts the blur off.
+float reach(float defocus) {
+    if (defocus <= 0.0) return 0.0;
+    return (min(u.aperture.z * defocus * u.aperture.x + u.aperture.w, u.aperture.y) + 1.5 * block) / block;
+}
+
+void main() {
+    ivec2 p = ivec2(gl_GlobalInvocationID.xy);
+    ivec2 size = imageSize(dst);
+    if (any(greaterThanEqual(p, size))) return;
+    float most = 0.0;
+    // The blocks lie on the whole frame's grid, wherever this tile starts:
+    // every tile then finds the same reach for the pixels they share.
+    vec2 origin = floor(u.frame.zw / block) * block;
+    if (u.depth.x < 4.5) {
+        // every second pixel of the block: the depth map is far coarser
+        for (int y = 0; y < 4; ++y)
+            for (int x = 0; x < 4; ++x)
+                most = max(most, frontDefocus(origin + vec2(p) * block + vec2(2 * x + 1, 2 * y + 1)));
+    } else {
+        ivec2 along = u.depth.x < 5.5 ? ivec2(1, 0) : ivec2(0, 1);
+        int span = int(ceil(reach(1.0)));
+        for (int i = -span; i <= span; ++i) {
+            ivec2 q = p + i * along;
+            if (any(lessThan(q, ivec2(0))) || any(greaterThanEqual(q, size))) continue;
+            float value = texelFetch(src, q, 0).r;
+            if (value > most && float(abs(i)) <= reach(value)) most = value;
+        }
+    }
+    imageStore(dst, p, vec4(most, 0.0, 0.0, 1.0));
+}

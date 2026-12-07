@@ -1012,7 +1012,16 @@ Reach reachOf(const RenderSetup &s)
             extent = std::max(radius, double(s.lens.character.z) * std::max(squeeze, 1.0 / squeeze));
             level = std::clamp(int(std::ceil(std::log2(std::max(4 * extent, 1.0)))), 0, 7);
         }
-        reach.film += int(std::ceil(extent)) + 2 * (1 << level);
+        int blur = int(std::ceil(extent)) + 2 * (1 << level);
+        // With a depth map beside a focus shape the blur is drawn in two
+        // layers (GpuGraph::lensBokeh): the front one reads the layer behind
+        // as far around as its own blur reaches, to fill in what a blurred
+        // foreground covers, and finds the foreground that reaches a pixel
+        // from the depth a blur's radius and three blocks of 8 pixels away.
+        const float mode = s.lens.mask.z;
+        if (s.depth && s.lens.depth.x > 0.5f && (mode <= 1.5f || (mode > 2.5f && mode < 4.5f)))
+            blur = std::max(blur + std::max(int(std::ceil(extent)), 6), int(std::ceil(extent)) + 32);
+        reach.film += blur;
     }
     if (s.lensDiffractionActive)
         reach.film += int(std::ceil(s.lensDiffractionReach));

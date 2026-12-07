@@ -599,8 +599,31 @@ void Inspector::buildLens()
         info->setToolTip(p ? p->source.toHtmlEscaped() + "<br>" + p->license.toHtmlEscaped() +
                              "<br>" + p->assumptions.toHtmlEscaped() : QString());
     });
-    for (const LensControl &p : lensControls) {
+    // Where the picture stays sharp is set first when working on a picture,
+    // so its controls come first, right under the choice of lens and ahead of
+    // the lens's character; the rest keep the order of lensControls.
+    const auto setsSharpArea = [](const LensControl &p) {
+        return p.member == &LensSimulation::size || p.member == &LensSimulation::falloff ||
+               p.member == &LensSimulation::signedDefocus || p.member == &LensSimulation::depthField ||
+               p.member == &LensSimulation::depthRange || p.member == &LensSimulation::aspect ||
+               p.member == &LensSimulation::angle || p.member == &LensSimulation::falloffAspect ||
+               p.member == &LensSimulation::falloffAngle;
+    };
+    std::vector<const LensControl *> ordered;
+    for (const LensControl &p : lensControls)
+        if (setsSharpArea(p)) ordered.push_back(&p);
+    for (const LensControl &p : lensControls)
+        if (!setsSharpArea(p)) ordered.push_back(&p);
+    for (const LensControl *control : ordered) {
+        const LensControl &p = *control;
         if (p.member == &LensSimulation::size) {
+            auto *heading = new QLabel(QStringLiteral("Sharp area"));
+            heading->setFont(theme::panelLabel());
+            heading->setToolTip(QStringLiteral("Where the picture stays sharp and how the blur grows around it: the "
+                                               "focus shape drawn on the picture, and with a depth map the scene's "
+                                               "depth beside it."));
+            body->addWidget(heading);
+            m_refreshers.push_back([this, heading] { heading->setVisible(m_doc.recipe().lens.usesFocusMask()); });
             // What sets the sharp area, offered for a picture that has a depth map.
             auto *from = new Choice(QStringLiteral("Sharp area from"));
             from->addItem(QStringLiteral("Focus shape"), 0);

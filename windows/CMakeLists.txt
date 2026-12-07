@@ -48,6 +48,7 @@ set(ENGINE_KERNELS
     engine/shaders/lens_highlights.comp
     engine/shaders/lens_reduce.comp
     engine/shaders/lens_bokeh.comp
+    engine/shaders/lens_near.comp
     engine/shaders/lens_diffraction.comp
     engine/shaders/lens_starsource.comp
     engine/shaders/lens_starscale.comp
