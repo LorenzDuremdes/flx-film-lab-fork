@@ -825,8 +825,8 @@ QSize RenderEngine::exportOnce(const Recipe &recipe, const DecodeKey &key, const
             std::fprintf(stderr, "export in %d px tiles: the whole print needs %lld MB of the GPU's, which has %lld MB free\n",
                          tile, need >> 20, free >> 20);
         PartRenderer tiles;
-        const std::string picture = key.path.toStdString();
-        BuiltSetup built = setupFor(resolved, w, h, picture);
+        const std::string picturePath = key.path.toStdString();
+        BuiltSetup built = setupFor(resolved, w, h, picturePath);
         RenderSetup &film = built.setup;
         const qint64 stageBudget = free < 0 ? qint64(512) << 20 : std::max<qint64>(1, free / 2);
         // the light through the lens, in a frame of its own: the held one stays as decoded
@@ -855,7 +855,7 @@ QSize RenderEngine::exportOnce(const Recipe &recipe, const DecodeKey &key, const
                 report(filmFrom + (0.85 - filmFrom) * printedTiles++ / std::max(1, tilesAcross * tilesDown), "film");
                 const QRect window(tx, ty, std::min(tile, pw - tx), std::min(tile, ph - ty));
                 std::vector<float> part;
-                printPart(tiles, film0, picture, resolved, window, most, nullptr, &part, &film);
+                printPart(tiles, film0, picturePath, resolved, window, most, nullptr, &part, &film);
                 for (int y = 0; y < window.height(); ++y)
                     std::memcpy(&linear[(size_t(ty + y) * pw + size_t(tx)) * 4], &part[size_t(y) * window.width() * 4],
                                 size_t(window.width()) * 16);
