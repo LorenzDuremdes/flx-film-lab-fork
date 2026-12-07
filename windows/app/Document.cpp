@@ -1,4 +1,5 @@
 #include "Document.h"
+#include "DepthModel.h"
 #include "DepthSwitch.h"
 #include "EditNames.h"
 #include "Exif.h"
@@ -167,6 +168,11 @@ Document::Document(const AppData &data, ImageLibrary &library, QObject *parent)
     m_recordTimer.setInterval(800);
     connect(&m_recordTimer, &QTimer::timeout, this, [this] { recordCurrent(); });
     // the print kept for the sidebar once the frames have stopped coming
+    // the depth model has arrived: a picture whose lens asks for a depth map gets it now
+    connect(&DepthModelDownload::model(), &DepthModelDownload::finished, this, [this] {
+        emit changed();
+        scheduleRender();
+    });
     m_loupeIdle.setSingleShot(true);
     m_loupeIdle.setInterval(400);
     connect(&m_loupeIdle, &QTimer::timeout, this, [this] { requestLoupe(); });

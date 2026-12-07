@@ -337,6 +337,7 @@ set(APP_SOURCES
     app/SettingsDialog.cpp
     app/SelfTest.cpp
     app/DisplayColour.cpp
+    app/DepthModel.cpp
 )
 qt_add_executable(FLXFilmLab ${APP_SOURCES} ${ENGINE_SOURCES} ${MOTION_SOURCES}
     engine/RawUnpackRawSpeed.cpp engine/RawUnpackLibRaw.cpp engine/LinearDngJxl.cpp engine/RawDecoder.cpp engine/RawDetail.cpp

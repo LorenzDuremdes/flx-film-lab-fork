@@ -1,4 +1,5 @@
 #include "Inspector.h"
+#include "DepthModel.h"
 #include "DepthSwitch.h"
 #include "PsfAtlas.h"
 #include <QApplication>
@@ -649,6 +650,44 @@ void Inspector::buildLens()
                     r.lens.sharpFrom = v.toInt();
                     r.lens.preset = 8;
                 });
+            });
+            // Without the depth model there is no depth map to choose: its
+            // download is offered here, where the choice would be.
+            auto *modelNote = ::note(QString());
+            body->addWidget(modelNote);
+            auto *modelGet = new LinkButton(QStringLiteral("Download the depth model (1.3 GB)"));
+            body->addWidget(modelGet);
+            auto *modelStop = new LinkButton(QStringLiteral("Stop the download"));
+            body->addWidget(modelStop);
+            connect(modelGet, &QPushButton::clicked, this, [] { DepthModelDownload::model().start(); });
+            connect(modelStop, &QPushButton::clicked, this, [] { DepthModelDownload::model().cancel(); });
+            connect(&DepthModelDownload::model(), &DepthModelDownload::changed, this, &Inspector::refresh);
+            m_refreshers.push_back([this, modelNote, modelGet, modelStop] {
+                const auto &l = m_doc.recipe().lens;
+                const DepthModelDownload &download = DepthModelDownload::model();
+                // no flx-depth beside the app: a build without it, which cannot use the model either
+                const bool missing = QFileInfo(depthRunnerFile()).isFile() && !QFileInfo(depthModelFile()).isFile();
+                const bool shown = l.usesFocusMask() && m_doc.hasImage() && missing
+                                   && depthMapFile(m_doc.filePath()).isEmpty();
+                QString text;
+                if (download.active())
+                    text = download.fraction() >= 0
+                        ? QStringLiteral("Downloading the depth model: %1% of %2 GB. It is taken up where it stopped "
+                                         "if it is broken off.")
+                              .arg(qRound(download.fraction() * 100))
+                              .arg(double(download.totalBytes()) / (1024.0 * 1024 * 1024), 0, 'f', 2)
+                        : QStringLiteral("Downloading the depth model.");
+                else
+                    text = (download.error().isEmpty() ? QString() : download.error() + QStringLiteral(". "))
+                           + QStringLiteral("With the depth model the blur can follow the scene's depth: what lies "
+                                            "at the focus point's distance stays sharp and the rest blurs by how far "
+                                            "in front of or behind it lies. The model (MoGe-2, 1.3 GB) is downloaded "
+                                            "once from its authors' repository on huggingface.co and runs on this "
+                                            "computer's graphics card; no picture leaves the computer.");
+                modelNote->setText(text);
+                modelNote->setVisible(shown);
+                modelGet->setVisible(shown && !download.active());
+                modelStop->setVisible(shown && download.active());
             });
             // The depth map is made the first time a picture's lens asks for
             // it (Document::makeDepthMap), which takes some seconds: what
