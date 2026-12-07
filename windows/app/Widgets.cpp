@@ -4,6 +4,7 @@
 #include "Theme.h"
 
 #include <QButtonGroup>
+#include <QEvent>
 #include <QComboBox>
 #include <QWheelEvent>
 #include <QMenu>
@@ -569,6 +570,24 @@ void TrimRow::refresh()
 
 // MARK: - MenuButton, Choice, StockPicker
 
+namespace {
+// Calls `left` when the watched widget loses the pointer.
+class LeaveWatcher : public QObject
+{
+public:
+    LeaveWatcher(std::function<void()> left, QObject *parent) : QObject(parent), m_left(std::move(left)) {}
+    bool eventFilter(QObject *watched, QEvent *e) override
+    {
+        if (e->type() == QEvent::Leave)
+            m_left();
+        return QObject::eventFilter(watched, e);
+    }
+
+private:
+    std::function<void()> m_left;
+};
+} // namespace
+
 MenuButton::MenuButton(QWidget *parent)
     : QComboBox(parent)
 {
@@ -598,8 +617,18 @@ void MenuButton::showPopup()
         }
     }
     menu.setMinimumWidth(width());
+    if (hovered) {
+        connect(&menu, &QMenu::hovered, this, [this](QAction *a) {
+            hovered(a->isEnabled() && a->data().isValid() ? a->data().toInt() : -1);
+        });
+        // the pointer leaving the menu shows the current choice again
+        auto *leave = new LeaveWatcher([this] { hovered(-1); }, &menu);
+        menu.installEventFilter(leave);
+    }
     QAction *chosen = current ? menu.exec(mapToGlobal(QPoint(0, 0)), current)
                               : menu.exec(mapToGlobal(QPoint(0, height())));
+    if (closed)
+        closed();
     if (chosen && chosen->data().isValid()) {
         const int i = chosen->data().toInt();
         if (i != currentIndex())
@@ -664,6 +693,8 @@ Choice::Choice(const QString &title, QWidget *parent)
         if (!m_quiet)
             emit chosen(m_combo->itemData(index));
     });
+    m_combo->hovered = [this](int index) { emit hovered(index >= 0 ? m_combo->itemData(index) : QVariant()); };
+    m_combo->closed = [this] { emit hoverEnded(); };
 }
 
 void Choice::setTitle(const QString &title)

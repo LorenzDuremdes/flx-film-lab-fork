@@ -1209,6 +1209,12 @@ void Inspector::buildStocks()
 
     auto *film = new StockPicker(QStringLiteral("Film"), stockGroups(m_doc.packs().filmEntries(), true));
     connect(film, &Choice::chosen, this, [this](const QVariant &v) { m_doc.selectFilm(v.toString().toStdString()); });
+    // hovering in the open menu shows a film until the menu closes (Settings, General)
+    connect(film, &Choice::hovered, this, [this](const QVariant &v) {
+        if (previewsStockOnHover())
+            m_doc.previewFilm(v.toString().toStdString());
+    });
+    connect(film, &Choice::hoverEnded, this, [this] { m_doc.endStockPreview(); });
     body->addWidget(film);
 
     auto *format = new Segmented({QStringLiteral("35 mm"), QStringLiteral("120")});
@@ -1254,6 +1260,11 @@ void Inspector::buildStocks()
 
     auto *paper = new StockPicker(QStringLiteral("Paper"), stockGroups(m_doc.packs().paperEntries(), false));
     connect(paper, &Choice::chosen, this, [this](const QVariant &v) { m_doc.selectPaper(v.toString().toStdString()); });
+    connect(paper, &Choice::hovered, this, [this](const QVariant &v) {
+        if (previewsStockOnHover())
+            m_doc.previewPaper(v.toString().toStdString());
+    });
+    connect(paper, &Choice::hoverEnded, this, [this] { m_doc.endStockPreview(); });
     body->addWidget(paper);
 
     auto *reference = new LinkButton(QStringLiteral("Use this film's reference paper"));

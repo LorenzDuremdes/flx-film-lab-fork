@@ -14,6 +14,7 @@
 
 #include <QComboBox>
 
+#include <functional>
 #include <utility>
 
 class QVBoxLayout;
@@ -198,6 +199,11 @@ public:
     // The choices as a menu, as the Mac's pop-up buttons show them: groups
     // under their names, the one chosen ticked and over the button.
     void showPopup() override;
+    // While the menu is open: the item under the pointer, -1 for none (a
+    // group's name, or the pointer outside the menu); then, once it closes,
+    // before a choice is reported, closed.
+    std::function<void(int index)> hovered;
+    std::function<void()> closed;
 
 protected:
     void paintEvent(QPaintEvent *) override;
@@ -225,6 +231,10 @@ public:
 
 signals:
     void chosen(const QVariant &value);
+    // The value of the item under the pointer while the menu is open, an
+    // invalid one for none; hoverEnded when the menu closes, before chosen.
+    void hovered(const QVariant &value);
+    void hoverEnded();
 
 private:
     QLabel *m_title;

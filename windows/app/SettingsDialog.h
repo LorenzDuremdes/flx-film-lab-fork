@@ -103,6 +103,7 @@ private:
     Segmented *m_textSize;
     QComboBox *m_names, *m_preview;
     Switch *m_sidecars;
+    Switch *m_hoverPreview;
     QComboBox *m_outputSpace;
     Switch *m_tiles;
     Switch *m_commentEditedWith, *m_commentFilm, *m_commentPaper, *m_commentFilter, *m_commentLens;

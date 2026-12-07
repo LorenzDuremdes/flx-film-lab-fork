@@ -164,6 +164,9 @@ Document::Document(const AppData &data, ImageLibrary &library, QObject *parent)
     m_loupeIdle.setSingleShot(true);
     m_loupeIdle.setInterval(400);
     connect(&m_loupeIdle, &QTimer::timeout, this, [this] { requestLoupe(); });
+    m_hoverTimer.setSingleShot(true);
+    m_hoverTimer.setInterval(80);
+    connect(&m_hoverTimer, &QTimer::timeout, this, [this] { showHoveredStock(); });
     m_printTimer.setSingleShot(true);
     m_printTimer.setInterval(1500);
     connect(&m_printTimer, &QTimer::timeout, this, [this] { keepPrint(m_file); });
@@ -575,6 +578,57 @@ void Document::selectPaper(const std::string &stock)
     setRecipe(next);
 }
 
+void Document::previewFilm(const std::string &stock)
+{
+    if (stock.empty() || stock == m_edits.recipe.filmStock) {
+        endStockPreview();
+        return;
+    }
+    // passing over several items reads and renders only the one the pointer stays on
+    m_hoverStock = {true, stock};
+    m_hoverTimer.start();
+}
+
+void Document::previewPaper(const std::string &stock)
+{
+    if (stock.empty() || stock == m_edits.recipe.printStock) {
+        endStockPreview();
+        return;
+    }
+    m_hoverStock = {false, stock};
+    m_hoverTimer.start();
+}
+
+void Document::showHoveredStock()
+{
+    const auto &[film, stock] = m_hoverStock;
+    if (stock.empty())
+        return;
+    if (film) {
+        // the paper the film would bring, as choosing it does, without
+        // remembering anything
+        PaperMemory memory = paperMemory();
+        m_hoverRecipe = pickingFilm(m_edits.recipe, stock, *m_packs, paperRule(), memory);
+    } else {
+        Recipe next = m_edits.recipe;
+        next.printStock = stock;
+        m_hoverRecipe = next;
+    }
+    scheduleRender();
+    requestLoupe();
+}
+
+void Document::endStockPreview()
+{
+    m_hoverTimer.stop();
+    m_hoverStock = {};
+    if (!m_hoverRecipe)
+        return;
+    m_hoverRecipe.reset();
+    scheduleRender();
+    requestLoupe();
+}
+
 // MARK: - Copy and paste, presets
 
 void Document::copySettings()
@@ -768,7 +822,7 @@ void Document::scheduleRender()
     m_renderInFlight = true;
     if (!m_renderSlowTimer.isActive())
         m_renderSlowTimer.start();
-    const Recipe recipe = m_edits.recipe;
+    const Recipe recipe = shownRecipe();
     const int sourceID = m_loaded->sourceID;
     const bool wholeFrame = m_isCropping;
     const std::optional<FrameGeometry> metering = m_shapeBeforeCropping;
@@ -822,7 +876,9 @@ void Document::finishRender(std::optional<RenderEngine::Output> output, const QS
         }
         emit imageChanged();
         requestLoupe();
-        m_printTimer.start();
+        // a hovered film's print is never kept as the picture's
+        if (!m_hoverRecipe)
+            m_printTimer.start();
     }
     if (!error.isEmpty()) {
         m_error = error;
@@ -1496,7 +1552,7 @@ void Document::requestLoupe()
         return;
     }
     m_loupeInFlight = true;
-    const Recipe recipe = m_edits.recipe;
+    const Recipe recipe = shownRecipe();
     const QPointF centre = m_loupeCentre;
     const QSize size = m_loupeSize;
     const int generation = m_loupeGeneration;

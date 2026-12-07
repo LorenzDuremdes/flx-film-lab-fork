@@ -123,6 +123,12 @@ public:
     // The paper picker's: the paper is then the one last used with this kind
     // of film (PaperMemory).
     void selectPaper(const std::string &stock);
+    // The Film and Paper menus' hover preview: the picture rendered with this
+    // film or paper in place of the current one, without making it an edit,
+    // until endStockPreview. An empty stock ends it too.
+    void previewFilm(const std::string &stock);
+    void previewPaper(const std::string &stock);
+    void endStockPreview();
 
     void copySettings();
     void pasteSettings();
@@ -376,6 +382,11 @@ private:
     bool m_isExporting = false;
     bool m_renderInFlight = false;
     bool m_renderAgain = false;
+    // the recipe shown while hovering over a film or paper (previewFilm)
+    std::optional<Recipe> m_hoverRecipe;
+    std::pair<bool, std::string> m_hoverStock;  // film (true) or paper, waiting for m_hoverTimer
+    void showHoveredStock();
+    const Recipe &shownRecipe() const { return m_hoverRecipe ? *m_hoverRecipe : m_edits.recipe; }
     // since the last frame of an edit to the picture on screen: with
     // m_renderInFlight, whether its frames are coming, as they do while a
     // slider moves. A picture's first frame is not an edit's: the picture
@@ -456,6 +467,7 @@ private:
     // the pictures visited, the most recent last (historiesKept)
     std::vector<QString> m_visited;
     QTimer m_recordTimer, m_printTimer, m_busyTimer, m_renderSlowTimer;
+    QTimer m_hoverTimer;                        // a hovered stock waits for the pointer to settle
     bool m_isBusy = false, m_renderSlow = false;
     std::shared_ptr<std::atomic<bool>> m_batchCancel;
     QPointer<QThread> m_batchThread;

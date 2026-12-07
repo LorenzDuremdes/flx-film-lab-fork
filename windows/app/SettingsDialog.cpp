@@ -230,6 +230,13 @@ QWidget *SettingsDialog::buildGeneral()
     preview->addUnder(explanation(QStringLiteral(
         "The previews follow the colour of the monitor the window is on, as macOS manages it for the Mac app. "
         "Exports carry their own profile and are never changed for a monitor.")));
+    m_hoverPreview = new Switch;
+    connect(m_hoverPreview, &QAbstractButton::clicked, this, [](bool on) { setPreviewsStockOnHover(on); });
+    preview->addRow(QStringLiteral("Preview films and papers on hover"), m_hoverPreview);
+    preview->addUnder(explanation(QStringLiteral(
+        "While the Film or Paper menu is open, the film or paper under the pointer is shown on the picture; it is "
+        "applied only when you click it, and the picture returns to the current one when the menu closes. Each "
+        "one hovered is rendered, so turn this off if hovering feels slow on this computer.")));
     layout->addWidget(preview);
 
     layout->addSpacing(8);
@@ -633,6 +640,7 @@ void SettingsDialog::refresh()
     m_names->setCurrentIndex(m_names->findData(int(darkroom ? Vocabulary::Darkroom : Vocabulary::Photographic)));
     m_preview->setCurrentIndex(m_preview->findData(m_doc.previewSize()));
     m_sidecars->setChecked(m_doc.library().savesSidecars());
+    m_hoverPreview->setChecked(previewsStockOnHover());
     const int space = m_outputSpace->findData(QString::fromStdString(defaultOutputColorSpace()));
     m_outputSpace->setCurrentIndex(space >= 0 ? space : 0);
     m_tiles->setChecked(renderInTiles());
