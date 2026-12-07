@@ -165,6 +165,9 @@ Document::Document(const AppData &data, ImageLibrary &library, QObject *parent)
     m_loupeIdle.setSingleShot(true);
     m_loupeIdle.setInterval(400);
     connect(&m_loupeIdle, &QTimer::timeout, this, [this] { requestLoupe(); });
+    m_lensTimer.setSingleShot(true);
+    m_lensTimer.setInterval(100);
+    connect(&m_lensTimer, &QTimer::timeout, this, [this] { advanceLensFrame(); });
     m_hoverTimer.setSingleShot(true);
     m_hoverTimer.setInterval(80);
     connect(&m_hoverTimer, &QTimer::timeout, this, [this] { showHoveredStock(); });
@@ -541,10 +544,13 @@ void Document::adopt(const RenderEngine::Source &source, const DecodeKey &key)
     m_status = statusLine();
     flxlog::line("adopt %s, source %d, %d x %d (loupe %s, dragging %d)", qPrintable(QFileInfo(key.path).fileName()),
                  source.id, source.width, source.height, m_loupeOn ? "on" : "off", int(m_loupeDragging));
-    syncLoupe();
     // the incoming edits may want a decode of their own
     syncSource();
+    // The picture's first frame before the loupe's read of it at full size:
+    // the engine does one after the other, and the read takes a second or
+    // more, through which the last picture stayed on screen.
     scheduleRender();
+    syncLoupe();
     updateBusy();
     prefetchNeighbours();
     emit changed();
@@ -1503,6 +1509,7 @@ void Document::moveLoupe(QPointF centre)
     // large part) is printed once the drag pauses, the preview's print under
     // the loupe meanwhile, so the GPU is not kept busy with places passed
     ++m_logMoves;
+    m_sinceLoupeMove.start();
     if (m_loupeMilliseconds < 40 || !m_loupeDragging) {
         requestLoupe();
     } else {
@@ -1567,6 +1574,8 @@ void Document::syncLoupe()
     m_heldLongEdge = m_heldShortEdge = 0;
     m_loupeMostPrinted = 1024;
     m_loupeMilliseconds = 0;
+    m_lensFramePending = m_lensFrameFailed = false;
+    m_lensFraction = -1;
     flxlog::line("loupe: asks for %s at full size (read %d)", qPrintable(QFileInfo(wanted.path).fileName()), generation);
     QElapsedTimer asked;
     asked.start();
@@ -1633,6 +1642,9 @@ void Document::closeLoupe()
     m_heldLongEdge = m_heldShortEdge = 0;
     m_loupeLoading = false;
     m_loupeAgain = false;
+    m_lensFramePending = m_lensFrameFailed = false;
+    m_lensFraction = -1;
+    m_lensTimer.stop();
     flxlog::line("loupe: closed");
     onEngine([this] { m_engine->releaseFullFrame(); });
 }
@@ -1671,14 +1683,15 @@ void Document::requestLoupe()
         const double waited = double(asked.nsecsElapsed()) / 1e6;
         QElapsedTimer clock;
         clock.start();
+        bool lensPending = false;
         try {
-            image = m_engine->renderLoupe(recipe, centre, size.width(), size.height(), &window, &print);
+            image = m_engine->renderLoupe(recipe, centre, size.width(), size.height(), &window, &print, &lensPending);
         } catch (const std::exception &e) {
             error = QString::fromUtf8(e.what());
         }
         const double ms = double(clock.nsecsElapsed()) / 1e6;
         QMetaObject::invokeMethod(this, [this, image = std::move(image), window, print, error, generation, size,
-                                         ms, waited, asked]() mutable {
+                                         ms, waited, asked, lensPending]() mutable {
             m_loupeInFlight = false;
             if (flxlog::on())
                 flxlog::line("loupe part shown: asked %.0f ms ago (waited %.0f, printed %.1f), %d px%s%s; "
@@ -1691,6 +1704,11 @@ void Document::requestLoupe()
             m_logMoves = m_logWaiting = 0;
             if (generation == m_loupeGeneration && m_loupeOn) {
                 m_loupeMilliseconds = ms;
+                // the lens's whole frame, which makes the parts after it
+                // fast, is made between other work (advanceLensFrame)
+                m_lensFramePending = lensPending;
+                if (!lensPending)
+                    m_lensFraction = -1;
                 if (!image.isNull()) {
                     m_loupeImage = std::move(image);
                     m_loupeWindow = window;
@@ -1714,6 +1732,68 @@ void Document::requestLoupe()
                 m_loupeAgain = false;
                 requestLoupe();
             }
+            advanceLensFrame();
+        }, Qt::QueuedConnection);
+    });
+}
+
+// The loupe's frame through the lens, a tile at a time, while nothing else
+// wants the GPU: not while the loupe moves or a part of it is printed, nor
+// while frames are drawn (a slider), a picture is opened or exported, or a
+// menu's item is previewed. A tile holds the GPU for some tenths of a second,
+// and a whole frame for seconds, through which a drag stuttered and nothing
+// else was drawn when it was made at once. Until it is whole the loupe's
+// parts run the lens themselves, slowly, when a drag pauses.
+void Document::advanceLensFrame()
+{
+    if (!m_loupeOn || !m_lensFramePending || m_lensFrameFailed || m_lensStepInFlight || m_loupeLoading
+        || !m_fullFrameKey || !m_loaded)
+        return;
+    DecodeKey shown = m_loaded->key;
+    shown.maxDimension = 0;
+    if (*m_fullFrameKey != shown)
+        return;
+    // while the loupe is held, the place it pauses on is printed first (400 ms)
+    const int rest = m_loupeDragging ? 700 : 250;
+    const bool busy = m_loupeInFlight || m_loupeAgain || m_loupeIdle.isActive() || m_isCropping || m_isExporting
+        || m_hoverRecipe || m_isDecoding || !m_pending.isEmpty() || framesComing()
+        || (m_sinceLoupeMove.isValid() && m_sinceLoupeMove.elapsed() < rest);
+    if (busy) {
+        if (!m_lensTimer.isActive())
+            m_lensTimer.start();
+        return;
+    }
+    m_lensStepInFlight = true;
+    const Recipe recipe = shownRecipe();
+    const int generation = m_loupeGeneration;
+    onEngine([this, recipe, generation] {
+        RenderEngine::LensFrame made;
+        QString error;
+        try {
+            made = m_engine->advanceLoupeLens(recipe);
+        } catch (const std::exception &e) {
+            error = QString::fromUtf8(e.what());
+        }
+        QMetaObject::invokeMethod(this, [this, made, error, generation] {
+            m_lensStepInFlight = false;
+            if (generation != m_loupeGeneration || !m_loupeOn)
+                return;
+            if (!error.isEmpty()) {
+                // the parts go on running the lens themselves
+                flxlog::line("loupe: the lens's frame failed: %s", qPrintable(error));
+                m_lensFrameFailed = true;
+                m_lensFraction = -1;
+            } else if (made.state == RenderEngine::LensFrame::Working) {
+                m_lensFraction = made.fraction;
+                advanceLensFrame();
+            } else {
+                m_lensFramePending = false;
+                m_lensFraction = -1;
+                // from the frame now, in a few ms: the drag is followed again
+                if (made.state == RenderEngine::LensFrame::Ready)
+                    requestLoupe();
+            }
+            emit loupeChanged();
         }, Qt::QueuedConnection);
     });
 }

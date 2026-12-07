@@ -268,10 +268,19 @@ public:
     double previewToFull() const;
     bool holdsFullFrame() const { return m_heldLongEdge > 0; }
     bool loupeLoading() const { return m_loupeLoading; }
+    // With a lens: the share made of the picture's frame through it, 0 to 1,
+    // while it is being made for the loupe; under 0 otherwise.
+    double loupeLensProgress() const
+    {
+        return m_lensFramePending && !m_lensFrameFailed ? std::max(m_lensFraction, 0.0) : -1;
+    }
     // for the log: the memory the app and the GPU hold now, as the engine sees it
     void logMemory();
     // reading the picture or printing the loupe's part: for the tests
-    bool loupeBusy() const { return m_loupeLoading || m_loupeInFlight || m_loupeAgain; }
+    bool loupeBusy() const
+    {
+        return m_loupeLoading || m_loupeInFlight || m_loupeAgain || (m_lensFramePending && !m_lensFrameFailed);
+    }
 
     // MARK: the folder, flags and batches
     FolderBrowser &browser() { return m_browser; }
@@ -343,6 +352,7 @@ private:
     // decodes, read again when it decodes otherwise
     void syncLoupe();
     void requestLoupe();
+    void advanceLensFrame();
     void closeLoupe();
     void finishRender(std::optional<RenderEngine::Output> output, const QString &error, int sourceID);
     // MARK: the folder
@@ -448,6 +458,12 @@ private:
     double m_loupeMagnification = 8;
     int m_heldLongEdge = 0, m_heldShortEdge = 0;    // the frame held at full size for the loupe, 0 none
     std::optional<DecodeKey> m_fullFrameKey;    // what the picture held at full size, or on its way, decodes with
+    // the lens's frame for the loupe (advanceLensFrame): asked for by the last
+    // part, a tile of it being made, given up after an error
+    bool m_lensFramePending = false, m_lensStepInFlight = false, m_lensFrameFailed = false;
+    double m_lensFraction = -1;
+    QTimer m_lensTimer;                         // tries again while something else wants the GPU
+    QElapsedTimer m_sinceLoupeMove;
     int m_logMoves = 0, m_logWaiting = 0;       // for the log: the loupe's moves since its last part
     int m_loupeGeneration = 0;                  // a read made stale by a newer one, or by putting the loupe away
     std::optional<std::pair<Look, QString>> m_copied;

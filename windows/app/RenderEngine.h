@@ -10,6 +10,7 @@
 #include "SetupBuilder.h"
 
 #include <QColorSpace>
+#include <QElapsedTimer>
 #include <QImage>
 #include <QPointF>
 #include <QRect>
@@ -23,6 +24,7 @@
 
 class QRhi;
 class FilmRenderer;
+class TiledLensJob;
 class GpuDecoder;
 
 // Where the app's data is: the film packs, Apple's colour per camera,
@@ -147,8 +149,22 @@ public:
     // `window` and `print`, where given, are set to where in the print they
     // lie (at its edges they are not centred on `centre`) and to the print's
     // size, in its pixels.
+    // With a lens, a part is printed from the frame through the lens where
+    // that is kept for the recipe's lens; where it is not, the lens is run
+    // for the part alone, which is slow, and `lensFramePending` is set: the
+    // frame is then made by advanceLoupeLens.
     QImage renderLoupe(const Recipe &recipe, QPointF centre, int width, int height, QRect *window = nullptr,
-                       QSize *print = nullptr);
+                       QSize *print = nullptr, bool *lensFramePending = nullptr);
+    // The frame held through the recipe's lens, whole, one tile further (a
+    // tile takes some tenths of a second of the GPU): to call between other
+    // work until it says Ready. Begun again when the lens's settings change.
+    // None: there is no lens, or no frame of the picture on screen is held.
+    // Throws std::runtime_error.
+    struct LensFrame {
+        enum State { None, Working, Ready } state = None;
+        double fraction = 0;        // the share made, 0 to 1
+    };
+    LensFrame advanceLoupeLens(const Recipe &recipe);
 
     // for the log (DebugLog): the memory the app and the GPU hold
     void logMemory();
@@ -200,13 +216,18 @@ private:
     std::optional<DecodeKey> m_fullKey;     // the decode m_full is
     RawMosaic m_fullMosaic;                 // what its file says, its data released
     PartRenderer m_loupe;
-    // The loupe's frame through the lens, whole (renderTiledLens), kept while
-    // the lens's settings stay: each loupe part then prints only the film and
-    // paper around it, not the lens's whole reach. `m_loupeLensWanted` is the
-    // lens of the last loupe part, so the frame is made once the settings
-    // stay for a second part (the loupe moved), not at each slider step.
+    // The loupe's frame through the lens, whole, kept while the lens's
+    // settings stay: each loupe part then prints only the film and paper
+    // around it, not the lens's whole reach. Made a tile at a time
+    // (advanceLoupeLens), `m_lensJob` what is made of it so far.
     Dump m_loupeLensed;
-    std::string m_loupeLensKey, m_loupeLensWanted;
+    std::string m_loupeLensKey, m_lensJobKey;
+    std::unique_ptr<TiledLensJob> m_lensJob;
+    QElapsedTimer m_lensJobClock;       // for the log: since the job began, and its work
+    double m_lensJobWork = 0;
+    QString m_picturePath;              // the preview's picture
+    // the frame held at full size is the preview's picture's
+    bool loupeFrameIsShown() const;
     std::optional<bool> m_loupeFromLensed;  // which frame m_loupe's box holds
     // for the log: the last part's box, and whether its pixels were uploaded
     QRect m_partBox;
