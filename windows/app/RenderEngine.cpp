@@ -656,6 +656,7 @@ QSize RenderEngine::exportOnce(const Recipe &recipe, const DecodeKey &key, const
     metadata.longitudeRef = m.photo.longitudeRef;
     metadata.altitudeRef = m.photo.altitudeRef;
     metadata.gpsStatus = m.photo.gpsStatus;
+    metadata.rating = embeddedRating(key.path);
     const Provenance made = provenance(resolved, *m_packs, FLX_VERSION_TEXT, comment);
     metadata.software = QString::fromStdString(made.software);
     metadata.provenance = QString::fromStdString(made.description);
