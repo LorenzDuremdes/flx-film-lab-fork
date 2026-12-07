@@ -279,6 +279,43 @@ std::shared_ptr<const PsfSlice> sample(const Profile &p,double fno,double metres
         // prefilter width. Using the long axis rounds off vertical ovals.
         data[bounds+cell].x=p.sensorCoordinates ? std::min(reachX,reachY) : reach;
     }
+    // A lens with spherical aberration focuses its rim rays nearer than its
+    // centre, so a little defocus to one side can draw a tighter spot than
+    // the in-focus PSF (the Sonnar wide open: 0.25 toward the foreground is
+    // about a third smaller at f/2 and 6 m). The focus mask's transition
+    // then looked sharper than its sharp area. Outward from the focus on
+    // each side, a node no larger than the one before it takes that node's
+    // rays instead, so the blur never shrinks away from the focus.
+    {
+        const size_t rays0=bounds+na*nf*nd, cellSize=size_t(3*p.taps);
+        auto spread=[&](size_t cell) {
+            const Vec4 *r=data.data()+rays0+cell*cellSize+size_t(p.taps); // 550 nm
+            double m=0,x=0,y=0;
+            for (int i=0;i<p.taps;++i) { m+=r[i].z; x+=r[i].x; y+=r[i].y; }
+            if (m<=0) return 0.0;
+            const double cx=x/m, cy=y/m;
+            double v=0;
+            for (int i=0;i<p.taps;++i)
+                if (r[i].z>0) v+=r[i].z*(std::pow(r[i].x/r[i].z-cx,2)+std::pow(r[i].y/r[i].z-cy,2));
+            return std::sqrt(v/m);
+        };
+        size_t zero=0;
+        for (size_t d=1;d<nd;++d) if (std::abs(p.defocus[d])<std::abs(p.defocus[zero])) zero=d;
+        for (size_t row=0;row<na*nf;++row) {
+            for (int side : {-1,1}) {
+                size_t kept=row*nd+zero;
+                double keptSpread=spread(kept);
+                for (long d=long(zero)+side;d>=0 && d<long(nd);d+=side) {
+                    const size_t cell=row*nd+size_t(d);
+                    const double own=spread(cell);
+                    if (own>=keptSpread) { kept=cell; keptSpread=own; continue; }
+                    std::copy_n(data.begin()+std::ptrdiff_t(rays0+kept*cellSize),cellSize,
+                                data.begin()+std::ptrdiff_t(rays0+cell*cellSize));
+                    data[bounds+cell].x=data[bounds+kept].x;
+                }
+            }
+        }
+    }
     // Relative illumination at the focus plane, stored in each cell's .y (and
     // the pupil clipping part of it in .z) for
     // every defocus node so the shader reads one curve over field (and azimuth).

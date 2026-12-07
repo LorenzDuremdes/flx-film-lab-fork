@@ -78,7 +78,7 @@ inline Part hit(QPointF at, const QTransform &inner, const QTransform &outer, co
 inline void resize(LensSimulation &lens, const LensSimulation &start, Part part, QPointF grab, QPointF now)
 {
     const double grown = 1 + start.falloff / 100;
-    auto setGrown = [&](double g) { lens.falloff = std::clamp(100 * (g - 1), 1.0, 500.0); };
+    auto setGrown = [&](double g) { lens.falloff = std::clamp(100 * (g - 1), 1.0, 1000.0); };
     if (part == Part::Falloff || (isFalloff(part) && start.falloffLocked)) {
         // the outer boundary grows or shrinks as a whole
         const bool elliptical = start.outerMode() == 0;
@@ -94,13 +94,13 @@ inline void resize(LensSimulation &lens, const LensSimulation &start, Part part,
         lens.falloffAspect = std::clamp(horizontal ? start.falloffAspect * factor : start.falloffAspect / factor, 0.1, 10.0);
     } else if (part == Part::FocusOutline) {
         const double before = radius(grab, start.mode == 0), after = radius(now, start.mode == 0);
-        if (before > 0) lens.size = std::clamp(start.size * (after / before), 0.5, 120.0);
+        if (before > 0) lens.size = std::clamp(start.size * (after / before), 0.5, 400.0);
     } else if (part == Part::Horizontal || part == Part::Vertical) {
         const bool horizontal = part == Part::Horizontal;
         const double axis = horizontal ? grab.x() : grab.y();
         if (axis == 0) return;
         const double factor = std::max(0.01, std::abs((horizontal ? now.x() : now.y()) / axis));
-        lens.size = std::clamp(start.size * std::sqrt(factor), 0.5, 120.0);
+        lens.size = std::clamp(start.size * std::sqrt(factor), 0.5, 400.0);
         lens.aspect = std::clamp(horizontal ? start.aspect * factor : start.aspect / factor, 0.1, 10.0);
     }
 }

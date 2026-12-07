@@ -57,7 +57,9 @@ inline std::optional<LensSceneLight> measureLensSceneLight(const float *values, 
 }
 
 struct LensSimulation {
-    bool enabled = false, inverted = false, guides = true, wholeImage = false;
+    // Entire image is the default: with an optical profile the sharp area
+    // gets the lens's in-focus rendering and the frame its characteristics.
+    bool enabled = false, inverted = false, guides = true, wholeImage = true;
     // Simple mode drives the highlight stage from one percentage. Advanced
     // mode exposes EV, threshold, knee and saturation. Sidecars written before
     // highlightBoost existed open in advanced mode so their look is unchanged.
@@ -206,13 +208,23 @@ struct LensSimulation {
     double kneeEV() const { return advancedHighlights ? knee : defaultKnee; }
     double boostSaturation() const { return advancedHighlights ? saturation : 100; }
     static constexpr double defaultThreshold = -0.5, defaultKnee = 1, targetHeadroom = 3, minimumHighlightStops = 2;
-    // The renderer and older sidecars encode whole-image coverage as mode 2.
+    // Sidecars encode Entire image as mode 2, with the mask's shape in focusShape.
     int renderMode() const { return wholeImage ? 2 : mode; }
     // With an optical profile, Entire image keeps the focus mask: the sharp
     // area receives the profile's in-focus PSF and the rest its defocus.
-    // The procedural lens has no in-focus PSF and blurs the whole frame.
+    // The procedural lens has no in-focus PSF: it blurs outside the focus
+    // mask with either choice.
     bool inFocusCharacter() const { return wholeImage && !profileId.empty(); }
-    bool usesFocusMask() const { return (!wholeImage || !profileId.empty()) && !characterOnly(); }
+    bool usesFocusMask() const { return !characterOnly(); }
+    // Background / foreground at zero would put the background at the focus
+    // distance: nothing outside the sharp area would blur, and the focus
+    // mask would seem to do nothing. The slider skips the band around zero.
+    static constexpr double minimumDefocus = 0.1;
+    static double withoutDeadZone(double value, double previous) {
+        if (std::abs(value) >= minimumDefocus) return value;
+        const double side = value != 0 ? value : previous;
+        return side > 0 ? minimumDefocus : -minimumDefocus;
+    }
     bool physical() const { return !profileId.empty() && !advancedBlur; }
     bool active() const {
         return enabled && (physical() || (amount > 0 && radius > 0) || (!profileId.empty() && lensAmount > 0));
@@ -312,7 +324,6 @@ inline constexpr LensControl lensControls[] = {
     {"softFocus", "Soft focus", &LensSimulation::softFocus, 0, 100, 0, " %", "Turn the lens's soft-focus ring. It widens an air space inside the lens, which adds spherical aberration: a glow of out-of-focus light spreads around a sharp core, wider and brighter at larger apertures and almost gone when stopped down to f/5.6 and smaller. 0% is the ring's sharp position, 100% its softest; the lens refocuses with the ring as the real one does. Traced at four ring positions, interpolated between them. On the Varisoft 0% is the ring at 0 (sharp), 33% at 1, 67% at 2 and 100% at 3, the softest."},
     {"apertureF", "Profile aperture", &LensSimulation::apertureF, 0.1, 512, 2, " f/N", "Set the lens's f-number. Lower numbers open the aperture: more blur and usually darker corners. Higher numbers stop it down: less blur. A profile and a preset start at the same place in this lens's range as the photograph's f-number has in the camera lens's range, in stops, as the raw file gives that range (f/22 where it gives no smallest aperture)."},
     {"focusMetres", "Profile focus distance", &LensSimulation::focusMetres, 0.001, 1000000, 3, " m", "Set the subject distance the optical profile is focused at, in metres. Closer distances usually give more blur at the same aperture, farther distances less."},
-    {"signedDefocus", "Background / foreground", &LensSimulation::signedDefocus, -1, 1, 2, "", "Choose where the blur outside the sharp region lies. Negative places it behind the subject, positive in front, zero at the focus distance. The further from zero, the stronger the defocus. At -0.5, the default, the background lies at twice the focus distance; at -1 it is at infinity."},
     {"pupilShading", "Pupil shading", &LensSimulation::pupilShading, 0, 100, 0, " %", "Darken the image where the profile predicts that the lens blocks incoming light. Higher values darken more; 0% turns it off."},
     {"amount", "Blur strength", &LensSimulation::amount, 0, 100, 1, " %", "Scale the spread of out-of-focus light. Higher values blur more; at zero no blur is applied. The blur radius grows in proportion, but the slider gives most of its length to low values for subtle blur: 1% sits at about a sixth of the track, 18% at the middle. With Custom Lens the preview uses a lighter blur with softer bokeh edges; the export and the 100% loupe use full quality."},
     {"highlightBoost", "Highlight boost", &LensSimulation::highlightBoost, 0, 400, 0, " %", "Estimate the light the sensor clipped and add it back before the lens spreads it. A clipped lamp or reflection was brighter in the scene than the raw records; film would still separate it on its shoulder and spread its full light as bokeh and halation. The true brightness cannot be measured after clipping, so the lift is estimated from the picture: highlights at least 2.5 stops above the median are raised, at 100 % to about three stops above it. Higher values assume brighter lights (up to +4 EV); lower values stay closer to the raw; 0 % turns it off. Turn on Advanced highlight controls for exact EV, threshold and knee."},
@@ -320,10 +331,11 @@ inline constexpr LensControl lensControls[] = {
     {"radius", "Maximum radius", &LensSimulation::radius, 0, 12, 2, " %", "Limit the blur radius as a percentage of the long image edge at full strength. Higher values allow larger blur."},
     {"cx", "Focus X", &LensSimulation::cx, 0, 100, 1, " %", nullptr},
     {"cy", "Focus Y", &LensSimulation::cy, 0, 100, 1, " %", nullptr},
-    {"size", "Focus radius", &LensSimulation::size, 0.5, 120, 1, " %", "Set the size of the sharp region. Higher values enlarge it, lower values shrink it. Drag its outline on the picture to resize both axes together."},
+    {"size", "Focus radius", &LensSimulation::size, 0.5, 400, 1, " %", "Set the size of the sharp region, as a share of the short image edge. Higher values enlarge it, lower values shrink it; above about 90% it reaches past the corners, so only Focus fall-off decides how soft the edges become. Drag its outline on the picture to resize both axes together."},
+    {"falloff", "Focus fall-off", &LensSimulation::falloff, 1, 1000, 0, " %", "Set the distance from the focus boundary to full blur, as a share of Focus radius. Higher values give a gradual transition, lower values an abrupt one. With the outer outline beyond the frame the edges get only part of the blur. Drag the outer outline on the picture, or an outer dot outward or inward; drag an outer dot along the outline to rotate."},
+    {"signedDefocus", "Background / foreground", &LensSimulation::signedDefocus, -1, 1, 2, "", "Choose where the blur outside the sharp region lies. Negative places it behind the subject, positive in front. The further from zero, the stronger the defocus. At -0.5, the default, the background lies at twice the focus distance; at -1 it is at infinity. The slider skips the band between -0.1 and 0.1: at zero the background would lie at the focus distance and nothing outside the sharp region would blur."},
     {"aspect", "Focus aspect ratio", &LensSimulation::aspect, 0.1, 10, 2, "", "Change the width of the focus region relative to its height. Above 1 it is wider, below 1 taller. Drag an inner dot to adjust one axis."},
     {"angle", "Focus rotation", &LensSimulation::angle, -180, 180, 0, "°", "Rotate the focus ellipse or linear band around its centre. On the picture, drag an inner dot along the outline: past a short distance it turns the shape, following the pointer (Shift: 15° steps)."},
-    {"falloff", "Focus fall-off", &LensSimulation::falloff, 1, 500, 0, " %", "Set the distance from the focus boundary to full blur, as a share of the focus size. Higher values give a gradual transition, lower values an abrupt one. Drag the outer outline on the picture, or an outer dot outward or inward; drag an outer dot along the outline to rotate."},
     {"falloffAspect", "Fall-off aspect ratio", &LensSimulation::falloffAspect, 0.1, 10, 2, "", "With the fall-off unlocked: the width of its outer boundary relative to its height. Above 1 it is wider, below 1 taller; with a round focus area, an oval fall-off blurs sooner above and below than at the sides. Drag an outer dot outward or inward."},
     {"falloffAngle", "Fall-off rotation", &LensSimulation::falloffAngle, -180, 180, 0, "°", "With the fall-off unlocked: rotate its outer boundary around the focus centre. Drag an outer dot along the outline."},
     {"threshold", "Highlight threshold", &LensSimulation::threshold, -6, 6, 2, " EV", "Set the brightness where highlight boosting begins, in stops relative to linear white. Higher values boost only the brightest lights, lower values boost more of the picture."},
