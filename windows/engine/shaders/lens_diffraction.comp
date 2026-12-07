@@ -170,5 +170,9 @@ void main() {
             }
         }
     }
-    imageStore(dst, id, vec4(max(sum, vec3(0)), here.a));
+    vec3 result = max(sum, vec3(0));
+    // Bokeh only leaves the sharp area as photographed: diffraction fades in
+    // with the blur outside it.
+    if (o.mask.z < 1.5) result = mix(here.rgb, result, smoothstep(0.0, 0.12, defocus(pixel)));
+    imageStore(dst, id, vec4(result, here.a));
 }

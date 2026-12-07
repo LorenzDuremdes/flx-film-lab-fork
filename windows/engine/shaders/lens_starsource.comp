@@ -17,7 +17,8 @@ layout(std140, binding=2) uniform Diffraction {
     vec4 rings[12];
     vec4 spikes[34];
     vec4 star; // x: 0 none, 1 uniform extra, 2 per lamp (lens_starscale.comp); y: peak luminance; w: Star threshold
-    vec4 halo; // the camera lens's halo: x: aberration + glare constant, y: diffraction coefficient in px
+    vec4 halo; // the camera lens's halo: x: aberration + glare constant, y: diffraction coefficient in px;
+               // z: the share of the lens's in-focus spot within the core (fillLensDiffraction)
 } u;
 layout(std140, binding=3) uniform Optics {
     vec4 frame, focus, mask, aperture, profile, field, light, effects, shading, character;
@@ -56,5 +57,11 @@ void main() {
     // Per lamp, lens_starscale.comp sets the extra from the core's size; it
     // reads the core's coverage in alpha.
     float extra = u.star.x > 1.5 ? 1.0 : u.spikes[0].w;
+    // A lens that spreads light in focus (a soft-focus lens, an aberrated
+    // design wide open) spreads a lamp's light too, and its stars with it.
+    // The extra light is drawn sharp, so only the share of the in-focus spot
+    // that stays in the core carries it; the rest would have glowed. Without
+    // this a soft Varisoft drew bright sharp star roots on a dimmed glow.
+    extra *= u.halo.z;
     imageStore(dst, p, vec4(max(highlight * (core * extra), vec3(0)), core));
 }

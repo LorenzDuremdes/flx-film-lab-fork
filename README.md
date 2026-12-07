@@ -63,7 +63,7 @@ A patent example is the designer's published version of the lens; the production
 
 The sharp area is an ellipse or a band drawn on the photo, with a fall-off to full blur. **Apply lens to** chooses what the lens touches:
 
-- **Bokeh only** blurs what lies outside the mask and leaves the sharp area exactly as it was. With a profile only **Bokeh** and **Off-axis aberrations** apply; the other characteristics are greyed out.
+- **Bokeh only** blurs what lies outside the mask and leaves the sharp area exactly as it was. With a profile the lens's other characteristics (diffraction and its stars, lateral colour, lens bloom, colour cast, vignetting, pupil shading) apply outside the sharp area too, fading in with the blur over the fall-off. **Distortion** needs Entire image: it moves the whole picture, and the untouched sharp area cannot move with it. The stars' extra light comes from lamps in focus, which lie in the sharp area, so Bokeh only draws only the iris's physical spikes around blurred lights.
 - **Entire image** keeps the mask for where the blur goes, and also gives the sharp area the lens's in-focus point spread from the trace: its sharpness or softness, such as the Varisoft's glow, without blurring what should be sharp. The lens's other characteristics apply to the whole frame: diffraction and its stars, distortion, lateral colour, lens bloom, colour cast and vignetting. The Custom Lens has no in-focus rendering and blurs the whole frame.
  Light from the sharp subject is kept out of the blur gathered around it, so bright edges do not leave a halo in the background.
 
@@ -83,7 +83,7 @@ At the top of the panel, **Amount** and one gain per characteristic, each from 0
   - It grows with the working f-number at the focus distance and with the wavelength, and shrinks relative to the frame on larger formats.
   - Example: on 35 mm at f/22 the Airy disc is about 30 µm across; on 4x5 at f/64 about 86 µm, which is relatively smaller.
   - It softens sharp areas too.
-- **Diffraction stars**: the spikes that straight iris blades diffract around bright points. With **Threshold** under it; how the lamps' light is estimated is described in [Diffraction stars in detail](#diffraction-stars-in-detail).
+- **Diffraction stars**: the spikes that straight iris blades diffract around bright points. Off by default: a switch turns them on, with **Strength** and **Threshold** under it. They add light around every lamp in focus, which a soft lens or a strong Highlight boost can make too bright. How the lamps' light is estimated is described in [Diffraction stars in detail](#diffraction-stars-in-detail).
 - **Colour cast**: the transmission per colour of uncoated glass, which passes slightly more red than blue.
 - **Vignetting**: the corner falloff the lens predicts at this aperture and distance, from its pupil clipping and the cos⁴ law. **Pupil shading** adds only the light loss beyond it.
 
@@ -166,9 +166,11 @@ The lamp's luminance over L_clip is how much more light it had; the Highlight bo
 
 **Out of focus.** A light out of focus draws its stars blurred by its own bokeh disc, as through a real stopped-down lens. The extra core light goes to lamps in focus only: a defocused lamp's bokeh shows the boosted raw light without the clipped part, so its stars carry none either, or they would outshine the disc they come from.
 
+**Soft lenses.** A lens that spreads light in focus (the Varisoft at a high Soft focus, an aberrated design wide open) spreads a lamp's light and its stars too. The extra light is drawn sharp, so only the share of the lens's in-focus spot that stays within the core (two pixels or the Airy core) carries it; the rest would have glowed. Before, a soft Varisoft drew bright sharp star roots on a dimmed glow.
+
 **Other modes.**
 - Without exposure metadata the stars are scaled to stay visible out to a two-hundredth of the half diagonal.
-- **Physical diffraction stars** makes 100% the iris's strength for the recorded, clipped light.
+- Edits saved before the switch keep the stars their slider drew.
 
 **Sources.**
 - Research doc "Diffraction stars: physical data and model for FLX"
@@ -184,7 +186,8 @@ Before the lens spreads the light, highlights can be lifted so that small light 
 **An estimate, not a measurement.** Once a pixel has clipped, its true brightness cannot be read from the raw file. The boost therefore follows a reasoned rule based on the picture's own brightness distribution instead of a measured value. Higher percentages assume the clipped lights were brighter; lower percentages stay closer to what the sensor recorded; 0% leaves the raw data unchanged.
 
 - **Highlight boost** is one percentage (0–400%, 100% by default) that adapts to the photo.
-- The threshold sits one stop below the brightest 0.1% of the frame, and at least 2.5 stops above the median, with a soft knee of one stop. Only light that clearly stands out is lifted, so a flat frame or a night sky stays as it is while its lamps are raised.
+- **Threshold** (10–95%, 50% by default, indented under it, as for the stars and the lamp light) sets where the boost begins, as a share of the level where the brightest 0.1% of the frame begins: 50% is one stop below it, 25% two stops. It never comes closer than 2.5 stops to the median, with a soft knee of one stop. Only light that clearly stands out is lifted, so a flat frame or a night sky stays as it is while its lamps are raised.
+- **Not in the focus area.** The boost stands for clipped light where the lens spreads it, in the blur. The focus area keeps its highlights as recorded, and the boost grows with the blur: none at the edge of the focus area, all of it where the blur is full; with a profile also with **Bokeh** up to 100%. A lens with a glow of its own in focus (Entire image with a soft lens) otherwise spread boosted lamps through its sharp area.
 - At 100% those highlights are lifted until they stand about three stops above the median (lift at least 0.25, at most 3 stops). A frame whose highlights already stand far above the median gets only the minimum lift. Other percentages scale the lift, up to 4 stops.
 - **Highlight boost follows film and paper** (off by default) corrects the lift for how contrasty the chosen film, paper and grade print compared with Portra 400 on Endura: the lift is lowered by log₂ of that contrast ratio (a print twice as contrasty gets one stop less), so highlights stand out about equally on every stock.
 - **Advanced highlight controls** expose the boost in EV, threshold, knee and saturation.

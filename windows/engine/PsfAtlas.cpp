@@ -279,6 +279,10 @@ std::shared_ptr<const PsfSlice> sample(const Profile &p,double fno,double metres
         // prefilter width. Using the long axis rounds off vertical ovals.
         data[bounds+cell].x=p.sensorCoordinates ? std::min(reachX,reachY) : reach;
     }
+    // Each cell's transmission, the mean over the colours of its rays' mass,
+    // in .w: Pupil shading reads it whole, also where the preview reads only
+    // some of the rays.
+    for (size_t cell=0;cell<na*nf*nd;++cell) data[bounds+cell].w=float(cellMass[cell]);
     // Relative illumination at the focus plane, stored in each cell's .y (and
     // the pupil clipping part of it in .z) for
     // every defocus node so the shader reads one curve over field (and azimuth).

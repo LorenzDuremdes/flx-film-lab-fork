@@ -1,5 +1,18 @@
 # Windows DNG fork changelog
 
+## Unreleased
+
+### Lens fixes
+
+- **No more misplaced pieces of the picture in the blur.** With an optical profile each tap of the blur reads a level of a reduced copy of the picture, chosen from how far apart the lens's traced rays lie. Only the levels Blur strength seemed to need were built; a tap that asked for a coarser one read the level below as if it were coarser, which put the picture at half its coordinates into the blur. It showed as glitches with the Trioplan at Bokeh 100–200%, near 0% Bokeh, and as a cut-off in the corners at higher Bokeh (Sonnar). All levels are now built, and tiled export and the loupe read far enough around each part for them.
+- **Entire image at 0% Bokeh keeps the lens's in-focus rendering.** It faded back to the original along with the blur.
+- **Diffraction stars are off by default.** A **Diffraction stars** switch turns them on, with **Strength** and **Threshold** under it. *Physical diffraction stars* is gone. Edits saved before keep the stars their slider drew.
+- **Soft lenses no longer make lamps too bright.** The stars' extra light, drawn sharp, is limited to the share of the lens's in-focus spot that stays in the core; with the Varisoft at a high Soft focus it drew bright sharp star roots on the dimmed glow.
+- **Highlight boost leaves the focus area alone.** It grows with the blur, from none at the edge of the focus area to all of it where the blur is full, and with a profile also with Bokeh up to 100%. In focus, a soft lens's glow spread the boosted lamps through the sharp area.
+- **Threshold for Highlight boost.** Indented under it, as for the stars and the lamp light: 50% (the default, as before) starts the boost one stop below the brightest 0.1% of the frame, 25% two stops.
+- **Pupil shading without a ring around the focus area.** It read the light from only the rays the preview draws, which jumped where the preview changes how many it draws; it now reads each traced cell's transmission. With Bokeh only it is relative to the lens in focus, so the blur meets the untouched sharp area without a step.
+- **Bokeh only keeps the lens's characteristics outside the sharp area.** Diffraction and its spikes, lateral colour, lens bloom, colour cast and vignetting now apply outside the focus area, fading in with the blur; only the sharp area stays as photographed. Distortion still needs Entire image.
+
 ## 2.2.0.5 (2026-12-06)
 
 The lens simulation of 2.2.0.4 with a sharpness estimate for each lens, lenses traced on the computer by a C++ tracer instead of shipped as tables (about 10 MB smaller installer), stronger diffraction stars on stopped-down lenses, a round loupe, Reset All Settings, a 7:6 crop and an Export tab in Settings.

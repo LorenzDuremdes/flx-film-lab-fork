@@ -677,8 +677,17 @@ Reach reachOf(const RenderSetup &s)
         const double squeeze = std::sqrt(double(s.lens.profile.w));
         const double radius = s.lens.aperture.x * std::max({squeeze, 1.0 / squeeze, s.lens.effects.x > 0 ? 2.0 : 1.0});
         const double lodRadius = s.lens.effects.x > 0 ? std::max(radius, 3.2 * s.lens.aperture.x) : radius;
-        const int level = std::clamp(int(std::ceil(std::log2(std::max(lodRadius / 4, 1.0)))), 0, 5);
-        reach.film += int(std::ceil(radius)) + 2 * (1 << level);
+        int level = std::clamp(int(std::ceil(std::log2(std::max(lodRadius / 4, 1.0)))), 0, 5);
+        double extent = radius;
+        if (s.atlas) {
+            // A profile's in-focus spot (Entire image) is scaled by
+            // character.z, not by the Bokeh in aperture.x, and each tap reads
+            // a level as wide as up to a few times its ray spacing, up to 7
+            // (lens_bokeh.comp).
+            extent = std::max(radius, double(s.lens.character.z) * std::max(squeeze, 1.0 / squeeze));
+            level = std::clamp(int(std::ceil(std::log2(std::max(4 * extent, 1.0)))), 0, 7);
+        }
+        reach.film += int(std::ceil(extent)) + 2 * (1 << level);
     }
     if (s.lensDiffractionActive)
         reach.film += int(std::ceil(s.lensDiffractionReach));

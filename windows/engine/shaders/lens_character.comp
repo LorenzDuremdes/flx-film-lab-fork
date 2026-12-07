@@ -15,6 +15,28 @@ layout(std140, binding=2) uniform Character {
     vec4 nodes[16]; // field, distortion, lateral red, lateral blue
 } u;
 layout(binding=3) uniform sampler2D glareLevel;
+// The lens stage's own block (lens_bokeh.comp), for the focus mask.
+layout(std140, binding=4) uniform Optics {
+    vec4 frame, focus, mask, aperture, profile, field, light, effects, shading, character;
+} o;
+
+vec2 turn(vec2 p, float angle) {
+    float c = cos(angle), s = sin(angle);
+    return vec2(c*p.x-s*p.y, s*p.x+c*p.y);
+}
+// Same focus mask as lens_bokeh.comp; keep the two in step.
+float defocus(vec2 pixel) {
+    if (o.mask.z > 1.5 && o.mask.z < 2.5) return 1.0; // global
+    float shape = o.mask.z > 2.5 ? o.mask.z - 3.0 : o.mask.z;
+    vec2 d = turn(pixel - o.frame.xy * o.focus.xy, -o.mask.x);
+    float axis = min(o.frame.x,o.frame.y) * o.focus.z;
+    vec2 axes = axis * vec2(sqrt(o.focus.w), inversesqrt(o.focus.w));
+    float distanceToCentre = shape > 0.5 ? abs(d.y / axes.y) : length(d / axes);
+    float f = smoothstep(1.0, 1.0 + o.mask.y, distanceToCentre);
+    if (o.mask.w > 0.5) f = 1.0 - f;
+    vec2 offAxis = (pixel - 0.5 * o.frame.xy) / (0.5 * length(o.frame.xy));
+    return clamp(f + o.field.z * min(length(offAxis), 1.0) * f * (1.0-f), 0.0, 1.0);
+}
 
 // Distortion, lateral red and lateral blue at field radius r (fractions of
 // the half diagonal), linear between the traced nodes.
@@ -86,5 +108,9 @@ void main() {
         vec3 veil = mix(even, spread, u.gains.w);
         colour = (1.0 - u.gains.z) * colour + u.gains.z * veil;
     }
-    imageStore(dst, id, vec4(max(colour, vec3(0)) * u.tint.rgb, alpha));
+    colour = max(colour, vec3(0)) * u.tint.rgb;
+    // Bokeh only leaves the sharp area as photographed: the lens's character
+    // fades in with the blur outside it (distortion is off there).
+    if (o.mask.z < 1.5) colour = mix(texelFetch(src, id, 0).rgb, colour, smoothstep(0.0, 0.12, defocus(pixel)));
+    imageStore(dst, id, vec4(colour, alpha));
 }

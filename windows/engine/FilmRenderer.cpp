@@ -525,14 +525,15 @@ void FilmRenderer::load(const RenderSetup &s)
 
         // Box-filter the boosted radiance before aperture sampling. The small
         // levels avoid sparse dots from a single hot pixel at large radii.
+        // Every level is built: the shader reads level i with texels 2^i
+        // apart, so a level left out (once aliased to the one below) put the
+        // picture at half its coordinates into the blur. An optical profile
+        // picks each tap's level from its ray spacing and the in-focus spot,
+        // which Blur strength does not bound: at a low Bokeh, a large Bokeh
+        // or with a wide ray spacing (Trioplan) taps read such levels and
+        // drew misplaced pieces of the picture, most visibly in the corners.
         QRhiTexture *levels[8] = {radiance};
         for (int i = 1; i < 8; ++i) {
-            levels[i] = levels[i - 1];
-            const float maxFootprint = lens.effects.x > 0 ? lens.aperture.x * 3.2f :
-                lens.aperture.x * std::max(std::sqrt(lens.profile.w), 1.0f / std::sqrt(lens.profile.w))
-                    * (1.0f + 0.25f * lens.profile.z); // the feathered rim
-            if (maxFootprint <= 4.0f * float(1 << (i - 1)))
-                continue;
             const QSize prev = levels[i - 1]->pixelSize();
             m_passSize = QSize((prev.width() + 1) / 2, (prev.height() + 1) / 2);
             levels[i] = texture(QRhiTexture::RGBA32F, m_passSize, true);
@@ -654,7 +655,8 @@ void FilmRenderer::load(const RenderSetup &s)
             QRhiTexture *shaped = texture(QRhiTexture::RGBA32F, m_size, true);
             pass("lens_character", {input(0, destination), B::imageStore(1, kCompute, shaped, 0),
                                     B::uniformBuffer(2, kCompute, uniform(character)),
-                                    B::sampledTexture(3, kCompute, glare, m_linear)});
+                                    B::sampledTexture(3, kCompute, glare, m_linear),
+                                    B::uniformBuffer(4, kCompute, uniform(lens))});
             source = shaped;
         }
     }

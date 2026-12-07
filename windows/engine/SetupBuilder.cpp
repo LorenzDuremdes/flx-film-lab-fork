@@ -85,19 +85,64 @@ float percentileOf(const std::vector<float> &sorted, float q)
 }
 
 
+// The share of the profile's in-focus spot on the axis (green) that lies
+// within `core` pixels of its centre, with the spot drawn `scale` pixels per
+// unit of the atlas's support (the shader's character.z). 1 without a spot.
+double inFocusCoreShare(const PsfSlice &atlas, double scale, double core)
+{
+    const auto &data = atlas.data;
+    if (!(scale > 0) || data.size() < 2) return 1;
+    const int nf = int(data[0].x), nd = int(data[0].y), taps = int(data[0].w);
+    const size_t rays = size_t(data[0].z);
+    if (nf <= 0 || nd <= 0 || taps <= 0) return 1;
+    // the defocus nodes either side of 0, cells nd apart per field: field 0
+    // and the first azimuth are cells 0 .. nd-1
+    int lo = 0;
+    while (lo + 1 < nd - 1 && data[1 + nf + lo + 1].x <= 0) ++lo;
+    const int hi = std::min(lo + 1, nd - 1);
+    const double a = data[1 + nf + lo].x, b = data[1 + nf + hi].x;
+    const double t = hi > lo && b > a ? std::clamp((0 - a) / (b - a), 0.0, 1.0) : 0.0;
+    double inside = 0, total = 0;
+    for (const auto &[cell, weight] : {std::pair{lo, 1 - t}, std::pair{hi, t}}) {
+        if (weight <= 0) continue;
+        const size_t first = rays + (size_t(cell) * 3 + 1) * size_t(taps);
+        if (first + size_t(taps) > data.size()) return 1;
+        double cx = 0, cy = 0, mass = 0;
+        for (int i = 0; i < taps; ++i) {
+            const Vec4 &v = data[first + size_t(i)];
+            cx += v.x; cy += v.y; mass += v.z;
+        }
+        if (mass <= 0) continue;
+        cx /= mass; cy /= mass;
+        double in = 0;
+        for (int i = 0; i < taps; ++i) {
+            const Vec4 &v = data[first + size_t(i)];
+            if (v.z <= 0) continue;
+            if (std::hypot(v.x / v.z - cx, v.y / v.z - cy) * scale <= core) in += v.z;
+        }
+        inside += weight * in / mass;
+        total += weight;
+    }
+    return total > 0 ? std::clamp(inside / total, 0.0, 1.0) : 1.0;
+}
+
 // Diffraction at the iris for this aperture, focus distance and format
 // (LensDiffractionBlock). One lambda x N, the pattern's unit, is
 // lambda N (1 + m) / pixel pitch, with m the magnification at the focus
 // distance; the lens is the one that frames the picture on this format.
+// inFocusScale: pixels per unit of the atlas's support at which the sharp
+// area receives the in-focus spot (Entire image), 0 where it stays as
+// photographed (Bokeh only). bokehOnly: no stars' extra light, which comes
+// from lamps in focus, and those lie in the sharp area Bokeh only keeps.
 void fillLensDiffraction(RenderSetup &s, const LensSimulation &l, const PsfSlice &atlas, double formatDiagonalMm,
-                         int width, int height)
+                         int width, int height, double inFocusScale, bool bokehOnly)
 {
     LensDiffractionBlock &b = s.lensDiffraction;
     b = {};
     s.lensDiffractionActive = false;
     s.lensDiffractionReach = 0;
     const double core = l.characterGain(&LensSimulation::diffractionGain);
-    const double stars = l.characterGain(&LensSimulation::starGain);
+    const double stars = l.stars ? l.characterGain(&LensSimulation::starGain) : 0;
     if (core <= 0 && stars <= 0) return;
     const double diagonalPx = std::hypot(double(width), double(height));
     const double pitch = formatDiagonalMm / diagonalPx; // mm per pixel
@@ -132,13 +177,13 @@ void fillLensDiffraction(RenderSetup &s, const LensSimulation &l, const PsfSlice
             ++bands;
         starScale = stars;
         const double clip = lensClipLuminance(l.photoFNumber, l.photoShutter, l.photoIso);
-        if (!l.physicalStars && clip > 0) {
+        if (clip > 0) {
             // Physical, from the exposure: a lamp of lensLampLuminance lay
             // this many times above the sensor's clipping point (raw value
             // 1). The highlight boost already restored 2^boostEV of that; the
             // spikes carry the rest, from the boosted highlights only.
             starScale = std::clamp(lensLampLuminance / clip * std::exp2(-l.boostEV()) * stars, stars, 1e7);
-        } else if (!l.physicalStars && bands > 0) {
+        } else if (bands > 0) {
             // Without exposure metadata: scaled so a small lamp's spikes stay
             // visible to lensStarLength of the half diagonal.
             // Adaptive: a lamp is clipped in the raw file and so far dimmer
@@ -182,7 +227,7 @@ void fillLensDiffraction(RenderSetup &s, const LensSimulation &l, const PsfSlice
         // With the exposure known the lamps' light is set per lamp in the
         // shader, so only the slider sets the iris's part; starScale is then
         // the upper bound, a lamp of lensLampLuminance.
-        const bool perLamp = !l.physicalStars && lensClipLuminance(l.photoFNumber, l.photoShutter, l.photoIso) > 0;
+        const bool perLamp = lensClipLuminance(l.photoFNumber, l.photoShutter, l.photoIso) > 0;
         const double physical = perLamp ? std::min(stars, 1.0) : std::min(starScale, 1.0);
         const double extra = starScale / std::max(physical, 1e-9) - 1;
         double spikes = 0;
@@ -206,14 +251,18 @@ void fillLensDiffraction(RenderSetup &s, const LensSimulation &l, const PsfSlice
     // With the exposure known, each lamp's light comes from its clipped
     // radius and the camera lens's halo (lens_starscale.comp), up to
     // lensLampLuminance.
-    const bool exposureKnown = !l.physicalStars && lensClipLuminance(l.photoFNumber, l.photoShutter, l.photoIso) > 0;
+    const bool exposureKnown = lensClipLuminance(l.photoFNumber, l.photoShutter, l.photoIso) > 0;
     const float physicalPart = float(exposureKnown ? std::min(stars, 1.0) : std::min(starScale, 1.0));
-    b.star = {bands > 0 && starScale > 1 ? (exposureKnown ? 2.0f : 1.0f) : 0.0f,
+    b.star = {bands > 0 && starScale > 1 && !bokehOnly ? (exposureKnown ? 2.0f : 1.0f) : 0.0f,
               float(l.scene ? std::exp2(l.scene->peakEV) : 1.0),
               float(stars * std::exp2(-l.boostEV()) / std::max(physicalPart, 1e-6f)),
               float(std::clamp(l.starThreshold / 100, 0.01, 0.99))};
     const LensHalo halo = lensHaloConstants(l.photoFNumber, l.photoWidestAperture, l.photoSensorDiagonalMm, diagonalPx);
-    b.halo = {float(halo.constant), float(halo.diffraction), 0, 0};
+    // the core lens_starsource.comp calls in focus: the Airy core, or two
+    // pixels of a 24 MP frame (as a fraction of the diagonal, so the preview
+    // gets the same share as the export)
+    const double inFocusCore = std::max(2.0 / 7211 * diagonalPx, 2.44 * unit * std::max(core, 0.0));
+    b.halo = {float(halo.constant), float(halo.diffraction), float(inFocusCoreShare(atlas, inFocusScale, inFocusCore)), 0};
     s.lensDiffractionActive = true;
     s.lensDiffractionReach = float(reach + 64);
 }
@@ -546,18 +595,19 @@ BuiltSetup SetupBuilder::build(const Recipe &recipe, float exposureEV, int width
             // square. Blur strength and Max radius shape the defocus only.
             s.lens.character.z = float(s.atlas->supportPerDiagonal * std::hypot(double(width), double(height)) *
                                        lensSharpScale(l, s.atlas->diagonalMm, s.atlas->focalLengthMm));
-            // Bokeh only leaves the sharp area as it was: only the blur
-            // outside it. The lens's other characteristics (vignetting,
-            // distortion, lateral colour, bloom, cast, diffraction and its
-            // stars) touch the whole frame, so they come with Entire image.
-            s.lensCharacterActive = false;
-            s.lensDiffractionActive = false;
-            if (l.wholeImage) {
-                s.lens.shading.x = float(l.vignetting / 100 * l.lensAmount / 100);
-                fillLensCharacter(s, l, s.atlas->character, width, height);
-                fillLensDiffraction(s, l, *s.atlas, lensFormatDiagonal(l, s.atlas->diagonalMm, frameLong, frameShort),
-                                    width, height);
-            }
+            // The lens's other characteristics: vignetting, distortion,
+            // lateral colour, bloom, cast, diffraction and its stars. Entire
+            // image applies them to the whole frame. Bokeh only leaves the
+            // sharp area as it was and applies them outside it, fading in
+            // with the blur (lens_bokeh, lens_diffraction, lens_character).
+            // Distortion stays off there: it moves the picture, and the sharp
+            // area cannot move with it without tearing at its edge.
+            s.lens.shading.x = float(l.vignetting / 100 * l.lensAmount / 100);
+            LensSimulation applied = l;
+            if (!l.wholeImage) applied.distortionGain = 0;
+            fillLensCharacter(s, applied, s.atlas->character, width, height);
+            fillLensDiffraction(s, l, *s.atlas, lensFormatDiagonal(l, s.atlas->diagonalMm, frameLong, frameShort),
+                                width, height, l.wholeImage ? double(s.lens.character.z) : 0.0, !l.wholeImage);
         }
     }
 
