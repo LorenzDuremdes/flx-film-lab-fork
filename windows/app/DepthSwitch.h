@@ -67,15 +67,20 @@ inline QString depthRunnerFile()
 }
 
 // The depth model, MoGe-2 (ViT-L, with normals) as its authors exported it
-// to ONNX: 1.3 GB, not part of the installer. In the app's data folder, or
-// where the environment variable FLX_DEPTH_MODEL says.
+// to ONNX: 1.3 GB, not part of the installer's own files. Where the
+// environment variable FLX_DEPTH_MODEL says, else beside the app, where the
+// installer puts it when asked to download it (tools/pc/installer.iss), else
+// in the app's data folder, where the Lens panel's download puts it.
 inline QString depthModelFile()
 {
     static const QString elsewhere = qEnvironmentVariable("FLX_DEPTH_MODEL");
     if (!elsewhere.isEmpty())
         return elsewhere;
-    return QDir(QStandardPaths::writableLocation(QStandardPaths::AppDataLocation))
-        .filePath(QStringLiteral("Models/moge-2-vitl-normal.onnx"));
+    const QString name = QStringLiteral("moge-2-vitl-normal.onnx");
+    const QString installed = QDir(QCoreApplication::applicationDirPath()).filePath(QStringLiteral("models/") + name);
+    if (QFileInfo(installed).isFile())
+        return installed;
+    return QDir(QStandardPaths::writableLocation(QStandardPaths::AppDataLocation)).filePath(QStringLiteral("Models/") + name);
 }
 
 // Whether the app can make a map itself: the runner and the model are there.
