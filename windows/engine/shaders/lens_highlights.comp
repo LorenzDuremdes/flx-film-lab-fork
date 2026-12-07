@@ -88,7 +88,10 @@ void main() {
     // Only a plain focus mask (mode 0 or 1) premultiplies; see lens_bokeh.comp.
     // The front layer always does: the rest of the picture is not in it.
     if (u.mask.z > 1.5 && u.depth.x < 1.5) { imageStore(dst, p, vec4(rgb, 1.0)); return; }
+    // from where the blur counts in full, as lens_bokeh.comp's fullBlurAt
     float alpha = smoothstep(0.0, 0.12, f);
+    if (u.depth.x > 0.5)
+        alpha = smoothstep(0.0, clamp(3.0 / max(u.aperture.x * (u.effects.y > 0.0 ? max(u.character.w, 1.0) : 1.0), 0.001), 0.0005, 0.12), f);
     // With a depth map, sharp and blurred things lie side by side all over
     // the frame. Entire image draws the sharp ones through the in-focus PSF,
     // which needs their light, so they keep a 256th of their weight: enough

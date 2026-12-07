@@ -79,6 +79,24 @@ float layerDefocus(vec2 pixel) {
     return u.depth.x > 2.5 ? max(s, 0.0) : u.depth.x > 1.5 ? max(-s, 0.0) : abs(s);
 }
 
+// How far out of focus a pixel must be for its blur to count in full; below
+// it the blur fades in. For the focus shape alone that is a defocus of 0.12,
+// as before. With a depth map it is where the blur is a few pixels wide: on
+// a large format or a long-lens photograph a defocus of 0.12 is already a
+// blur of tens of pixels, and everything just outside the focus was drawn
+// half sharp and half blurred, a sharp core in a glow.
+float fullBlurAt() {
+    if (u.depth.x < 0.5) return 0.12;
+    float unit = u.aperture.x * (u.effects.y > 0.0 ? max(u.character.w, 1.0) : 1.0);
+    return clamp(3.0 / max(unit, 0.001), 0.0005, 0.12);
+}
+// The share of its blur a pixel this far out of focus is drawn with, 0 to 1.
+float blurShare(float f) {
+    // the focus shape alone keeps its own numbers, to the bit
+    if (u.depth.x < 0.5) return smoothstep(0.0, 0.12, f);
+    return smoothstep(0.0, fullBlurAt(), f);
+}
+
 // mask.z: 0 elliptical, 1 linear, 2 global, 3 or 4 an elliptical or linear
 // mask whose sharp area still receives the profile's in-focus PSF, 5 the
 // whole frame in focus through that PSF (no added blur).
@@ -114,8 +132,9 @@ float frontLight = 1.0;
 // Bokeh below 100% draws an optical profile's spot at that share of the
 // defocus (profileRadiance); the front layer's reach test follows it.
 float frontBokeh = 1.0;
-// How far the pixel being drawn is out of focus, 0 sharp to 1 from a defocus
-// of 0.12 on: whether its taps take the pyramid's out-of-focus weights.
+// How far the pixel being drawn is out of focus, 0 sharp to 1 where its blur
+// counts in full (fullBlurAt): whether its taps take the pyramid's
+// out-of-focus weights.
 float ownBlur = 1.0;
 float ownDefocus(vec2 at) {
     vec2 offAxis = (at - 0.5 * u.frame.xy) / (0.5 * length(u.frame.xy));
@@ -144,7 +163,11 @@ float coverage(vec2 at, float reach, float lod) {
         float ratio = frontGather / max(own, 0.001);
         return covered * clamp(ratio * ratio, 1.0, 16.0);
     }
-    return smoothstep(-0.08, 0.0, own - reach);
+    // A point a little short of reaching still counts in part: by a defocus
+    // of 0.08 for the focus shape alone, with a depth map by what is two
+    // thirds of fullBlurAt, a couple of pixels of blur.
+    if (u.depth.x < 0.5) return smoothstep(-0.08, 0.0, own - reach);
+    return smoothstep(-fullBlurAt() / 1.5, 0.0, own - reach);
 }
 
 // Coordinates refer to texel centres in the original tile. Using 2^level
@@ -375,16 +398,20 @@ vec3 behindFront(ivec2 id, vec2 pixel, vec3 fallback, float reachPx) {
     float open = 1.0, r = 1.5;
     // no further than the blur reaches: a part of a tiled export has that much around it
     float furthest = max(reachPx, 6.0);
-    for (int ring = 0; ring < 9 && open > 0.01; ++ring) {
+    // Counts the compiler cannot know, so that it keeps these two as loops:
+    // written out 72 times with the defocus in each, the kernel took
+    // Direct3D half a minute to compile at the first lens frame.
+    int rings = frontLayer() ? 9 : 0, around = frontLayer() ? 8 : 0;
+    for (int ring = 0; ring < rings && open > 0.01; ++ring) {
         r = min(r, furthest);
         vec3 ringSum = vec3(0);
         float ringWeight = 0.0;
-        for (int k = 0; k < 8; ++k) {
+        for (int k = 0; k < around; ++k) {
             float a = (float(k) + 0.5 * float(ring & 1)) * 0.78539816;
             vec2 o = r * vec2(cos(a), sin(a));
             vec2 at = pixel + o;
             vec2 offAxis = (at - 0.5 * u.frame.xy) / (0.5 * length(u.frame.xy));
-            float w = 1.0 - smoothstep(0.0, 0.12, defocus(at, min(length(offAxis), 1.0)));
+            float w = 1.0 - blurShare(defocus(at, min(length(offAxis), 1.0)));
             ringSum += w * texelFetch(sharpImage, clamp(id + ivec2(round(o)), ivec2(0), hi), 0).rgb;
             ringWeight += w;
         }
@@ -440,7 +467,7 @@ void main() {
         f = max(f, textureLod(nearMap, spreadUv, 0.0).r);
         frontGather = f;
     }
-    ownBlur = smoothstep(0.0, 0.12, f);
+    ownBlur = blurShare(f);
     float radius = f * u.aperture.x;
     // The in-focus PSF is traced at the profile's full support, so the sharp
     // area is drawn too when Entire image asks for the lens's character. The
@@ -458,7 +485,7 @@ void main() {
         // Where the pixel itself lies in front, the layer behind holds the
         // front's own picture there: put what lies behind it in its place.
         // Too small a blur to draw (below) leaves the picture as it is.
-        float covering = smoothstep(0.0, 0.12, own) * smoothstep(0.0, 0.75, u.effects.y > 0 ? u.aperture.x : radius);
+        float covering = blurShare(own) * smoothstep(0.0, 0.75, u.effects.y > 0 ? u.aperture.x : radius);
         if (covering > 0.0) sharp.rgb = mix(sharp.rgb, behindFront(id, pixel, sharp.rgb, radius), covering);
         frontLight = light;
         light = 1.0;
@@ -477,7 +504,7 @@ void main() {
         // carries: near 0 % Bokeh it faded the sharp area back to the
         // original, and the lens's in-focus rendering with it.
         // The front layer fades in with its own coverage of what is behind.
-        float blend=character ? 1.0 : (frontLayer() ? 1.0 : smoothstep(0.0,0.12,f))*smoothstep(0.0,0.75,u.aperture.x);
+        float blend=character ? 1.0 : (frontLayer() ? 1.0 : blurShare(f))*smoothstep(0.0,0.75,u.aperture.x);
         imageStore(dst,id,vec4(mix(sharp.rgb,result,blend)*light,sharp.a));
         return;
     }
@@ -568,6 +595,6 @@ void main() {
         imageStore(dst, id, vec4(mix(sharp.rgb, over, smoothstep(0.0,0.75,radius)), sharp.a));
         return;
     }
-    float strength = smoothstep(0.0,0.12,f) * smoothstep(0.0,0.75,radius);
+    float strength = blurShare(f) * smoothstep(0.0,0.75,radius);
     imageStore(dst, id, vec4(mix(sharp.rgb, optical, strength), sharp.a));
 }
