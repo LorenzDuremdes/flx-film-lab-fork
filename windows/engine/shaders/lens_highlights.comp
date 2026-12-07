@@ -91,7 +91,8 @@ void main() {
     // from where the blur counts in full, as lens_bokeh.comp's fullBlurAt
     float alpha = smoothstep(0.0, 0.12, f);
     if (u.depth.x > 0.5)
-        alpha = smoothstep(0.0, clamp(3.0 / max(u.aperture.x * (u.effects.y > 0.0 ? max(u.character.w, 1.0) : 1.0), 0.001), 0.0005, 0.12), f);
+        alpha = smoothstep(0.0, clamp(3.0 / max(u.aperture.x * (u.effects.y > 0.0 ? max(u.character.w, 1.0) : 1.0), 0.001), 0.0005,
+                                      u.effects.y > 0.0 ? 0.12 / clamp(u.character.y, 0.0001, 1.0) : 0.12), f);
     // With a depth map, sharp and blurred things lie side by side all over
     // the frame. Entire image draws the sharp ones through the in-focus PSF,
     // which needs their light, so they keep a 256th of their weight: enough

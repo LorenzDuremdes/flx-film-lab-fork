@@ -206,10 +206,12 @@ public:
     // MARK: the depth map
     // The picture on screen's depth map (DepthSwitch.h): made by flx-depth
     // with the depth model the first time its lens is given Sharp area from
-    // the focus shape and the depth map, from the picture's original at
-    // depthMapLongEdge pixels, and kept in the app's data folder. One is
-    // made at a time; the print follows the focus shape alone until it is there.
-    static constexpr int depthMapLongEdge = 2560;
+    // the focus shape and the depth map, from the picture's original at its
+    // full size (depthMapLongEdge 0), and kept in the app's data folder. A map
+    // of 2560 pixels, enlarged to the picture, drew slanted edges in the blur
+    // as stair steps. One is made at a time; the print follows the focus shape
+    // alone until it is there.
+    static constexpr int depthMapLongEdge = 0;
     bool depthMapBeingMade() const { return !m_depthMaking.isEmpty() && m_depthMaking == m_file; }
     // why the picture on screen's could not be made; empty when it could, or was not tried
     QString depthMapError() const { return !m_file.isEmpty() && m_depthFailed == m_file ? m_depthError : QString(); }

@@ -610,11 +610,19 @@ void Inspector::buildLens()
                p.member == &LensSimulation::angle || p.member == &LensSimulation::falloffAspect ||
                p.member == &LensSimulation::falloffAngle;
     };
+    // Profile focus distance sets how large the blur is at every depth, so
+    // it sits with them, above the depth map's own sliders: the distance is
+    // set first, and Depth range only adjusts what it gives.
+    const auto focusDistance = [](const LensControl &p) { return p.member == &LensSimulation::focusMetres; };
     std::vector<const LensControl *> ordered;
-    for (const LensControl &p : lensControls)
+    for (const LensControl &p : lensControls) {
+        if (p.member == &LensSimulation::depthField)
+            for (const LensControl &q : lensControls)
+                if (focusDistance(q)) ordered.push_back(&q);
         if (setsSharpArea(p)) ordered.push_back(&p);
+    }
     for (const LensControl &p : lensControls)
-        if (!setsSharpArea(p)) ordered.push_back(&p);
+        if (!setsSharpArea(p) && !focusDistance(p)) ordered.push_back(&p);
     for (const LensControl *control : ordered) {
         const LensControl &p = *control;
         if (p.member == &LensSimulation::size) {
@@ -1026,6 +1034,16 @@ void Inspector::buildLens()
                 row->setDefault(f ? defaultAperture(*profile) : defaultFocus(*profile));
             }
             if (profile && member == &LensSimulation::signedDefocus) row->setEnabled(!l.characterOnly());
+            if (member == &LensSimulation::focusMetres) {
+                QString help = QString::fromUtf8(baseHelp);
+                if (depthSetsBlur())
+                    help += QStringLiteral(" With a depth map without metres this is the distance to the focus point, and "
+                                           "it sets how large the blur is at every depth: set it to the real distance "
+                                           "first, and use Depth range only to make the scene's depth count for more or "
+                                           "less than that. Too short a distance blurs everything off the focus far "
+                                           "more than the real lens would.");
+                row->setHelp(help);
+            }
             if (profile && member == &LensSimulation::vignetting) {
                 // Name the lens's own prediction so 100% has a concrete meaning.
                 const QString id = QString::fromStdString(l.profileId);
@@ -1284,11 +1302,12 @@ QString Inspector::lensNote(double LensSimulation::*member, const PsfInfo &profi
         return QStringLiteral("Estimated sharpness: %1\t%2\t%3").arg(verdict, value, detail.join(QLatin1Char('\n')));
     }
     const double gain = l.characterGain(member);
-    if (member == &LensSimulation::bokehGain) {
-        if (!byDepth && std::abs(l.signedDefocus) < 1e-6) return QStringLiteral("Background / foreground is 0: no defocus blur.");
-        const double b = std::max(gain, 0.01);
-        // With a depth map each point has its own defocus: the note gives the
-        // far background's, a point at infinity, as Depth range scales it.
+    // The out-of-focus blur's diameter at the centre, % of the long edge, and
+    // whether Maximum radius limits it. With a depth map each point has its
+    // own defocus: this is the far background's, a point at infinity, as
+    // Depth range scales it.
+    const auto blurDiameter = [&](bool &limited) {
+        const double b = std::max(l.characterGain(&LensSimulation::bokehGain), 0.01);
         const double defocus = byDepth ? -std::min(l.depthRange / 100, 1.0) : l.signedDefocus;
         const double support = axisSupport(defocus * std::min(b, 1.0));
         const double scale = lensBlurScale(l, slice->diagonalMm, slice->focalLengthMm, slice->apertureMax, slice->focusMin,
@@ -1297,16 +1316,33 @@ QString Inspector::lensNote(double LensSimulation::*member, const PsfInfo &profi
         // Maximum radius is the largest blur drawn (SetupBuilder, lens_bokeh).
         const double cap = (l.physical() ? LensSimulation::simpleRadiusCap : l.radius) * l.strength() / 100;
         const double wanted = projected * l.strength() / 100 * support;
-        const double radius = std::min(cap, wanted) * std::max(b, 1.0);
+        limited = cap < wanted;
+        return 2 * std::min(cap, wanted) * std::max(b, 1.0);
+    };
+    if (member == &LensSimulation::bokehGain) {
+        if (!byDepth && std::abs(l.signedDefocus) < 1e-6) return QStringLiteral("Background / foreground is 0: no defocus blur.");
+        bool limited = false;
+        const double diameter = blurDiameter(limited);
         QString text = QStringLiteral("%1 blur at the centre: Ø %2% of the long edge")
                            .arg(byDepth ? QStringLiteral("Far background")
                                         : l.signedDefocus < 0 ? QStringLiteral("Background") : QStringLiteral("Foreground"))
-                           .arg(pct(2 * radius));
-        if (cap < wanted) text += QStringLiteral(" (limited by Maximum radius)");
+                           .arg(pct(diameter));
+        if (limited) text += QStringLiteral(" (limited by Maximum radius)");
         text += QStringLiteral(".");
         if (l.sceneFocusMetres > 0)
             text += QStringLiteral(" Focus at %1 m, from the depth map.").arg(num(l.sceneFocusMetres, 3));
         return text;
+    }
+    // A depth map without metres (a long lens) leaves the distance to this
+    // slider, and with it the size of the blur at every depth: said here, so
+    // the distance is set before Depth range is reached for.
+    if (member == &LensSimulation::focusMetres && byDepth && !(l.sceneFocusMetres > 0) && !l.characterOnly()) {
+        bool limited = false;
+        const double diameter = blurDiameter(limited);
+        return QStringLiteral("This picture's depth map gives no metres: set the distance to the focus point here. "
+                              "Far background blur at %1 m: Ø %2% of the long edge%3.")
+            .arg(num(l.focusMetres, 3), pct(diameter),
+                 limited ? QStringLiteral(" (limited by Maximum radius)") : QString());
     }
     if (member == &LensSimulation::diffractionGain) {
         const double formatDiagonal = lensFormatDiagonal(l, slice->diagonalMm, frameLong, frameShort);

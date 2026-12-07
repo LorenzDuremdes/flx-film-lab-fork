@@ -1315,8 +1315,8 @@ void Document::considerDepthMap()
 }
 
 // The picture as flx-depth reads it: the original (as Original shows it,
-// with the camera's white balance) at depthMapLongEdge pixels, upright and
-// uncropped as the lens stage's frame is, written as an 8-bit PPM.
+// with the camera's white balance) at its full size (depthMapLongEdge),
+// upright and uncropped as the lens stage's frame is, written as an 8-bit PPM.
 void Document::makeDepthMap()
 {
     if (!m_loaded || !m_depthMaking.isEmpty() || !depthMapsCanBeMade())

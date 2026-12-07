@@ -96,10 +96,17 @@ float layerDefocus(vec2 pixel) {
 // a large format or a long-lens photograph a defocus of 0.12 is already a
 // blur of tens of pixels, and everything just outside the focus was drawn
 // half sharp and half blurred, a sharp core in a glow.
+// Never more than 0.12, at the lens's own Bokeh. Bokeh below 100 % draws the
+// blur of that share of the defocus, so the ceiling rises with it: at Bokeh
+// near 0 % the lens draws no defocus blur and nothing counts as blurred,
+// whatever its depth. With the ceiling fixed, the depth map then still split
+// the picture into sharp and blurred things, and the lens's own aberration
+// blur stopped at every edge of the map.
 float fullBlurAt() {
     if (u.depth.x < 0.5) return 0.12;
     float unit = u.aperture.x * (u.effects.y > 0.0 ? max(u.character.w, 1.0) : 1.0);
-    return clamp(3.0 / max(unit, 0.001), 0.0005, 0.12);
+    float ceiling = u.effects.y > 0.0 ? 0.12 / clamp(u.character.y, 0.0001, 1.0) : 0.12;
+    return clamp(3.0 / max(unit, 0.001), 0.0005, ceiling);
 }
 // The share of its blur a pixel this far out of focus is drawn with, 0 to 1.
 float blurShare(float f) {
@@ -147,6 +154,16 @@ float frontBokeh = 1.0;
 // counts in full (fullBlurAt): whether its taps take the pyramid's
 // out-of-focus weights.
 float ownBlur = 1.0;
+// The spot of the pixel being drawn, to test and weigh its taps against: its
+// aberration blur and its defocus blur, in pixels squared (Custom Lens has no
+// aberration part), its own defocus, and the reach its outermost tap is
+// tested at. tapSpacing: how far apart its taps lie, as a share of its
+// spot's radius.
+float spotAberration2 = 0.0, spotDefocus2 = 1.0, spotFocus = 0.0, spotReach = 1.0, tapSpacing = 0.0;
+// Set by coverage(): how much of the tap it has just tested belongs to a
+// point with a smaller spot than this pixel's, 0 to 1. Behind the focus that
+// is a point nearer the focus, and so in front of this pixel's own.
+float tapNearer = 0.0;
 float ownDefocus(vec2 at) {
     vec2 offAxis = (at - 0.5 * u.frame.xy) / (0.5 * length(u.frame.xy));
     return defocus(at, min(length(offAxis), 1.0));
@@ -170,7 +187,37 @@ float coverage(vec2 at, float reach, float lod) {
     return covered * clamp(ratio * ratio, 1.0, 16.0);
 #else
     if (u.depth.x < 0.5) return smoothstep(-0.08, 0.0, own - reach);
-    return smoothstep(-fullBlurAt() / 1.5, 0.0, own - reach);
+    // With a depth map a tap counts where its own point's spot reaches this
+    // pixel. That spot is the lens's aberration blur, which every point has,
+    // and the blur its own defocus adds: `size`, as a share of this pixel's
+    // spot. Testing the defocus alone kept everything nearly in focus out of
+    // the blur beside it, also where the lens's aberrations smear it tens of
+    // pixels wide (a Petzval off the axis): it stood in the blur with a hard
+    // outline.
+    float whole = spotAberration2 + spotDefocus2;
+    float t = own / max(spotFocus, 0.0001);
+    float size = whole > 0.000000000001 ? sqrt((spotAberration2 + spotDefocus2 * t * t) / whole) : 1.0;
+    float away = reach / max(spotReach, 0.000001);
+    // The edge of a point's reach is soft by two pixels. A spot much smaller
+    // than this pixel's holds only a few of its taps: each then counts for
+    // much (below) and dropped out at once where the pixel moved out of the
+    // point's reach, which drew the outline again as faint rings a tap's
+    // spacing apart. So the edge is as soft as the taps lie apart, though no
+    // wider than the point's own spot.
+    float soft = max(2.0 * inversesqrt(max(whole, 0.000001)), min(tapSpacing, size));
+    // The soft edge lies around the spot's own, half inside and half
+    // outside it, so it counts as much as the spot itself. A spot as large
+    // as this pixel's keeps all of its taps, as before.
+    float inner = size - 0.5 * soft * clamp(1.0 - size, 0.0, 1.0);
+    // A point's light is spread over its own spot. Where that is smaller
+    // than this pixel's, the light is as much denser where it does reach, by
+    // the spots' areas. Counted once like the rest, an object slightly out
+    // of focus lost its share at its outline against a background further
+    // out of focus: half the light just inside the outline, a quarter just
+    // outside it, which drew the outline as a line around a blurred object.
+    float wide = inner + 0.5 * soft;
+    tapNearer = 1.0 - smoothstep(0.8, 1.0, size);
+    return (1.0 - smoothstep(inner, inner + soft, away)) * clamp(1.0 / (wide * wide), 1.0, 16.0);
 #endif
 }
 
@@ -205,6 +252,8 @@ vec4 bilinear(sampler2D tex, vec2 globalPixel, float stepSize) {
 // PSF; a blurred one takes the weights, so a sharp object beside it does not
 // glow into it. Without them the coarse levels a large blur reads mixed a
 // sharp light object into the background around it, as a halo.
+// For Custom Lens and the diffusion skirt; an optical profile splits each tap
+// into its two shares instead (profileRadiance).
 vec4 weighed(vec4 tap) {
 #ifndef FRONT_LAYER
     if (u.mask.z > 1.5 && u.depth.x > 1.5) return mix(vec4(tap.rgb / max(tap.a, 0.000001), 1.0), tap, ownBlur);
@@ -339,7 +388,29 @@ vec3 profileRadiance(vec2 pixel,vec2 radial,float fieldRadius,float focusWeight,
     // Beyond 8 px apart (at full size), widen it up to about three times the
     // spacing so the rays merge; smaller discs keep their crisp edge.
     float fullShift=log2(toFull);
-    vec3 sum=vec3(0),mass=vec3(0),seen=vec3(0);
+    // With a depth map and Entire image the pyramid holds each pixel's light
+    // by its out-of-focus weight, so a tap's alpha is the share of its light
+    // that spreads by defocus: it counts where that point's defocus reaches
+    // here (coverage). The rest is the light of things in focus, which the
+    // lens still spreads by its aberrations, over the spot a point in focus
+    // has: it counts where the tap lies within that spot of this pixel. A
+    // pixel in focus so reads all its taps as the picture is, and a blurred
+    // one takes the sharp things beside it as far as the lens smears them.
+    // Without it a lens with a wide aberration blur (a Petzval off the axis)
+    // drew sharp things with a hard outline in the blur around them.
+    // A coarse tap also holds what lies beside its centre: for a pixel that
+    // defocus blurs it must lie wholly inside the aberration spot, or sharp
+    // things would glow into the blur from a texel away.
+    float aberrationPx=sharpScale*aberration;
+    spotAberration2=aberrationPx*aberrationPx;
+    spotDefocus2=defocusExtent*defocusExtent;
+    spotFocus=focusWeight;
+    spotReach=lookFocus;
+    tapSpacing=sqrt(pi/float(max(header.w/stride,1)));
+    bool split=u.mask.z > 1.5 && u.depth.x > 1.5;
+    float margin=0.5*spotDefocus2/max(spotAberration2+spotDefocus2,0.000000000001);
+    float sharpGain=clamp((spotAberration2+spotDefocus2)/max(spotAberration2,0.000000000001),1.0,16.0);
+    vec3 sum=vec3(0),mass=vec3(0),seen=vec3(0),nearSum=vec3(0),nearSeen=vec3(0);
     float reachScale=lookFocus/max(support*max(stretch,1.0/stretch),0.000001);
     // A cylindrical pupil is fixed to the sensor even as field azimuth changes.
     vec2 basis=atlas.node[1].z > 0.5 ? vec2(1,0) : radial;
@@ -359,8 +430,21 @@ vec3 profileRadiance(vec2 pixel,vec2 radial,float fieldRadius,float focusWeight,
             float tapLod=log2(max(spread*ray.w/ray.z,1.0));
             tapLod=clamp(tapLod+clamp((tapLod+fullShift-3.0)*0.75,0.0,1.5),0.0,7.0);
             vec2 at=pixel-radius*delta;
-            vec4 tap=weighed(readLod(tapLod,at));
-            float w=float(stride)*ray.z*coverage(at,min(length(delta)*reachScale,lookFocus),tapLod);
+            vec4 tap=readLod(tapLod,at);
+            float k=coverage(at,min(length(delta)*reachScale,lookFocus),tapLod);
+#ifndef FRONT_LAYER
+            float nearer=k*tapNearer;
+            if (split) {
+                float away=(radius*length(delta)+margin*exp2(tapLod))/max(aberrationPx,0.0001);
+                float inFocus=sharpGain*(1.0-smoothstep(1.0,1.2,away))*(1.0-tap.a)/max(tap.a,0.000001);
+                k+=inFocus;
+                nearer+=inFocus;
+            }
+            nearer*=float(stride)*ray.z;
+            nearSum[channel]+=nearer*tap[channel];
+            nearSeen[channel]+=nearer*tap.a;
+#endif
+            float w=float(stride)*ray.z*k;
             sum[channel]+=w*tap[channel];
             seen[channel]+=w*tap.a;
             mass[channel]+=float(stride)*ray.z;
@@ -369,6 +453,19 @@ vec3 profileRadiance(vec2 pixel,vec2 radial,float fieldRadius,float focusWeight,
     // Fall back to the sharp pixel where nothing out of focus is in reach.
     vec3 floorWeight=0.0001*mass;
     vec3 optical=(sum+floorWeight*sharp)/max(seen+floorWeight,vec3(0.000001));
+#ifndef FRONT_LAYER
+    // Behind the focus a point with a smaller spot lies in front of this
+    // pixel's own: its light covers the share of this pixel's spot that it
+    // reaches, and the rest of the spot shows what lies further back, as the
+    // front layer lies over the layer behind. Dividing all of it by what was
+    // counted gave a nearer object a different share on either side of its
+    // outline wherever the outline is not straight, a step along it.
+    if (u.depth.x > 0.5) {
+        vec3 over=max(max(nearSeen,mass),vec3(0.000001));
+        vec3 further=(sum-nearSum+floorWeight*sharp)/max(seen-nearSeen+floorWeight,vec3(0.000001));
+        optical=nearSum/over+(1.0-nearSeen/over)*further;
+    }
+#endif
     // The front layer lies over what is behind it (`sharp` here): the share
     // of the spot that lands on the layer covers it, the rest shows through.
     vec3 whole=max(max(seen,mass),vec3(0.000001));
@@ -524,6 +621,9 @@ void main() {
         return;
     }
     vec2 tangent = vec2(-radial.y,radial.x);
+    spotFocus = f;
+    spotReach = f;
+    spotDefocus2 = radius * radius;
     float squeeze = sqrt(u.profile.w);
     // Edge softness feathers the rim symmetrically about the nominal radius:
     // half the transition lies inside, half outside, so the blur keeps its
@@ -535,11 +635,12 @@ void main() {
     // preview keeps 192 taps, so its bokeh edges look softer.
     bool finalQuality = u.shading.y > 0.5;
     int taps = finalQuality ? 1536 : 192;
+    tapSpacing = sqrt(pi / float(taps));
     float lod = clamp(log2(max(footprint / (finalQuality ? 16.0 : 4.0), 1.0)), 0.0, 5.0);
     int lo = int(floor(lod)), hi = min(lo+1, 5);
     float blend = fract(lod);
-    vec3 sum = vec3(0);
-    float total = 0.0, seen = 0.0;
+    vec3 sum = vec3(0), nearSum = vec3(0);
+    float total = 0.0, seen = 0.0, nearSeen = 0.0;
     // At 96 taps the spacing between taps showed as dots in bright discs.
     for (int i=0; i<taps; ++i) {
         float r = sqrt((float(i)+0.5) / float(taps));
@@ -572,10 +673,20 @@ void main() {
         float w = weight * coverage(at, r*limit*f, lod);
         sum += w*tap.rgb;
         seen += w*tap.a;
+        nearSum += w*tapNearer*tap.rgb;
+        nearSeen += w*tapNearer*tap.a;
         total += weight;
     }
     // Fall back to the sharp pixel where nothing out of focus is in reach.
     vec3 optical = (sum + 0.0001*total*sharp.rgb)/max(seen + 0.0001*total,0.000001);
+#ifndef FRONT_LAYER
+    // a nearer point's light lies over what is further back (profileRadiance)
+    if (u.depth.x > 0.5) {
+        float over = max(max(nearSeen, total), 0.000001);
+        vec3 further = (sum - nearSum + 0.0001*total*sharp.rgb)/max(seen - nearSeen + 0.0001*total,0.000001);
+        optical = nearSum/over + (1.0 - nearSeen/over)*further;
+    }
+#endif
     // The front layer lies over what is behind it: the share of the disc
     // that lands on the layer covers it, the rest shows through.
     float cover = seen / max(max(seen, total), 0.000001);
