@@ -8,6 +8,7 @@
 #include <cstdint>
 #include <memory>
 struct PsfSlice;
+struct DepthMap;
 #include <vector>
 
 struct Vec4 {
@@ -36,6 +37,7 @@ struct LensBlock {
     Vec4 shading;     // x: vignetting exponent on the profile's relative illumination, y: 1 for final quality (export, loupe), 0 for the light preview; z: full frame size / render size (1 at full size)
     Vec4 character;   // x: off-axis gain (scales the field position the PSF is read at), y: Bokeh gain, z: in-focus PSF px per support unit (format-independent)
     Vec4 outer;       // the fall-off's outer boundary: rotation in radians, aspect, mode (0 elliptical, 1 linear), 1 when it has its own shape
+    Vec4 depth;       // x: 1 when RenderSetup::depth sets each pixel's defocus in place of the focus shape, y: Depth range (scales the defocus), z: the inverse depth in focus (0..1)
 };
 // Lens only (lens_only.comp): the picture after the lens rendered as
 // Original shows the file, in place of the film and the paper.
@@ -175,6 +177,8 @@ struct RenderSetup {
     bool lensDiffractionActive = false;
     float lensDiffractionReach = 0; // px
     std::shared_ptr<const PsfSlice> atlas;
+    // The scene's depth, which sets each pixel's defocus where lens.depth.x is 1.
+    std::shared_ptr<const DepthMap> depth;
     FilmBlock film;
     std::vector<Vec4> gradients;    // kGradientVec4s per gradient; one zero set when none
     DevelopBlock develop;

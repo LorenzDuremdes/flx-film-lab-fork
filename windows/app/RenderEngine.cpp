@@ -8,11 +8,14 @@
 #include "GpuDecoder.h"
 #include "GpuError.h"
 #include "DebugLog.h"
+#include "DepthMap.h"
 #include "Provenance.h"
 #include "AppleRendering.h"
 #include "version.h"
 
 #include <QElapsedTimer>
+#include <QDateTime>
+#include <QDir>
 #include <QFileInfo>
 #include <QImageReader>
 #include <rhi/qrhi.h>
@@ -99,6 +102,27 @@ DecodedPicture readRendered(const QString &path, int maxDimension)
     return picture;
 }
 
+// A depth map file: a greyscale picture of the upright, uncropped frame whose
+// values are inverse depth, black at infinity and white the nearest. 16 bits
+// are read as they are stored, anything else through Qt's greyscale.
+std::shared_ptr<const DepthMap> readDepthMap(const QString &path)
+{
+    QImageReader reader(path);
+    reader.setAutoTransform(false);
+    QImage image = reader.read();
+    if (image.isNull()) {
+        flxlog::line("depth: cannot read %s: %s", qPrintable(path), qPrintable(reader.errorString()));
+        return nullptr;
+    }
+    if (image.format() != QImage::Format_Grayscale16)
+        image = image.convertToFormat(QImage::Format_Grayscale16);
+    std::vector<uint16_t> inverse(size_t(image.width()) * image.height());
+    for (int y = 0; y < image.height(); ++y)
+        std::memcpy(inverse.data() + size_t(y) * image.width(), image.constScanLine(y), size_t(image.width()) * 2);
+    flxlog::line("depth: %s, %d x %d", qPrintable(path), image.width(), image.height());
+    return std::make_shared<const DepthMap>(image.width(), image.height(), std::move(inverse));
+}
+
 // What the lens stage is made from: its blocks byte for byte and its atlas.
 std::string lensKey(const RenderSetup &s)
 {
@@ -112,6 +136,8 @@ std::string lensKey(const RenderSetup &s)
     add(flags, 2);
     const void *atlas = s.atlas.get();
     add(&atlas, sizeof atlas);
+    const uint64_t depth = s.depth ? s.depth->id : 0;
+    add(&depth, sizeof depth);
     return key;
 }
 
@@ -488,6 +514,21 @@ BuiltSetup RenderEngine::setupFor(const Recipe &resolved, int width, int height,
     // full frame's scale, so it shows what the export will.
     built.setup.lens.shading.z = !finalQuality && m_fullLongEdge > 0
         ? float(std::max(1.0, m_fullLongEdge / double(std::max(width, height)))) : 1.0f;
+    // A depth map for this picture (FLX_DEPTH_DIR) sets each pixel's defocus in
+    // place of the focus shape. The focus lies at the depth under the focus
+    // shape's centre.
+    if (resolved.lens.active()) {
+        if (const auto depth = depthMapFor(fileName)) {
+            static const double range = [] {
+                bool ok = false;
+                const double v = qEnvironmentVariable("FLX_DEPTH_RANGE").toDouble(&ok);
+                return ok && v > 0 ? std::min(v, 8.0) : 1.0;
+            }();
+            built.setup.depth = depth;
+            built.setup.lens.depth = {1, float(range),
+                                      depth->focus(resolved.lens.cx / 100, resolved.lens.cy / 100), 0};
+        }
+    }
     // the effects' sizes follow the frame, so the preview blooms as the export does
     built.setup.effects = effectsFor(resolved.effects, std::max(width, height));
     if (resolved.effectMask != 0) {
@@ -520,6 +561,37 @@ BuiltSetup RenderEngine::setupFor(const Recipe &resolved, int width, int height,
     built.setup.fileSeed = fnv1a(fileName);
     built.setup.grainSeed = fnv1a(resolved.filmStock) ^ (built.setup.fileSeed * 0x9E3779B9u);
     return built;
+}
+
+// A switch for judging depth maps in the app's own lens stage, before the app
+// makes them itself: FLX_DEPTH_DIR names a folder with a map per picture,
+// the picture's name with .png, .tif or .tiff in place of its suffix
+// (readDepthMap). A picture with a map there has its lens blur follow the
+// map; FLX_DEPTH_RANGE scales the defocus (1: as the scene's depths give it).
+// A map written again is read again.
+std::shared_ptr<const DepthMap> RenderEngine::depthMapFor(const std::string &fileName)
+{
+    static const QString directory = qEnvironmentVariable("FLX_DEPTH_DIR");
+    if (directory.isEmpty() || fileName.empty())
+        return nullptr;
+    const QString base = QFileInfo(QString::fromStdString(fileName)).completeBaseName();
+    for (const char *suffix : {".png", ".tif", ".tiff"}) {
+        const QFileInfo file(QDir(directory).filePath(base + QLatin1String(suffix)));
+        if (!file.isFile())
+            continue;
+        const QString path = file.absoluteFilePath();
+        const qint64 written = file.lastModified().toMSecsSinceEpoch();
+        for (const LoadedDepthMap &m : m_depthMaps)
+            if (m.path == path && m.written == written)
+                return m.map;
+        std::erase_if(m_depthMaps, [&](const LoadedDepthMap &m) { return m.path == path; });
+        // the preview's picture and the loupe's or the export's
+        if (m_depthMaps.size() >= 2)
+            m_depthMaps.erase(m_depthMaps.begin());
+        m_depthMaps.push_back({path, written, readDepthMap(path)});
+        return m_depthMaps.back().map;
+    }
+    return nullptr;
 }
 
 void RenderEngine::updateMasks(const std::vector<LocalMask> &masks)

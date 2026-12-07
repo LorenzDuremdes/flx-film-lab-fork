@@ -3,8 +3,11 @@ layout(local_size_x=16, local_size_y=16) in;
 layout(binding=0) uniform sampler2D src;
 layout(binding=1, rgba32f) uniform writeonly image2D dst;
 layout(std140, binding=2) uniform Optics {
-    vec4 frame, focus, mask, aperture, profile, field, light, effects, shading, character, outer;
+    vec4 frame, focus, mask, aperture, profile, field, light, effects, shading, character, outer, depth;
 } u;
+// The scene's inverse depth at each pixel of this tile, 0 at infinity; a
+// single texel where the focus shape sets the defocus (depth.x 0).
+layout(binding=3) uniform sampler2D depthMap;
 
 vec2 turn(vec2 p, float angle) {
     float c = cos(angle), s = sin(angle);
@@ -34,13 +37,23 @@ float fallOff(vec2 pixel, float shape) {
     if (span <= 0.000001) return 1.0;
     return smoothstep(0.0, 1.0, (1.0 - 1.0 / inner) / span);
 }
+// The signed defocus from the depth map, as in lens_bokeh.comp.
+float depthDefocus(vec2 pixel) {
+    vec2 uv = (pixel - u.frame.zw) / vec2(textureSize(depthMap, 0));
+    return clamp((textureLod(depthMap, uv, 0.0).r / u.depth.z - 1.0) * u.depth.y, -1.0, 1.0);
+}
 // Same focus mask as lens_bokeh.comp; keep the two in step.
 float defocus(vec2 pixel, float fieldRadius) {
     if (u.mask.z > 1.5 && u.mask.z < 2.5) return 1.0; // global
     if (u.mask.z > 4.5) return 0.0;                   // in focus everywhere
-    float shape = u.mask.z > 2.5 ? u.mask.z - 3.0 : u.mask.z;
-    float f = fallOff(pixel, shape);
-    if (u.mask.w > 0.5) f = 1.0 - f;
+    float f;
+    if (u.depth.x > 0.5) {
+        f = abs(depthDefocus(pixel));
+    } else {
+        float shape = u.mask.z > 2.5 ? u.mask.z - 3.0 : u.mask.z;
+        f = fallOff(pixel, shape);
+        if (u.mask.w > 0.5) f = 1.0 - f;
+    }
     return clamp(f + u.field.z * fieldRadius * f * (1.0-f), 0.0, 1.0);
 }
 

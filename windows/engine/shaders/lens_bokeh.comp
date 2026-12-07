@@ -3,7 +3,7 @@ layout(local_size_x=16, local_size_y=16) in;
 layout(binding=0) uniform sampler2D sharpImage;
 layout(binding=1, rgba32f) uniform writeonly image2D dst;
 layout(std140, binding=2) uniform Optics {
-    vec4 frame, focus, mask, aperture, profile, field, light, effects, shading, character, outer;
+    vec4 frame, focus, mask, aperture, profile, field, light, effects, shading, character, outer, depth;
 } u;
 layout(binding=3) uniform sampler2D level0;
 layout(binding=4) uniform sampler2D level1;
@@ -16,6 +16,9 @@ layout(std430,binding=9) readonly buffer ProfileAtlas { vec4 node[]; } atlas;
 // beyond 32 px, a disc showed the rays' own spiral pattern as a pinwheel.
 layout(binding=10) uniform sampler2D level6;
 layout(binding=11) uniform sampler2D level7;
+// The scene's inverse depth at each pixel of this tile, 0 at infinity; a
+// single texel where the focus shape sets the defocus (depth.x 0).
+layout(binding=12) uniform sampler2D depthMap;
 const float pi = 3.14159265359;
 
 vec2 turn(vec2 p, float angle) {
@@ -48,6 +51,17 @@ float fallOff(vec2 pixel, float shape) {
     return smoothstep(0.0, 1.0, (1.0 - 1.0 / inner) / span);
 }
 
+// A depth map in place of the focus shape (depth.x 1). A point at distance
+// z with the focus at z_f is out of focus by z_f/z - 1, its inverse depth
+// over the one in focus (depth.z) less 1: 0 in focus, -1 at infinity behind
+// it, +1 at half the focus distance in front, which is the profile atlas's
+// own defocus axis. Depth range (depth.y) scales it. The blur grows with
+// its size; its sign picks the PSF behind or in front of the focus.
+float depthDefocus(vec2 pixel) {
+    vec2 uv = (pixel - u.frame.zw) / vec2(textureSize(depthMap, 0));
+    return clamp((textureLod(depthMap, uv, 0.0).r / u.depth.z - 1.0) * u.depth.y, -1.0, 1.0);
+}
+
 // mask.z: 0 elliptical, 1 linear, 2 global, 3 or 4 an elliptical or linear
 // mask whose sharp area still receives the profile's in-focus PSF, 5 the
 // whole frame in focus through that PSF (no added blur).
@@ -56,9 +70,14 @@ bool inFocusCharacter() { return u.mask.z > 2.5; }
 float defocus(vec2 pixel, float fieldRadius) {
     if (u.mask.z > 1.5 && u.mask.z < 2.5) return 1.0; // global
     if (u.mask.z > 4.5) return 0.0;                   // in focus everywhere
-    float shape = inFocusCharacter() ? u.mask.z - 3.0 : u.mask.z;
-    float f = fallOff(pixel, shape);
-    if (u.mask.w > 0.5) f = 1.0 - f;
+    float f;
+    if (u.depth.x > 0.5) {
+        f = abs(depthDefocus(pixel));
+    } else {
+        float shape = inFocusCharacter() ? u.mask.z - 3.0 : u.mask.z;
+        f = fallOff(pixel, shape);
+        if (u.mask.w > 0.5) f = 1.0 - f;
+    }
     // Curvature bows the transition while keeping both protected limits.
     return clamp(f + u.field.z * fieldRadius * f * (1.0-f), 0.0, 1.0);
 }
@@ -140,7 +159,7 @@ float cellSupport(ivec4 k,vec4 weights) {
 float cellTransmission(ivec4 k,vec4 weights) {
     return dot(weights,vec4(atlas.node[k.x].w,atlas.node[k.y].w,atlas.node[k.z].w,atlas.node[k.w].w));
 }
-vec3 profileRadiance(vec2 pixel,vec2 radial,float fieldRadius,float focusWeight,vec3 sharp) {
+vec3 profileRadiance(vec2 pixel,vec2 radial,float fieldRadius,float focusWeight,float side,vec3 sharp) {
     ivec4 header=ivec4(atlas.node[0]);
     // Off-axis aberrations scales where in the field the PSF is read.
     vec3 f=bracket(1,header.x,min(fieldRadius*u.character.x,1.0));
@@ -151,7 +170,7 @@ vec3 profileRadiance(vec2 pixel,vec2 radial,float fieldRadius,float focusWeight,
     // of strong blur around a sharp background.
     float bokeh=max(u.character.y,0.01);
     float lookFocus=focusWeight*min(bokeh,1.0);
-    vec3 d=bracket(1+header.x,header.y,lookFocus*u.effects.z);
+    vec3 d=bracket(1+header.x,header.y,lookFocus*side);
     ivec4 cells=ivec4(int(f.x)*header.y+int(d.x),int(f.x)*header.y+int(d.y),
                       int(f.y)*header.y+int(d.x),int(f.y)*header.y+int(d.y));
     vec4 weights=vec4((1.0-f.z)*(1.0-d.z),(1.0-f.z)*d.z,f.z*(1.0-d.z),f.z*d.z);
@@ -315,8 +334,11 @@ void main() {
 
     if (u.effects.y > 0) {
         // The signed defocus follows the mask: zero, the in-focus PSF, in
-        // the sharp area and the chosen defocus beyond its fall-off.
-        vec3 result=profileRadiance(pixel,radial,fieldRadius,f,sharp.rgb);
+        // the sharp area and the chosen defocus beyond its fall-off. With a
+        // depth map each pixel lies behind or in front of the focus as the
+        // scene does there, at its own defocus.
+        float side=u.depth.x > 0.5 ? (depthDefocus(pixel) < 0.0 ? -1.0 : 1.0) : u.effects.z;
+        vec3 result=profileRadiance(pixel,radial,fieldRadius,f,side,sharp.rgb);
         // The in-focus PSF does not depend on the Bokeh, which aperture.x
         // carries: near 0 % Bokeh it faded the sharp area back to the
         // original, and the lens's in-focus rendering with it.

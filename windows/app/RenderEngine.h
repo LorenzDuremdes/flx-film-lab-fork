@@ -26,6 +26,7 @@ class QRhi;
 class FilmRenderer;
 class TiledLensJob;
 class GpuDecoder;
+struct DepthMap;
 
 // Where the app's data is: the film packs, Apple's colour per camera,
 // Lensfun's lens database and RawSpeed's camera list.
@@ -187,6 +188,14 @@ private:
     // contrast reweights coverages already drawn.
     void updateMasks(const std::vector<LocalMask> &masks);
     BuiltSetup setupFor(const Recipe &resolved, int width, int height, const std::string &fileName, bool finalQuality = true);
+    // The depth map FLX_DEPTH_DIR holds for this picture, if any, and the last read.
+    std::shared_ptr<const DepthMap> depthMapFor(const std::string &fileName);
+    struct LoadedDepthMap {
+        QString path;
+        qint64 written = 0;
+        std::shared_ptr<const DepthMap> map;
+    };
+    std::vector<LoadedDepthMap> m_depthMaps;
 
     AppData m_data;
     std::unique_ptr<QRhi> m_rhi;

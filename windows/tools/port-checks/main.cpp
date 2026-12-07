@@ -21,6 +21,7 @@
 #include "AppSettings.h"
 #include "ExportRecovery.h"
 #include "ImageLibrary.h"
+#include "DepthMap.h"
 #include "Diffraction.h"
 #include "LensGuides.h"
 #include "Filters.h"
@@ -1059,6 +1060,25 @@ static void lensGuideChecks()
           "Entire image with an optical profile keeps the focus mask for its in-focus PSF");
     lens.profileId.clear();
     check(LensSimulation{}.signedDefocus == -0.5, "the default background lies at twice the focus distance");
+    {
+        // a depth map 4 by 2: near on its left half, ten times as far on its right
+        const DepthMap depth(4, 2, {60000, 60000, 6000, 6000, 60000, 60000, 6000, 6000});
+        using Plane = std::vector<uint16_t>;
+        check(depth.plane(4, 2, 1, 0, 2, 2) == Plane{60000, 6000, 60000, 6000},
+              "a depth map's box of a frame of its own size is its pixels");
+        check(depth.plane(4, 2, -1, 1, 2, 1) == Plane{60000, 60000} && depth.plane(4, 2, 3, 0, 2, 1) == Plane{6000, 6000},
+              "beyond the frame a depth map's edge repeats");
+        check(depth.plane(2, 1, 0, 0, 2, 1) == Plane{60000, 6000} && depth.plane(1, 1, 0, 0, 1, 1) == Plane{33000},
+              "a smaller frame takes the mean of the depth map's pixels under each of its own");
+        const Plane wide = depth.plane(8, 4, 0, 0, 8, 1);
+        check(wide.front() == 60000 && wide.back() == 6000 && wide[3] > wide[4] && wide[3] < 60000 && wide[4] > 6000,
+              "a larger frame reads between the depth map's pixels");
+        check(std::abs(depth.focus(0.2, 0.5) - 60000 / 65535.0f) < 1e-6f &&
+                  std::abs(depth.focus(0.9, 0.5) - 6000 / 65535.0f) < 1e-6f,
+              "the depth in focus is the median around the focus point");
+        check(DepthMap(1, 1, {0}).focus(0.5, 0.5) > 0 && DepthMap(1, 1, {0}).id != depth.id,
+              "a focus at infinity keeps a depth to divide by, and every depth map has its own id");
+    }
     check(LensSimulation{}.wholeImage, "Apply lens to starts at Entire image");
     check(recipeFromJson({}).lens.wholeImage && !recipeFromJson({{"lensSimulation", QJsonObject{{"mode", 0}}}}).lens.wholeImage,
           "a new edit opens at Entire image, a saved Bokeh only stays Bokeh only");

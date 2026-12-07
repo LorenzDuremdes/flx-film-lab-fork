@@ -1,12 +1,38 @@
 #include "GpuGraph.h"
+#include "DepthMap.h"
 #include "PsfAtlas.h"
 
 #include <algorithm>
 #include <cmath>
 
+QRhiTexture *GpuGraph::depthPlane(const RenderSetup &s, const LensBlock &lens, QSize size)
+{
+    const bool mapped = s.depth && lens.depth.x > 0.5f;
+    const uint64_t map = mapped ? s.depth->id : 0;
+    // the box of the frame these passes run over (lens.frame: the frame's size, the box's origin)
+    const QRect box = mapped ? QRect(QPoint(int(lens.frame.z), int(lens.frame.w)), size) : QRect(0, 0, 1, 1);
+    if (m_depthPlane && m_depthPlaneMap == map && m_depthPlaneBox == box)
+        return m_depthPlane;
+    m_depthPlane = texture(QRhiTexture::R16, box.size(), false);
+    m_depthPlaneMap = map;
+    m_depthPlaneBox = box;
+    if (mapped) {
+        const std::vector<uint16_t> plane = s.depth->plane(int(lens.frame.x), int(lens.frame.y), box.x(), box.y(),
+                                                           box.width(), box.height());
+        upload(m_depthPlane, plane.data(), plane.size() * sizeof(uint16_t));
+    } else {
+        const uint16_t none = 0;
+        upload(m_depthPlane, &none, sizeof none);
+    }
+    return m_depthPlane;
+}
+
 QRhiTexture *GpuGraph::lensBokeh(const RenderSetup &s, const LensBlock &lens, QRhiTexture *source,
                                  QRhiTexture *destination, QRhiTexture *scratch)
 {
+    const auto depth = [&](int binding) {
+        return B::sampledTexture(binding, kCompute, depthPlane(s, lens, source->pixelSize()), m_linear);
+    };
     QRhiTexture *radiance = source;
     // A focus mask needs the premultiplied radiance even without a boost:
     // it keeps the sharp region out of the blur gathered around it.
@@ -14,7 +40,7 @@ QRhiTexture *GpuGraph::lensBokeh(const RenderSetup &s, const LensBlock &lens, QR
     if (masked || lens.light.x != 0 || lens.light.w != 1) {
         radiance = scratch ? scratch : texture(QRhiTexture::RGBA32F, source->pixelSize(), true);
         pass("lens_highlights", {input(0, source), B::imageStore(1, kCompute, radiance, 0),
-                                 B::uniformBuffer(2, kCompute, uniform(lens))});
+                                 B::uniformBuffer(2, kCompute, uniform(lens)), depth(3)});
     }
 
     // Box-filter the boosted radiance before aperture sampling. The small
@@ -40,7 +66,8 @@ QRhiTexture *GpuGraph::lensBokeh(const RenderSetup &s, const LensBlock &lens, QR
                          : storage(&empty, sizeof(empty));
     pass("lens_bokeh", {input(0, source), B::imageStore(1, kCompute, destination, 0),
                         B::uniformBuffer(2, kCompute, uniform(lens)), level(0), level(1), level(2),
-                        level(3), level(4), level(5), B::bufferLoad(9, kCompute, atlas), level(6), level(7)});
+                        level(3), level(4), level(5), B::bufferLoad(9, kCompute, atlas), level(6), level(7),
+                        depth(12)});
     return destination;
 }
 
@@ -68,7 +95,8 @@ QRhiTexture *GpuGraph::lensDiffraction(const RenderSetup &s, const LensBlock &le
         extra[0] = texture(QRhiTexture::RGBA32F, source->pixelSize(), true);
         pass("lens_starsource", {input(0, original), B::imageStore(1, kCompute, extra[0], 0),
                                  B::uniformBuffer(2, kCompute, uniform(diffraction)),
-                                 B::uniformBuffer(3, kCompute, uniform(lens))});
+                                 B::uniformBuffer(3, kCompute, uniform(lens)),
+                                 B::sampledTexture(4, kCompute, depthPlane(s, lens, source->pixelSize()), m_linear)});
         auto reduce = [&](QRhiTexture **chain) {
             for (int i = 1; i < 8; ++i) {
                 const QSize prev = chain[i - 1]->pixelSize();
@@ -130,7 +158,8 @@ QRhiTexture *GpuGraph::lensDiffraction(const RenderSetup &s, const LensBlock &le
                               B::sampledTexture(13, kCompute, extra[4], m_linear),
                               B::sampledTexture(14, kCompute, extra[5], m_linear),
                               B::sampledTexture(15, kCompute, extra[6], m_linear),
-                              B::sampledTexture(16, kCompute, extra[7], m_linear)});
+                              B::sampledTexture(16, kCompute, extra[7], m_linear),
+                              B::sampledTexture(17, kCompute, depthPlane(s, lens, source->pixelSize()), m_linear)});
     return diffracted;
 }
 
@@ -155,6 +184,7 @@ QRhiTexture *GpuGraph::lensCharacter(const RenderSetup &s, const LensBlock &lens
     pass("lens_character", {input(0, source), B::imageStore(1, kCompute, shaped, 0),
                             B::uniformBuffer(2, kCompute, uniform(character)),
                             B::sampledTexture(3, kCompute, glare, m_linear),
-                            B::uniformBuffer(4, kCompute, uniform(lens))});
+                            B::uniformBuffer(4, kCompute, uniform(lens)),
+                            B::sampledTexture(5, kCompute, depthPlane(s, lens, source->pixelSize()), m_linear)});
     return shaped;
 }

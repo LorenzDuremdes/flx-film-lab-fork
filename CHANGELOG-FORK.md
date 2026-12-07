@@ -1,5 +1,13 @@
 # Windows DNG fork changelog
 
+## 2.2.0.7 (unreleased)
+
+First step toward lens blur that follows the scene's depth. Nothing changes in the app as it is used: no control is added, and without the test switch below every picture renders as in 2.2.0.6.
+
+- **The lens stage can read a depth map.** The five lens kernels (highlight boost, bokeh, diffraction, its star sources and the lens's character) each worked out how far a pixel is out of focus from the focus shape. They can now read it from a depth map instead: a point at distance z with the focus at z_f is out of focus by z_f / z − 1, which is 0 in focus, −1 at infinity behind it and +1 at half the focus distance in front. That is the same scale the optical profiles are traced on (*Background / foreground*), so with a profile every pixel gets the traced spot of its own distance, behind or in front of the focus, where the focus shape gave the whole surroundings one side and one distance. The Custom Lens blurs in proportion to the size of that value. The focus lies at the depth under the centre of the focus shape.
+- **Test switch for depth maps.** The environment variable `FLX_DEPTH_DIR` names a folder with a depth map per picture: the picture's file name with `.png`, `.tif` or `.tiff` in place of its extension (`DSCF2504.RAF` reads `DSCF2504.png`). The map is a greyscale image, preferably 16-bit, of the upright uncropped frame, in which black is infinity and brighter is nearer (inverse depth, in any unit). A picture with a map there takes its blur from the map with *Focus radius* shapes (not where the whole frame is blurred); the shape's size, fall-off and inversion and *Background / foreground* are then not used. `FLX_DEPTH_RANGE` multiplies the defocus (default 1; 2 doubles the blur of everything away from the focus, up to full blur). A map saved again is read again at the next render. This is for judging depth models in FLX's own renderer before the app makes the maps itself; a map must be made from a picture FLX rendered of the whole frame (an export without a crop), because another raw developer crops the sensor differently or leaves out the lens's distortion correction, and the map's edges then lie a few pixels off.
+- **Not yet depth-aware at edges.** The blur is gathered as it was for the focus shape: a sharp subject is kept out of the blur behind it, but a blurred foreground does not yet spread over a sharp subject behind it. That comes with the next step.
+
 ## 2.2.0.6 (2026-12-07)
 
 Faster full-size exports with a lens, and the source's stars in the exported file.

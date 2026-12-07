@@ -2,8 +2,10 @@
 
 #include "Setup.h"
 
+#include <QRect>
 #include <rhi/qrhi.h>
 
+#include <cstdint>
 #include <cstdio>
 #include <map>
 #include <memory>
@@ -66,6 +68,10 @@ protected:
     // a kernel run once a pixel of m_passSize
     void pass(const char *kernel, std::initializer_list<B> bindings);
 
+    // The depth map's box under a lens pass of this size, for the kernels'
+    // depthMap; a single texel where the focus shape sets the defocus. One
+    // upload serves a layout's lens passes over the same box.
+    QRhiTexture *depthPlane(const RenderSetup &s, const LensBlock &lens, QSize size);
     QRhiTexture *lensBokeh(const RenderSetup &s, const LensBlock &lens, QRhiTexture *source,
                            QRhiTexture *destination, QRhiTexture *scratch = nullptr);
     QRhiTexture *lensDiffraction(const RenderSetup &s, const LensBlock &lens, QRhiTexture *source, QRhiTexture *original);
@@ -93,6 +99,9 @@ protected:
     QRhiSampler *m_nearest = nullptr, *m_linear = nullptr;
     QRhiResourceUpdateBatch *m_batch = nullptr;     // during a layout
     QSize m_passSize;                               // what the passes laid out next run over
+    QRhiTexture *m_depthPlane = nullptr;            // this layout's (depthPlane), with what it holds
+    uint64_t m_depthPlaneMap = 0;
+    QRect m_depthPlaneBox;
     std::vector<Pass> m_passes;
     std::vector<std::unique_ptr<QRhiResource>> m_kept; // the kernels, their layouts, the samplers
 
