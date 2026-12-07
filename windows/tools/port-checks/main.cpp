@@ -305,9 +305,9 @@ void instantChecks(PackLibrary &packs)
         night.lens.wholeImage = false;
         const BuiltSetup bokehOnly = builder.build(night, 0, 3000, 2400);
         check(bokehOnly.setup.lensDiffractionActive && bokehOnly.setup.lensDiffraction.star.x == 0 &&
-                  bokehOnly.setup.lensCharacter.gains.x == 0 && bokehOnly.setup.lens.shading.x > 0 &&
+                  bokehOnly.setup.lensCharacterActive && bokehOnly.setup.lens.shading.x > 0 &&
                   bokehOnly.setup.lens.mask.z < 1.5 && bokehOnly.setup.lens.aperture.x > 0,
-              "Bokeh only keeps the lens's characteristics outside the sharp area, without distortion or the "
+              "Outside the focus area keeps the lens's characteristics around the sharp area, without the "
               "stars' extra light");
     }
     {
@@ -1364,9 +1364,12 @@ int main(int argc, char **argv)
             check(disabledOld.advancedHighlights && disabledOld.boostEV() == 0,
                   "older lens sidecars without a boost stay unboosted");
             LensSimulation simple;
-            check(!simple.advancedHighlights && simple.highlightBoost == 100 && simple.boostEV() == 1 &&
-                  simple.thresholdEV() == -0.5 && simple.kneeEV() == 1 && simple.boostSaturation() == 100,
-                  "new lens edits boost highlights by 100 % (1 EV)");
+            check(!simple.advancedHighlights && simple.highlightBoost == 0 && simple.boostEV() == 0,
+                  "new lens edits start without a highlight boost");
+            simple.highlightBoost = 100;
+            check(simple.boostEV() == 1 && simple.thresholdEV() == -0.5 && simple.kneeEV() == 1 &&
+                      simple.boostSaturation() == 100,
+                  "a simple boost of 100 % lifts by 1 EV without a reading of the frame");
             simple.enabled = true;
             simple.highlightBoost = 150;
             simple.boost = 3; // hidden advanced value must not render in simple mode

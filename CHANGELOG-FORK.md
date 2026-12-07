@@ -25,7 +25,8 @@ Faster full-size exports with a lens, and the source's stars in the exported fil
 - **Highlight boost leaves the focus area alone.** It grows with the blur, from none at the edge of the focus area to all of it where the blur is full, and with a profile also with Bokeh up to 100%. In focus, a soft lens's glow spread the boosted lamps through the sharp area.
 - **Threshold for Highlight boost.** Indented under it, as for the stars and the lamp light: 50% (the default, as before) starts the boost one stop below the brightest 0.1% of the frame, 25% two stops.
 - **Pupil shading without a ring around the focus area.** It read the light from only the rays the preview draws, which jumped where the preview changes how many it draws; it now reads each traced cell's transmission. With Bokeh only it is relative to the lens in focus, so the blur meets the untouched sharp area without a step.
-- **Bokeh only keeps the lens's characteristics outside the sharp area.** Diffraction and its spikes, lateral colour, lens bloom, colour cast and vignetting now apply outside the focus area, fading in with the blur; only the sharp area stays as photographed. Distortion still needs Entire image.
+- **Bokeh only is now Outside the focus area, and keeps the lens's characteristics there.** Distortion, lateral colour, diffraction and its spikes, lens bloom, colour cast and vignetting now apply around the focus area, fading in over the fall-off; only the sharp area stays as photographed. Distortion fades in as a displacement, so the surroundings bend smoothly away from the sharp area.
+- **Highlight boost starts at 0%.** New edits start without a boost; edits that have one keep it.
 
 ### Lens and editing features
 
