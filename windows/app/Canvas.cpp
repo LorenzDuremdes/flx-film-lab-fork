@@ -3,6 +3,8 @@
 
 #include "Document.h"
 #include "Loupe.h"
+#include "DebugLog.h"
+#include <QElapsedTimer>
 #include "Theme.h"
 
 #include <QHBoxLayout>
@@ -171,6 +173,17 @@ void Canvas::layoutPlaceholder()
 
 void Canvas::paintEvent(QPaintEvent *)
 {
+    // for the log: a paint slow enough to make a drag stutter
+    struct Timed {
+        QElapsedTimer clock;
+        Timed() { clock.start(); }
+        ~Timed()
+        {
+            const double ms = double(clock.nsecsElapsed()) / 1e6;
+            if (ms > 12)
+                flxlog::line("canvas painted in %.1f ms", ms);
+        }
+    } timed;
     QPainter p(this);
     p.fillRect(rect(), displaycolour::toScreen(surroundColour(m_surround)));
     p.setRenderHint(QPainter::Antialiasing);

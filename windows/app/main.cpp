@@ -34,6 +34,7 @@
 #include "PsfAtlas.h"
 #include "DisplayColour.h"
 #include "Document.h"
+#include "DebugLog.h"
 #include "ImageLibrary.h"
 #include "Icons.h"
 #include "MainWindow.h"
@@ -66,7 +67,9 @@
 #endif
 
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
+#include <functional>
 #include <memory>
 #include <vector>
 
@@ -178,6 +181,11 @@ int main(int argc, char **argv)
     const QCommandLineOption textSize(QStringLiteral("text-size"),
                                       QStringLiteral("The panels' text size for this run: Standard, Larger or Largest."),
                                       QStringLiteral("size"));
+    const QCommandLineOption loupeDrag(
+        QStringLiteral("loupe-drag-test"),
+        QStringLiteral("Drag the loupe over FILE, then through opening OTHER and back, timing each (FLX_LOG)."),
+        QStringLiteral("other"));
+    parser.addOptions({loupeDrag});
     parser.addOptions({screenshot, exportTo, longEdge, size, recipe, preview, savePreview, bench, cropping, select,
                        whiteBalance, at, play, codec, compression, grainGauge, exportLUT, loupe, saveLoupe, saveOriginal, libraryDir, selfTest,
                        selfTestClips, displayColour, textSize, iconSheet});
@@ -203,7 +211,7 @@ int main(int argc, char **argv)
 
     // the test switches run an app of their own; anything else is handed on
     const bool testing = parser.isSet(screenshot) || parser.isSet(exportTo) || parser.isSet(exportLUT) || parser.isSet(saveLoupe)
-        || parser.isSet(saveOriginal) || parser.isSet(selfTest);
+        || parser.isSet(saveOriginal) || parser.isSet(selfTest) || parser.isSet(loupeDrag);
     const QStringList files = parser.positionalArguments();
     if (!testing && handOver(files.isEmpty() ? QString() : QFileInfo(files.first()).absoluteFilePath()))
         return 0;
@@ -280,6 +288,152 @@ int main(int argc, char **argv)
         const int wanted = std::min<int>(int(browser.items().size()), 8);
         return !listed || browser.thumbnails().count() >= wanted || launched.elapsed() > 30000;
     };
+
+    // The loupe dragged as a hand drags it, with short pauses, on the file
+    // opened and on OTHER: after opening one with the loupe let go, and while
+    // it is being opened; each timed in the log (DebugLog), to tell whether a
+    // drag through the opening leaves the loupe slower than waiting does.
+    if (parser.isSet(loupeDrag)) {
+        if (files.isEmpty()) {
+            std::fprintf(stderr, "--loupe-drag-test needs a file\n");
+            return 2;
+        }
+        const QString first = QFileInfo(files.first()).absoluteFilePath();
+        const QString other = QFileInfo(parser.value(loupeDrag)).absoluteFilePath();
+        struct Step {
+            QString name;
+            bool drags = false;
+            double seconds = 0;                 // how long it lasts; 0: until the app has been idle for `idle` ms
+            int idle = 0;
+            std::function<void()> enter;
+            QString opens;                      // opened 700 ms into the step
+        };
+        auto steps = std::make_shared<std::vector<Step>>();
+        const auto wait = [&](const QString &name, int idle, std::function<void()> enter = {}) {
+            steps->push_back({name, false, 0, idle, std::move(enter), {}});
+        };
+        const auto drag = [&](const QString &name, double seconds, const QString &opens = {}) {
+            steps->push_back({name, true, seconds, 0, {}, opens});
+        };
+        wait(QStringLiteral("open the first"), 1500);
+        wait(QStringLiteral("loupe on"), 4000, [&] { document.setLoupeOn(true); });
+        drag(QStringLiteral("DRAG first, baseline"), 6);
+        wait(QStringLiteral("rest"), 1000);
+        wait(QStringLiteral("open the other, loupe let go"), 4000, [&, other] { document.open(other); });
+        drag(QStringLiteral("DRAG other, after waiting"), 6);
+        wait(QStringLiteral("rest"), 1000);
+        drag(QStringLiteral("DRAG through opening the first"), 14, first);
+        wait(QStringLiteral("rest"), 2000);
+        drag(QStringLiteral("DRAG first, after the drag-through"), 6);
+        wait(QStringLiteral("rest"), 1000);
+        wait(QStringLiteral("loupe off"), 500, [&] { document.setLoupeOn(false); });
+        wait(QStringLiteral("loupe on again"), 4000, [&] { document.setLoupeOn(true); });
+        drag(QStringLiteral("DRAG first, after off and on"), 6);
+        wait(QStringLiteral("rest"), 1000);
+        drag(QStringLiteral("DRAG through opening the other"), 14, other);
+        wait(QStringLiteral("rest"), 2000);
+        drag(QStringLiteral("DRAG other, after the second drag-through"), 6);
+        wait(QStringLiteral("rest"), 1000);
+
+        struct Run {
+            int step = -1;
+            QElapsedTimer inStep, sinceTick, quiet, whole;
+            bool opened = false;
+            int moves = 0, parts = 0, stalls = 0;
+            double worstStall = 0;
+            qint64 lastPart = 0;
+        };
+        auto run = std::make_shared<Run>();
+        run->whole.start();
+        auto *tick = new QTimer(&app);
+        tick->setTimerType(Qt::PreciseTimer);
+        QObject::connect(tick, &QTimer::timeout, &app, [&, tick, steps, run] {
+            Run &r = *run;
+            const auto begin = [&](int index) {
+                r.step = index;
+                r.inStep.start();
+                r.quiet.invalidate();
+                r.opened = false;
+                r.moves = r.parts = r.stalls = 0;
+                r.worstStall = 0;
+                r.lastPart = document.loupeImage().cacheKey();
+                if (index >= int(steps->size())) {
+                    flxlog::line("TEST done in %.1f s", double(r.whole.elapsed()) / 1000);
+                    tick->stop();
+                    QCoreApplication::exit(0);
+                    return;
+                }
+                const Step &s = (*steps)[size_t(index)];
+                flxlog::line("TEST step %d begins: %s", index, qPrintable(s.name));
+                document.logMemory();
+                if (s.enter)
+                    s.enter();
+                if (s.drags)
+                    document.setLoupeDragging(true);
+            };
+            if (r.step < 0) {
+                r.sinceTick.start();
+                begin(0);
+                return;
+            }
+            // the main thread kept from its events: what a drag feels as a stutter
+            const double gap = double(r.sinceTick.nsecsElapsed()) / 1e6;
+            r.sinceTick.start();
+            if (gap > 40) {
+                ++r.stalls;
+                r.worstStall = std::max(r.worstStall, gap);
+                flxlog::line("main thread away for %.0f ms", gap);
+            }
+            if (r.whole.elapsed() > 6 * 60 * 1000) {
+                flxlog::line("TEST gave up after six minutes, in step %d", r.step);
+                tick->stop();
+                QCoreApplication::exit(3);
+                return;
+            }
+            const Step &s = (*steps)[size_t(r.step)];
+            if (const qint64 key = document.loupeImage().cacheKey(); key != r.lastPart) {
+                r.lastPart = key;
+                if (!document.loupeImage().isNull())
+                    ++r.parts;
+            }
+            const double t = double(r.inStep.elapsed());
+            bool done = false;
+            if (s.drags) {
+                if (!s.opens.isEmpty() && !r.opened && t >= 700) {
+                    r.opened = true;
+                    document.open(s.opens);
+                }
+                // 1.9 s moving, 0.6 s still, as a hand looks at a place
+                if (std::fmod(t, 2500.0) < 1900) {
+                    ++r.moves;
+                    document.moveLoupe(QPointF(0.5 + 0.3 * std::sin(t / 2300 * 6.2832),
+                                               0.5 + 0.3 * std::sin(t / 1700 * 6.2832 + 1)));
+                }
+                done = t >= s.seconds * 1000;
+            } else {
+                const bool idle = !document.isDecoding() && !document.isRendering() && !document.displayImage().isNull()
+                    && (!document.loupeOn() || (!document.loupeBusy() && !document.loupeImage().isNull()));
+                if (!idle)
+                    r.quiet.invalidate();
+                else if (!r.quiet.isValid())
+                    r.quiet.start();
+                done = (r.quiet.isValid() && r.quiet.elapsed() >= s.idle) || t > 60000;
+                if (t > 60000)
+                    flxlog::line("TEST step %d never came to rest", r.step);
+            }
+            if (!done)
+                return;
+            if (s.drags)
+                document.setLoupeDragging(false);
+            flxlog::line("TEST step %d ends: %s: %.1f s, %d moves, %d parts shown (%.1f a second), main thread away "
+                         "%d times, at worst %.0f ms; on screen %s",
+                         r.step, qPrintable(s.name), t / 1000, r.moves, r.parts, r.parts / std::max(t / 1000, 1e-3),
+                         r.stalls, r.worstStall, qPrintable(QFileInfo(document.filePath()).fileName()));
+            begin(r.step + 1);
+        });
+        tick->start(4);
+        return app.exec();
+    }
 
     // the test switches with a movie: wait until its frame is graded
     if ((parser.isSet(screenshot) || parser.isSet(exportTo) || parser.isSet(exportLUT) || parser.isSet(saveLoupe)) && !files.isEmpty()

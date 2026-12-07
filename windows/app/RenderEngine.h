@@ -150,6 +150,9 @@ public:
     QImage renderLoupe(const Recipe &recipe, QPointF centre, int width, int height, QRect *window = nullptr,
                        QSize *print = nullptr);
 
+    // for the log (DebugLog): the memory the app and the GPU hold
+    void logMemory();
+
     // The backend's name, once there is a device.
     QString backendName() const;
 
@@ -205,6 +208,9 @@ private:
     Dump m_loupeLensed;
     std::string m_loupeLensKey, m_loupeLensWanted;
     std::optional<bool> m_loupeFromLensed;  // which frame m_loupe's box holds
+    // for the log: the last part's box, and whether its pixels were uploaded
+    QRect m_partBox;
+    bool m_partUploaded = false;
     std::string m_fileName;             // the grain's seed
     double m_focal35 = 0;
     // How Original renders the picture (AppleRendering), which Lens only

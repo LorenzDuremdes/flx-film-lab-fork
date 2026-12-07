@@ -268,6 +268,8 @@ public:
     double previewToFull() const;
     bool holdsFullFrame() const { return m_heldLongEdge > 0; }
     bool loupeLoading() const { return m_loupeLoading; }
+    // for the log: the memory the app and the GPU hold now, as the engine sees it
+    void logMemory();
     // reading the picture or printing the loupe's part: for the tests
     bool loupeBusy() const { return m_loupeLoading || m_loupeInFlight || m_loupeAgain; }
 
@@ -446,6 +448,7 @@ private:
     double m_loupeMagnification = 8;
     int m_heldLongEdge = 0, m_heldShortEdge = 0;    // the frame held at full size for the loupe, 0 none
     std::optional<DecodeKey> m_fullFrameKey;    // what the picture held at full size, or on its way, decodes with
+    int m_logMoves = 0, m_logWaiting = 0;       // for the log: the loupe's moves since its last part
     int m_loupeGeneration = 0;                  // a read made stale by a newer one, or by putting the loupe away
     std::optional<std::pair<Look, QString>> m_copied;
     PresetStore m_presetStore;

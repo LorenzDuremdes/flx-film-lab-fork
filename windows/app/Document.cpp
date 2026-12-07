@@ -4,6 +4,7 @@
 #include "AppSettings.h"
 #include "Exporter.h"
 #include "Loupe.h"
+#include "DebugLog.h"
 #include "Thumbnails.h"
 #include "AppleRendering.h"
 #include "DisplayColour.h"
@@ -320,6 +321,8 @@ void Document::open(const QString &given)
         m_pending.clear();
     } else {
         m_pending = path;
+        flxlog::line("open %s (on screen: %s)", qPrintable(QFileInfo(path).fileName()),
+                     qPrintable(QFileInfo(m_file).fileName()));
         // the sidebar marks it at once; the status line says so only if it
         // takes a while (isBusy)
         m_browser.setCurrent(path);
@@ -536,6 +539,8 @@ void Document::adopt(const RenderEngine::Source &source, const DecodeKey &key)
                       source.focalLength, source.shutter, source.iso, source.aperture,
                       source.widestAperture, source.smallestAperture, source.fullLongEdge};
     m_status = statusLine();
+    flxlog::line("adopt %s, source %d, %d x %d (loupe %s, dragging %d)", qPrintable(QFileInfo(key.path).fileName()),
+                 source.id, source.width, source.height, m_loupeOn ? "on" : "off", int(m_loupeDragging));
     syncLoupe();
     // the incoming edits may want a decode of their own
     syncSource();
@@ -863,14 +868,21 @@ void Document::scheduleRender()
     const int sourceID = m_loaded->sourceID;
     const bool wholeFrame = m_isCropping;
     const std::optional<FrameGeometry> metering = m_shapeBeforeCropping;
-    onEngine([this, recipe, sourceID, wholeFrame, metering] {
+    QElapsedTimer asked;
+    asked.start();
+    onEngine([this, recipe, sourceID, wholeFrame, metering, asked] {
         std::optional<RenderEngine::Output> output;
         QString error;
+        const double waited = double(asked.nsecsElapsed()) / 1e6;
         try {
             output = m_engine->render(recipe, sourceID, wholeFrame, metering);
         } catch (const std::exception &e) {
             error = QString::fromUtf8(e.what());
         }
+        if (flxlog::on())
+            flxlog::line("frame of source %d: waited %.0f ms, %s%s", sourceID, waited,
+                         output ? qPrintable(output->breakdown) : "none (another picture by now)",
+                         error.isEmpty() ? "" : qPrintable(QStringLiteral("; error: ") + error));
         QMetaObject::invokeMethod(this, [this, output = std::move(output), error, sourceID]() mutable {
             finishRender(std::move(output), error, sourceID);
         }, Qt::QueuedConnection);
@@ -1474,6 +1486,7 @@ void Document::setLoupeOn(bool on)
     if (on == m_loupeOn || (on && !m_loaded))
         return;
     m_loupeOn = on;
+    flxlog::line("loupe %s", on ? "on" : "off");
     if (on)
         syncLoupe();
     else
@@ -1489,15 +1502,19 @@ void Document::moveLoupe(QPointF centre)
     // a part printed in a few ms follows the drag; a slower one (a lens, a
     // large part) is printed once the drag pauses, the preview's print under
     // the loupe meanwhile, so the GPU is not kept busy with places passed
-    if (m_loupeMilliseconds < 40 || !m_loupeDragging)
+    ++m_logMoves;
+    if (m_loupeMilliseconds < 40 || !m_loupeDragging) {
         requestLoupe();
-    else
+    } else {
+        ++m_logWaiting;
         m_loupeIdle.start();
+    }
 }
 
 void Document::setLoupeDragging(bool dragging)
 {
     m_loupeDragging = dragging;
+    flxlog::line("loupe drag %s", dragging ? "begins" : "ends");
     if (!dragging) {
         m_loupeIdle.stop();
         requestLoupe();
@@ -1550,9 +1567,13 @@ void Document::syncLoupe()
     m_heldLongEdge = m_heldShortEdge = 0;
     m_loupeMostPrinted = 1024;
     m_loupeMilliseconds = 0;
-    onEngine([this, wanted, generation] {
+    flxlog::line("loupe: asks for %s at full size (read %d)", qPrintable(QFileInfo(wanted.path).fileName()), generation);
+    QElapsedTimer asked;
+    asked.start();
+    onEngine([this, wanted, generation, asked] {
         QString error;
         int longEdge = 0, shortEdge = 0;
+        const double waited = double(asked.nsecsElapsed()) / 1e6;
         try {
             // The last picture's frame and the loupe's renderer go first, as
             // turning the loupe off and on lets them go: a full-size decode
@@ -1569,9 +1590,14 @@ void Document::syncLoupe()
         } catch (const std::exception &e) {
             error = QStringLiteral("Could not read the picture at full size: %1").arg(QString::fromUtf8(e.what()));
         }
+        flxlog::line("loupe: read %d of %s done: waited %.0f ms, took %.0f ms%s", generation,
+                     qPrintable(QFileInfo(wanted.path).fileName()), waited, double(asked.nsecsElapsed()) / 1e6 - waited,
+                     error.isEmpty() ? "" : qPrintable(QStringLiteral("; error: ") + error));
         QMetaObject::invokeMethod(this, [this, generation, error, longEdge, shortEdge] {
-            if (generation != m_loupeGeneration)
+            if (generation != m_loupeGeneration) {
+                flxlog::line("loupe: read %d is stale (now %d)", generation, m_loupeGeneration);
                 return;
+            }
             m_loupeLoading = false;
             m_heldLongEdge = error.isEmpty() ? longEdge : 0;
             m_heldShortEdge = error.isEmpty() ? shortEdge : 0;
@@ -1588,6 +1614,12 @@ void Document::syncLoupe()
     });
 }
 
+void Document::logMemory()
+{
+    if (flxlog::on())
+        onEngine([this] { m_engine->logMemory(); });
+}
+
 void Document::closeLoupe()
 {
     ++m_loupeGeneration;
@@ -1601,6 +1633,7 @@ void Document::closeLoupe()
     m_heldLongEdge = m_heldShortEdge = 0;
     m_loupeLoading = false;
     m_loupeAgain = false;
+    flxlog::line("loupe: closed");
     onEngine([this] { m_engine->releaseFullFrame(); });
 }
 
@@ -1628,11 +1661,14 @@ void Document::requestLoupe()
     const QPointF centre = m_loupeCentre;
     const QSize size = m_loupeSize;
     const int generation = m_loupeGeneration;
-    onEngine([this, recipe, centre, size, generation] {
+    QElapsedTimer asked;
+    asked.start();
+    onEngine([this, recipe, centre, size, generation, asked] {
         QImage image;
         QRect window;
         QSize print;
         QString error;
+        const double waited = double(asked.nsecsElapsed()) / 1e6;
         QElapsedTimer clock;
         clock.start();
         try {
@@ -1642,8 +1678,17 @@ void Document::requestLoupe()
         }
         const double ms = double(clock.nsecsElapsed()) / 1e6;
         QMetaObject::invokeMethod(this, [this, image = std::move(image), window, print, error, generation, size,
-                                         ms]() mutable {
+                                         ms, waited, asked]() mutable {
             m_loupeInFlight = false;
+            if (flxlog::on())
+                flxlog::line("loupe part shown: asked %.0f ms ago (waited %.0f, printed %.1f), %d px%s%s; "
+                             "since the last: %d moves, %d of them waiting for a pause; dragging %d, again %d%s",
+                             double(asked.nsecsElapsed()) / 1e6, waited, ms, size.width(),
+                             image.isNull() ? ", no picture" : "",
+                             generation == m_loupeGeneration && m_loupeOn ? "" : ", stale",
+                             m_logMoves, m_logWaiting, int(m_loupeDragging), int(m_loupeAgain),
+                             error.isEmpty() ? "" : qPrintable(QStringLiteral("; error: ") + error));
+            m_logMoves = m_logWaiting = 0;
             if (generation == m_loupeGeneration && m_loupeOn) {
                 m_loupeMilliseconds = ms;
                 if (!image.isNull()) {
@@ -1826,10 +1871,14 @@ void Document::prefetchNext(std::vector<DecodeKey> keys, int generation)
         if (generation == m_prefetchGeneration) {
             if (!m_prefetchEngine)
                 m_prefetchEngine = std::make_unique<RenderEngine>(data);
+            QElapsedTimer clock;
+            clock.start();
             try {
                 picture = std::make_shared<const DecodedPicture>(m_prefetchEngine->decode(key));
             } catch (const std::exception &) {
             }
+            flxlog::line("decoded ahead %s in %.0f ms%s", qPrintable(QFileInfo(key.path).fileName()),
+                         double(clock.nsecsElapsed()) / 1e6, picture ? "" : " (failed)");
             // the engine let go once nothing has been decoded ahead for a while
             QTimer::singleShot(30000, m_prefetchContext, [this, generation] {
                 if (generation == m_prefetchGeneration)
