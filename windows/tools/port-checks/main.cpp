@@ -1390,6 +1390,7 @@ int main(int argc, char **argv)
                 check(light && std::abs(light->highlightEV) < 1e-4 && std::abs(light->medianEV - std::log2(0.18)) < 1e-4,
                       "the simple highlight boost reads the brightest 0.1 % and the median of the frame");
                 LensSimulation adaptive;
+                adaptive.highlightBoost = 100;
                 adaptive.scene = light;
                 check(std::abs(adaptive.thresholdEV() - (std::log2(0.18) + 2.5)) < 1e-4 &&
                       std::abs(adaptive.boostEV() - (3 + std::log2(0.18))) < 1e-4,
