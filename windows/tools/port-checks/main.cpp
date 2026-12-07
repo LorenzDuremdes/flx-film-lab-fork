@@ -1080,6 +1080,12 @@ static void lensGuideChecks()
                   recipeFromJson({{"lensSimulation", QJsonObject{{"depthField", 40}, {"depthRange", 900}}}}).lens.depthField == 40 &&
                   recipeFromJson({{"lensSimulation", QJsonObject{{"depthRange", 900}}}}).lens.depthRange == 400,
               "Focus depth and Depth range start where the depth alone sets the blur, and are saved with the edit");
+        Recipe byDepth;
+        byDepth.lens.enabled = true;
+        byDepth.lens.sharpFrom = 1;
+        check(LensSimulation{}.sharpFrom == 0 && recipeFromJson(recipeToJson(byDepth)).lens.sharpFrom == 1 &&
+                  recipeFromJson({{"lensSimulation", QJsonObject{{"sharpAreaFrom", 7}}}}).lens.sharpFrom == 1,
+              "the sharp area comes from the focus shape unless the edit asks for the depth map too");
         check(DepthMap(1, 1, {0}).focus(0.5, 0.5) > 0 && DepthMap(1, 1, {0}).id != depth.id,
               "a focus at infinity keeps a depth to divide by, and every depth map has its own id");
     }

@@ -17,6 +17,9 @@ struct DepthMap {
     std::vector<uint16_t> inverse;
     // Differs between maps: what a setup's keys take in the map's place.
     uint64_t id = 0;
+    // The distance of the nearest value, 65535, in metres, where the map's
+    // maker knew it; 0 where the map gives only ratios.
+    double nearestMetres = 0;
 
     // The box (x, y, w, h) of the frame as it is rendered at frameWidth by
     // frameHeight: averaged where the frame is smaller than the map, linear

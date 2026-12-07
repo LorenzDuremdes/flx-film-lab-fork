@@ -271,6 +271,12 @@ void Inspector::buildLens()
         lastFile = file;
     });
     auto *body = section->body();
+    // Sharp area from the focus shape and the depth map, for a picture that
+    // has one (DepthSwitch.h): outside the shape the map sets the blur.
+    auto depthSetsBlur = [this] {
+        const auto &l = m_doc.recipe().lens;
+        return l.sharpFrom == 1 && l.usesFocusMask() && !depthMapFile(m_doc.filePath()).isEmpty();
+    };
     auto toggleLens = [&](const char *name, bool LensSimulation::*member) {
         auto *row = new ToggleRow(QString::fromUtf8(name));
         body->addWidget(row);
@@ -577,6 +583,33 @@ void Inspector::buildLens()
                              "<br>" + p->assumptions.toHtmlEscaped() : QString());
     });
     for (const LensControl &p : lensControls) {
+        if (p.member == &LensSimulation::size) {
+            // What sets the sharp area, offered for a picture that has a depth map.
+            auto *from = new Choice(QStringLiteral("Sharp area from"));
+            from->addItem(QStringLiteral("Focus shape"), 0);
+            from->addItem(QStringLiteral("Focus shape and depth map"), 1);
+            from->setHelp(QStringLiteral(
+                "What decides which parts of the picture stay sharp. Focus shape: the ellipse or band drawn on the "
+                "picture, with Focus radius and Focus fall-off; everything outside it blurs by the same amount, "
+                "set by Background / foreground. Focus shape and depth map: inside the focus shape the picture "
+                "stays sharp as before; outside it the picture's depth map sets the blur. What lies at the distance "
+                "of the focus point (the shape's centre dot) stays sharp there too, and everything else blurs by how "
+                "far in front of or behind that distance it lies. Over Focus fall-off the blur grows from none to "
+                "what the depth gives. A small Focus radius leaves the blur to the depth alone; a shape drawn around "
+                "the subject keeps all of it sharp where the depth map is off."));
+            body->addWidget(from);
+            connect(from, &Choice::chosen, this, [this](const QVariant &v) {
+                edit([&](Recipe &r) {
+                    r.lens.sharpFrom = v.toInt();
+                    r.lens.preset = 8;
+                });
+            });
+            m_refreshers.push_back([this, from] {
+                const auto &l = m_doc.recipe().lens;
+                from->setVisible(l.usesFocusMask() && !depthMapFile(m_doc.filePath()).isEmpty());
+                from->setCurrent(l.sharpFrom);
+            });
+        }
         if (p.member == &LensSimulation::radius)
             choice("Aperture shape", &LensSimulation::shape, {"Round", "Polygonal"});
         if (p.member == &LensSimulation::cx || p.member == &LensSimulation::cy) continue;
@@ -805,7 +838,7 @@ void Inspector::buildLens()
                 r.lens.preset = 8;
             });
         });
-        m_refreshers.push_back([this, row, note, member = p.member, baseHelp = p.help, selected, defaultAperture, apertureLimit] {
+        m_refreshers.push_back([this, row, note, member = p.member, baseHelp = p.help, selected, defaultAperture, apertureLimit, depthSetsBlur] {
             const LensSimulation &l = m_doc.recipe().lens;
             const auto *profile = selected();
             const bool characterControl = member == &LensSimulation::lensAmount || member == &LensSimulation::bokehGain ||
@@ -833,14 +866,18 @@ void Inspector::buildLens()
                                      member == &LensSimulation::highlightThreshold;
             const bool starControl = member == &LensSimulation::starGain || member == &LensSimulation::starThreshold;
             const bool blurControl = member == &LensSimulation::amount || member == &LensSimulation::radius;
-            // only with a depth map for this picture (DepthSwitch.h), and a focus point to read it at
+            // The depth map's sliders while it sets the blur outside the focus
+            // shape. It knows what lies behind and in front, and how far, so
+            // Background / foreground gives way to it.
             const bool depthControl = member == &LensSimulation::depthField || member == &LensSimulation::depthRange;
+            const bool shapeControl = member == &LensSimulation::signedDefocus;
+            const bool byDepth = (depthControl || shapeControl) && depthSetsBlur();
             row->setVisible((!ringControl || (profile && profile->softFocusRing)) && (!profileControl || profile) && (!customControl || !profile) &&
                             (!maskControl || l.usesFocusMask()) &&
                             (!outerControl || (l.usesFocusMask() && !l.falloffLocked)) && (!advancedLight || l.advancedHighlights) &&
                             (!simpleLight || !l.advancedHighlights) && (!blurControl || !profile || l.advancedBlur) &&
                             (!starControl || l.stars) &&
-                            (!depthControl || (l.usesFocusMask() && !depthMapFile(m_doc.filePath()).isEmpty())));
+                            (!depthControl || byDepth) && (!shapeControl || !byDepth));
             if (profile && (member == &LensSimulation::apertureF || member == &LensSimulation::focusMetres)) {
                 const bool f = member == &LensSimulation::apertureF;
                 const double lo = f ? profile->apertureMin : profile->focusMin;

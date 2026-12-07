@@ -104,7 +104,9 @@ DecodedPicture readRendered(const QString &path, int maxDimension)
 
 // A depth map file: a greyscale picture of the upright, uncropped frame whose
 // values are inverse depth, black at infinity and white the nearest. 16 bits
-// are read as they are stored, anything else through Qt's greyscale.
+// are read as they are stored, anything else through Qt's greyscale. A PNG's
+// text FLXNearestMetres gives the distance of white (65535) in metres, for
+// a map from a model that estimates real distances.
 std::shared_ptr<const DepthMap> readDepthMap(const QString &path)
 {
     QImageReader reader(path);
@@ -119,8 +121,15 @@ std::shared_ptr<const DepthMap> readDepthMap(const QString &path)
     std::vector<uint16_t> inverse(size_t(image.width()) * image.height());
     for (int y = 0; y < image.height(); ++y)
         std::memcpy(inverse.data() + size_t(y) * image.width(), image.constScanLine(y), size_t(image.width()) * 2);
-    flxlog::line("depth: %s, %d x %d", qPrintable(path), image.width(), image.height());
-    return std::make_shared<const DepthMap>(image.width(), image.height(), std::move(inverse));
+    auto map = std::make_shared<DepthMap>(image.width(), image.height(), std::move(inverse));
+    // A PNG may say how far its nearest value lies: the text FLXNearestMetres.
+    bool metres = false;
+    const double nearest = image.text(QStringLiteral("FLXNearestMetres")).toDouble(&metres);
+    if (metres && nearest > 0 && std::isfinite(nearest))
+        map->nearestMetres = nearest;
+    flxlog::line("depth: %s, %d x %d, nearest at %.3f m", qPrintable(path), image.width(), image.height(),
+                 map->nearestMetres);
+    return map;
 }
 
 // What the lens stage is made from: its blocks byte for byte and its atlas.
@@ -514,17 +523,29 @@ BuiltSetup RenderEngine::setupFor(const Recipe &resolved, int width, int height,
     // full frame's scale, so it shows what the export will.
     built.setup.lens.shading.z = !finalQuality && m_fullLongEdge > 0
         ? float(std::max(1.0, m_fullLongEdge / double(std::max(width, height)))) : 1.0f;
-    // A depth map for this picture (DepthSwitch.h) sets each pixel's defocus in
-    // place of the focus shape. The focus lies at the depth under the focus
-    // shape's centre. Depth range scales the defocus; Focus depth is how far
-    // from the focus, in defocus, nothing blurs (100 %: 0.5, from two thirds
-    // of the focus distance to twice it).
-    if (resolved.lens.active()) {
+    // Sharp area from the focus shape and the depth map: outside the shape the
+    // picture's depth map (DepthSwitch.h) sets each pixel's defocus, times the
+    // shape's fall-off. The focus lies at the depth under the shape's centre. Depth range scales the defocus;
+    // Focus depth is how far from the focus, in defocus, nothing blurs (100 %:
+    // 0.5, from two thirds of the focus distance to twice it).
+    if (resolved.lens.active() && resolved.lens.sharpFrom == 1) {
         if (const auto depth = depthMapFor(fileName)) {
+            const float focus = depth->focus(resolved.lens.cx / 100, resolved.lens.cy / 100);
+            double range = resolved.lens.depthRange / 100;
+            // A profile is traced focused at Profile focus distance. The blur
+            // of a point at a given defocus shrinks as the focus lies further
+            // away, in proportion to the distance, so a map that gives the
+            // scene's real distances scales the defocus by the profile's
+            // focus distance over the real one: the blur is the lens's at the
+            // scene's own distances, also beyond what the profile was traced for.
+            if (built.setup.atlas && depth->nearestMetres > 0) {
+                const double focusMetres = depth->nearestMetres / focus;
+                range *= std::clamp(resolved.lens.focusMetres / focusMetres, 0.001, 1000.0);
+                flxlog::line("depth: the focus lies at %.2f m, the profile's at %.2f m", focusMetres,
+                             resolved.lens.focusMetres);
+            }
             built.setup.depth = depth;
-            built.setup.lens.depth = {1, float(resolved.lens.depthRange / 100),
-                                      depth->focus(resolved.lens.cx / 100, resolved.lens.cy / 100),
-                                      float(resolved.lens.depthField / 200)};
+            built.setup.lens.depth = {1, float(range), focus, float(resolved.lens.depthField / 200)};
         }
     }
     // the effects' sizes follow the frame, so the preview blooms as the export does
