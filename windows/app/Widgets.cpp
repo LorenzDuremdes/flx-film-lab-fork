@@ -360,7 +360,7 @@ Switch::Switch(QWidget *parent)
 QSize Switch::sizeHint() const
 {
     if (m_lock)
-        return {int(std::lround(20 * m_scale)), int(std::lround(18 * m_scale))};
+        return {int(std::lround(28 * m_scale)), int(std::lround(16 * m_scale))}; // a switch's place
     return {int(std::lround(28 * m_scale)), int(std::lround(16 * m_scale))};
 }
 
@@ -380,15 +380,16 @@ void Switch::paintEvent(QPaintEvent *)
         // lifted and swung open when off
         const bool on = isChecked();
         const QColor colour = !isEnabled() ? QColor(90, 90, 90) : on ? theme::accent() : QColor(150, 150, 150);
-        const double h = height(), w = h * 0.62, x0 = (width() - w) / 2;
+        const double h = height(), w = h * 0.62, x0 = width() - w - h * 0.2; // at the switches' right edge
         const QRectF body(x0, h * 0.46, w, h * 0.48);
-        const double stroke = std::max(1.5, h * 0.1), lift = on ? 0 : h * 0.14;
+        const double stroke = std::max(1.5, h * 0.1), lift = on ? 0 : h * 0.07;
         const double sw = w * 0.66, sx = x0 + (w - sw) / 2;
         QPainterPath shackle;
+        const double arcTop = h * 0.12 - lift, legY = arcTop + sw / 2; // all inside the widget
         shackle.moveTo(sx, body.top());
-        shackle.lineTo(sx, h * 0.3 - lift);
-        shackle.arcTo(QRectF(sx, h * 0.08 - lift, sw, sw), 180, -180);
-        shackle.lineTo(sx + sw, on ? body.top() : h * 0.3 - lift);
+        shackle.lineTo(sx, legY);
+        shackle.arcTo(QRectF(sx, arcTop, sw, sw), 180, -180);
+        shackle.lineTo(sx + sw, on ? body.top() : legY);
         p.setPen(QPen(colour, stroke, Qt::SolidLine, Qt::RoundCap));
         p.setBrush(Qt::NoBrush);
         p.drawPath(shackle);
@@ -676,14 +677,17 @@ void MenuButton::showPopup()
     }
     QAction *chosen = current ? menu.exec(mapToGlobal(QPoint(0, 0)), current)
                               : menu.exec(mapToGlobal(QPoint(0, height())));
-    if (closed)
-        closed();
+    // the choice first, then the end of the hover preview: a hovered item
+    // that is clicked goes straight from its preview to the edit, without
+    // showing the picture as it was in between
     if (chosen && chosen->data().isValid()) {
         const int i = chosen->data().toInt();
         if (i != currentIndex())
             setCurrentIndex(i);
         emit activated(i);
     }
+    if (closed)
+        closed();
     update();
 }
 

@@ -656,7 +656,12 @@ void Document::endStockPreview()
     m_hoverEdit = {};
     if (!m_hoverRecipe)
         return;
+    // a hovered item that was clicked is the edit now: the picture on
+    // screen already shows it
+    const bool same = *m_hoverRecipe == m_edits.recipe;
     m_hoverRecipe.reset();
+    if (same)
+        return;
     scheduleRender();
     requestLoupe();
 }
