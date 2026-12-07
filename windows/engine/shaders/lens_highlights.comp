@@ -40,7 +40,8 @@ float fallOff(vec2 pixel, float shape) {
 // The signed defocus from the depth map, as in lens_bokeh.comp.
 float depthDefocus(vec2 pixel) {
     vec2 uv = (pixel - u.frame.zw) / vec2(textureSize(depthMap, 0));
-    return clamp((textureLod(depthMap, uv, 0.0).r / u.depth.z - 1.0) * u.depth.y, -1.0, 1.0);
+    float s = clamp((textureLod(depthMap, uv, 0.0).r / u.depth.z - 1.0) * u.depth.y, -1.0, 1.0);
+    return u.depth.w > 0.0 ? s * smoothstep(u.depth.w, 2.0 * u.depth.w, abs(s)) : s;
 }
 // Same focus mask as lens_bokeh.comp; keep the two in step.
 float defocus(vec2 pixel, float fieldRadius) {

@@ -9,13 +9,13 @@
 #include "GpuError.h"
 #include "DebugLog.h"
 #include "DepthMap.h"
+#include "DepthSwitch.h"
 #include "Provenance.h"
 #include "AppleRendering.h"
 #include "version.h"
 
 #include <QElapsedTimer>
 #include <QDateTime>
-#include <QDir>
 #include <QFileInfo>
 #include <QImageReader>
 #include <rhi/qrhi.h>
@@ -514,19 +514,17 @@ BuiltSetup RenderEngine::setupFor(const Recipe &resolved, int width, int height,
     // full frame's scale, so it shows what the export will.
     built.setup.lens.shading.z = !finalQuality && m_fullLongEdge > 0
         ? float(std::max(1.0, m_fullLongEdge / double(std::max(width, height)))) : 1.0f;
-    // A depth map for this picture (FLX_DEPTH_DIR) sets each pixel's defocus in
+    // A depth map for this picture (DepthSwitch.h) sets each pixel's defocus in
     // place of the focus shape. The focus lies at the depth under the focus
-    // shape's centre.
+    // shape's centre. Depth range scales the defocus; Focus depth is how far
+    // from the focus, in defocus, nothing blurs (100 %: 0.5, from two thirds
+    // of the focus distance to twice it).
     if (resolved.lens.active()) {
         if (const auto depth = depthMapFor(fileName)) {
-            static const double range = [] {
-                bool ok = false;
-                const double v = qEnvironmentVariable("FLX_DEPTH_RANGE").toDouble(&ok);
-                return ok && v > 0 ? std::min(v, 8.0) : 1.0;
-            }();
             built.setup.depth = depth;
-            built.setup.lens.depth = {1, float(range),
-                                      depth->focus(resolved.lens.cx / 100, resolved.lens.cy / 100), 0};
+            built.setup.lens.depth = {1, float(resolved.lens.depthRange / 100),
+                                      depth->focus(resolved.lens.cx / 100, resolved.lens.cy / 100),
+                                      float(resolved.lens.depthField / 200)};
         }
     }
     // the effects' sizes follow the frame, so the preview blooms as the export does
@@ -563,35 +561,23 @@ BuiltSetup RenderEngine::setupFor(const Recipe &resolved, int width, int height,
     return built;
 }
 
-// A switch for judging depth maps in the app's own lens stage, before the app
-// makes them itself: FLX_DEPTH_DIR names a folder with a map per picture,
-// the picture's name with .png, .tif or .tiff in place of its suffix
-// (readDepthMap). A picture with a map there has its lens blur follow the
-// map; FLX_DEPTH_RANGE scales the defocus (1: as the scene's depths give it).
-// A map written again is read again.
+// The depth map the test switch holds for this picture (DepthSwitch.h), read
+// once and again when its file is written again.
 std::shared_ptr<const DepthMap> RenderEngine::depthMapFor(const std::string &fileName)
 {
-    static const QString directory = qEnvironmentVariable("FLX_DEPTH_DIR");
-    if (directory.isEmpty() || fileName.empty())
+    const QString path = depthMapFile(QString::fromStdString(fileName));
+    if (path.isEmpty())
         return nullptr;
-    const QString base = QFileInfo(QString::fromStdString(fileName)).completeBaseName();
-    for (const char *suffix : {".png", ".tif", ".tiff"}) {
-        const QFileInfo file(QDir(directory).filePath(base + QLatin1String(suffix)));
-        if (!file.isFile())
-            continue;
-        const QString path = file.absoluteFilePath();
-        const qint64 written = file.lastModified().toMSecsSinceEpoch();
-        for (const LoadedDepthMap &m : m_depthMaps)
-            if (m.path == path && m.written == written)
-                return m.map;
-        std::erase_if(m_depthMaps, [&](const LoadedDepthMap &m) { return m.path == path; });
-        // the preview's picture and the loupe's or the export's
-        if (m_depthMaps.size() >= 2)
-            m_depthMaps.erase(m_depthMaps.begin());
-        m_depthMaps.push_back({path, written, readDepthMap(path)});
-        return m_depthMaps.back().map;
-    }
-    return nullptr;
+    const qint64 written = QFileInfo(path).lastModified().toMSecsSinceEpoch();
+    for (const LoadedDepthMap &m : m_depthMaps)
+        if (m.path == path && m.written == written)
+            return m.map;
+    std::erase_if(m_depthMaps, [&](const LoadedDepthMap &m) { return m.path == path; });
+    // the preview's picture and the loupe's or the export's
+    if (m_depthMaps.size() >= 2)
+        m_depthMaps.erase(m_depthMaps.begin());
+    m_depthMaps.push_back({path, written, readDepthMap(path)});
+    return m_depthMaps.back().map;
 }
 
 void RenderEngine::updateMasks(const std::vector<LocalMask> &masks)

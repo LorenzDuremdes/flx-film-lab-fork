@@ -1,4 +1,5 @@
 #include "Inspector.h"
+#include "DepthSwitch.h"
 #include "PsfAtlas.h"
 #include <QApplication>
 #include <QFileDialog>
@@ -767,6 +768,9 @@ void Inspector::buildLens()
         // Focus fall-off and Background / foreground shape the blur around
         // Focus radius, so they sit under it.
         if (p.member == &LensSimulation::falloff || p.member == &LensSimulation::signedDefocus) row->setSubItem(true);
+        // the depth map's own sliders sit there too, while a map sets the blur
+        if (p.member == &LensSimulation::depthField || p.member == &LensSimulation::depthRange) row->setSubItem(true);
+        if (p.member == &LensSimulation::depthRange) row->setLogarithmic(true);
         // every stop as wide as the next
         if (p.member == &LensSimulation::apertureF) row->setLogarithmic(true);
         // Large radii reach past the corners; the track keeps small ones precise.
@@ -829,11 +833,14 @@ void Inspector::buildLens()
                                      member == &LensSimulation::highlightThreshold;
             const bool starControl = member == &LensSimulation::starGain || member == &LensSimulation::starThreshold;
             const bool blurControl = member == &LensSimulation::amount || member == &LensSimulation::radius;
+            // only with a depth map for this picture (DepthSwitch.h), and a focus point to read it at
+            const bool depthControl = member == &LensSimulation::depthField || member == &LensSimulation::depthRange;
             row->setVisible((!ringControl || (profile && profile->softFocusRing)) && (!profileControl || profile) && (!customControl || !profile) &&
                             (!maskControl || l.usesFocusMask()) &&
                             (!outerControl || (l.usesFocusMask() && !l.falloffLocked)) && (!advancedLight || l.advancedHighlights) &&
                             (!simpleLight || !l.advancedHighlights) && (!blurControl || !profile || l.advancedBlur) &&
-                            (!starControl || l.stars));
+                            (!starControl || l.stars) &&
+                            (!depthControl || (l.usesFocusMask() && !depthMapFile(m_doc.filePath()).isEmpty())));
             if (profile && (member == &LensSimulation::apertureF || member == &LensSimulation::focusMetres)) {
                 const bool f = member == &LensSimulation::apertureF;
                 const double lo = f ? profile->apertureMin : profile->focusMin;

@@ -1076,6 +1076,10 @@ static void lensGuideChecks()
         check(std::abs(depth.focus(0.2, 0.5) - 60000 / 65535.0f) < 1e-6f &&
                   std::abs(depth.focus(0.9, 0.5) - 6000 / 65535.0f) < 1e-6f,
               "the depth in focus is the median around the focus point");
+        check(LensSimulation{}.depthField == 0 && LensSimulation{}.depthRange == 100 &&
+                  recipeFromJson({{"lensSimulation", QJsonObject{{"depthField", 40}, {"depthRange", 900}}}}).lens.depthField == 40 &&
+                  recipeFromJson({{"lensSimulation", QJsonObject{{"depthRange", 900}}}}).lens.depthRange == 400,
+              "Focus depth and Depth range start where the depth alone sets the blur, and are saved with the edit");
         check(DepthMap(1, 1, {0}).focus(0.5, 0.5) > 0 && DepthMap(1, 1, {0}).id != depth.id,
               "a focus at infinity keeps a depth to divide by, and every depth map has its own id");
     }

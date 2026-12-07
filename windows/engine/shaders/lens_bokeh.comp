@@ -56,10 +56,13 @@ float fallOff(vec2 pixel, float shape) {
 // over the one in focus (depth.z) less 1: 0 in focus, -1 at infinity behind
 // it, +1 at half the focus distance in front, which is the profile atlas's
 // own defocus axis. Depth range (depth.y) scales it. The blur grows with
-// its size; its sign picks the PSF behind or in front of the focus.
+// its size; its sign picks the PSF behind or in front of the focus. Focus
+// depth (depth.w) keeps what lies within that defocus of the focus sharp;
+// the blur is back at what the depth gives at twice it.
 float depthDefocus(vec2 pixel) {
     vec2 uv = (pixel - u.frame.zw) / vec2(textureSize(depthMap, 0));
-    return clamp((textureLod(depthMap, uv, 0.0).r / u.depth.z - 1.0) * u.depth.y, -1.0, 1.0);
+    float s = clamp((textureLod(depthMap, uv, 0.0).r / u.depth.z - 1.0) * u.depth.y, -1.0, 1.0);
+    return u.depth.w > 0.0 ? s * smoothstep(u.depth.w, 2.0 * u.depth.w, abs(s)) : s;
 }
 
 // mask.z: 0 elliptical, 1 linear, 2 global, 3 or 4 an elliptical or linear
