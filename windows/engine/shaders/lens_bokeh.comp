@@ -137,6 +137,9 @@ vec4 mixRays(ivec4 k,vec4 weights) {
 float cellSupport(ivec4 k,vec4 weights) {
     return dot(weights,vec4(atlas.node[k.x].x,atlas.node[k.y].x,atlas.node[k.z].x,atlas.node[k.w].x));
 }
+float cellTransmission(ivec4 k,vec4 weights) {
+    return dot(weights,vec4(atlas.node[k.x].w,atlas.node[k.y].w,atlas.node[k.z].w,atlas.node[k.w].w));
+}
 vec3 profileRadiance(vec2 pixel,vec2 radial,float fieldRadius,float focusWeight,vec3 sharp) {
     ivec4 header=ivec4(atlas.node[0]);
     // Off-axis aberrations scales where in the field the PSF is read.
@@ -240,18 +243,32 @@ vec3 profileRadiance(vec2 pixel,vec2 radial,float fieldRadius,float focusWeight,
             mass[channel]+=float(stride)*ray.z;
         }
     }
-    // Vignetting already dims the frame by the in-focus pupil clipping, so
-    // Pupil shading only adds the transmission loss beyond it.
-    float clipped=1.0;
-    if (u.shading.x>0.0) {
-        float a=mix(atlas.node[bounds+firstCells.x].z,atlas.node[bounds+firstCells.z].z,f.z);
-        if (angles>1) a=mix(a,mix(atlas.node[bounds+nextCells.x].z,atlas.node[bounds+nextCells.z].z,f.z),az.z);
-        clipped=exp2(min(u.shading.x,1.0)*log2(max(a,0.0001)));
-    }
     // Fall back to the sharp pixel where nothing out of focus is in reach.
     vec3 floorWeight=0.0001*mass;
     vec3 optical=(sum+floorWeight*sharp)/max(seen+floorWeight,vec3(0.000001));
-    return optical*mix(vec3(1),clamp(mass/clipped,0.0,1.0),u.effects.w);
+    if (u.effects.w<=0.0) return optical;
+    // Pupil shading: the light the lens passes at this field position and
+    // defocus, from the whole cell (PsfAtlas stores each cell's
+    // transmission in .w). Summing only the rays the preview reads made it
+    // jump where the preview changed how many rays it reads, which drew a
+    // ring around the focus area at high Pupil shading.
+    float passed=cellTransmission(bounds+firstCells,weights);
+    if (angles>1) passed=mix(passed,cellTransmission(bounds+nextCells,weights),az.z);
+    float reference=1.0;
+    if (u.mask.z<1.5) {
+        // Bokeh only keeps the sharp area as photographed, so the blur is
+        // shaded relative to the lens in focus here: no step at the edge of
+        // the focus area.
+        reference=cellTransmission(bounds+cells0+int(az.x)*header.x*header.y,weights0);
+        if (angles>1) reference=mix(reference,cellTransmission(bounds+cells0+int(az.y)*header.x*header.y,weights0),az.z);
+    } else if (u.shading.x>0.0) {
+        // Vignetting already dims the frame by the in-focus pupil clipping,
+        // so Pupil shading only adds the transmission loss beyond it.
+        float a=mix(atlas.node[bounds+firstCells.x].z,atlas.node[bounds+firstCells.z].z,f.z);
+        if (angles>1) a=mix(a,mix(atlas.node[bounds+nextCells.x].z,atlas.node[bounds+nextCells.z].z,f.z),az.z);
+        reference=exp2(min(u.shading.x,1.0)*log2(max(a,0.0001)));
+    }
+    return optical*mix(1.0,clamp(passed/max(reference,0.0001),0.0,1.0),u.effects.w);
 }
 
 // Relative illumination at the focus plane for this field position, raised to
@@ -289,15 +306,21 @@ void main() {
     // area is drawn too when Entire image asks for the lens's character.
     bool character = inFocusCharacter() && u.effects.y > 0;
     vec2 radial = fieldRadius > 0.00001 ? normalize(offAxis) : vec2(1,0);
-    // Vignetting dims the image plane, sharp and blurred light alike.
+    // Vignetting dims the image plane, sharp and blurred light alike. Bokeh
+    // only leaves the sharp area as photographed, so there it dims only what
+    // lies outside the focus area, fading in with the blur.
     float light = vignette(radial, fieldRadius);
+    if (u.mask.z < 1.5) light = mix(1.0, light, smoothstep(0.0, 0.12, f));
     if (radius < 0.001 && !character) { imageStore(dst, id, vec4(sharp.rgb*light, sharp.a)); return; }
 
     if (u.effects.y > 0) {
         // The signed defocus follows the mask: zero, the in-focus PSF, in
         // the sharp area and the chosen defocus beyond its fall-off.
         vec3 result=profileRadiance(pixel,radial,fieldRadius,f,sharp.rgb);
-        float blend=(character ? 1.0 : smoothstep(0.0,0.12,f))*smoothstep(0.0,0.75,u.aperture.x);
+        // The in-focus PSF does not depend on the Bokeh, which aperture.x
+        // carries: near 0 % Bokeh it faded the sharp area back to the
+        // original, and the lens's in-focus rendering with it.
+        float blend=character ? 1.0 : smoothstep(0.0,0.12,f)*smoothstep(0.0,0.75,u.aperture.x);
         imageStore(dst,id,vec4(mix(sharp.rgb,result,blend)*light,sharp.a));
         return;
     }

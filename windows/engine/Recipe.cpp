@@ -267,7 +267,11 @@ Recipe recipeFromJson(const QJsonObject &o)
         r.lens.advancedHighlights = true;
     read(lens, "advancedHighlights", r.lens.advancedHighlights);
     read(lens, "highlightFollowsPrint", r.lens.highlightFollowsPrint);
-    read(lens, "physicalStars", r.lens.physicalStars);
+    // Edits from before the Diffraction stars switch drew stars wherever
+    // their slider was above 0; they keep them.
+    if (!lens.isEmpty() && !lens.contains("stars"))
+        r.lens.stars = r.lens.starGain > 0;
+    read(lens, "stars", r.lens.stars);
     read(lens, "addBlur", r.lens.addBlur);
     read(lens, "falloffLocked", r.lens.falloffLocked);
     r.lens.falloffMode = std::clamp(lens.value("falloffShape").toInt(), 0, 1);
@@ -461,7 +465,7 @@ QJsonObject recipeToJson(const Recipe &r)
                          {"inverted", r.lens.inverted}, {"guides", r.lens.guides}, {"preset", r.lens.preset},
                          {"advancedHighlights", r.lens.advancedHighlights},
                          {"highlightFollowsPrint", r.lens.highlightFollowsPrint},
-                         {"physicalStars", r.lens.physicalStars},
+                         {"stars", r.lens.stars},
                          {"addBlur", r.lens.addBlur},
                          {"falloffLocked", r.lens.falloffLocked},
                          {"falloffShape", r.lens.falloffMode},

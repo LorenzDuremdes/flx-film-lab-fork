@@ -254,8 +254,8 @@ void instantChecks(PackLibrary &packs)
     }
     {
         // Diffraction stars follow the picture: at 100% a lamp's spikes are
-        // lifted far beyond the physical iris, from the highlights only; with
-        // Physical diffraction stars 100% is the iris itself.
+        // lifted far beyond the physical iris, from the highlights only. They
+        // are off until switched on.
         Recipe night = r;
         night.lens.enabled = true;
         night.lens.wholeImage = true; // stars come with Entire image
@@ -263,18 +263,27 @@ void instantChecks(PackLibrary &packs)
         night.lens.apertureF = 11;
         night.lens.focusMetres = 2;
         night.lens.scene = LensSceneLight{0, -6, {0.02, 0.02, 0.02}};
+        const BuiltSetup off = builder.build(night, 0, 3000, 2400);
+        night.lens.stars = true;
         const BuiltSetup adaptive = builder.build(night, 0, 3000, 2400);
-        night.lens.physicalStars = true;
-        const BuiltSetup physical = builder.build(night, 0, 3000, 2400);
-        night.lens.physicalStars = false;
         night.lens.starGain = 200;
         const BuiltSetup longer = builder.build(night, 0, 3000, 2400);
-        const auto &a = adaptive.setup.lensDiffraction, &p = physical.setup.lensDiffraction;
-        check(adaptive.setup.lensDiffractionActive && a.counts.y > 0 && a.spikes[0].w > 100 && p.spikes[0].w == 0 &&
-                  a.star.x == 1 && p.star.x == 0 &&
-                  a.spikes[0].y == p.spikes[0].y && longer.setup.lensDiffraction.spikes[0].w > a.spikes[0].w * 2,
-              "adaptive diffraction stars add highlight light beyond the physical iris: x" +
+        night.lens.starGain = 100;
+        const auto &a = adaptive.setup.lensDiffraction, &o = off.setup.lensDiffraction;
+        check(!LensSimulation{}.stars && o.counts.y == 0 && o.star.x == 0 &&
+                  adaptive.setup.lensDiffractionActive && a.counts.y > 0 && a.spikes[0].w > 100 &&
+                  a.star.x == 1 && longer.setup.lensDiffraction.spikes[0].w > a.spikes[0].w * 2,
+              "diffraction stars are off until switched on, then add highlight light beyond the physical iris: x" +
                   std::to_string(a.spikes[0].w + 1));
+        {
+            // Edits saved before the switch keep the stars their slider drew.
+            QJsonObject old = recipeToJson(night);
+            QJsonObject lens = old.value("lensSimulation").toObject();
+            lens.remove("stars");
+            old.insert("lensSimulation", lens);
+            check(recipeFromJson(old).lens.stars && !recipeFromJson(recipeToJson(Recipe{})).lens.stars,
+                  "older edits keep their diffraction stars; new ones start without");
+        }
         {
             // With the exposure in the metadata, 100% carries a typical
             // lamp's real light: f/2.8, 1/80 s, ISO 800 clips at about 94
@@ -295,9 +304,11 @@ void instantChecks(PackLibrary &packs)
         }
         night.lens.wholeImage = false;
         const BuiltSetup bokehOnly = builder.build(night, 0, 3000, 2400);
-        check(!bokehOnly.setup.lensDiffractionActive && !bokehOnly.setup.lensCharacterActive &&
-                  bokehOnly.setup.lens.shading.x == 0 && bokehOnly.setup.lens.aperture.x > 0,
-              "Bokeh only applies the blur alone and leaves the sharp area as it was");
+        check(bokehOnly.setup.lensDiffractionActive && bokehOnly.setup.lensDiffraction.star.x == 0 &&
+                  bokehOnly.setup.lensCharacter.gains.x == 0 && bokehOnly.setup.lens.shading.x > 0 &&
+                  bokehOnly.setup.lens.mask.z < 1.5 && bokehOnly.setup.lens.aperture.x > 0,
+              "Bokeh only keeps the lens's characteristics outside the sharp area, without distortion or the "
+              "stars' extra light");
     }
     {
         // The print contrast a Highlight boost that follows the print reads.
@@ -1013,17 +1024,20 @@ static void lensGuideChecks()
     canvas.rotate(27);
     canvas.scale(44, 91);
     auto hit = [&](double x, double y) {
-        return lensguides::hit(canvas.map(QPointF(x, y)), canvas, lens);
+        QTransform outer = canvas; // locked: the focus shape grown by the fall-off
+        outer.scale(1 + lens.falloff / 100, 1 + lens.falloff / 100);
+        return lensguides::hit(canvas.map(QPointF(x, y)), canvas, outer, lens);
     };
-    check(hit(1, 0) == Part::Falloff && hit(0, -1) == Part::Falloff,
+    check(lensguides::isFalloff(hit(1, 0)) && lensguides::isFalloff(hit(0, -1)),
           "overlapping dots grab fall-off at its minimum");
     check(hit(0, 0) == Part::Center && hit(0.35, 0.2) == Part::None,
           "focus centre is draggable and the intervening picture is free");
     const QPointF diagonal(0.6, 0.8);
     check(hit(0.6, 0.8) == Part::FocusOutline, "inner contour remains available between overlapping dots");
     LensSimulation changed = lens;
-    lensguides::resize(changed, lens, Part::Falloff, QPointF(1, 0), QPointF(1.4, 0));
-    check(std::abs(changed.falloff - 41) < 1e-8 && changed.size == lens.size && changed.aspect == lens.aspect,
+    // grab and pointer in the outer boundary's own units: 1.01 x 1.4 = 1.414
+    lensguides::resize(changed, lens, Part::FalloffHorizontal, QPointF(1, 0), QPointF(1.4, 0));
+    check(std::abs(changed.falloff - 41.4) < 1e-8 && changed.size == lens.size && changed.aspect == lens.aspect,
           "dragging a shared dot opens fall-off without moving the sharp boundary");
     lens.falloff = 65;
     check(hit(-1, 0) == Part::Horizontal && hit(0, -1) == Part::Vertical &&
@@ -1379,6 +1393,9 @@ int main(int argc, char **argv)
                       "100 % lifts the highlights to three stops above the median");
                 adaptive.scene = LensSceneLight{3, -3}; // lamps far above the median
                 check(adaptive.thresholdEV() == 2, "bright lamps set the threshold one stop below themselves");
+                adaptive.highlightThreshold = 25;
+                check(adaptive.thresholdEV() == 1, "Threshold 25% starts the boost two stops below the lamps");
+                adaptive.highlightThreshold = 50;
                 adaptive.scene = LensSceneLight{-2.5, -3}; // flat frame: nothing stands out
                 check(adaptive.thresholdEV() - adaptive.kneeEV() / 2 >= -3 + 2 &&
                       adaptive.thresholdEV() - adaptive.kneeEV() / 2 > -2.5,

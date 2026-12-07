@@ -15,6 +15,44 @@ layout(std140, binding=2) uniform Character {
     vec4 nodes[16]; // field, distortion, lateral red, lateral blue
 } u;
 layout(binding=3) uniform sampler2D glareLevel;
+// The lens stage's own block (lens_bokeh.comp), for the focus mask.
+layout(std140, binding=4) uniform Optics {
+    vec4 frame, focus, mask, aperture, profile, field, light, effects, shading, character, outer;
+} o;
+
+vec2 turn(vec2 p, float angle) {
+    float c = cos(angle), s = sin(angle);
+    return vec2(c*p.x-s*p.y, s*p.x+c*p.y);
+}
+float shapeDistance(vec2 rel, float angle, float aspect, float linear) {
+    vec2 d = turn(rel, -angle);
+    float axis = min(o.frame.x,o.frame.y) * o.focus.z;
+    vec2 axes = axis * vec2(sqrt(aspect), inversesqrt(aspect));
+    return linear > 0.5 ? abs(d.y / axes.y) : length(d / axes);
+}
+// Same fall-off as lens_highlights.comp: locked (outer.w 0) the focus shape
+// grown by the fall-off, else interpolated between the focus shape and the
+// outer shape along the ray from the centre.
+float fallOff(vec2 pixel, float shape) {
+    vec2 rel = pixel - o.frame.xy * o.focus.xy;
+    float inner = shapeDistance(rel, o.mask.x, o.focus.w, shape);
+    if (o.outer.w < 0.5) return smoothstep(1.0, 1.0 + o.mask.y, inner);
+    if (inner <= 1.0) return 0.0;
+    float outer = shapeDistance(rel, o.outer.x, o.outer.y, o.outer.z) / (1.0 + o.mask.y);
+    float span = 1.0 / max(outer, 0.000001) - 1.0 / inner;
+    if (span <= 0.000001) return 1.0;
+    return smoothstep(0.0, 1.0, (1.0 - 1.0 / inner) / span);
+}
+// Same focus mask as lens_bokeh.comp; keep the two in step.
+float defocus(vec2 pixel) {
+    if (o.mask.z > 1.5 && o.mask.z < 2.5) return 1.0; // global
+    if (o.mask.z > 4.5) return 0.0;                   // in focus everywhere
+    float shape = o.mask.z > 2.5 ? o.mask.z - 3.0 : o.mask.z;
+    float f = fallOff(pixel, shape);
+    if (o.mask.w > 0.5) f = 1.0 - f;
+    vec2 offAxis = (pixel - 0.5 * o.frame.xy) / (0.5 * length(o.frame.xy));
+    return clamp(f + o.field.z * min(length(offAxis), 1.0) * f * (1.0-f), 0.0, 1.0);
+}
 
 // Distortion, lateral red and lateral blue at field radius r (fractions of
 // the half diagonal), linear between the traced nodes.
@@ -91,5 +129,9 @@ void main() {
         vec3 veil = mix(even, spread, u.gains.w);
         colour = (1.0 - u.gains.z) * colour + u.gains.z * veil;
     }
-    imageStore(dst, id, vec4(max(colour, vec3(0)) * u.tint.rgb, alpha));
+    colour = max(colour, vec3(0)) * u.tint.rgb;
+    // Bokeh only leaves the sharp area as photographed: the lens's character
+    // fades in with the blur outside it (distortion is off there).
+    if (o.mask.z < 1.5) colour = mix(texelFetch(src, id, 0).rgb, colour, smoothstep(0.0, 0.12, defocus(pixel)));
+    imageStore(dst, id, vec4(colour, alpha));
 }

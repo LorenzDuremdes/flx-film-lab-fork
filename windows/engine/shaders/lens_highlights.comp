@@ -36,8 +36,10 @@ float fallOff(vec2 pixel, float shape) {
 }
 // Same focus mask as lens_bokeh.comp; keep the two in step.
 float defocus(vec2 pixel, float fieldRadius) {
-    if (u.mask.z > 1.5) return 1.0; // global
-    float f = fallOff(pixel, u.mask.z);
+    if (u.mask.z > 1.5 && u.mask.z < 2.5) return 1.0; // global
+    if (u.mask.z > 4.5) return 0.0;                   // in focus everywhere
+    float shape = u.mask.z > 2.5 ? u.mask.z - 3.0 : u.mask.z;
+    float f = fallOff(pixel, shape);
     if (u.mask.w > 0.5) f = 1.0 - f;
     return clamp(f + u.field.z * fieldRadius * f * (1.0-f), 0.0, 1.0);
 }
@@ -46,18 +48,28 @@ float defocus(vec2 pixel, float fieldRadius) {
 // for a focus mask, premultiplied by how far each pixel is out of focus. The
 // sharp region then carries no weight in the pyramid, so its light cannot be
 // gathered into the blurred surroundings as a halo.
+// The boost stands for light the sensor clipped, which shows where the lens
+// spreads it: in the blur. The focus area keeps its highlights as recorded,
+// and the boost grows with the blur, from none at the edge of the focus area
+// to all of it where the blur is full; with an optical profile also with
+// the Bokeh, up to 100 %. In focus, a lens that spreads light in a glow of
+// its own (a soft-focus lens) spread the boosted light there too, and made
+// lights in the sharp area far brighter than in the photograph.
 void main() {
     ivec2 p = ivec2(gl_GlobalInvocationID.xy);
     if (any(greaterThanEqual(p, imageSize(dst)))) return;
     vec4 colour = texelFetch(src, p, 0);
+    vec2 pixel = vec2(p) + 0.5 + u.frame.zw;
+    vec2 offAxis = (pixel - 0.5 * u.frame.xy) / (0.5 * length(u.frame.xy));
+    float f = defocus(pixel, min(length(offAxis), 1.0));
+    float blurred = u.effects.y > 0.0 ? f * clamp(u.character.y, 0.0, 1.0) : f;
     float y = dot(colour.rgb, vec3(0.2627, 0.6780, 0.0593)); // working Rec.2020
     float selection = smoothstep(u.light.y, u.light.z, y);
-    vec3 highlight = mix(vec3(y), colour.rgb, u.light.w) * exp2(u.light.x);
+    // the boost's EV and its saturation, both faded by the blur
+    vec3 highlight = mix(vec3(y), colour.rgb, mix(1.0, u.light.w, blurred)) * exp2(u.light.x * blurred);
     vec3 rgb = mix(colour.rgb, highlight, selection);
     // Only a plain focus mask (mode 0 or 1) premultiplies; see lens_bokeh.comp.
     if (u.mask.z > 1.5) { imageStore(dst, p, vec4(rgb, 1.0)); return; }
-    vec2 pixel = vec2(p) + 0.5 + u.frame.zw;
-    vec2 offAxis = (pixel - 0.5 * u.frame.xy) / (0.5 * length(u.frame.xy));
-    float alpha = smoothstep(0.0, 0.12, defocus(pixel, min(length(offAxis), 1.0)));
+    float alpha = smoothstep(0.0, 0.12, f);
     imageStore(dst, p, vec4(rgb * alpha, alpha));
 }

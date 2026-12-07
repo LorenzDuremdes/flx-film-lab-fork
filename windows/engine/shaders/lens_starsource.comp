@@ -17,25 +17,42 @@ layout(std140, binding=2) uniform Diffraction {
     vec4 rings[12];
     vec4 spikes[34];
     vec4 star; // x: 0 none, 1 uniform extra, 2 per lamp (lens_starscale.comp); y: peak luminance; w: Star threshold
-    vec4 halo; // the camera lens's halo: x: aberration + glare constant, y: diffraction coefficient in px
+    vec4 halo; // the camera lens's halo: x: aberration + glare constant, y: diffraction coefficient in px;
+               // z: the share of the lens's in-focus spot within the core (fillLensDiffraction)
 } u;
 layout(std140, binding=3) uniform Optics {
-    vec4 frame, focus, mask, aperture, profile, field, light, effects, shading, character;
+    vec4 frame, focus, mask, aperture, profile, field, light, effects, shading, character, outer;
 } o;
 
 vec2 turn(vec2 p, float angle) {
     float c = cos(angle), s = sin(angle);
     return vec2(c*p.x-s*p.y, s*p.x+c*p.y);
 }
+float shapeDistance(vec2 rel, float angle, float aspect, float linear) {
+    vec2 d = turn(rel, -angle);
+    float axis = min(o.frame.x,o.frame.y) * o.focus.z;
+    vec2 axes = axis * vec2(sqrt(aspect), inversesqrt(aspect));
+    return linear > 0.5 ? abs(d.y / axes.y) : length(d / axes);
+}
+// Same fall-off as lens_highlights.comp: locked (outer.w 0) the focus shape
+// grown by the fall-off, else interpolated between the focus shape and the
+// outer shape along the ray from the centre.
+float fallOff(vec2 pixel, float shape) {
+    vec2 rel = pixel - o.frame.xy * o.focus.xy;
+    float inner = shapeDistance(rel, o.mask.x, o.focus.w, shape);
+    if (o.outer.w < 0.5) return smoothstep(1.0, 1.0 + o.mask.y, inner);
+    if (inner <= 1.0) return 0.0;
+    float outer = shapeDistance(rel, o.outer.x, o.outer.y, o.outer.z) / (1.0 + o.mask.y);
+    float span = 1.0 / max(outer, 0.000001) - 1.0 / inner;
+    if (span <= 0.000001) return 1.0;
+    return smoothstep(0.0, 1.0, (1.0 - 1.0 / inner) / span);
+}
 // Same focus mask as lens_bokeh.comp; keep the two in step.
 float defocus(vec2 pixel) {
     if (o.mask.z > 1.5 && o.mask.z < 2.5) return 1.0; // global
+    if (o.mask.z > 4.5) return 0.0;                   // in focus everywhere
     float shape = o.mask.z > 2.5 ? o.mask.z - 3.0 : o.mask.z;
-    vec2 d = turn(pixel - o.frame.xy * o.focus.xy, -o.mask.x);
-    float axis = min(o.frame.x,o.frame.y) * o.focus.z;
-    vec2 axes = axis * vec2(sqrt(o.focus.w), inversesqrt(o.focus.w));
-    float distanceToCentre = shape > 0.5 ? abs(d.y / axes.y) : length(d / axes);
-    float f = smoothstep(1.0, 1.0 + o.mask.y, distanceToCentre);
+    float f = fallOff(pixel, shape);
     if (o.mask.w > 0.5) f = 1.0 - f;
     vec2 offAxis = (pixel - 0.5 * o.frame.xy) / (0.5 * length(o.frame.xy));
     return clamp(f + o.field.z * min(length(offAxis), 1.0) * f * (1.0-f), 0.0, 1.0);
@@ -56,5 +73,11 @@ void main() {
     // Per lamp, lens_starscale.comp sets the extra from the core's size; it
     // reads the core's coverage in alpha.
     float extra = u.star.x > 1.5 ? 1.0 : u.spikes[0].w;
+    // A lens that spreads light in focus (a soft-focus lens, an aberrated
+    // design wide open) spreads a lamp's light too, and its stars with it.
+    // The extra light is drawn sharp, so only the share of the in-focus spot
+    // that stays in the core carries it; the rest would have glowed. Without
+    // this a soft Varisoft drew bright sharp star roots on a dimmed glow.
+    extra *= u.halo.z;
     imageStore(dst, p, vec4(max(highlight * (core * extra), vec3(0)), core));
 }

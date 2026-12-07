@@ -26,7 +26,7 @@ layout(binding=7) uniform sampler2D level5;
 // The lens stage's own block (lens_bokeh.comp): the focus mask, the blur
 // radius and the highlight boost.
 layout(std140, binding=8) uniform Optics {
-    vec4 frame, focus, mask, aperture, profile, field, light, effects, shading, character;
+    vec4 frame, focus, mask, aperture, profile, field, light, effects, shading, character, outer;
 } o;
 // The extra light of the clipped lamp cores in focus (lens_starsource.comp)
 // and its pyramid.
@@ -44,15 +44,31 @@ vec2 turn(vec2 p, float angle) {
     float c = cos(angle), s = sin(angle);
     return vec2(c*p.x-s*p.y, s*p.x+c*p.y);
 }
+float shapeDistance(vec2 rel, float angle, float aspect, float linear) {
+    vec2 d = turn(rel, -angle);
+    float axis = min(o.frame.x,o.frame.y) * o.focus.z;
+    vec2 axes = axis * vec2(sqrt(aspect), inversesqrt(aspect));
+    return linear > 0.5 ? abs(d.y / axes.y) : length(d / axes);
+}
+// Same fall-off as lens_highlights.comp: locked (outer.w 0) the focus shape
+// grown by the fall-off, else interpolated between the focus shape and the
+// outer shape along the ray from the centre.
+float fallOff(vec2 pixel, float shape) {
+    vec2 rel = pixel - o.frame.xy * o.focus.xy;
+    float inner = shapeDistance(rel, o.mask.x, o.focus.w, shape);
+    if (o.outer.w < 0.5) return smoothstep(1.0, 1.0 + o.mask.y, inner);
+    if (inner <= 1.0) return 0.0;
+    float outer = shapeDistance(rel, o.outer.x, o.outer.y, o.outer.z) / (1.0 + o.mask.y);
+    float span = 1.0 / max(outer, 0.000001) - 1.0 / inner;
+    if (span <= 0.000001) return 1.0;
+    return smoothstep(0.0, 1.0, (1.0 - 1.0 / inner) / span);
+}
 // Same focus mask as lens_bokeh.comp; keep the two in step.
 float defocus(vec2 pixel) {
     if (o.mask.z > 1.5 && o.mask.z < 2.5) return 1.0; // global
+    if (o.mask.z > 4.5) return 0.0;                   // in focus everywhere
     float shape = o.mask.z > 2.5 ? o.mask.z - 3.0 : o.mask.z;
-    vec2 d = turn(pixel - o.frame.xy * o.focus.xy, -o.mask.x);
-    float axis = min(o.frame.x,o.frame.y) * o.focus.z;
-    vec2 axes = axis * vec2(sqrt(o.focus.w), inversesqrt(o.focus.w));
-    float distanceToCentre = shape > 0.5 ? abs(d.y / axes.y) : length(d / axes);
-    float f = smoothstep(1.0, 1.0 + o.mask.y, distanceToCentre);
+    float f = fallOff(pixel, shape);
     if (o.mask.w > 0.5) f = 1.0 - f;
     vec2 offAxis = (pixel - 0.5 * o.frame.xy) / (0.5 * length(o.frame.xy));
     return clamp(f + o.field.z * min(length(offAxis), 1.0) * f * (1.0-f), 0.0, 1.0);
@@ -170,5 +186,9 @@ void main() {
             }
         }
     }
-    imageStore(dst, id, vec4(max(sum, vec3(0)), here.a));
+    vec3 result = max(sum, vec3(0));
+    // Bokeh only leaves the sharp area as photographed: diffraction fades in
+    // with the blur outside it.
+    if (o.mask.z < 1.5) result = mix(here.rgb, result, smoothstep(0.0, 0.12, defocus(pixel)));
+    imageStore(dst, id, vec4(result, here.a));
 }

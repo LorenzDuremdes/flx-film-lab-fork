@@ -337,11 +337,13 @@ void Inspector::buildLens()
     scope->addItem(QStringLiteral("Entire image"), true);
     scope->addItem(QStringLiteral("Bokeh only"), false);
     scope->setHelp(QStringLiteral(
-        "Entire image keeps the focus mask for where the blur goes, and also gives the sharp area the lens's "
-        "in-focus rendering (its sharpness or softness, from the traced point spread) and applies the lens's "
-        "other characteristics to the whole frame: diffraction and its stars, distortion, lateral colour, lens "
-        "bloom, colour cast and vignetting. Bokeh only blurs what lies outside the focus mask and leaves the "
-        "sharp area exactly as it was: only Bokeh and Off-axis aberrations apply."));
+        "Bokeh only blurs what lies outside the focus mask and leaves the sharp area exactly as it was. With an "
+        "optical profile the lens's other characteristics (diffraction and its stars, lateral colour, lens bloom, "
+        "colour cast and vignetting) apply outside the sharp area too, fading in with the blur; distortion, which "
+        "moves the whole picture, needs Entire image. Entire image keeps the focus mask for where the "
+        "blur goes, and also gives the sharp area the lens's in-focus rendering (its sharpness or softness, from "
+        "the traced point spread) and applies the lens's characteristics to the whole frame. The Custom Lens has "
+        "no in-focus rendering and blurs outside the focus mask either way."));
     body->addWidget(scope);
     connect(scope, &Choice::chosen, this, [this](const QVariant &value) {
         edit([&](Recipe &r) { r.lens.wholeImage = value.toBool(); });
@@ -673,22 +675,22 @@ void Inspector::buildLens()
             body->addWidget(heading);
             m_refreshers.push_back([selected, heading] { heading->setVisible(selected() != nullptr); });
         }
-        if (p.member == &LensSimulation::distortionGain) {
-            // right under Diffraction stars
-            auto *physicalStars = new ToggleRow(QStringLiteral("Physical diffraction stars"));
-            physicalStars->setHelp(QStringLiteral(
-                "Off, Diffraction stars at 100% carry the light a typical lamp really had, estimated from the "
-                "photograph's exposure. On, 100% is the strength of this lens's iris for the clipped raw values, "
-                "which usually leaves the stars faint."));
-            body->addWidget(physicalStars);
-            connect(physicalStars, &ToggleRow::toggled, this, [this](bool on) {
-                edit([&](Recipe &r) { r.lens.physicalStars = on; });
+        if (p.member == &LensSimulation::starGain) {
+            // Stars are off until turned on here; their Strength and
+            // Threshold show below while they are on.
+            auto *stars = new ToggleRow(QStringLiteral("Diffraction stars"));
+            stars->setHelp(QStringLiteral(
+                "Draw the spikes the iris blades diffract around bright lamps, with the light the raw file clipped. "
+                "Off by default: they add light around every lamp in focus, which a soft lens or a strong Highlight "
+                "boost can make too bright. Turn on to set their Strength and Threshold."));
+            body->addWidget(stars);
+            connect(stars, &ToggleRow::toggled, this, [this](bool on) {
+                edit([&](Recipe &r) { r.lens.stars = on; r.lens.preset = 8; });
             });
-            m_refreshers.push_back([this, physicalStars, selected] {
+            m_refreshers.push_back([this, stars, selected] {
                 const auto *profile = selected();
-                physicalStars->setVisible(profile && profile->character.hasPupil && profile->character.blades >= 3);
-                physicalStars->setChecked(m_doc.recipe().lens.physicalStars);
-                physicalStars->setEnabled(m_doc.recipe().lens.wholeImage);
+                stars->setVisible(profile && profile->character.hasPupil && profile->character.blades >= 3);
+                stars->setChecked(m_doc.recipe().lens.stars);
             });
         }
         if (p.member == &LensSimulation::falloffAspect) {
@@ -737,8 +739,11 @@ void Inspector::buildLens()
         auto *row = new ParamSlider(QString::fromUtf8(p.title), p.low, p.high, LensSimulation{}.*p.member,
                                     p.decimals, QString::fromUtf8(p.unit));
         row->setHelp(QString::fromUtf8(p.help));
-        // the stars' threshold belongs to Diffraction stars above it
-        if (p.member == &LensSimulation::starThreshold) row->setSubItem(true);
+        // the stars' strength and threshold belong to Diffraction stars above
+        // them, the boost's threshold to Highlight boost
+        if (p.member == &LensSimulation::starGain || p.member == &LensSimulation::starThreshold ||
+            p.member == &LensSimulation::highlightThreshold)
+            row->setSubItem(true);
         // the unlocked fall-off's own aspect and rotation belong to it
         if (p.member == &LensSimulation::falloffAspect || p.member == &LensSimulation::falloffAngle) row->setSubItem(true);
         // Focus fall-off and Background / foreground shape the blur around
@@ -802,12 +807,15 @@ void Inspector::buildLens()
             const bool outerControl = member == &LensSimulation::falloffAspect || member == &LensSimulation::falloffAngle;
             const bool advancedLight = member == &LensSimulation::boost || member == &LensSimulation::threshold ||
                                        member == &LensSimulation::knee || member == &LensSimulation::saturation;
-            const bool simpleLight = member == &LensSimulation::highlightBoost;
+            const bool simpleLight = member == &LensSimulation::highlightBoost ||
+                                     member == &LensSimulation::highlightThreshold;
+            const bool starControl = member == &LensSimulation::starGain || member == &LensSimulation::starThreshold;
             const bool blurControl = member == &LensSimulation::amount || member == &LensSimulation::radius;
             row->setVisible((!ringControl || (profile && profile->softFocusRing)) && (!profileControl || profile) && (!customControl || !profile) &&
                             (!maskControl || l.usesFocusMask()) &&
                             (!outerControl || (l.usesFocusMask() && !l.falloffLocked)) && (!advancedLight || l.advancedHighlights) &&
-                            (!simpleLight || !l.advancedHighlights) && (!blurControl || !profile || l.advancedBlur));
+                            (!simpleLight || !l.advancedHighlights) && (!blurControl || !profile || l.advancedBlur) &&
+                            (!starControl || l.stars));
             if (profile && (member == &LensSimulation::apertureF || member == &LensSimulation::focusMetres)) {
                 const bool f = member == &LensSimulation::apertureF;
                 const double lo = f ? profile->apertureMin : profile->focusMin;
@@ -817,7 +825,6 @@ void Inspector::buildLens()
                 row->setEnabled(lo < hi);
                 row->setDefault(f ? defaultAperture(*profile) : profile->focusMin);
             }
-            if (profile && member == &LensSimulation::vignetting) row->setEnabled(l.wholeImage);
             if (profile && member == &LensSimulation::signedDefocus) row->setEnabled(!l.characterOnly());
             if (profile && member == &LensSimulation::vignetting) {
                 // Name the lens's own prediction so 100% has a concrete meaning.
@@ -826,7 +833,7 @@ void Inspector::buildLens()
                 QString help = QString::fromUtf8(baseHelp);
                 if (slice) help += QStringLiteral(" At f/%1 this profile predicts %2 EV in the corners.")
                                        .arg(l.apertureF, 0, 'g', 3).arg(slice->cornerEV, 0, 'f', 2);
-                if (!l.wholeImage) help += QStringLiteral(" Applies only with Apply lens to Entire image.");
+                if (!l.wholeImage) help += QStringLiteral(" With Bokeh only it darkens what lies outside the sharp area.");
                 row->setHelp(help);
             }
             // Each slider's default, the value a reset returns to and the dot
@@ -848,10 +855,10 @@ void Inspector::buildLens()
                                 : member == &LensSimulation::castGain ? c.hasCast()
                                 : member == &LensSimulation::starGain || member == &LensSimulation::starThreshold
                                     ? c.hasPupil && c.blades >= 3 : true;
-                // Bokeh only leaves the sharp area as it was: only the blur applies.
-                const bool frameWide = member != &LensSimulation::lensAmount && member != &LensSimulation::bokehGain &&
-                                       member != &LensSimulation::offAxisGain;
-                const bool applies = !frameWide || l.wholeImage;
+                // Bokeh only leaves the sharp area as it was and applies the
+                // rest outside it, except distortion, which moves the picture.
+                const bool applies = (member != &LensSimulation::distortionGain && member != &LensSimulation::focusGain) ||
+                                     l.wholeImage;
                 // without added blur there is no defocus to scale
                 const bool blurs = member != &LensSimulation::bokehGain || !l.characterOnly();
                 row->setEnabled(data && applies && blurs);
@@ -1089,8 +1096,7 @@ QString Inspector::lensNote(double LensSimulation::*member, const PsfInfo &profi
         if (cap < projected * l.strength() / 100) text += QStringLiteral(" (limited by Maximum radius)");
         return text + QStringLiteral(".");
     }
-    if (!l.wholeImage && member != &LensSimulation::offAxisGain && member != &LensSimulation::softFocus &&
-        member != &LensSimulation::lensAmount)
+    if (!l.wholeImage && member == &LensSimulation::distortionGain)
         return {};
     if (member == &LensSimulation::diffractionGain) {
         const double formatDiagonal = lensFormatDiagonal(l, slice->diagonalMm, frameLong, frameShort);
