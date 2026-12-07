@@ -126,4 +126,8 @@ private:
     QPixmap m_scaled;
     qint64 m_scaledKey = 0;
     QSize m_scaledSize;
+    // that frame in grey, under the focus map
+    QPixmap m_grey;
+    qint64 m_greyKey = 0;
+    QSize m_greySize;
 };

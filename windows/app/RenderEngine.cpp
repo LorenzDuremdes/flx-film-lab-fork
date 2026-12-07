@@ -390,7 +390,6 @@ try
     m_renderer->setPicture(picture.pixels.floats.data(), picture.pixels.width, picture.pixels.height);
     m_picture = std::move(picture.pixels);
     m_previewNeedsUpload = false;
-    m_fileName = QFileInfo(path).fileName().toStdString();
     m_picturePath = path;
     m_originalLook = originalLookOf(picture);
     m_focal35 = picture.mosaic.photo.focalLength35 > 0 ? double(picture.mosaic.photo.focalLength35)
@@ -461,7 +460,7 @@ std::pair<Recipe, Metered> RenderEngine::resolve(const Recipe &recipe, const std
     working.lens.photoWidestAperture = m_widest;
     working.lens.photoSensorDiagonalMm = m_sensorDiagonal;
     working.lens.photoShortEdgePx = m_fullShortEdge;
-    working.lens.sceneFocusMetres = sceneFocusMetres(working.lens, m_fileName);
+    working.lens.sceneFocusMetres = sceneFocusMetres(working.lens, m_picturePath.toStdString());
     // Measured in advanced mode too: the advanced sliders' defaults are what
     // the simple boost would do to this picture.
     if (working.lens.active() || working.halationEnabled) {
@@ -515,7 +514,7 @@ void RenderEngine::readPrintContrast(Recipe &resolved)
     resolved.lens.printContrastRatio = m_printContrast->second;
 }
 
-BuiltSetup RenderEngine::setupFor(const Recipe &resolved, int width, int height, const std::string &fileName, bool finalQuality)
+BuiltSetup RenderEngine::setupFor(const Recipe &resolved, int width, int height, const std::string &picture, bool finalQuality)
 {
     BuiltSetup built = m_builder->build(resolved, float(resolved.exposureEV), width, height);
     // The export and the 100% loupe gather bokeh with many more taps for
@@ -535,7 +534,7 @@ BuiltSetup RenderEngine::setupFor(const Recipe &resolved, int width, int height,
     // own distance where the map gives metres (sceneFocusMetres, set in
     // resolve), else Profile focus distance.
     if (resolved.lens.active() && resolved.lens.sharpFrom == 1) {
-        if (const auto depth = depthMapFor(fileName)) {
+        if (const auto depth = depthMapFor(picture)) {
             const float focus = depth->focus(resolved.lens.cx / 100, resolved.lens.cy / 100);
             if (resolved.lens.sceneFocusMetres > 0)
                 flxlog::line("depth: the focus lies at %.2f m", resolved.lens.sceneFocusMetres);
@@ -590,7 +589,8 @@ BuiltSetup RenderEngine::setupFor(const Recipe &resolved, int width, int height,
         built.setup.effects = {};
         built.setup.printCurves.clear();
     }
-    built.setup.fileSeed = fnv1a(fileName);
+    // the grain's seed is the picture's name, the same wherever its folder is
+    built.setup.fileSeed = fnv1a(QFileInfo(QString::fromStdString(picture)).fileName().toStdString());
     built.setup.grainSeed = fnv1a(resolved.filmStock) ^ (built.setup.fileSeed * 0x9E3779B9u);
     return built;
 }
@@ -598,11 +598,11 @@ BuiltSetup RenderEngine::setupFor(const Recipe &resolved, int width, int height,
 // The distance the scene's focus lies at, in metres, where this picture's
 // depth map gives real distances and sets an optical profile's blur: the
 // map's distance under the focus shape's centre. 0 otherwise.
-double RenderEngine::sceneFocusMetres(const LensSimulation &l, const std::string &fileName)
+double RenderEngine::sceneFocusMetres(const LensSimulation &l, const std::string &picture)
 {
     if (!l.active() || l.sharpFrom != 1 || l.profileId.empty())
         return 0;
-    const auto depth = depthMapFor(fileName);
+    const auto depth = depthMapFor(picture);
     if (!depth || !(depth->nearestMetres > 0))
         return 0;
     return std::clamp(depth->nearestMetres / double(depth->focus(l.cx / 100, l.cy / 100)), 0.001, 1e6);
@@ -635,9 +635,9 @@ std::shared_ptr<const DepthMap> depthMapOf(const QString &picture)
     return loaded.back().map;
 }
 
-std::shared_ptr<const DepthMap> RenderEngine::depthMapFor(const std::string &fileName)
+std::shared_ptr<const DepthMap> RenderEngine::depthMapFor(const std::string &picture)
 {
-    return depthMapOf(QString::fromStdString(fileName));
+    return depthMapOf(QString::fromStdString(picture));
 }
 
 void RenderEngine::updateMasks(const std::vector<LocalMask> &masks)
@@ -701,7 +701,7 @@ try
     std::tie(out.resolved, out.metered) = resolve(recipe, metering);
     const double tResolve = double(clock.nsecsElapsed()) / 1e6;
     out.map = GeometryMap(out.resolved.geometry, m_picture.width, m_picture.height, wholeFrame);
-    BuiltSetup built = setupFor(out.resolved, m_picture.width, m_picture.height, m_fileName, false);
+    BuiltSetup built = setupFor(out.resolved, m_picture.width, m_picture.height, m_picturePath.toStdString(), false);
     // while the crop is drawn, the corners levelling leaves empty are transparent
     shape(built.setup, out.map, wholeFrame);
     // blue first, the screen image's own byte order (QImage::Format_RGB32 on
@@ -825,8 +825,8 @@ QSize RenderEngine::exportOnce(const Recipe &recipe, const DecodeKey &key, const
             std::fprintf(stderr, "export in %d px tiles: the whole print needs %lld MB of the GPU's, which has %lld MB free\n",
                          tile, need >> 20, free >> 20);
         PartRenderer tiles;
-        const std::string fileName = QFileInfo(key.path).fileName().toStdString();
-        BuiltSetup built = setupFor(resolved, w, h, fileName);
+        const std::string picture = key.path.toStdString();
+        BuiltSetup built = setupFor(resolved, w, h, picture);
         RenderSetup &film = built.setup;
         const qint64 stageBudget = free < 0 ? qint64(512) << 20 : std::max<qint64>(1, free / 2);
         // the light through the lens, in a frame of its own: the held one stays as decoded
@@ -855,7 +855,7 @@ QSize RenderEngine::exportOnce(const Recipe &recipe, const DecodeKey &key, const
                 report(filmFrom + (0.85 - filmFrom) * printedTiles++ / std::max(1, tilesAcross * tilesDown), "film");
                 const QRect window(tx, ty, std::min(tile, pw - tx), std::min(tile, ph - ty));
                 std::vector<float> part;
-                printPart(tiles, film0, fileName, resolved, window, most, nullptr, &part, &film);
+                printPart(tiles, film0, picture, resolved, window, most, nullptr, &part, &film);
                 for (int y = 0; y < window.height(); ++y)
                     std::memcpy(&linear[(size_t(ty + y) * pw + size_t(tx)) * 4], &part[size_t(y) * window.width() * 4],
                                 size_t(window.width()) * 16);
@@ -872,7 +872,7 @@ QSize RenderEngine::exportOnce(const Recipe &recipe, const DecodeKey &key, const
         FilmRenderer renderer(m_rhi.get(), FilmRenderer::Blur::Own);
         renderer.setPicture(frame.floats.data(), w, h);
         picture.pixels.floats = {};
-        BuiltSetup built = setupFor(resolved, w, h, QFileInfo(key.path).fileName().toStdString());
+        BuiltSetup built = setupFor(resolved, w, h, key.path.toStdString());
         const GeometryMap map(resolved.geometry, w, h);
         shape(built.setup, map, false);
         // the masks at the full size's map, which is as large as the preview's
@@ -953,6 +953,7 @@ void RenderEngine::holdFullFrame(DecodedPicture &&picture, const DecodeKey &key)
     m_fullOriginalLook = originalLookOf(picture);
     m_full = std::move(picture.pixels);
     m_fullFileName = QFileInfo(key.path).fileName().toStdString();
+    m_fullPath = key.path.toStdString();
     m_fullKey = key;
     m_fullMosaic = std::move(picture.mosaic);
     m_fullMosaic.data = {};
@@ -1114,7 +1115,7 @@ std::pair<int, int> span(double lo, double hi, int margin, int limit, int align,
 
 } // namespace
 
-void RenderEngine::printPart(PartRenderer &part, const Dump &full, const std::string &fileName, const Recipe &resolved,
+void RenderEngine::printPart(PartRenderer &part, const Dump &full, const std::string &picture, const Recipe &resolved,
                              const QRect &window, int most, std::vector<uint8_t> *display, std::vector<float> *linear,
                              const RenderSetup *film)
 {
@@ -1123,7 +1124,7 @@ void RenderEngine::printPart(PartRenderer &part, const Dump &full, const std::st
     const int pw = map.outputWidth(), ph = map.outputHeight();
     const int wx = window.x(), wy = window.y(), ww = window.width(), wh = window.height();
 
-    RenderSetup s = film ? *film : setupFor(resolved, W, H, fileName).setup;
+    RenderSetup s = film ? *film : setupFor(resolved, W, H, picture).setup;
     shape(s, map, false);
     const Reach reach = reachOf(s);
     constexpr int kAlign = 64;
@@ -1170,7 +1171,7 @@ void RenderEngine::printPart(PartRenderer &part, const Dump &full, const std::st
                 std::vector<float> output(size_t(ww) * wh * 4);
                 for (const QRect &slice : {first, second}) {
                     std::vector<float> pixels;
-                    printPart(part, full, fileName, resolved, slice, budgetSide, nullptr, &pixels, film);
+                    printPart(part, full, picture, resolved, slice, budgetSide, nullptr, &pixels, film);
                     for (int y = 0; y < slice.height(); ++y)
                         std::memcpy(&output[(size_t(slice.y()-wy+y)*ww + slice.x()-wx)*4],
                                     &pixels[size_t(y)*slice.width()*4], size_t(slice.width())*16);
@@ -1330,7 +1331,7 @@ try
     // settings; else the lens for this part alone, which is slow, and the
     // frame is asked for (advanceLoupeLens makes it between other work).
     const double beforeSetup = double(logClock.nsecsElapsed()) / 1e6;
-    BuiltSetup built = setupFor(resolved, m_full.width, m_full.height, m_fullFileName);
+    BuiltSetup built = setupFor(resolved, m_full.width, m_full.height, m_fullPath);
     const double setupMs = double(logClock.nsecsElapsed()) / 1e6 - beforeSetup;
     RenderSetup &film = built.setup;
     const bool lens = film.lens.aperture.x > 0 || film.lens.shading.x > 0 || film.lensCharacterActive
@@ -1352,12 +1353,12 @@ try
         if (m_loupeFromLensed != true)
             m_loupe.box = {};
         m_loupeFromLensed = true;
-        printPart(m_loupe, m_loupeLensed, m_fullFileName, resolved, part, side, &display, nullptr, &film);
+        printPart(m_loupe, m_loupeLensed, m_fullPath, resolved, part, side, &display, nullptr, &film);
     } else {
         if (m_loupeFromLensed != false)
             m_loupe.box = {};
         m_loupeFromLensed = false;
-        printPart(m_loupe, m_full, m_fullFileName, resolved, part, side, &display, nullptr);
+        printPart(m_loupe, m_full, m_fullPath, resolved, part, side, &display, nullptr);
     }
     if (flxlog::on()) {
         const double total = double(logClock.nsecsElapsed()) / 1e6;
@@ -1395,7 +1396,7 @@ try
     QElapsedTimer clock;
     clock.start();
     const Recipe resolved = resolve(recipe).first;
-    BuiltSetup built = setupFor(resolved, m_full.width, m_full.height, m_fullFileName);
+    BuiltSetup built = setupFor(resolved, m_full.width, m_full.height, m_fullPath);
     const RenderSetup &film = built.setup;
     const bool lens = film.lens.aperture.x > 0 || film.lens.shading.x > 0 || film.lensCharacterActive
                       || film.lensDiffractionActive;

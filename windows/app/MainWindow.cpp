@@ -433,8 +433,8 @@ MainWindow::MainWindow(Document &document, MotionDocument &motion, QWidget *pare
             m_doc.setFocusMapShown(!m_doc.focusMapShown());
     });
     m_focusMap->setCheckable(true);
-    m_focusMap->setToolTip(QStringLiteral("What the lens keeps sharp, laid over the picture (F): clear where it is "
-                                          "sharp, blue behind the focus, orange in front of it, stronger the further "
+    m_focusMap->setToolTip(QStringLiteral("What the lens keeps sharp, laid over the picture (F): the picture in grey, "
+                                          "untinted where it is sharp, blue behind the focus, orange in front of it, stronger the further "
                                           "out of focus. With a depth map it shows what lies at the focus point's "
                                           "depth. Not part of the picture or the export."));
     m_logFootage = menuAction(view, QStringLiteral("&Log Footage"), QKeySequence(Qt::Key_Backslash), this,

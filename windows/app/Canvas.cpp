@@ -217,7 +217,25 @@ void Canvas::paintEvent(QPaintEvent *)
             m_scaledKey = image.cacheKey();
             m_scaledSize = pixels;
         }
-        p.drawPixmap(target.topLeft(), m_scaled);
+        // Under the focus map the picture is drawn in grey: its own colours
+        // would hide the map's (orange for what lies in front does not show
+        // on an orange fruit, nor blue on a sky).
+        const bool grey = !original && !m_doc.isCropping() && focusMapVisible();
+        if (grey && (m_greyKey != image.cacheKey() || m_greySize != pixels)) {
+            QImage plain = m_scaled.toImage().convertToFormat(QImage::Format_ARGB32_Premultiplied);
+            for (int y = 0; y < plain.height(); ++y) {
+                auto *line = reinterpret_cast<QRgb *>(plain.scanLine(y));
+                for (int x = 0; x < plain.width(); ++x) {
+                    const int value = qGray(line[x]);
+                    line[x] = qRgba(value, value, value, qAlpha(line[x]));
+                }
+            }
+            m_grey = QPixmap::fromImage(plain);
+            m_grey.setDevicePixelRatio(dpr);
+            m_greyKey = image.cacheKey();
+            m_greySize = pixels;
+        }
+        p.drawPixmap(target.topLeft(), grey ? m_grey : m_scaled);
         if (original) {
             // what is shown, where the crop's bar is while cropping
             QFont font = theme::small();
@@ -268,6 +286,10 @@ void Canvas::paintEvent(QPaintEvent *)
         parts << QStringLiteral("decoding…");
     else if (m_doc.isRenderingSlowly())
         parts << QStringLiteral("rendering…");
+    // some seconds, once per picture (Document::makeDepthMap); the lens blurs
+    // by its focus shape alone until the map is there
+    if (m_doc.depthMapBeingMade())
+        parts << QStringLiteral("making the depth map…");
     capsule(p, QPointF(width() / 2.0, bottom), parts.join(QStringLiteral("   ")), theme::mono(11),
             light ? QColor(235, 235, 235, 230) : QColor(40, 40, 40, 220), light ? QColor(70, 70, 70) : theme::secondary());
     bottom -= 34;
@@ -761,8 +783,8 @@ bool Canvas::focusMapVisible() const
     return m_doc.focusMapShown() && l.enabled && l.usesFocusMask();
 }
 
-// What the lens keeps sharp, before any blur is drawn: the picture stays
-// clear where it is sharp, and is tinted blue where it lies behind the focus
+// What the lens keeps sharp, before any blur is drawn: the picture is shown
+// in grey, untinted where it is sharp, blue where it lies behind the focus
 // and orange in front of it, stronger the further out of focus. Worked out
 // as the lens stage does (FocusMap.h), from the focus shape and, with Sharp
 // area from the depth map, the picture's depth; in the frame's own shape at a
@@ -822,8 +844,8 @@ void Canvas::paintFocusMap(QPainter &p)
     QFont font = theme::small();
     font.setWeight(QFont::DemiBold);
     capsule(p, QPointF(width() / 2.0, 8 + QFontMetricsF(font).height() + 10),
-            depth ? QStringLiteral("Focus map   clear: sharp   blue: behind the focus   orange: in front of it")
-                  : QStringLiteral("Focus map   clear: sharp   tinted: blurred, stronger the more"),
+            depth ? QStringLiteral("Focus map   grey: sharp   blue: behind the focus   orange: in front of it")
+                  : QStringLiteral("Focus map   grey: sharp   tinted: blurred, stronger the more"),
             font, light ? QColor(235, 235, 235, 230) : QColor(40, 40, 40, 220),
             light ? QColor(40, 40, 40) : QColor(230, 230, 230));
 }
