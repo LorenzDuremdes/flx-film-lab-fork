@@ -547,18 +547,27 @@ try
 }
 
 QSize RenderEngine::exportTo(const Recipe &recipe, const DecodeKey &key, const QString &path, ExportFormat format,
-                             int longEdge, const ExportComment &comment, bool forceTiles)
+                             int longEdge, const ExportComment &comment, bool forceTiles, const ExportProgress &progress)
 {
     return withExportRecovery(forceTiles || qEnvironmentVariableIsSet("FLX_EXPORT_TILES"),
                               [&](bool &tiled) {
-                                  return exportOnce(recipe, key, path, format, longEdge, comment, tiled);
+                                  return exportOnce(recipe, key, path, format, longEdge, comment, tiled, progress);
                               },
                               [this] { resetDevice(); });
 }
 
 QSize RenderEngine::exportOnce(const Recipe &recipe, const DecodeKey &key, const QString &path, ExportFormat format,
-                               int longEdge, const ExportComment &comment, bool &tiled)
+                               int longEdge, const ExportComment &comment, bool &tiled, const ExportProgress &progress)
 {
+    const auto report = [&](double fraction, const char *stage) {
+        if (progress)
+            progress(std::clamp(fraction, 0.0, 1.0), stage);
+    };
+    // a part of the whole, from `from` to `to`, as a stage counts its tiles
+    const auto stagePart = [&](double from, double to, const char *stage) {
+        return std::function<void(double)>([=, &report](double done) { report(from + (to - from) * done, stage); });
+    };
+    report(0, "reading");
     ensureDevice();
     // exactly the values on screen, metered on the same decode
     const Recipe resolved = resolve(recipe).first;
@@ -570,6 +579,7 @@ QSize RenderEngine::exportOnce(const Recipe &recipe, const DecodeKey &key, const
     const bool held = m_fullKey && *m_fullKey == full && !m_full.floats.empty();
     if (!held)
         picture = decode(full);
+    report(0.1, "reading");
     const Dump &frame = held ? m_full : picture.pixels;
     const RawMosaic &m = held ? m_fullMosaic : picture.mosaic;
     if (qEnvironmentVariableIsSet("FLX_TIMING") && held)
@@ -619,7 +629,7 @@ QSize RenderEngine::exportOnce(const Recipe &recipe, const DecodeKey &key, const
                           || film.lensDiffractionActive;
         const bool kept = lens && held && !m_loupeLensKey.empty() && m_loupeLensKey == lensKey(film);
         if (lens && !kept)
-            lensed = renderTiledLens(m_rhi.get(), frame, film, stageBudget, tile);
+            lensed = renderTiledLens(m_rhi.get(), frame, film, stageBudget, tile, stagePart(0.1, 0.45, "lens"));
         const Dump &film0 = kept ? m_loupeLensed : lensed.floats.empty() ? frame : lensed;
 
         // Scene metering, lamp halation, crop and grain all use the original resolved setup.
@@ -630,8 +640,12 @@ QSize RenderEngine::exportOnce(const Recipe &recipe, const DecodeKey &key, const
         auto curves = std::move(film.printCurves);
         film.printCurves.clear();
         linear.resize(size_t(pw) * ph * 4);
+        const int tilesAcross = (pw + tile - 1) / tile, tilesDown = (ph + tile - 1) / tile;
+        int printedTiles = 0;
+        const double filmFrom = lens ? 0.45 : 0.1;
         for (int ty = 0; ty < ph; ty += tile)
             for (int tx = 0; tx < pw; tx += tile) {
+                report(filmFrom + (0.85 - filmFrom) * printedTiles++ / std::max(1, tilesAcross * tilesDown), "film");
                 const QRect window(tx, ty, std::min(tile, pw - tx), std::min(tile, ph - ty));
                 std::vector<float> part;
                 printPart(tiles, film0, fileName, resolved, window, most, nullptr, &part, &film);
@@ -645,8 +659,9 @@ QSize RenderEngine::exportOnce(const Recipe &recipe, const DecodeKey &key, const
         film.effects = effects;
         film.printCurves = std::move(curves);
         out = QSize(pw, ph);
-        finishTiledPrint(m_rhi.get(), linear, out, film, stageBudget, tile);
+        finishTiledPrint(m_rhi.get(), linear, out, film, stageBudget, tile, stagePart(0.85, 0.95, "finishing"));
     } else {
+        report(0.15, "film");
         FilmRenderer renderer(m_rhi.get(), FilmRenderer::Blur::Own);
         renderer.setPicture(frame.floats.data(), w, h);
         picture.pixels.floats = {};
@@ -715,7 +730,11 @@ QSize RenderEngine::exportOnce(const Recipe &recipe, const DecodeKey &key, const
     const Provenance made = provenance(resolved, *m_packs, FLX_VERSION_TEXT, comment);
     metadata.software = QString::fromStdString(made.software);
     metadata.provenance = QString::fromStdString(made.description);
-    return writeExport(linear, out.width(), out.height(), path, format, resolved.outputColorSpace, metadata, longEdge);
+    report(0.95, "writing");
+    const QSize written = writeExport(linear, out.width(), out.height(), path, format, resolved.outputColorSpace,
+                                      metadata, longEdge);
+    report(1, "writing");
+    return written;
 }
 
 // MARK: - The loupe

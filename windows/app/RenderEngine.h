@@ -15,6 +15,7 @@
 #include <QRect>
 #include <QString>
 
+#include <functional>
 #include <map>
 #include <memory>
 #include <optional>
@@ -123,9 +124,13 @@ public:
     // screen shows it, written to `path`, shrunk to `longEdge` when that is
     // smaller (0: the full size), its comment saying what `comment` asks
     // for (Settings, read on the main thread). Returns the size written.
+    // `progress`, where given, hears how far it is, 0 to 1, and the stage
+    // ("reading", "lens", "film", "finishing", "writing"), on this thread.
     // Throws std::runtime_error.
+    using ExportProgress = std::function<void(double fraction, const char *stage)>;
     QSize exportTo(const Recipe &recipe, const DecodeKey &key, const QString &path, ExportFormat format,
-                   int longEdge = 0, const ExportComment &comment = {}, bool forceTiles = false);
+                   int longEdge = 0, const ExportComment &comment = {}, bool forceTiles = false,
+                   const ExportProgress &progress = {});
 
     // The loupe (DocumentModel's on the Mac): the picture at full size,
     // decoded as the export decodes it, held in memory while it is open; on
@@ -153,7 +158,7 @@ private:
     void resetDevice();
     bool m_previewNeedsUpload = false;
     QSize exportOnce(const Recipe &recipe, const DecodeKey &key, const QString &path, ExportFormat format,
-                     int longEdge, const ExportComment &comment, bool &tiled);
+                     int longEdge, const ExportComment &comment, bool &tiled, const ExportProgress &progress);
     // the part of the frame an upright crop keeps, cut once per crop
     const Dump &meteredArea(const FrameGeometry &upright);
     // the print's shape into the setup

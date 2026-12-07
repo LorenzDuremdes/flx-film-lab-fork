@@ -1058,16 +1058,37 @@ void Document::exportTo(const QString &path, ExportFormat format, int longEdge)
     const DecodeKey key = m_loaded->key;
     const ExportComment comment = exportComment();
     const bool tiles = renderInTiles();
-    onEngine([this, recipe, key, path, format, longEdge, comment, tiles] {
+    m_exportFraction = 0;
+    const QString exporting = m_status;
+    onEngine([this, recipe, key, path, format, longEdge, comment, tiles, exporting] {
         QString error;
         QSize written;
+        // how far it is, on the status line: at each whole percent or new stage
+        int shownPercent = -1;
+        QString shownStage;
+        const auto progress = [&](double fraction, const char *stage) {
+            const int percent = int(fraction * 100);
+            const QString named = QString::fromLatin1(stage);
+            if (percent == shownPercent && named == shownStage)
+                return;
+            shownPercent = percent;
+            shownStage = named;
+            QMetaObject::invokeMethod(this, [this, fraction, percent, named, exporting] {
+                if (!m_isExporting)
+                    return;
+                m_exportFraction = fraction;
+                m_status = QStringLiteral("%1 %2% · %3").arg(exporting).arg(percent).arg(named);
+                emit changed();
+            }, Qt::QueuedConnection);
+        };
         try {
-            written = m_engine->exportTo(recipe, key, path, format, longEdge, comment, tiles);
+            written = m_engine->exportTo(recipe, key, path, format, longEdge, comment, tiles, progress);
         } catch (const std::exception &e) {
             error = QString::fromUtf8(e.what());
         }
         QMetaObject::invokeMethod(this, [this, error, path, written] {
             m_isExporting = false;
+            m_exportFraction = -1;
             if (error.isEmpty()) {
                 m_status = QStringLiteral("Exported %1, %2 × %3")
                                .arg(QFileInfo(path).fileName()).arg(written.width()).arg(written.height());
@@ -1528,6 +1549,12 @@ void Document::syncLoupe()
         QString error;
         int longEdge = 0, shortEdge = 0;
         try {
+            // The last picture's frame and the loupe's renderer go first, as
+            // turning the loupe off and on lets them go: a full-size decode
+            // on the GPU next to the loupe's textures for the last picture
+            // could fill the card's memory, and Windows then moves textures
+            // to system memory, which left the loupe slow afterwards.
+            m_engine->releaseFullFrame();
             DecodedPicture full = m_engine->decode(wanted);
             longEdge = std::max(full.pixels.width, full.pixels.height);
             shortEdge = std::min(full.pixels.width, full.pixels.height);

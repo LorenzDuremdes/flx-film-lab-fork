@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <functional>
 #include <memory>
 #include <cstring>
 
@@ -102,7 +103,8 @@ public:
 };
 
 std::vector<float> renderStage(QRhi *rhi, Stage stage, const RenderSetup &s, QSize size,
-                               const std::vector<float> &src, const std::vector<float> *original, qint64 budget, int tileEdge)
+                               const std::vector<float> &src, const std::vector<float> *original, qint64 budget, int tileEdge,
+                               const std::function<void(double)> &progress = {})
 {
     // Reserve space for previous layouts, uploads and readback, in addition to
     // this stage's live textures. An allocation error is retried on a smaller tile.
@@ -148,29 +150,45 @@ std::vector<float> renderStage(QRhi *rhi, Stage stage, const RenderSetup &s, QSi
         self(self, first);
         self(self, second);
     };
+    const int tiles = ((size.width() + tileEdge - 1) / tileEdge) * ((size.height() + tileEdge - 1) / tileEdge);
+    int done = 0;
     for (int y = 0; y < size.height(); y += tileEdge)
-        for (int x = 0; x < size.width(); x += tileEdge)
+        for (int x = 0; x < size.width(); x += tileEdge) {
             draw(draw, QRect(x, y, std::min(tileEdge, size.width() - x), std::min(tileEdge, size.height() - y)));
+            if (progress)
+                progress(double(++done) / std::max(tiles, 1));
+        }
     return out;
 }
 
 } // namespace
 
-Dump renderTiledLens(QRhi *rhi, const Dump &frame, const RenderSetup &s, qint64 budget, int tileEdge)
+Dump renderTiledLens(QRhi *rhi, const Dump &frame, const RenderSetup &s, qint64 budget, int tileEdge,
+                     const StageProgress &progress)
 {
     const QSize size(frame.width, frame.height);
+    // each stage an equal share of the progress
+    const int stages = 1 + int(s.lensDiffractionActive) + int(s.lensCharacterActive);
+    int stage = 0;
+    const auto share = [&]() -> std::function<void(double)> {
+        if (!progress)
+            return {};
+        const int at = stage++;
+        return [&progress, at, stages](double done) { progress((at + done) / stages); };
+    };
     Dump out{frame.width, frame.height, frame.channels, {}, {}};
-    out.floats = renderStage(rhi, Stage::Bokeh, s, size, frame.floats, nullptr, budget, tileEdge);
+    out.floats = renderStage(rhi, Stage::Bokeh, s, size, frame.floats, nullptr, budget, tileEdge, share());
     if (s.lensDiffractionActive)
         out.floats = renderStage(rhi, Stage::Diffraction, s, size, out.floats,
-                                 s.lensDiffraction.star.x > 0.5f ? &frame.floats : nullptr, budget, tileEdge);
+                                 s.lensDiffraction.star.x > 0.5f ? &frame.floats : nullptr, budget, tileEdge, share());
     if (s.lensCharacterActive)
-        out.floats = renderStage(rhi, Stage::Character, s, size, out.floats, nullptr, budget, tileEdge);
+        out.floats = renderStage(rhi, Stage::Character, s, size, out.floats, nullptr, budget, tileEdge, share());
     return out;
 }
 
-void finishTiledPrint(QRhi *rhi, std::vector<float> &print, QSize size, const RenderSetup &s, qint64 budget, int tileEdge)
+void finishTiledPrint(QRhi *rhi, std::vector<float> &print, QSize size, const RenderSetup &s, qint64 budget,
+                      int tileEdge, const StageProgress &progress)
 {
     if (s.effects.active() || !s.printCurves.empty())
-        print = renderStage(rhi, Stage::Finish, s, size, print, nullptr, budget, tileEdge);
+        print = renderStage(rhi, Stage::Finish, s, size, print, nullptr, budget, tileEdge, progress);
 }
