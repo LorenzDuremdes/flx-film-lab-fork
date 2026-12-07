@@ -129,6 +129,9 @@ public:
     void previewFilm(const std::string &stock);
     void previewPaper(const std::string &stock);
     void endStockPreview();
+    // The mask view while a Bloom (1) or Glow (2) slider is dragged with Alt:
+    // its selection shown alone, spread by its Size or not; 0 the print.
+    void setEffectMask(int effect, bool spread);
 
     void copySettings();
     void pasteSettings();
@@ -386,7 +389,17 @@ private:
     std::optional<Recipe> m_hoverRecipe;
     std::pair<bool, std::string> m_hoverStock;  // film (true) or paper, waiting for m_hoverTimer
     void showHoveredStock();
-    const Recipe &shownRecipe() const { return m_hoverRecipe ? *m_hoverRecipe : m_edits.recipe; }
+    int m_effectMask = 0;
+    bool m_effectMaskSpread = false;
+    // what the screen and the loupe render: the edits, or a hovered stock,
+    // with the mask view
+    Recipe shownRecipe() const
+    {
+        Recipe r = m_hoverRecipe ? *m_hoverRecipe : m_edits.recipe;
+        r.effectMask = m_effectMask;
+        r.effectMaskSpread = m_effectMaskSpread;
+        return r;
+    }
     // since the last frame of an edit to the picture on screen: with
     // m_renderInFlight, whether its frames are coming, as they do while a
     // slider moves. A picture's first frame is not an edit's: the picture

@@ -177,6 +177,12 @@ struct Recipe {
     // before them, leaves the print as it is.
     std::optional<PrintCurves> curves;
     std::optional<bool> scanFilm;
+    // The mask view while a Bloom or Glow slider is dragged with Alt held:
+    // 1 Bloom's selection, 2 Glow's, shown alone in place of the print;
+    // spread by the effect's Size when effectMaskSpread. Set only for the
+    // screen, never saved or exported.
+    int effectMask = 0;
+    bool effectMaskSpread = false;
     bool normalizeToBase = true;
     std::string outputColorSpace = "sRGB";
     bool gamutCompress = true;

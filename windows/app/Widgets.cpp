@@ -142,18 +142,30 @@ void ValueSlider::mousePressEvent(QMouseEvent *e)
     if (e->button() != Qt::LeftButton)
         return QWidget::mousePressEvent(e);
     m_dragging = true;
+    setAltDrag(e->modifiers() & Qt::AltModifier);
     moveTo(valueAt(e->position().x()));
 }
 
 void ValueSlider::mouseMoveEvent(QMouseEvent *e)
 {
-    if (m_dragging)
+    if (m_dragging) {
+        setAltDrag(e->modifiers() & Qt::AltModifier);
         moveTo(valueAt(e->position().x()));
+    }
 }
 
 void ValueSlider::mouseReleaseEvent(QMouseEvent *)
 {
     m_dragging = false;
+    setAltDrag(false);
+}
+
+void ValueSlider::setAltDrag(bool on)
+{
+    if (on == m_altDrag)
+        return;
+    m_altDrag = on;
+    emit altDragChanged(on);
 }
 
 void ValueSlider::mouseDoubleClickEvent(QMouseEvent *e)
@@ -260,6 +272,7 @@ ParamSlider::ParamSlider(const QString &title, double low, double high, double d
         refresh();
         emit valueChanged(v);
     });
+    connect(m_slider, &ValueSlider::altDragChanged, this, &ParamSlider::altDragChanged);
     connect(m_slider, &ValueSlider::resetRequested, this, [this] {
         m_slider->setValue(m_default);
         refresh();

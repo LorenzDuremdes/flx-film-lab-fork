@@ -51,6 +51,8 @@ public:
 signals:
     void moved(double value);       // by the user
     void resetRequested();
+    // Dragged with Alt held, or no longer (a mask view while dragging)
+    void altDragChanged(bool on);
 
 protected:
     void paintEvent(QPaintEvent *) override;
@@ -66,6 +68,8 @@ protected:
 private:
     double valueAt(double x) const;
     double fraction(double value) const;    // where `value` lies along the track, 0 to 1
+    void setAltDrag(bool on);
+    bool m_altDrag = false;
     void moveTo(double value);
     double m_low = 0, m_high = 1, m_value = 0;
     bool m_logarithmic = false;
@@ -97,6 +101,8 @@ public:
 
 signals:
     void valueChanged(double value);
+    // Its slider dragged with Alt held, or no longer (ValueSlider::altDragChanged)
+    void altDragChanged(bool on);
 
 private:
     void refresh();

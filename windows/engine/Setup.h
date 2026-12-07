@@ -138,7 +138,12 @@ struct EffectsParams {
     float halationAmount = 0, halationSigma = 0, halationT0 = 0, halationT1 = 1;
     float tint[3] = {1, 0.3f, 0.05f};
     bool haloOnly = false;
-    bool active() const { return bloom || haze > 0 || glow || halation; }
+    // The mask view (Recipe::effectMask): 1 Bloom's selection, 2 Glow's,
+    // shown alone in place of the print; spread by the effect's blur when
+    // maskSpread. 0 the print as usual.
+    int mask = 0;
+    bool maskSpread = false;
+    bool active() const { return bloom || haze > 0 || glow || halation || mask != 0; }
 };
 
 // MPSImageGaussianBlur's kernel at one sigma, as flxref measured it.

@@ -618,6 +618,16 @@ void Document::showHoveredStock()
     requestLoupe();
 }
 
+void Document::setEffectMask(int effect, bool spread)
+{
+    if (effect == m_effectMask && (effect == 0 || spread == m_effectMaskSpread))
+        return;
+    m_effectMask = effect;
+    m_effectMaskSpread = spread;
+    scheduleRender();
+    requestLoupe();
+}
+
 void Document::endStockPreview()
 {
     m_hoverTimer.stop();
@@ -877,7 +887,7 @@ void Document::finishRender(std::optional<RenderEngine::Output> output, const QS
         emit imageChanged();
         requestLoupe();
         // a hovered film's print is never kept as the picture's
-        if (!m_hoverRecipe)
+        if (!m_hoverRecipe && m_effectMask == 0)
             m_printTimer.start();
     }
     if (!error.isEmpty()) {

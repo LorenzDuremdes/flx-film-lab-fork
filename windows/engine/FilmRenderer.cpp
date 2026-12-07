@@ -835,7 +835,8 @@ void FilmRenderer::load(const RenderSetup &s)
     };
     if (m_measuresHistogram && !s.printCurves.empty())
         histogram(m_binsBefore);
-    if (!s.printCurves.empty()) {
+    // the mask view shows the selection as it is, without the curves
+    if (!s.printCurves.empty() && s.effects.mask == 0) {
         struct CurvesBlock {
             IVec4 modes;            // encoding, the table's samples a channel
         } curves{{s.encode.modes.x, PrintCurves::tableSize, 0, 0}};

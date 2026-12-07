@@ -241,8 +241,21 @@ QRhiTexture *GpuGraph::applyEffects(QRhiTexture *print, const EffectsParams &e, 
             t = make(working);
         m_effectOut = make(QRhiTexture::RGBA32F);
     }
-    const bool lights = e.glow || e.halation;
     QRhiTexture **t = m_effect;
+    if (e.mask != 0) {
+        // the selection alone, white where a highlight is selected
+        const bool bloom = e.mask == 1;
+        const EffectBlock select{{bloom ? e.bloomT0 : e.glowT0, bloom ? e.bloomT1 : 1.0f, 0, 0}, {}, {e.mask, 0, 0, 0}};
+        pass("effects_mask", {input(0, print), B::imageStore(1, kCompute, t[0], 0), B::uniformBuffer(2, kCompute, uniform(select))});
+        QRhiTexture *selection = t[0];
+        if (e.maskSpread)
+            selection = blurAll(t[0], t[1], t[2], bloom ? e.bloomSigma : e.glowSigma);
+        const EffectBlock shown{{}, {}, {e.mask, 1, 0, 0}};
+        pass("effects_mask", {input(0, selection), B::imageStore(1, kCompute, m_effectOut, 0),
+                              B::uniformBuffer(2, kCompute, uniform(shown))});
+        return m_effectOut;
+    }
+    const bool lights = e.glow || e.halation;
     QRhiTexture *current = print;
     if (e.bloom) {
         pass("effects_bloom_select", {input(0, print), B::imageStore(1, kCompute, t[0], 0),

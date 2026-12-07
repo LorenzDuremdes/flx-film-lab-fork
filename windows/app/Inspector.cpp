@@ -2001,7 +2001,19 @@ void Inspector::buildEffects()
     auto lookSlider = [&](const QString &title, double low, double high, double def, const QString &unit,
                           double GlowLook::Bloom::*bloomValue, double GlowLook::Glow::*glowValue, const QString &help) {
         auto *s = new ParamSlider(title, low, high, def, 0, unit);
-        s->setHelp(help);
+        // Alt while dragging shows the effect's selection alone: as it is
+        // for the threshold's sliders, spread by the blur for the others
+        const bool spread = bloomValue ? bloomValue != &GlowLook::Bloom::threshold && bloomValue != &GlowLook::Bloom::softness
+                                       : glowValue != &GlowLook::Glow::threshold;
+        const QString mask = spread
+            ? QStringLiteral("Hold Alt while dragging to see the highlights it selects, spread by its Size: white is "
+                             "fully selected, black not at all.")
+            : QStringLiteral("Hold Alt while dragging to see the highlights it selects: white is fully selected, black "
+                             "not at all.");
+        s->setHelp(help.isEmpty() ? mask : help + QLatin1Char(' ') + mask);
+        connect(s, &ParamSlider::altDragChanged, this, [this, bloomValue, spread](bool on) {
+            m_doc.setEffectMask(on ? (bloomValue ? 1 : 2) : 0, spread);
+        });
         connect(s, &ParamSlider::valueChanged, this, [editLook, bloomValue, glowValue](double v) {
             editLook([&](GlowLook &g) {
                 if (bloomValue)

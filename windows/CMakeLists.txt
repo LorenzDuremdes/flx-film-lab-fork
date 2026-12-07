@@ -75,6 +75,7 @@ set(ENGINE_KERNELS
     engine/shaders/effects_bloom_select.comp
     engine/shaders/effects_bloom_composite.comp
     engine/shaders/effects_mix.comp
+    engine/shaders/effects_mask.comp
     engine/shaders/effects_glow_select.comp
     engine/shaders/effects_halation_select.comp
     engine/shaders/effects_light_combine.comp

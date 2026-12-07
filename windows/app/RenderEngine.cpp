@@ -385,6 +385,17 @@ BuiltSetup RenderEngine::setupFor(const Recipe &resolved, int width, int height,
         ? float(std::max(1.0, m_fullLongEdge / double(std::max(width, height)))) : 1.0f;
     // the effects' sizes follow the frame, so the preview blooms as the export does
     built.setup.effects = effectsFor(resolved.effects, std::max(width, height));
+    if (resolved.effectMask != 0) {
+        // the mask view: the effect's selection at its threshold and size,
+        // whatever its Amount
+        GlowLook look = resolved.effects.value_or(GlowLook::off());
+        look.bloom.enabled = look.glow.enabled = true;
+        look.bloom.amount = std::max(look.bloom.amount, 1.0);
+        look.glow.amount = std::max(look.glow.amount, 1.0);
+        built.setup.effects = effectsFor(look, std::max(width, height));
+        built.setup.effects.mask = resolved.effectMask;
+        built.setup.effects.maskSpread = resolved.effectMaskSpread;
+    }
     built.setup.fileSeed = fnv1a(fileName);
     built.setup.grainSeed = fnv1a(resolved.filmStock) ^ (built.setup.fileSeed * 0x9E3779B9u);
     return built;
