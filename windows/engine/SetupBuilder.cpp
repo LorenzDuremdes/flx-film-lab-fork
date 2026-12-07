@@ -528,6 +528,9 @@ BuiltSetup SetupBuilder::build(const Recipe &recipe, float exposureEV, int width
             // shader to give the sharp area the in-focus PSF instead of the
             // original pixels. The procedural lens has none and keeps mode 2.
             if (l.wholeImage) s.lens.mask.z = float(3 + l.mode);
+            // Without added blur every pixel is in focus: 5 draws the whole
+            // frame through the in-focus PSF.
+            if (l.characterOnly()) s.lens.mask.z = 5;
             // The profile's lens scaled to the chosen format (LensFormat):
             // relative to the frame, the blur grows with the diagonal.
             const double scale = lensBlurScale(l, s.atlas->diagonalMm, s.atlas->focalLengthMm, s.atlas->apertureMax,

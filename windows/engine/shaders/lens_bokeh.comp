@@ -24,11 +24,13 @@ vec2 turn(vec2 p, float angle) {
 }
 
 // mask.z: 0 elliptical, 1 linear, 2 global, 3 or 4 an elliptical or linear
-// mask whose sharp area still receives the profile's in-focus PSF.
+// mask whose sharp area still receives the profile's in-focus PSF, 5 the
+// whole frame in focus through that PSF (no added blur).
 bool inFocusCharacter() { return u.mask.z > 2.5; }
 
 float defocus(vec2 pixel, float fieldRadius) {
     if (u.mask.z > 1.5 && u.mask.z < 2.5) return 1.0; // global
+    if (u.mask.z > 4.5) return 0.0;                   // in focus everywhere
     float shape = inFocusCharacter() ? u.mask.z - 3.0 : u.mask.z;
     vec2 d = turn(pixel - u.frame.xy * u.focus.xy, -u.mask.x);
     float axis = min(u.frame.x,u.frame.y) * u.focus.z;

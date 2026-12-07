@@ -338,6 +338,19 @@ void Inspector::buildLens()
         edit([&](Recipe &r) { r.lens.wholeImage = value.toBool(); });
     });
     m_refreshers.push_back([this, scope] { scope->setCurrent(m_doc.recipe().lens.wholeImage); });
+    auto *addBlur = new ToggleRow(QStringLiteral("Out-of-focus blur"));
+    addBlur->setHelp(QStringLiteral(
+        "On, the lens blurs what lies outside the focus area as it would out of focus. Off, it adds no blur: the "
+        "whole frame gets the lens's in-focus rendering and its other characteristics (diffraction and its stars, "
+        "distortion, lateral colour, lens bloom, colour cast and vignetting), as if everything were in focus. For a "
+        "photograph whose own bokeh is already strong enough. Only with an optical profile and Entire image."));
+    body->addWidget(addBlur);
+    connect(addBlur, &ToggleRow::toggled, this, [this](bool on) { edit([&](Recipe &r) { r.lens.addBlur = on; }); });
+    m_refreshers.push_back([this, addBlur] {
+        const auto &l = m_doc.recipe().lens;
+        addBlur->setChecked(l.addBlur);
+        addBlur->setVisible(l.wholeImage && !l.profileId.empty());
+    });
     auto *picker = new Choice(QStringLiteral("Optical profile"));
     picker->setHelp(QStringLiteral(
         "A lens traced from its patent, or a labelled look model. The preview reads a quarter (of 128) or half "
@@ -731,6 +744,7 @@ void Inspector::buildLens()
                 row->setDefault(f ? defaultAperture(*profile) : profile->focusMin);
             }
             if (profile && member == &LensSimulation::vignetting) row->setEnabled(l.wholeImage);
+            if (profile && member == &LensSimulation::signedDefocus) row->setEnabled(!l.characterOnly());
             if (profile && member == &LensSimulation::vignetting) {
                 // Name the lens's own prediction so 100% has a concrete meaning.
                 const QString id = QString::fromStdString(l.profileId);
@@ -764,9 +778,12 @@ void Inspector::buildLens()
                 const bool frameWide = member != &LensSimulation::lensAmount && member != &LensSimulation::bokehGain &&
                                        member != &LensSimulation::offAxisGain;
                 const bool applies = !frameWide || l.wholeImage;
-                row->setEnabled(data && applies);
+                // without added blur there is no defocus to scale
+                const bool blurs = member != &LensSimulation::bokehGain || !l.characterOnly();
+                row->setEnabled(data && applies && blurs);
                 QString help = QString::fromUtf8(baseHelp);
                 if (!data) help += QStringLiteral(" This profile has no data for it, so it has no effect.");
+                else if (!blurs) help += QStringLiteral(" No effect while Out-of-focus blur is off.");
                 else if (!applies) help += QStringLiteral(" Applies only with Apply lens to Entire image.");
                 else if (member == &LensSimulation::distortionGain)
                     help += QStringLiteral(" This lens: %1% in the corners.").arg(100 * c.distortion.back(), 0, 'f', 2);

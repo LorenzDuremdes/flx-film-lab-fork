@@ -115,6 +115,13 @@ struct LensSimulation {
     // Diffraction stars at the physical iris's strength instead of scaled to
     // the picture so they are visible (fillLensDiffraction).
     bool physicalStars = false;
+    // With an optical profile and Entire image: off renders only the lens's
+    // character (its in-focus rendering over the whole frame, diffraction,
+    // distortion, lateral colour, bloom, cast, vignetting) and adds no
+    // out-of-focus blur, for a photograph whose own bokeh is already strong.
+    bool addBlur = true;
+    // Entire image with a profile and no added blur: no focus mask.
+    bool characterOnly() const { return wholeImage && !profileId.empty() && !addBlur; }
     double characterGain(double LensSimulation::*gain) const { return this->*gain * lensAmount / 10000; }
     // The format an optical profile is simulated on (lensFormats): empty
     // follows the film format, "native" keeps the profile's own design frame.
@@ -190,7 +197,7 @@ struct LensSimulation {
     // area receives the profile's in-focus PSF and the rest its defocus.
     // The procedural lens has no in-focus PSF and blurs the whole frame.
     bool inFocusCharacter() const { return wholeImage && !profileId.empty(); }
-    bool usesFocusMask() const { return !wholeImage || !profileId.empty(); }
+    bool usesFocusMask() const { return (!wholeImage || !profileId.empty()) && !characterOnly(); }
     bool physical() const { return !profileId.empty() && !advancedBlur; }
     bool active() const {
         return enabled && (physical() || (amount > 0 && radius > 0) || (!profileId.empty() && lensAmount > 0));
@@ -466,6 +473,7 @@ inline void applyLensPreset(LensSimulation &l, int index)
     l.highlightBoost = saved.highlightBoost;
     l.highlightFollowsPrint = saved.highlightFollowsPrint;
     l.physicalStars = saved.physicalStars;
+    l.addBlur = saved.addBlur;
     l.format = saved.format;
     l.advancedBlur = saved.advancedBlur;
     l.advancedBlurSet = saved.advancedBlurSet;
