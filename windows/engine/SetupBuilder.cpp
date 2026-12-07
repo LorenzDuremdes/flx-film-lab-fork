@@ -514,6 +514,8 @@ BuiltSetup SetupBuilder::build(const Recipe &recipe, float exposureEV, int width
         s.lens.frame = {float(width), float(height), 0, 0};
         s.lens.focus = {float(l.cx / 100), float(l.cy / 100), float(l.size / 100), float(l.aspect)};
         s.lens.mask = {float(l.angle) * rad, float(l.falloff / 100), float(l.renderMode()), float(l.inverted)};
+        s.lens.outer = {float(l.outerAngle()) * rad, float(l.outerAspect()), float(l.outerMode()),
+                        l.falloffLocked ? 0.0f : 1.0f};
         s.lens.aperture = {float(l.pixels(width, height)), l.shape ? float(std::round(l.blades)) : 0,
                            float(l.curve / 100), float(l.rotation) * rad};
         s.lens.profile = {float(l.edge / 100), float(l.center / 100), float(l.soft / 100), float(l.squeeze)};

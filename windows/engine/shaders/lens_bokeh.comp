@@ -3,7 +3,7 @@ layout(local_size_x=16, local_size_y=16) in;
 layout(binding=0) uniform sampler2D sharpImage;
 layout(binding=1, rgba32f) uniform writeonly image2D dst;
 layout(std140, binding=2) uniform Optics {
-    vec4 frame, focus, mask, aperture, profile, field, light, effects, shading, character;
+    vec4 frame, focus, mask, aperture, profile, field, light, effects, shading, character, outer;
 } u;
 layout(binding=3) uniform sampler2D level0;
 layout(binding=4) uniform sampler2D level1;
@@ -23,6 +23,31 @@ vec2 turn(vec2 p, float angle) {
     return vec2(c*p.x-s*p.y, s*p.x+c*p.y);
 }
 
+// How many times the focus size `pixel` lies from the centre along the
+// shape with this rotation, aspect and kind (1 linear): 1 on its boundary.
+float shapeDistance(vec2 rel, float angle, float aspect, float linear) {
+    vec2 d = turn(rel, -angle);
+    float axis = min(u.frame.x,u.frame.y) * u.focus.z;
+    vec2 axes = axis * vec2(sqrt(aspect), inversesqrt(aspect));
+    return linear > 0.5 ? abs(d.y / axes.y) : length(d / axes);
+}
+// The fall-off at `pixel`: 0 inside the focus shape, 1 beyond the outer
+// boundary. Locked (outer.w 0) the outer boundary is the focus shape grown
+// by the fall-off, as before. With its own shape, along the ray from the
+// centre through this pixel the focus boundary lies at 1/inner of its
+// distance and the outer one at 1/outer; the blur grows between them, and
+// where the outer one lies inside the focus shape it is full at once.
+float fallOff(vec2 pixel, float shape) {
+    vec2 rel = pixel - u.frame.xy * u.focus.xy;
+    float inner = shapeDistance(rel, u.mask.x, u.focus.w, shape);
+    if (u.outer.w < 0.5) return smoothstep(1.0, 1.0 + u.mask.y, inner);
+    if (inner <= 1.0) return 0.0;
+    float outer = shapeDistance(rel, u.outer.x, u.outer.y, u.outer.z) / (1.0 + u.mask.y);
+    float span = 1.0 / max(outer, 0.000001) - 1.0 / inner;
+    if (span <= 0.000001) return 1.0;
+    return smoothstep(0.0, 1.0, (1.0 - 1.0 / inner) / span);
+}
+
 // mask.z: 0 elliptical, 1 linear, 2 global, 3 or 4 an elliptical or linear
 // mask whose sharp area still receives the profile's in-focus PSF, 5 the
 // whole frame in focus through that PSF (no added blur).
@@ -32,11 +57,7 @@ float defocus(vec2 pixel, float fieldRadius) {
     if (u.mask.z > 1.5 && u.mask.z < 2.5) return 1.0; // global
     if (u.mask.z > 4.5) return 0.0;                   // in focus everywhere
     float shape = inFocusCharacter() ? u.mask.z - 3.0 : u.mask.z;
-    vec2 d = turn(pixel - u.frame.xy * u.focus.xy, -u.mask.x);
-    float axis = min(u.frame.x,u.frame.y) * u.focus.z;
-    vec2 axes = axis * vec2(sqrt(u.focus.w), inversesqrt(u.focus.w));
-    float distanceToCentre = shape > 0.5 ? abs(d.y / axes.y) : length(d / axes);
-    float f = smoothstep(1.0, 1.0 + u.mask.y, distanceToCentre);
+    float f = fallOff(pixel, shape);
     if (u.mask.w > 0.5) f = 1.0 - f;
     // Curvature bows the transition while keeping both protected limits.
     return clamp(f + u.field.z * fieldRadius * f * (1.0-f), 0.0, 1.0);

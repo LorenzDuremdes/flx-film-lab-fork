@@ -676,6 +676,49 @@ void Inspector::buildLens()
                 physicalStars->setEnabled(m_doc.recipe().lens.wholeImage);
             });
         }
+        if (p.member == &LensSimulation::falloffAspect) {
+            // right under Focus fall-off
+            auto *lock = new ToggleRow(QStringLiteral("Lock fall-off to focus shape"));
+            lock->setHelp(QStringLiteral(
+                "On, the fall-off's outer boundary is the focus shape grown by Focus fall-off: same shape, aspect "
+                "ratio and rotation. Off, it gets its own shape, aspect ratio and rotation, for example an oval "
+                "fall-off around a round sharp area, so the blur arrives sooner above and below than at the sides. "
+                "Its size still follows Focus fall-off. Unlocking starts from the current shape, so the picture does "
+                "not change; on the picture its outline is dashed."));
+            body->addWidget(lock);
+            connect(lock, &ToggleRow::toggled, this, [this](bool on) {
+                edit([&](Recipe &r) {
+                    if (!on && r.lens.falloffLocked) {
+                        r.lens.falloffMode = r.lens.mode;
+                        r.lens.falloffAspect = r.lens.aspect;
+                        r.lens.falloffAngle = r.lens.angle;
+                    }
+                    r.lens.falloffLocked = on;
+                    r.lens.preset = 8;
+                });
+            });
+            auto *outerShape = new Choice(QStringLiteral("Fall-off shape"));
+            outerShape->addItem(QStringLiteral("Elliptical"), 0);
+            outerShape->addItem(QStringLiteral("Linear"), 1);
+            outerShape->setHelp(QStringLiteral(
+                "The outer boundary's own shape while the fall-off is unlocked: an ellipse, or a band whose blur "
+                "is full beyond two parallel lines. A linear fall-off around a round focus area blurs only above "
+                "and below it, the sides staying sharper."));
+            body->addWidget(outerShape);
+            connect(outerShape, &Choice::chosen, this, [this](const QVariant &v) {
+                edit([&](Recipe &r) {
+                    r.lens.falloffMode = v.toInt();
+                    r.lens.preset = 8;
+                });
+            });
+            m_refreshers.push_back([this, lock, outerShape] {
+                const auto &l = m_doc.recipe().lens;
+                lock->setVisible(l.usesFocusMask());
+                lock->setChecked(l.falloffLocked);
+                outerShape->setVisible(l.usesFocusMask() && !l.falloffLocked);
+                outerShape->setCurrent(l.falloffMode);
+            });
+        }
         if (p.member == &LensSimulation::size) {
             choice("Focus mask shape", &LensSimulation::mode, {"Elliptical", "Linear"});
             toggleLens("Invert focus mask", &LensSimulation::inverted);
@@ -686,6 +729,8 @@ void Inspector::buildLens()
         row->setHelp(QString::fromUtf8(p.help));
         // the stars' threshold belongs to Diffraction stars above it
         if (p.member == &LensSimulation::starThreshold) row->setSubItem(true);
+        // the unlocked fall-off's own aspect and rotation belong to it
+        if (p.member == &LensSimulation::falloffAspect || p.member == &LensSimulation::falloffAngle) row->setSubItem(true);
         // every stop as wide as the next
         if (p.member == &LensSimulation::apertureF) row->setLogarithmic(true);
         // The blur radius grows linearly with Blur strength, but the track
@@ -727,12 +772,14 @@ void Inspector::buildLens()
             const bool maskControl = member == &LensSimulation::size || member == &LensSimulation::aspect ||
                                      member == &LensSimulation::angle || member == &LensSimulation::falloff ||
                                      member == &LensSimulation::field;
+            const bool outerControl = member == &LensSimulation::falloffAspect || member == &LensSimulation::falloffAngle;
             const bool advancedLight = member == &LensSimulation::boost || member == &LensSimulation::threshold ||
                                        member == &LensSimulation::knee || member == &LensSimulation::saturation;
             const bool simpleLight = member == &LensSimulation::highlightBoost;
             const bool blurControl = member == &LensSimulation::amount || member == &LensSimulation::radius;
             row->setVisible((!ringControl || (profile && profile->softFocusRing)) && (!profileControl || profile) && (!customControl || !profile) &&
-                            (!maskControl || l.usesFocusMask()) && (!advancedLight || l.advancedHighlights) &&
+                            (!maskControl || l.usesFocusMask()) &&
+                            (!outerControl || (l.usesFocusMask() && !l.falloffLocked)) && (!advancedLight || l.advancedHighlights) &&
                             (!simpleLight || !l.advancedHighlights) && (!blurControl || !profile || l.advancedBlur));
             if (profile && (member == &LensSimulation::apertureF || member == &LensSimulation::focusMetres)) {
                 const bool f = member == &LensSimulation::apertureF;

@@ -79,6 +79,18 @@ struct LensSimulation {
     double aspect = 1.8;
     double angle = 0;
     double falloff = 130;
+    // The fall-off's outer boundary, where the blur is full. Locked (the
+    // default) it is the focus shape grown by Focus fall-off. Unlocked it has
+    // its own shape (0 elliptical, 1 linear), aspect ratio and rotation, still
+    // grown from the focus size by Focus fall-off: a round sharp area can
+    // fade out over an oval, or a linear band over a tilted one.
+    bool falloffLocked = true;
+    int falloffMode = 0;
+    double falloffAspect = 1.8;
+    double falloffAngle = 0;
+    int outerMode() const { return falloffLocked ? mode : falloffMode; }
+    double outerAspect() const { return falloffLocked ? aspect : falloffAspect; }
+    double outerAngle() const { return falloffLocked ? angle : falloffAngle; }
     double threshold = defaultThreshold;
     double knee = defaultKnee;
     double saturation = 100;
@@ -306,8 +318,10 @@ inline constexpr LensControl lensControls[] = {
     {"cy", "Focus Y", &LensSimulation::cy, 0, 100, 1, " %", nullptr},
     {"size", "Focus radius", &LensSimulation::size, 0.5, 120, 1, " %", "Set the size of the sharp region. Higher values enlarge it, lower values shrink it. Drag its outline on the picture to resize both axes together."},
     {"aspect", "Focus aspect ratio", &LensSimulation::aspect, 0.1, 10, 2, "", "Change the width of the focus region relative to its height. Above 1 it is wider, below 1 taller. Drag an inner dot to adjust one axis."},
-    {"angle", "Focus rotation", &LensSimulation::angle, -180, 180, 0, "°", "Rotate the focus ellipse or linear band around its centre."},
-    {"falloff", "Focus fall-off", &LensSimulation::falloff, 1, 500, 0, " %", "Set the distance from the focus boundary to full blur. Higher values give a gradual transition, lower values an abrupt one. Drag an outer dot or the outer outline on the picture."},
+    {"angle", "Focus rotation", &LensSimulation::angle, -180, 180, 0, "°", "Rotate the focus ellipse or linear band around its centre. On the picture, drag an inner dot along the outline: past a short distance it turns the shape, following the pointer (Shift: 15° steps)."},
+    {"falloff", "Focus fall-off", &LensSimulation::falloff, 1, 500, 0, " %", "Set the distance from the focus boundary to full blur, as a share of the focus size. Higher values give a gradual transition, lower values an abrupt one. Drag the outer outline on the picture, or an outer dot outward or inward; drag an outer dot along the outline to rotate."},
+    {"falloffAspect", "Fall-off aspect ratio", &LensSimulation::falloffAspect, 0.1, 10, 2, "", "With the fall-off unlocked: the width of its outer boundary relative to its height. Above 1 it is wider, below 1 taller; with a round focus area, an oval fall-off blurs sooner above and below than at the sides. Drag an outer dot outward or inward."},
+    {"falloffAngle", "Fall-off rotation", &LensSimulation::falloffAngle, -180, 180, 0, "°", "With the fall-off unlocked: rotate its outer boundary around the focus centre. Drag an outer dot along the outline."},
     {"threshold", "Highlight threshold", &LensSimulation::threshold, -6, 6, 2, " EV", "Set the brightness where highlight boosting begins, in stops relative to linear white. Higher values boost only the brightest lights, lower values boost more of the picture."},
     {"knee", "Highlight soft knee", &LensSimulation::knee, 0.01, 4, 2, " EV", "Set how gradually highlight boosting starts around the threshold. Higher values give a gentler transition, lower values a harder cut-off."},
     {"saturation", "Highlight saturation", &LensSimulation::saturation, 0, 200, 0, " %", "Adjust the colour intensity of the light added by Boost highlights. 100% keeps the original colour, lower values turn it toward white, higher values make it more saturated."},
@@ -467,6 +481,10 @@ inline void applyLensPreset(LensSimulation &l, int index)
     l.aspect = saved.aspect;
     l.angle = saved.angle;
     l.falloff = saved.falloff;
+    l.falloffLocked = saved.falloffLocked;
+    l.falloffMode = saved.falloffMode;
+    l.falloffAspect = saved.falloffAspect;
+    l.falloffAngle = saved.falloffAngle;
     // The highlight strength is the photographer's choice, not part of a look.
     // Preset EV values below apply in advanced mode.
     l.advancedHighlights = saved.advancedHighlights;

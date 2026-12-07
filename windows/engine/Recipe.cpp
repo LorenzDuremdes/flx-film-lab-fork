@@ -269,6 +269,8 @@ Recipe recipeFromJson(const QJsonObject &o)
     read(lens, "highlightFollowsPrint", r.lens.highlightFollowsPrint);
     read(lens, "physicalStars", r.lens.physicalStars);
     read(lens, "addBlur", r.lens.addBlur);
+    read(lens, "falloffLocked", r.lens.falloffLocked);
+    r.lens.falloffMode = std::clamp(lens.value("falloffShape").toInt(), 0, 1);
     // Edits from before the lens format keep their Blur strength, Maximum
     // radius and the profile's own format.
     if (!lens.isEmpty() && !lens.contains("advancedBlur")) {
@@ -452,6 +454,8 @@ QJsonObject recipeToJson(const Recipe &r)
                          {"highlightFollowsPrint", r.lens.highlightFollowsPrint},
                          {"physicalStars", r.lens.physicalStars},
                          {"addBlur", r.lens.addBlur},
+                         {"falloffLocked", r.lens.falloffLocked},
+                         {"falloffShape", r.lens.falloffMode},
                          {"advancedBlur", r.lens.advancedBlur},
                          {"advancedBlurSet", r.lens.advancedBlurSet},
                          {"advancedHighlightsSet", r.lens.advancedHighlightsSet}};
