@@ -132,8 +132,8 @@ double inFocusCoreShare(const PsfSlice &atlas, double scale, double core)
 // distance; the lens is the one that frames the picture on this format.
 // inFocusScale: pixels per unit of the atlas's support at which the sharp
 // area receives the in-focus spot (Entire image), 0 where it stays as
-// photographed (Bokeh only). bokehOnly: no stars' extra light, which comes
-// from lamps in focus, and those lie in the sharp area Bokeh only keeps.
+// photographed (Outside the focus area). bokehOnly: no stars' extra light,
+// which comes from lamps in focus, and those lie in the sharp area it keeps.
 void fillLensDiffraction(RenderSetup &s, const LensSimulation &l, const PsfSlice &atlas, double formatDiagonalMm,
                          int width, int height, double inFocusScale, bool bokehOnly)
 {
@@ -597,15 +597,12 @@ BuiltSetup SetupBuilder::build(const Recipe &recipe, float exposureEV, int width
                                        lensSharpScale(l, s.atlas->diagonalMm, s.atlas->focalLengthMm));
             // The lens's other characteristics: vignetting, distortion,
             // lateral colour, bloom, cast, diffraction and its stars. Entire
-            // image applies them to the whole frame. Bokeh only leaves the
-            // sharp area as it was and applies them outside it, fading in
-            // with the blur (lens_bokeh, lens_diffraction, lens_character).
-            // Distortion stays off there: it moves the picture, and the sharp
-            // area cannot move with it without tearing at its edge.
+            // image applies them to the whole frame. Outside the focus area
+            // leaves the sharp area as it was and applies them around it,
+            // fading in with the blur (lens_bokeh, lens_diffraction,
+            // lens_character); distortion fades in as a displacement.
             s.lens.shading.x = float(l.vignetting / 100 * l.lensAmount / 100);
-            LensSimulation applied = l;
-            if (!l.wholeImage) applied.distortionGain = 0;
-            fillLensCharacter(s, applied, s.atlas->character, width, height);
+            fillLensCharacter(s, l, s.atlas->character, width, height);
             fillLensDiffraction(s, l, *s.atlas, lensFormatDiagonal(l, s.atlas->diagonalMm, frameLong, frameShort),
                                 width, height, l.wholeImage ? double(s.lens.character.z) : 0.0, !l.wholeImage);
         }

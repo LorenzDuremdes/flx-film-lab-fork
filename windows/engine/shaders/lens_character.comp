@@ -81,11 +81,17 @@ void main() {
     float ideal = r / (1.0 + u.gains.x * k.x);
     vec3 radius = vec3(ideal - u.gains.y * k.y, ideal, ideal - u.gains.y * k.z) * u.geometry.y;
     vec2 dir = px > 1e-4 ? d / px : vec2(0);
+    // Outside the focus area (mask modes 0 and 1) the sharp area stays as
+    // photographed: the lens's character fades in with the blur. The warp
+    // fades in as a displacement, so the picture bends smoothly from the
+    // untouched sharp area to the distorted surroundings instead of showing
+    // two images across the fall-off.
+    float outside = o.mask.z < 1.5 ? smoothstep(0.0, 0.12, defocus(pixel)) : 1.0;
     vec3 colour;
     float alpha = texelFetch(src, id, 0).a;
     if (u.geometry.z > 0.0) {
         for (int c = 0; c < 3; ++c)
-            colour[c] = bilinear(centre + dir * radius[c] * u.geometry.x - u.frame.zw)[c];
+            colour[c] = bilinear(mix(local, centre + dir * radius[c] * u.geometry.x - u.frame.zw, outside))[c];
     } else {
         colour = texelFetch(src, id, 0).rgb;
     }
@@ -106,11 +112,8 @@ void main() {
         spread /= total;
         vec3 even = u.mean.w > 0.5 ? u.mean.rgb : spread;
         vec3 veil = mix(even, spread, u.gains.w);
-        colour = (1.0 - u.gains.z) * colour + u.gains.z * veil;
+        colour = mix(colour, veil, u.gains.z * outside);
     }
-    colour = max(colour, vec3(0)) * u.tint.rgb;
-    // Bokeh only leaves the sharp area as photographed: the lens's character
-    // fades in with the blur outside it (distortion is off there).
-    if (o.mask.z < 1.5) colour = mix(texelFetch(src, id, 0).rgb, colour, smoothstep(0.0, 0.12, defocus(pixel)));
+    colour = max(colour, vec3(0)) * mix(vec3(1), u.tint.rgb, outside);
     imageStore(dst, id, vec4(colour, alpha));
 }

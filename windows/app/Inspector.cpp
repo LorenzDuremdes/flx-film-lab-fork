@@ -324,13 +324,14 @@ void Inspector::buildLens()
     };
     toggleLens("Enable lens", &LensSimulation::enabled);
     auto *scope = new Choice(QStringLiteral("Apply lens to"));
-    scope->addItem(QStringLiteral("Bokeh only"), false);
+    scope->addItem(QStringLiteral("Outside the focus area"), false);
     scope->addItem(QStringLiteral("Entire image"), true);
     scope->setHelp(QStringLiteral(
-        "Bokeh only blurs what lies outside the focus mask and leaves the sharp area exactly as it was. With an "
-        "optical profile the lens's other characteristics (diffraction and its stars, lateral colour, lens bloom, "
-        "colour cast and vignetting) apply outside the sharp area too, fading in with the blur; distortion, which "
-        "moves the whole picture, needs Entire image. Entire image keeps the focus mask for where the "
+        "Outside the focus area leaves everything inside the focus radius exactly as it was and applies the lens "
+        "around it: the blur and, with an optical profile, the lens's characteristics (distortion, lateral colour, "
+        "diffraction and its stars, lens bloom, colour cast and vignetting), fading in over the fall-off. "
+        "Distortion bends the surroundings smoothly away from the untouched sharp area. Entire image keeps the "
+        "focus mask for where the "
         "blur goes, and also gives the sharp area the lens's in-focus rendering (its sharpness or softness, from "
         "the traced point spread) and applies the lens's characteristics to the whole frame. The Custom Lens has "
         "no in-focus rendering and blurs the whole frame."));
@@ -744,7 +745,7 @@ void Inspector::buildLens()
                 QString help = QString::fromUtf8(baseHelp);
                 if (slice) help += QStringLiteral(" At f/%1 this profile predicts %2 EV in the corners.")
                                        .arg(l.apertureF, 0, 'g', 3).arg(slice->cornerEV, 0, 'f', 2);
-                if (!l.wholeImage) help += QStringLiteral(" With Bokeh only it darkens what lies outside the sharp area.");
+                if (!l.wholeImage) help += QStringLiteral(" Outside the focus area it darkens only what lies around the sharp area.");
                 row->setHelp(help);
             }
             // Each slider's default, the value a reset returns to and the dot
@@ -766,13 +767,9 @@ void Inspector::buildLens()
                                 : member == &LensSimulation::castGain ? c.hasCast()
                                 : member == &LensSimulation::starGain || member == &LensSimulation::starThreshold
                                     ? c.hasPupil && c.blades >= 3 : true;
-                // Bokeh only leaves the sharp area as it was and applies the
-                // rest outside it, except distortion, which moves the picture.
-                const bool applies = member != &LensSimulation::distortionGain || l.wholeImage;
-                row->setEnabled(data && applies);
+                row->setEnabled(data);
                 QString help = QString::fromUtf8(baseHelp);
                 if (!data) help += QStringLiteral(" This profile has no data for it, so it has no effect.");
-                else if (!applies) help += QStringLiteral(" Applies only with Apply lens to Entire image.");
                 else if (member == &LensSimulation::distortionGain)
                     help += QStringLiteral(" This lens: %1% in the corners.").arg(100 * c.distortion.back(), 0, 'f', 2);
                 else if (member == &LensSimulation::starGain)
@@ -874,7 +871,7 @@ QString Inspector::lensNote(double LensSimulation::*member, const PsfInfo &profi
             mass += v.z;
         }
         if (mass <= 0) return {};
-        // Diffraction as Entire image applies it, also in Bokeh only, whose
+        // Diffraction as Entire image applies it, also outside the focus area, whose
         // line says what Entire image would give.
         double diffractionGain = l.characterGain(&LensSimulation::diffractionGain);
         bool diffraction = diffractionGain > 0;
@@ -968,14 +965,14 @@ QString Inspector::lensNote(double LensSimulation::*member, const PsfInfo &profi
             detail << QStringLiteral("A look model, not a traced lens.");
         else
             detail << QStringLiteral("An idealized model, not a measured lens.");
-        // Bokeh only leaves the sharp area as the camera recorded it: the lens's
+        // Outside the focus area leaves the sharp area as the camera recorded it: the lens's
         // value is what Entire image would give it.
         if (!l.wholeImage) {
             if (!noBlur)
-                detail.prepend(QStringLiteral("Bokeh only leaves the sharp area as photographed. With Apply lens to "
+                detail.prepend(QStringLiteral("Outside the focus area leaves the sharp area as photographed. With Apply lens to "
                                               "Entire image this lens would draw it %1: %2.").arg(verdict, value));
             else
-                detail.prepend(QStringLiteral("Bokeh only leaves the sharp area as photographed."));
+                detail.prepend(QStringLiteral("Outside the focus area leaves the sharp area as photographed."));
             return QStringLiteral("Sharpness: as photographed\t\t%1").arg(detail.join(QLatin1Char('\n')));
         }
         return QStringLiteral("Estimated sharpness: %1\t%2\t%3").arg(verdict, value, detail.join(QLatin1Char('\n')));
@@ -996,8 +993,6 @@ QString Inspector::lensNote(double LensSimulation::*member, const PsfInfo &profi
         if (cap < projected * l.strength() / 100) text += QStringLiteral(" (limited by Maximum radius)");
         return text + QStringLiteral(".");
     }
-    if (!l.wholeImage && member == &LensSimulation::distortionGain)
-        return {};
     if (member == &LensSimulation::diffractionGain) {
         const double formatDiagonal = lensFormatDiagonal(l, slice->diagonalMm, frameLong, frameShort);
         double focal = slice->focalLengthMm * formatDiagonal / std::max(slice->diagonalMm, 1e-6);

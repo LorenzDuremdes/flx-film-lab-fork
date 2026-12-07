@@ -233,7 +233,7 @@ vec3 profileRadiance(vec2 pixel,vec2 radial,float fieldRadius,float focusWeight,
     if (angles>1) passed=mix(passed,cellTransmission(bounds+nextCells,weights),az.z);
     float reference=1.0;
     if (u.mask.z<1.5) {
-        // Bokeh only keeps the sharp area as photographed, so the blur is
+        // Outside the focus area keeps the sharp area as photographed, so the blur is
         // shaded relative to the lens in focus here: no step at the edge of
         // the focus area.
         reference=cellTransmission(bounds+cells0+int(az.x)*header.x*header.y,weights0);
