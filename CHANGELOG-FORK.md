@@ -1,6 +1,6 @@
 # Windows DNG fork changelog
 
-## 2.2.0.6 (unreleased)
+## 2.2.0.6 (2026-12-07)
 
 Faster full-size exports with a lens, and the source's stars in the exported file.
 
