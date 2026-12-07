@@ -192,6 +192,14 @@ private:
     std::optional<DecodeKey> m_fullKey;     // the decode m_full is
     RawMosaic m_fullMosaic;                 // what its file says, its data released
     PartRenderer m_loupe;
+    // The loupe's frame through the lens, whole (renderTiledLens), kept while
+    // the lens's settings stay: each loupe part then prints only the film and
+    // paper around it, not the lens's whole reach. `m_loupeLensWanted` is the
+    // lens of the last loupe part, so the frame is made once the settings
+    // stay for a second part (the loupe moved), not at each slider step.
+    Dump m_loupeLensed;
+    std::string m_loupeLensKey, m_loupeLensWanted;
+    std::optional<bool> m_loupeFromLensed;  // which frame m_loupe's box holds
     std::string m_fileName;             // the grain's seed
     double m_focal35 = 0;
     // How Original renders the picture (AppleRendering), which Lens only

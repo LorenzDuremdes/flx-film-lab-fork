@@ -96,6 +96,22 @@ DecodedPicture readRendered(const QString &path, int maxDimension)
     return picture;
 }
 
+// What the lens stage is made from: its blocks byte for byte and its atlas.
+std::string lensKey(const RenderSetup &s)
+{
+    std::string key;
+    const auto add = [&](const void *p, size_t n) { key.append(static_cast<const char *>(p), n); };
+    add(&s.lens, sizeof s.lens);
+    add(&s.lensCharacter, sizeof s.lensCharacter);
+    add(&s.lensDiffraction, sizeof s.lensDiffraction);
+    add(&s.lensDiffractionReach, sizeof s.lensDiffractionReach);
+    const char flags[2] = {char(s.lensCharacterActive), char(s.lensDiffractionActive)};
+    add(flags, 2);
+    const void *atlas = s.atlas.get();
+    add(&atlas, sizeof atlas);
+    return key;
+}
+
 } // namespace
 
 // A GPU device for compute: Metal on a Mac; Direct3D 12 on Windows, else
@@ -597,10 +613,14 @@ QSize RenderEngine::exportOnce(const Recipe &recipe, const DecodeKey &key, const
         RenderSetup &film = built.setup;
         const qint64 stageBudget = free < 0 ? qint64(512) << 20 : std::max<qint64>(1, free / 2);
         // the light through the lens, in a frame of its own: the held one stays as decoded
+        // (the loupe's, where it has made it from this frame with this lens)
         Dump lensed;
-        if (film.lens.aperture.x > 0 || film.lens.shading.x > 0 || film.lensCharacterActive || film.lensDiffractionActive)
+        const bool lens = film.lens.aperture.x > 0 || film.lens.shading.x > 0 || film.lensCharacterActive
+                          || film.lensDiffractionActive;
+        const bool kept = lens && held && !m_loupeLensKey.empty() && m_loupeLensKey == lensKey(film);
+        if (lens && !kept)
             lensed = renderTiledLens(m_rhi.get(), frame, film, stageBudget, tile);
-        const Dump &film0 = lensed.floats.empty() ? frame : lensed;
+        const Dump &film0 = kept ? m_loupeLensed : lensed.floats.empty() ? frame : lensed;
 
         // Scene metering, lamp halation, crop and grain all use the original resolved setup.
         // Only remove the passes whose full-resolution inputs cross a stage boundary.
@@ -709,6 +729,9 @@ void RenderEngine::holdFullFrame(DecodedPicture &&picture, const DecodeKey &key)
     m_fullMosaic = std::move(picture.mosaic);
     m_fullMosaic.data = {};
     m_fullMosaic.linearRGB = {};
+    m_loupeLensed = {};
+    m_loupeLensKey.clear();
+    m_loupeLensWanted.clear();
     m_loupe.box = {};
     m_loupe.masks.reset();
 }
@@ -716,6 +739,9 @@ void RenderEngine::holdFullFrame(DecodedPicture &&picture, const DecodeKey &key)
 void RenderEngine::releaseFullFrame()
 {
     m_full = {};
+    m_loupeLensed = {};
+    m_loupeLensKey.clear();
+    m_loupeLensWanted.clear();
     m_fullKey.reset();
     m_fullMosaic = {};
     m_loupe = {};
@@ -1028,8 +1054,42 @@ try
     const qint64 free = gpuMemoryFree(m_rhi.get());
     const int most = free < 0 ? 3072 : std::clamp(int(std::sqrt(double(free) / 3 / 250)), 1024, 3072);
     std::vector<uint8_t> display;
-    printPart(m_loupe, m_full, m_fullFileName, resolved, QRect(wx, wy, ww, wh), std::max(most, std::max(ww, wh) + 256),
-              &display, nullptr);
+    const QRect part(wx, wy, ww, wh);
+    const int side = std::max(most, std::max(ww, wh) + 256);
+    // With a lens: from the frame through the lens where it is kept for these
+    // settings, or made now when they are the last part's too.
+    BuiltSetup built = setupFor(resolved, m_full.width, m_full.height, m_fullFileName);
+    RenderSetup &film = built.setup;
+    const bool lens = film.lens.aperture.x > 0 || film.lens.shading.x > 0 || film.lensCharacterActive
+                      || film.lensDiffractionActive;
+    const std::string key = lens ? lensKey(film) : std::string();
+    if (lens && key != m_loupeLensKey && key == m_loupeLensWanted) {
+        QElapsedTimer clock;
+        clock.start();
+        m_loupeLensed = {};
+        m_loupeLensKey.clear();
+        const int tile = std::clamp(most / 2 / 256 * 256, 512, 2048);
+        m_loupeLensed = renderTiledLens(m_rhi.get(), m_full, film,
+                                        free < 0 ? qint64(512) << 20 : std::max<qint64>(1, free / 2), tile);
+        m_loupeLensKey = key;
+        m_loupe.box = {};       // its picture is the lensed frame now
+        if (qEnvironmentVariableIsSet("FLX_TIMING"))
+            std::fprintf(stderr, "loupe: the frame through the lens in %.0f ms\n", double(clock.nsecsElapsed()) / 1e6);
+    }
+    m_loupeLensWanted = key;
+    if (lens && key == m_loupeLensKey) {
+        film.lens = {};
+        film.lensDiffractionActive = film.lensCharacterActive = false;
+        if (m_loupeFromLensed != true)
+            m_loupe.box = {};
+        m_loupeFromLensed = true;
+        printPart(m_loupe, m_loupeLensed, m_fullFileName, resolved, part, side, &display, nullptr, &film);
+    } else {
+        if (m_loupeFromLensed != false)
+            m_loupe.box = {};
+        m_loupeFromLensed = false;
+        printPart(m_loupe, m_full, m_fullFileName, resolved, part, side, &display, nullptr);
+    }
     QImage image(ww, wh, QImage::Format_RGBA8888);
     for (int y = 0; y < wh; ++y)
         std::memcpy(image.scanLine(y), &display[size_t(y) * ww * 4], size_t(ww) * 4);
