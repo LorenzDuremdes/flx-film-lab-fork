@@ -3,6 +3,8 @@
 
 #include "Document.h"
 #include "Loupe.h"
+#include "DebugLog.h"
+#include <QElapsedTimer>
 #include "Theme.h"
 
 #include <QHBoxLayout>
@@ -171,6 +173,17 @@ void Canvas::layoutPlaceholder()
 
 void Canvas::paintEvent(QPaintEvent *)
 {
+    // for the log: a paint slow enough to make a drag stutter
+    struct Timed {
+        QElapsedTimer clock;
+        Timed() { clock.start(); }
+        ~Timed()
+        {
+            const double ms = double(clock.nsecsElapsed()) / 1e6;
+            if (ms > 12)
+                flxlog::line("canvas painted in %.1f ms", ms);
+        }
+    } timed;
     QPainter p(this);
     p.fillRect(rect(), displaycolour::toScreen(surroundColour(m_surround)));
     p.setRenderHint(QPainter::Antialiasing);
@@ -1110,16 +1123,22 @@ void Canvas::paintLoupe(QPainter &p)
                          centre.y() + (window.y() - m_doc.loupeCentre().y() * print.height()) * zoom / dpr);
         drawZoomed(p, part, at, zoom, dpr, m_loupePartShrunk, m_loupePartShrunkKey, m_loupePartShrunkSize);
     }
-    if (m_doc.loupeLoading() && printed) {
+    // what the loupe waits for: the picture at full size, then, with a lens,
+    // the picture through it (until then a part is printed when a drag pauses)
+    const double lensMade = m_doc.loupeLensProgress();
+    const QString waiting = !printed               ? QString()
+                            : m_doc.loupeLoading() ? QStringLiteral("Reading the picture at full size…")
+                            : lensMade >= 0        ? QStringLiteral("Lens at full size… %1%").arg(int(lensMade * 100))
+                                                   : QString();
+    if (!waiting.isEmpty()) {
         p.setFont(theme::small());
-        const QString reading = QStringLiteral("Reading the picture at full size…");
-        const QSizeF text = QFontMetricsF(p.font()).size(0, reading) + QSizeF(14, 6);
+        const QSizeF text = QFontMetricsF(p.font()).size(0, waiting) + QSizeF(14, 6);
         const QRectF pill(centre.x() - text.width() / 2, square.top() + 28, text.width(), text.height());
         p.setPen(Qt::NoPen);
         p.setBrush(QColor(0, 0, 0, 150));
         p.drawRoundedRect(pill, pill.height() / 2, pill.height() / 2);
         p.setPen(Qt::white);
-        p.drawText(pill, Qt::AlignCenter, reading);
+        p.drawText(pill, Qt::AlignCenter, waiting);
     }
     p.setClipping(false);
     p.setBrush(Qt::NoBrush);

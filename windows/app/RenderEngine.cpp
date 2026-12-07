@@ -7,6 +7,7 @@
 #include "Filters.h"
 #include "GpuDecoder.h"
 #include "GpuError.h"
+#include "DebugLog.h"
 #include "Provenance.h"
 #include "AppleRendering.h"
 #include "version.h"
@@ -22,6 +23,8 @@
 #endif
 #include <dxgi1_4.h>
 #include <wrl/client.h>
+#include <windows.h>
+#include <psapi.h>
 #endif
 
 #include <algorithm>
@@ -178,6 +181,60 @@ qint64 gpuMemoryFree(QRhi *rhi)
     return budget < 0 ? -1 : std::max<qint64>(budget - used, 0);
 }
 
+// For the log (DebugLog): the GPU's memory as Windows counts it for the app,
+// on the card and of the system's that the card shares, the app's own
+// memory, and what the system has left.
+std::string memoryLine(QRhi *rhi)
+{
+    char text[256] = "memory unknown";
+#if defined(Q_OS_WIN)
+    qint64 budget = -1, used = -1, sharedBudget = -1, sharedUsed = -1;
+    if (rhi) {
+        LUID luid{};
+        bool known = false;
+        if (rhi->backend() == QRhi::D3D12) {
+            const auto *h = static_cast<const QRhiD3D12NativeHandles *>(rhi->nativeHandles());
+            luid.LowPart = h->adapterLuidLow;
+            luid.HighPart = h->adapterLuidHigh;
+            known = true;
+        } else if (rhi->backend() == QRhi::D3D11) {
+            const auto *h = static_cast<const QRhiD3D11NativeHandles *>(rhi->nativeHandles());
+            luid.LowPart = h->adapterLuidLow;
+            luid.HighPart = h->adapterLuidHigh;
+            known = true;
+        }
+        Microsoft::WRL::ComPtr<IDXGIFactory4> factory;
+        Microsoft::WRL::ComPtr<IDXGIAdapter3> adapter;
+        DXGI_QUERY_VIDEO_MEMORY_INFO info{};
+        if (known && SUCCEEDED(CreateDXGIFactory1(IID_PPV_ARGS(&factory)))
+            && SUCCEEDED(factory->EnumAdapterByLuid(luid, IID_PPV_ARGS(&adapter)))) {
+            if (SUCCEEDED(adapter->QueryVideoMemoryInfo(0, DXGI_MEMORY_SEGMENT_GROUP_LOCAL, &info))) {
+                budget = qint64(info.Budget);
+                used = qint64(info.CurrentUsage);
+            }
+            if (SUCCEEDED(adapter->QueryVideoMemoryInfo(0, DXGI_MEMORY_SEGMENT_GROUP_NON_LOCAL, &info))) {
+                sharedBudget = qint64(info.Budget);
+                sharedUsed = qint64(info.CurrentUsage);
+            }
+        }
+    }
+    PROCESS_MEMORY_COUNTERS_EX counters{};
+    counters.cb = sizeof counters;
+    GetProcessMemoryInfo(GetCurrentProcess(), reinterpret_cast<PROCESS_MEMORY_COUNTERS *>(&counters), sizeof counters);
+    MEMORYSTATUSEX status{};
+    status.dwLength = sizeof status;
+    GlobalMemoryStatusEx(&status);
+    std::snprintf(text, sizeof text,
+                  "GPU %lld of %lld MB, shared %lld of %lld MB; app %lld MB in RAM, %lld MB committed; RAM free %lld MB (%lu%% used)",
+                  used >> 20, budget >> 20, sharedUsed >> 20, sharedBudget >> 20,
+                  qint64(counters.WorkingSetSize) >> 20, qint64(counters.PrivateUsage) >> 20,
+                  qint64(status.ullAvailPhys) >> 20, status.dwMemoryLoad);
+#else
+    Q_UNUSED(rhi);
+#endif
+    return text;
+}
+
 RenderEngine::~RenderEngine()
 {
     resetDevice();
@@ -185,6 +242,9 @@ RenderEngine::~RenderEngine()
 
 void RenderEngine::resetDevice()
 {
+    if (m_rhi)
+        flxlog::line("engine: the GPU device let go (after an error, or the engine ends)");
+    m_lensJob.reset();
     m_loupe = {};
     m_lastMasks.reset();
     m_previewNeedsUpload = !m_picture.floats.empty();
@@ -219,6 +279,19 @@ void RenderEngine::ensureDevice()
     m_renderer->setKeptExposureBudget(free > 0 ? free / 32 : qint64(160) << 20);
 }
 
+void RenderEngine::logMemory()
+{
+    if (!flxlog::on())
+        return;
+    QString rhi;
+    if (m_rhi) {
+        const QRhiStats st = m_rhi->statistics();
+        rhi = QStringLiteral("; engine's device: %1 blocks, %2 allocations, %3 MB used, %4 MB unused")
+                  .arg(st.blockCount).arg(st.allocCount).arg(st.usedBytes >> 20).arg(st.unusedBytes >> 20);
+    }
+    flxlog::line("memory: %s%s", memoryLine(m_rhi.get()).c_str(), qPrintable(rhi));
+}
+
 QString RenderEngine::backendName() const
 {
     return m_rhi ? QString::fromLatin1(m_rhi->backendName()) : QString();
@@ -250,9 +323,20 @@ try
     const qint64 need = qint64(plan.width) * plan.height * 160, free = gpuMemoryFree(m_rhi.get());
     const bool onCPU = free >= 0 && need > free * 8 / 10;
     DecodedPicture picture = onCPU ? decodePlan(std::move(plan)) : m_decoder->decode(std::move(plan), &gpu);
+    // The decode's textures, some GB of them, go now rather than at this
+    // engine's next frame: an engine that only decodes (the pictures ahead,
+    // the sidebar's) has no next frame until its next decode, and held them
+    // meanwhile, out of what the loupe and the export find free.
+    if (!onCPU)
+        flushGpuReleases(m_rhi.get());
     if (onCPU && qEnvironmentVariableIsSet("FLX_TIMING"))
         std::fprintf(stderr, "decode on the CPU: it needs %lld MB of the GPU's, which has %lld MB free\n",
                      need >> 20, free >> 20);
+    if (flxlog::on())
+        flxlog::line("decode %s at %d: %s, needs %lld MB of the GPU's %lld MB free; plan %.0f ms, pixels %.0f ms; %s",
+                     qPrintable(QFileInfo(key.path).fileName()), key.maxDimension, onCPU ? "on the CPU" : "on the GPU",
+                     need >> 20, free >> 20, planned, double(clock.nsecsElapsed()) / 1e6 - planned,
+                     memoryLine(m_rhi.get()).c_str());
     if (qEnvironmentVariableIsSet("FLX_TIMING"))
         std::fprintf(stderr, "decode %s: plan %.0f ms, pixels %.0f ms (GPU frames %.0f ms)\n",
                      qPrintable(QFileInfo(key.path).fileName()), planned, double(clock.nsecsElapsed()) / 1e6 - planned,
@@ -271,6 +355,7 @@ try
     m_picture = std::move(picture.pixels);
     m_previewNeedsUpload = false;
     m_fileName = QFileInfo(path).fileName().toStdString();
+    m_picturePath = path;
     m_originalLook = originalLookOf(picture);
     m_focal35 = picture.mosaic.photo.focalLength35 > 0 ? double(picture.mosaic.photo.focalLength35)
               : picture.mosaic.cropFactor > 0 ? double(picture.mosaic.focalLength * picture.mosaic.cropFactor) : 0;
@@ -568,6 +653,10 @@ QSize RenderEngine::exportOnce(const Recipe &recipe, const DecodeKey &key, const
         return std::function<void(double)>([=, &report](double done) { report(from + (to - from) * done, stage); });
     };
     report(0, "reading");
+    // the loupe's lens frame, where one is being made, begins again after: its
+    // tiles' textures are the export's to use
+    m_lensJob.reset();
+    m_lensJobKey.clear();
     ensureDevice();
     // exactly the values on screen, metered on the same decode
     const Recipe resolved = resolve(recipe).first;
@@ -741,6 +830,8 @@ QSize RenderEngine::exportOnce(const Recipe &recipe, const DecodeKey &key, const
 
 void RenderEngine::holdFullFrame(DecodedPicture &&picture, const DecodeKey &key)
 {
+    m_lensJob.reset();                  // it reads the frame held
+    m_lensJobKey.clear();
     m_fullOriginalLook = originalLookOf(picture);
     m_full = std::move(picture.pixels);
     m_fullFileName = QFileInfo(key.path).fileName().toStdString();
@@ -750,22 +841,31 @@ void RenderEngine::holdFullFrame(DecodedPicture &&picture, const DecodeKey &key)
     m_fullMosaic.linearRGB = {};
     m_loupeLensed = {};
     m_loupeLensKey.clear();
-    m_loupeLensWanted.clear();
     m_loupe.box = {};
     m_loupe.masks.reset();
+    if (flxlog::on())
+        flxlog::line("loupe: holds %s at full size, %d x %d; %s", m_fullFileName.c_str(), m_full.width, m_full.height,
+                     memoryLine(m_rhi.get()).c_str());
 }
 
 void RenderEngine::releaseFullFrame()
 {
+    QElapsedTimer clock;
+    clock.start();
+    const bool held = !m_full.floats.empty();
+    m_lensJob.reset();                  // it reads the frame held
+    m_lensJobKey.clear();
     m_full = {};
     m_loupeLensed = {};
     m_loupeLensKey.clear();
-    m_loupeLensWanted.clear();
     m_fullKey.reset();
     m_fullMosaic = {};
     m_loupe = {};
     m_loupeFromLensed.reset();
     flushGpuReleases(m_rhi.get());
+    if (flxlog::on())
+        flxlog::line("loupe: full frame let go (%s) in %.0f ms; %s", held ? "one was held" : "none held",
+                     double(clock.nsecsElapsed()) / 1e6, memoryLine(m_rhi.get()).c_str());
 }
 
 namespace {
@@ -960,6 +1060,8 @@ void RenderEngine::printPart(PartRenderer &part, const Dump &full, const std::st
         part.renderer = std::make_unique<FilmRenderer>(m_rhi.get(), FilmRenderer::Blur::Own);
         part.renderer->setSkipsUnchangedFilm(true);
     }
+    m_partUploaded = box != part.box;
+    m_partBox = box;
     if (box != part.box) {
         std::vector<float> pixels(size_t(box.width()) * box.height() * 4);
         for (int y = 0; y < box.height(); ++y)
@@ -1051,15 +1153,33 @@ void RenderEngine::printPart(PartRenderer &part, const Dump &full, const std::st
     }
 }
 
+bool RenderEngine::loupeFrameIsShown() const
+{
+    return !m_full.floats.empty() && m_fullKey && m_fullKey->path == m_picturePath;
+}
+
 QImage RenderEngine::renderLoupe(const Recipe &recipe, QPointF centre, int width, int height, QRect *window,
-                                QSize *print)
+                                QSize *print, bool *lensFramePending)
 try
 {
+    if (lensFramePending)
+        *lensFramePending = false;
     if (m_full.floats.empty() || width <= 0 || height <= 0)
         return {};
+    // Between another picture's preview and its frame at full size, the
+    // frame held is the last picture's, and the readings its recipe would be
+    // printed with are the new one's: no part of that.
+    if (!loupeFrameIsShown()) {
+        flxlog::line("loupe part skipped: the frame held is not the picture on screen's");
+        return {};
+    }
     ensureDevice();
+    QElapsedTimer logClock;
+    logClock.start();
+    const char *lensPath = "no lens";
     // the values the export would print with, metered on the preview
     const Recipe resolved = resolve(recipe).first;
+    const double resolveMs = double(logClock.nsecsElapsed()) / 1e6;
     const GeometryMap map(resolved.geometry, m_full.width, m_full.height);
     const int pw = map.outputWidth(), ph = map.outputHeight();
     const int ww = std::min(width, pw), wh = std::min(height, ph);
@@ -1072,32 +1192,33 @@ try
     // A box at most this wide on the GPU, a third of what is free: Bloom &
     // Glow at their widest reach furthest, and past it their farthest light
     // is the box's edge.
+    const double beforeFree = double(logClock.nsecsElapsed()) / 1e6;
     const qint64 free = gpuMemoryFree(m_rhi.get());
+    const double freeMs = double(logClock.nsecsElapsed()) / 1e6 - beforeFree;
     const int most = free < 0 ? 3072 : std::clamp(int(std::sqrt(double(free) / 3 / 250)), 1024, 3072);
     std::vector<uint8_t> display;
     const QRect part(wx, wy, ww, wh);
     const int side = std::max(most, std::max(ww, wh) + 256);
     // With a lens: from the frame through the lens where it is kept for these
-    // settings, or made now when they are the last part's too.
+    // settings; else the lens for this part alone, which is slow, and the
+    // frame is asked for (advanceLoupeLens makes it between other work).
+    const double beforeSetup = double(logClock.nsecsElapsed()) / 1e6;
     BuiltSetup built = setupFor(resolved, m_full.width, m_full.height, m_fullFileName);
+    const double setupMs = double(logClock.nsecsElapsed()) / 1e6 - beforeSetup;
     RenderSetup &film = built.setup;
     const bool lens = film.lens.aperture.x > 0 || film.lens.shading.x > 0 || film.lensCharacterActive
                       || film.lensDiffractionActive;
     const std::string key = lens ? lensKey(film) : std::string();
-    if (lens && key != m_loupeLensKey && key == m_loupeLensWanted) {
-        QElapsedTimer clock;
-        clock.start();
-        m_loupeLensed = {};
-        m_loupeLensKey.clear();
-        const int tile = std::clamp(most / 2 / 256 * 256, 512, 2048);
-        m_loupeLensed = renderTiledLens(m_rhi.get(), m_full, film,
-                                        free < 0 ? qint64(512) << 20 : std::max<qint64>(1, free / 2), tile);
-        m_loupeLensKey = key;
-        m_loupe.box = {};       // its picture is the lensed frame now
-        if (qEnvironmentVariableIsSet("FLX_TIMING"))
-            std::fprintf(stderr, "loupe: the frame through the lens in %.0f ms\n", double(clock.nsecsElapsed()) / 1e6);
+    // a frame being made for other settings is of no use now
+    if (m_lensJob && m_lensJobKey != key) {
+        m_lensJob.reset();
+        m_lensJobKey.clear();
     }
-    m_loupeLensWanted = key;
+    if (lens)
+        lensPath = key == m_loupeLensKey ? "lens frame kept" : "lens for the part";
+    if (lensFramePending)
+        *lensFramePending = lens && key != m_loupeLensKey;
+    const double beforePart = double(logClock.nsecsElapsed()) / 1e6;
     if (lens && key == m_loupeLensKey) {
         film.lens = {};
         film.lensDiffractionActive = film.lensCharacterActive = false;
@@ -1111,6 +1232,14 @@ try
         m_loupeFromLensed = false;
         printPart(m_loupe, m_full, m_fullFileName, resolved, part, side, &display, nullptr);
     }
+    if (flxlog::on()) {
+        const double total = double(logClock.nsecsElapsed()) / 1e6;
+        flxlog::line("loupe part of %s: %.1f ms (resolve %.1f, GPU memory asked %.1f, setup %.1f, part %.1f); "
+                     "%s; window %d,%d %dx%d; box %dx%d %s; GPU free %lld MB, most %d",
+                     m_fullFileName.c_str(), total, resolveMs, freeMs, setupMs, total - beforePart, lensPath,
+                     wx, wy, ww, wh, m_partBox.width(), m_partBox.height(), m_partUploaded ? "uploaded" : "as held",
+                     free >> 20, most);
+    }
     QImage image(ww, wh, QImage::Format_RGBA8888);
     for (int y = 0; y < wh; ++y)
         std::memcpy(image.scanLine(y), &display[size_t(y) * ww * 4], size_t(ww) * 4);
@@ -1123,5 +1252,69 @@ try
     return image.convertToFormat(QImage::Format_RGB32);
 } catch (const GpuError &) {
     resetDevice();
+    throw;
+}
+
+// The loupe's frame through the lens, a tile further: made between other
+// work rather than all at once, as the whole frame takes seconds of the GPU
+// (7 s for 24 MP with a soft-focus lens on a 12 GB card), through which
+// nothing else was drawn and a drag stuttered.
+RenderEngine::LensFrame RenderEngine::advanceLoupeLens(const Recipe &recipe)
+try
+{
+    if (!loupeFrameIsShown())
+        return {};
+    ensureDevice();
+    QElapsedTimer clock;
+    clock.start();
+    const Recipe resolved = resolve(recipe).first;
+    BuiltSetup built = setupFor(resolved, m_full.width, m_full.height, m_fullFileName);
+    const RenderSetup &film = built.setup;
+    const bool lens = film.lens.aperture.x > 0 || film.lens.shading.x > 0 || film.lensCharacterActive
+                      || film.lensDiffractionActive;
+    const std::string key = lens ? lensKey(film) : std::string();
+    if (!lens || key == m_loupeLensKey) {
+        m_lensJob.reset();
+        m_lensJobKey.clear();
+        return {lens ? LensFrame::Ready : LensFrame::None, 1};
+    }
+    if (!m_lensJob || m_lensJobKey != key) {
+        m_lensJob.reset();
+        // the frame kept for other settings goes first: with the frame held
+        // and the one being made it would be a third of that size in memory
+        m_loupeLensed = {};
+        m_loupeLensKey.clear();
+        const qint64 free = gpuMemoryFree(m_rhi.get());
+        const int most = free < 0 ? 3072 : std::clamp(int(std::sqrt(double(free) / 3 / 250)), 1024, 3072);
+        const int tile = std::clamp(most / 2 / 256 * 256, 512, 2048);
+        m_lensJob = std::make_unique<TiledLensJob>(m_rhi.get(), m_full, film,
+                                                   free < 0 ? qint64(512) << 20 : std::max<qint64>(1, free / 2), tile);
+        m_lensJobKey = key;
+        m_lensJobClock.start();
+        m_lensJobWork = 0;
+        flxlog::line("loupe: the lens's frame begun, %d px tiles, GPU free %lld MB", tile, free >> 20);
+    }
+    const bool done = m_lensJob->advance();
+    const double ms = double(clock.nsecsElapsed()) / 1e6;
+    m_lensJobWork += ms;
+    if (!done) {
+        const double fraction = m_lensJob->fraction();
+        flxlog::line("loupe: the lens's frame at %.0f%%, this tile %.0f ms", fraction * 100, ms);
+        return {LensFrame::Working, fraction};
+    }
+    m_loupeLensed = m_lensJob->take();
+    m_lensJob.reset();
+    m_lensJobKey.clear();
+    m_loupeLensKey = key;
+    m_loupe.box = {};           // its picture is the lensed frame now
+    flxlog::line("loupe: the lens's frame made, last tile %.0f ms; %.0f ms of work over %.1f s; %s", ms, m_lensJobWork,
+                 double(m_lensJobClock.elapsed()) / 1000, memoryLine(m_rhi.get()).c_str());
+    return {LensFrame::Ready, 1};
+} catch (const GpuError &) {
+    resetDevice();
+    throw;
+} catch (...) {
+    m_lensJob.reset();
+    m_lensJobKey.clear();
     throw;
 }
