@@ -99,6 +99,7 @@ Profile parse(const QByteArray &bytes, const QString &id) {
     require(p.azimuth.back()<360, "Azimuth nodes wrap at 360 degrees.");
     p.info.apertureMin=p.aperture.front(); p.info.apertureMax=p.aperture.back();
     p.info.diagonalMm=p.diagonalMm;
+    p.info.focalLengthMm=p.focalLengthMm;
     p.info.focusMin=p.focus.front(); p.info.focusMax=p.focus.back();
     p.info.defaultPupilShading = o.value("defaultPupilShading").toDouble(0);
     require(!o.contains("defaultPupilShading") || (o.value("defaultPupilShading").isDouble() &&
@@ -214,6 +215,7 @@ std::shared_ptr<const PsfSlice> sample(const Profile &p,double fno,double metres
     result->focalLengthMm=p.focalLengthMm;
     result->apertureMax=p.aperture.back();
     result->apertureMin=p.aperture.front();
+    result->focusMin=p.focus.front(); result->focusMax=p.focus.back();
     result->character=p.info.character;
     auto &data=result->data;
     const auto nf=p.field.size(), nd=p.defocus.size(), nw=p.wave.size();
@@ -462,6 +464,7 @@ PsfInfo designInfo(const QString &id, const BuiltinDesign &design) {
     info.apertureMin = apertures.front(); info.apertureMax = apertures.back();
     info.focusMin = focus.front(); info.focusMax = focus.back();
     info.diagonalMm = 2 * lenstrace::focalLengthMm(d) * std::tan(d.at("fieldDegrees").toDouble() * 0.0174532925199433);
+    info.focalLengthMm = lenstrace::focalLengthMm(d);
     info.softFocusRing = d.has("softFocus");
     return info;
 }

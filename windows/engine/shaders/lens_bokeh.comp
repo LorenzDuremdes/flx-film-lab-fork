@@ -208,7 +208,12 @@ vec3 profileRadiance(vec2 pixel,vec2 radial,float fieldRadius,float focusWeight,
     float sharpScale=u.character.z>0.0 ? u.character.z : u.aperture.x/bokeh;
     float aberration=min(support0,support);
     float defocusPart=sqrt(max(support*support-aberration*aberration,0.0));
-    float extent=length(vec2(sharpScale*aberration,defocusScale*defocusPart));
+    // Maximum radius limits the blur drawn, it does not scale the lens:
+    // character.w is how many times larger the lens's own unit is than
+    // aperture.x's. The defocus blur keeps its real size up to the maximum.
+    float defocusExtent=defocusScale*defocusPart;
+    if (u.character.w>1.0) defocusExtent=min(defocusExtent*u.character.w,defocusScale);
+    float extent=length(vec2(sharpScale*aberration,defocusExtent));
     float radius=support>0.000001 ? extent/support : defocusScale;
     // Export and the 100% loupe read every traced ray. The preview reads
     // every second (or fourth, of 128) pair of antipodal rays: the pairs run

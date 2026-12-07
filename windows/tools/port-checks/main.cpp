@@ -310,6 +310,18 @@ void instantChecks(PackLibrary &packs)
                   bokehOnly.setup.lens.mask.z < 1.5 && bokehOnly.setup.lens.aperture.x > 0,
               "Outside the focus area keeps the lens's characteristics around the sharp area, without the "
               "stars' extra light");
+        // Maximum radius limits the blur drawn; it is not a scale that hides
+        // the aperture and the focus distance of a long lens.
+        check(bokehOnly.setup.lens.character.w == 1, "a blur below Maximum radius is the lens's own");
+        Recipe tele = night;
+        tele.lens.photoFocal35 = 2000;
+        const BuiltSetup capped = builder.build(tele, 0, 3000, 2400);
+        tele.lens.focusMetres = 400;
+        const BuiltSetup far = builder.build(tele, 0, 3000, 2400);
+        check(std::abs(capped.setup.lens.aperture.x - 3000 * LensSimulation::simpleRadiusCap / 100) < 0.01 &&
+                  capped.setup.lens.character.w > 1 && far.setup.lens.character.w < capped.setup.lens.character.w / 10,
+              "a long lens's blur stops at Maximum radius and still follows its focus distance: x" +
+                  std::to_string(capped.setup.lens.character.w) + " and x" + std::to_string(far.setup.lens.character.w));
     }
     {
         // The print contrast a Highlight boost that follows the print reads.
@@ -1501,15 +1513,30 @@ int main(int argc, char **argv)
                 LensSimulation scaled;
                 scaled.format = "native";
                 scaled.apertureF = 8;
-                check(lensBlurScale(scaled, 43.27, 135, 8, 36, 24, 6000, 4000) == 1, "the profile's own format and focal length keep the blur");
+                check(lensBlurScale(scaled, 43.27, 135, 8, 1.5, 4, 36, 24, 6000, 4000) == 1, "the profile's own format and focal length keep the blur");
                 scaled.photoFocal35 = 50;
                 const double focalRatio = 50 / (135 * std::hypot(36.0, 24.0) / 43.27);
-                check(std::abs(lensBlurScale(scaled, 43.27, 135, 8, 36, 24, 6000, 4000) - focalRatio * focalRatio) < 1e-9,
+                check(std::abs(lensBlurScale(scaled, 43.27, 135, 8, 1.5, 4, 36, 24, 6000, 4000) - focalRatio * focalRatio) < 1e-9,
                       "a wider photograph blurs less, with the square of the focal length");
                 scaled.photoFocal35 = 0;
                 scaled.apertureF = 32;
-                check(std::abs(lensBlurScale(scaled, 43.27, 135, 8, 36, 24, 6000, 4000) - 0.25) < 1e-9,
+                check(std::abs(lensBlurScale(scaled, 43.27, 135, 8, 1.5, 4, 36, 24, 6000, 4000) - 0.25) < 1e-9,
                       "beyond the profile's sampled f-numbers the blur shrinks as 1/N");
+                scaled.apertureF = 8;
+                scaled.focusMetres = 16;
+                check(std::abs(lensBlurScale(scaled, 43.27, 135, 8, 1.5, 4, 36, 24, 6000, 4000) - 0.25) < 1e-9,
+                      "beyond the profile's traced focus distances the blur shrinks with the distance");
+                scaled.focusMetres = 3;
+                check(lensBlurScale(scaled, 43.27, 135, 8, 1.5, 4, 36, 24, 6000, 4000) == 1,
+                      "within the traced focus distances the profile's own blur stands");
+                scaled.sceneFocusMetres = 40;
+                check(scaled.focusDistance() == 40 &&
+                      std::abs(lensBlurScale(scaled, 43.27, 135, 8, 1.5, 4, 36, 24, 6000, 4000) - 0.1) < 1e-9,
+                      "a depth map's own focus distance stands in for Profile focus distance");
+                scaled.sceneFocusMetres = 0;
+                check(std::abs(lensDefaultFocus(1.5, 43.27, 75, 450) - 9) < 1e-9 && lensDefaultFocus(1.5, 43.27, 75, 35) == 1.5 &&
+                      lensDefaultFocus(1.5, 43.27, 75, 0) == 1.5,
+                      "a profile starts focused where its subject fills a longer photograph's frame as its own");
                 check(lensApertureLimit(2, 8, std::hypot(245.0, 195.0)) == 64 && lensApertureLimit(2, 8, std::hypot(84.0, 56.0)) == 32 &&
                       lensApertureLimit(2, 8, std::hypot(36.0, 24.0)) == 22 && lensApertureLimit(8, 8, 300) == 8,
                       "lenses stop down as far as usual for their format; a fixed aperture stays fixed");

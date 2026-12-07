@@ -460,6 +460,7 @@ std::pair<Recipe, Metered> RenderEngine::resolve(const Recipe &recipe, const std
     working.lens.photoWidestAperture = m_widest;
     working.lens.photoSensorDiagonalMm = m_sensorDiagonal;
     working.lens.photoShortEdgePx = m_fullShortEdge;
+    working.lens.sceneFocusMetres = sceneFocusMetres(working.lens, m_fileName);
     // Measured in advanced mode too: the advanced sliders' defaults are what
     // the simple boost would do to this picture.
     if (working.lens.active() || working.halationEnabled) {
@@ -525,27 +526,21 @@ BuiltSetup RenderEngine::setupFor(const Recipe &resolved, int width, int height,
         ? float(std::max(1.0, m_fullLongEdge / double(std::max(width, height)))) : 1.0f;
     // Sharp area from the focus shape and the depth map: outside the shape the
     // picture's depth map (DepthSwitch.h) sets each pixel's defocus, times the
-    // shape's fall-off. The focus lies at the depth under the shape's centre. Depth range scales the defocus;
-    // Focus depth is how far from the focus, in defocus, nothing blurs (100 %:
-    // 0.5, from two thirds of the focus distance to twice it).
+    // shape's fall-off. The focus lies at the depth under the shape's centre.
+    // Depth range scales the defocus; Focus depth is how far from the focus,
+    // in defocus, nothing blurs (100 %: 0.5, from two thirds of the focus
+    // distance to twice it). The size of the blur at a defocus is the lens's
+    // at its aperture, format and focus distance (SetupBuilder): the scene's
+    // own distance where the map gives metres (sceneFocusMetres, set in
+    // resolve), else Profile focus distance.
     if (resolved.lens.active() && resolved.lens.sharpFrom == 1) {
         if (const auto depth = depthMapFor(fileName)) {
             const float focus = depth->focus(resolved.lens.cx / 100, resolved.lens.cy / 100);
-            double range = resolved.lens.depthRange / 100;
-            // A profile is traced focused at Profile focus distance. The blur
-            // of a point at a given defocus shrinks as the focus lies further
-            // away, in proportion to the distance, so a map that gives the
-            // scene's real distances scales the defocus by the profile's
-            // focus distance over the real one: the blur is the lens's at the
-            // scene's own distances, also beyond what the profile was traced for.
-            if (built.setup.atlas && depth->nearestMetres > 0) {
-                const double focusMetres = depth->nearestMetres / focus;
-                range *= std::clamp(resolved.lens.focusMetres / focusMetres, 0.001, 1000.0);
-                flxlog::line("depth: the focus lies at %.2f m, the profile's at %.2f m", focusMetres,
-                             resolved.lens.focusMetres);
-            }
+            if (resolved.lens.sceneFocusMetres > 0)
+                flxlog::line("depth: the focus lies at %.2f m", resolved.lens.sceneFocusMetres);
             built.setup.depth = depth;
-            built.setup.lens.depth = {1, float(range), focus, float(resolved.lens.depthField / 200)};
+            built.setup.lens.depth = {1, float(resolved.lens.depthRange / 100), focus,
+                                      float(resolved.lens.depthField / 200)};
         }
     }
     // the effects' sizes follow the frame, so the preview blooms as the export does
@@ -580,6 +575,19 @@ BuiltSetup RenderEngine::setupFor(const Recipe &resolved, int width, int height,
     built.setup.fileSeed = fnv1a(fileName);
     built.setup.grainSeed = fnv1a(resolved.filmStock) ^ (built.setup.fileSeed * 0x9E3779B9u);
     return built;
+}
+
+// The distance the scene's focus lies at, in metres, where this picture's
+// depth map gives real distances and sets an optical profile's blur: the
+// map's distance under the focus shape's centre. 0 otherwise.
+double RenderEngine::sceneFocusMetres(const LensSimulation &l, const std::string &fileName)
+{
+    if (!l.active() || l.sharpFrom != 1 || l.profileId.empty())
+        return 0;
+    const auto depth = depthMapFor(fileName);
+    if (!depth || !(depth->nearestMetres > 0))
+        return 0;
+    return std::clamp(depth->nearestMetres / double(depth->focus(l.cx / 100, l.cy / 100)), 0.001, 1e6);
 }
 
 // The depth map the test switch holds for this picture (DepthSwitch.h), read

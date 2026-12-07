@@ -458,6 +458,7 @@ QJsonObject recipeToJson(const Recipe &r)
     LensSimulation saved = r.lens;
     saved.scene.reset();
     saved.photoFocal35 = 0;
+    saved.sceneFocusMetres = 0;
     saved.photoShutter = saved.photoIso = saved.photoFNumber = 0;
     saved.photoWidestAperture = saved.photoSensorDiagonalMm = 0;
     saved.printContrastRatio = 0;

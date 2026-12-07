@@ -190,6 +190,8 @@ private:
     BuiltSetup setupFor(const Recipe &resolved, int width, int height, const std::string &fileName, bool finalQuality = true);
     // The depth map FLX_DEPTH_DIR holds for this picture, if any, and the last read.
     std::shared_ptr<const DepthMap> depthMapFor(const std::string &fileName);
+    // The scene's focus distance from that map, in metres, where it gives them and sets the blur; else 0.
+    double sceneFocusMetres(const LensSimulation &l, const std::string &fileName);
     struct LoadedDepthMap {
         QString path;
         qint64 written = 0;

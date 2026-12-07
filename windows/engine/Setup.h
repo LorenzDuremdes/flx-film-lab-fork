@@ -35,7 +35,7 @@ struct LensBlock {
     Vec4 light;       // boost EV, linear knee bounds, saturation
     Vec4 effects;     // diffusion, profile taps, signed defocus, pupil shading
     Vec4 shading;     // x: vignetting exponent on the profile's relative illumination, y: 1 for final quality (export, loupe), 0 for the light preview; z: full frame size / render size (1 at full size)
-    Vec4 character;   // x: off-axis gain (scales the field position the PSF is read at), y: Bokeh gain, z: in-focus PSF px per support unit (format-independent)
+    Vec4 character;   // x: off-axis gain (scales the field position the PSF is read at), y: Bokeh gain, z: in-focus PSF px per support unit (format-independent), w: the lens's blur unit over aperture.x's where Maximum radius limits it (1 or more)
     Vec4 outer;       // the fall-off's outer boundary: rotation in radians, aspect, mode (0 elliptical, 1 linear), 1 when it has its own shape
     Vec4 depth;       // x: 1 when RenderSetup::depth sets each pixel's defocus outside the focus shape, y: Depth range (scales the defocus), z: the inverse depth in focus (0..1), w: Focus depth, the defocus within which nothing blurs
 };
