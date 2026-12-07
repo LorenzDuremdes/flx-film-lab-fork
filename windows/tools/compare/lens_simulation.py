@@ -37,7 +37,9 @@ def check(app, root):
     fixture(source)
     controls = dict(autoExposure=False, autoDensity=False, autoGrade=False, grainEnabled=False,
                     halationEnabled=False, couplersEnabled=False, glareEnabled=False)
-    lens = dict(enabled=True, amount=100, radius=0.65, size=48, aspect=2,
+    # mode 0: Bokeh only, as a saved edit records it; without a mode a
+    # recipe opens at the default, Entire image.
+    lens = dict(enabled=True, mode=0, amount=100, radius=0.65, size=48, aspect=2,
                 falloff=110, shape=1, blades=6, curve=5)
 
     def render(name, optics=None, tiled=False, installed=None):
