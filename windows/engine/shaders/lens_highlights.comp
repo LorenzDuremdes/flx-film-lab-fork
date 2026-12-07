@@ -60,6 +60,36 @@ float defocus(vec2 pixel, float fieldRadius) {
     }
     return clamp(f + u.field.z * fieldRadius * f * (1.0-f), 0.0, 1.0);
 }
+// How far `pixel` is out of focus on either side of the focus, in both
+// layers alike and without the field's curvature.
+float apart(vec2 pixel) {
+    float f = fallOff(pixel, u.mask.z > 2.5 ? u.mask.z - 3.0 : u.mask.z);
+    if (u.mask.w > 0.5) f = 1.0 - f;
+    return f * abs(depthDefocus(pixel));
+}
+// A sharp thing's own soft rim (fluff, hair, the lens's own softness) lies a
+// few pixels beyond where the depth map ends it, on pixels the map counts as
+// background. Blurred as background, the rim's light spreads into a glow
+// around the thing. So what lies behind the focus within 0.15 % of the
+// frame's long edge of something sharp is not gathered from: 1 keeps a
+// pixel, 0 leaves it out, in thirds of that distance. Only where the blur
+// is wider than that rim, so a floor that runs out of focus keeps its own.
+float besideSharp(vec2 pixel, float f, float full) {
+    float rim = 0.0015 * max(u.frame.x, u.frame.y);
+    float blur = f * 3.0 / full;
+    float guarded = smoothstep(1.0, 2.0, blur / rim);
+    if (guarded <= 0.0) return 1.0;
+    float kept = 0.0;
+    for (int ring = 1; ring <= 3; ++ring) {
+        float nearest = 1.0;
+        for (int i = 0; i < 8; ++i) {
+            float turned = 0.7853982 * (float(i) + 0.5 * float(ring));
+            nearest = min(nearest, apart(pixel + rim * float(ring) / 3.0 * vec2(cos(turned), sin(turned))));
+        }
+        kept += smoothstep(0.0, full, nearest) / 3.0;
+    }
+    return mix(1.0, kept, guarded);
+}
 
 // Prepares the radiance the aperture gathers from: boosted highlights, and
 // for a focus mask, premultiplied by how far each pixel is out of focus. The
@@ -90,8 +120,11 @@ void main() {
     if (u.mask.z > 1.5 && u.depth.x < 1.5) { imageStore(dst, p, vec4(rgb, 1.0)); return; }
     // from where the blur counts in full, as lens_bokeh.comp's fullBlurAt
     float alpha = smoothstep(0.0, 0.12, f);
-    if (u.depth.x > 0.5)
-        alpha = smoothstep(0.0, clamp(3.0 / max(u.aperture.x * (u.effects.y > 0.0 ? max(u.character.w, 1.0) : 1.0), 0.001), 0.0005, 0.12), f);
+    if (u.depth.x > 0.5) {
+        float full = clamp(3.0 / max(u.aperture.x * (u.effects.y > 0.0 ? max(u.character.w, 1.0) : 1.0), 0.001), 0.0005, 0.12);
+        alpha = smoothstep(0.0, full, f);
+        if (u.depth.x > 1.5 && u.depth.x < 2.5) alpha *= besideSharp(pixel, f, full);
+    }
     // With a depth map, sharp and blurred things lie side by side all over
     // the frame. Entire image draws the sharp ones through the in-focus PSF,
     // which needs their light, so they keep a 256th of their weight: enough
