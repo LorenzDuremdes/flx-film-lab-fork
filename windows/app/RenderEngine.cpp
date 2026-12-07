@@ -595,6 +595,18 @@ BuiltSetup RenderEngine::setupFor(const Recipe &resolved, int width, int height,
     return built;
 }
 
+double RenderEngine::focal35Of(const DecodedPicture &picture) const
+{
+    const auto &m = picture.mosaic;
+    if (m.photo.focalLength35 > 0)
+        return double(m.photo.focalLength35);
+    if (!(m.focalLength > 0))
+        return 0;
+    const float crop = m.cropFactor > 0 ? m.cropFactor
+                                        : cameraCropFactor(m.make, m.model, m_data.lensfun.toStdString());
+    return double(m.focalLength) * crop;
+}
+
 // The distance the scene's focus lies at, in metres, where this picture's
 // depth map gives real distances and sets an optical profile's blur: the
 // map's distance under the focus shape's centre. 0 otherwise.

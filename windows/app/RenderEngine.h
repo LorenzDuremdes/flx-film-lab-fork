@@ -96,6 +96,11 @@ public:
     };
     // The picture `key` names, decoded at its size. Throws std::runtime_error.
     DecodedPicture decode(const DecodeKey &key);
+    // The photograph's focal length in 35 mm terms, for judging the depth
+    // model's distances (Document::makeDepthMap): the file's own, else its
+    // focal length times the camera's crop factor as Lensfun has it (Canon
+    // writes none); 0 where neither is known.
+    double focal35Of(const DecodedPicture &picture) const;
     // Hold `picture`, decoded from `path`; every cached reading belonged to
     // the last one. Throws std::runtime_error.
     Source setPicture(DecodedPicture &&picture, const QString &path);

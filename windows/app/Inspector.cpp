@@ -703,17 +703,29 @@ void Inspector::buildLens()
                 const bool offered = l.usesFocusMask() && m_doc.hasImage() && (has || depthMapsCanBeMade());
                 from->setVisible(offered);
                 from->setCurrent(l.sharpFrom);
-                const bool asked = offered && l.sharpFrom == 1 && !has;
+                const bool wanted = offered && l.sharpFrom == 1;
+                const bool asked = wanted && !has;
+                // a map the app made itself can be made again, after a newer
+                // build or model; one from FLX_DEPTH_DIR is not the app's
+                const bool own = wanted && has && depthMapsCanBeMade()
+                                 && QFileInfo(depthMapFile(m_doc.filePath())) == QFileInfo(madeDepthMapFile(m_doc.filePath()));
+                const bool making = m_doc.depthMapBeingMade();
                 const QString error = m_doc.depthMapError();
                 QString text;
-                if (asked && m_doc.depthMapBeingMade())
+                if (asked && making)
                     text = QStringLiteral("Making this picture's depth map, once; it is kept for the next time. Until "
                                           "it is ready the focus shape alone sets the blur.");
+                else if (own && making)
+                    text = QStringLiteral("Making this picture's depth map again. Until it is ready the present map "
+                                          "sets the blur.");
                 else if (asked && !error.isEmpty())
                     text = QStringLiteral("No depth map: %1. The focus shape alone sets the blur.").arg(error);
+                else if (own && !error.isEmpty())
+                    text = QStringLiteral("The depth map was not made again: %1. The present map sets the blur.").arg(error);
                 depthNote->setText(text);
                 depthNote->setVisible(!text.isEmpty());
-                depthAgain->setVisible(asked && !error.isEmpty() && !m_doc.depthMapBeingMade());
+                depthAgain->setText(own ? QStringLiteral("Make the depth map again") : QStringLiteral("Try the depth map again"));
+                depthAgain->setVisible(!making && (own || (asked && !error.isEmpty())));
             });
         }
         if (p.member == &LensSimulation::radius)

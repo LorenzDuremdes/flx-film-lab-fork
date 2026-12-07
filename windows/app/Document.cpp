@@ -1333,8 +1333,10 @@ void Document::makeDepthMap()
                               .filePath(QStringLiteral("flx-depth-%1-frame.ppm").arg(QCoreApplication::applicationPid()));
     onEngine([this, key, picture, frame] {
         QString error;
+        double focal35 = 0;
         try {
             const DecodedPicture decoded = m_engine->decode(key);
+            focal35 = m_engine->focal35Of(decoded);
             const Dump &pixels = decoded.pixels;
             const size_t count = size_t(pixels.width) * pixels.height;
             std::vector<uint8_t> rgba(count * 4);
@@ -1357,17 +1359,18 @@ void Document::makeDepthMap()
         } catch (const std::exception &e) {
             error = QString::fromUtf8(e.what());
         }
-        QMetaObject::invokeMethod(this, [this, picture, frame, error] { runDepthModel(picture, frame, error); },
-                                  Qt::QueuedConnection);
+        QMetaObject::invokeMethod(this, [this, picture, frame, focal35, error] {
+            runDepthModel(picture, frame, focal35, error);
+        }, Qt::QueuedConnection);
     });
 }
 
-void Document::runDepthModel(const QString &picture, const QString &frame, const QString &error)
+void Document::runDepthModel(const QString &picture, const QString &frame, double focal35, const QString &error)
 {
     const QString map = QDir(QFileInfo(frame).absolutePath())
                             .filePath(QStringLiteral("flx-depth-%1-map.pgm").arg(QCoreApplication::applicationPid()));
     if (!error.isEmpty()) {
-        finishDepthMap(picture, frame, map, {}, error);
+        finishDepthMap(picture, frame, map, {}, focal35, error);
         return;
     }
     QFile::remove(map);
@@ -1377,7 +1380,7 @@ void Document::runDepthModel(const QString &picture, const QString &frame, const
                            QStringLiteral("--out"), map});
     // finished and a failure to start may both come, or either alone: the first one counts
     auto done = std::make_shared<bool>(false);
-    const auto finish = [this, process, done, picture, frame, map](const QString &failure) {
+    const auto finish = [this, process, done, picture, frame, map, focal35](const QString &failure) {
         if (*done)
             return;
         *done = true;
@@ -1389,7 +1392,7 @@ void Document::runDepthModel(const QString &picture, const QString &frame, const
                 why = told.section(QLatin1Char('\n'), -1);
         }
         process->deleteLater();
-        finishDepthMap(picture, frame, map, said, why);
+        finishDepthMap(picture, frame, map, said, focal35, why);
     };
     connect(process, &QProcess::finished, this, [finish](int code, QProcess::ExitStatus status) {
         finish(status == QProcess::NormalExit && code == 0 ? QString()
@@ -1407,7 +1410,7 @@ void Document::runDepthModel(const QString &picture, const QString &frame, const
 // flx-depth's map (a 16-bit PGM, most significant byte first) into the
 // app's folder as the PNG the lens stage reads (RenderEngine's readDepthMap).
 void Document::finishDepthMap(const QString &picture, const QString &frame, const QString &map, const QString &said,
-                              const QString &error)
+                              double focal35, const QString &error)
 {
     QString why = error;
     if (why.isEmpty()) {
@@ -1447,7 +1450,6 @@ void Document::finishDepthMap(const QString &picture, const QString &frame, cons
             for (const QString &line : said.split(QLatin1Char('\n')))
                 if (line.startsWith(QStringLiteral("nearest_metres ")))
                     nearest = line.mid(15).trimmed().toDouble();
-            const double focal35 = m_file == picture && m_resolved ? m_resolved->lens.photoFocal35 : 0;
             if (nearest > 0 && focal35 > 0 && focal35 < 200)
                 image.setText(QStringLiteral("FLXNearestMetres"), QString::number(nearest, 'f', 4));
             const QString made = madeDepthMapFile(picture);

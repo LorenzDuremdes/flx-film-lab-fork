@@ -366,9 +366,9 @@ private:
     void scheduleRender();
     // the lens asks for a depth map the picture on screen does not have yet: make it
     void considerDepthMap();
-    void runDepthModel(const QString &picture, const QString &frame, const QString &error);
+    void runDepthModel(const QString &picture, const QString &frame, double focal35, const QString &error);
     void finishDepthMap(const QString &picture, const QString &frame, const QString &map, const QString &said,
-                        const QString &error);
+                        double focal35, const QString &error);
     // the picture held at full size for the loupe as the image on screen
     // decodes, read again when it decodes otherwise
     void syncLoupe();

@@ -55,6 +55,11 @@ struct Distortion {
 Distortion distortionFor(const std::string &rawPath, const LensInfo &lens, int w, int h,
                          const std::string &lensfunDir, bool cameraData = true);
 
+// The camera's crop factor as Lensfun has it (the 35 mm frame's diagonal over
+// the sensor's), for a file that gives no 35 mm equivalent focal length, as
+// Canon's do not; 0 where Lensfun does not know the camera.
+float cameraCropFactor(const std::string &cameraMaker, const std::string &cameraModel, const std::string &lensfunDir);
+
 // Each output pixel from the source position the distortion gives, bicubic,
 // clamped at the edges.
 void correctDistortion(std::vector<float3> &rgb, int w, int h, const Distortion &d);
