@@ -1145,9 +1145,11 @@ QString MainWindow::exportFilename() const
     const ProfilePack *film = const_cast<Document &>(m_doc).filmPack();
     QString name = film ? QString::fromStdString(film->name) : QStringLiteral("film");
     name.remove(QLatin1Char(' '));
-    // the lens after the film, while it is on
+    // the lens after the film, while it is on; lens only names the lens alone
     const std::string lens = lensFileName(m_doc.recipe());
-    if (!lens.empty())
+    if (m_doc.recipe().lensOnly)
+        name = lens.empty() ? QStringLiteral("LensOnly") : QString::fromStdString(lens);
+    else if (!lens.empty())
         name += QLatin1Char('_') + QString::fromStdString(lens);
     return stem + QLatin1Char('_') + name;
 }

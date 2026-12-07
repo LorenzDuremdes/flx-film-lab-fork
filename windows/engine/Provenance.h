@@ -75,19 +75,20 @@ inline Provenance provenance(const Recipe &recipe, PackLibrary &packs, const std
     Provenance p;
     p.software = version.empty() ? "FLX Film Lab" : "FLX Film Lab " + version;
     std::vector<std::string> parts;
-    if (comment.film)
+    // lens only: no film, filter or paper took part
+    if (comment.film && !recipe.lensOnly)
         parts.push_back("Film profile: " + name(recipe.filmStock));
     bool direct = recipe.scanFilm.value_or(false);
     try {
         const ProfilePack &film = packs.pack(recipe.filmStock);
         direct = film.isViewedDirectly(recipe.scanFilm);
-        if (const LensFilterRef *filter = film.lensFilter(recipe.lensFilter); filter && comment.filter)
+        if (const LensFilterRef *filter = film.lensFilter(recipe.lensFilter); filter && comment.filter && !recipe.lensOnly)
             parts.push_back("camera filter: " + filter->designation());
     } catch (const std::exception &) {
     }
     // a slide on the light table and an instant print, the print itself, are
     // seen as they are: no paper to name
-    if (comment.paper && !direct) {
+    if (comment.paper && !direct && !recipe.lensOnly) {
         bool motionPicture = false;
         try {
             motionPicture = packs.pack(recipe.printStock).isMotionPicture();

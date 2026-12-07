@@ -298,6 +298,7 @@ Recipe recipeFromJson(const QJsonObject &o)
     if (o.value("scanFilm").isBool())
         r.scanFilm = o.value("scanFilm").toBool();
     read(o, "normalizeToBase", r.normalizeToBase);
+    read(o, "lensOnly", r.lensOnly);
     read(o, "outputColorSpace", r.outputColorSpace);
     read(o, "gamutCompress", r.gamutCompress);
     read(o, "filmFormat", r.filmFormat);
@@ -405,6 +406,8 @@ QJsonObject recipeToJson(const Recipe &r)
         {"gamutCompress", r.gamutCompress},
         {"filmFormat", str(r.filmFormat)},
     };
+    if (r.lensOnly)
+        o.insert("lensOnly", true);
     if (r.lensFilter)
         o.insert("lensFilter", str(*r.lensFilter));
     if (!r.gradients.empty()) {

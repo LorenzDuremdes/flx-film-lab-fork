@@ -51,6 +51,7 @@ set(ENGINE_KERNELS
     engine/shaders/lens_starscale.comp
     engine/shaders/lens_starcentre.comp
     engine/shaders/lens_character.comp
+    engine/shaders/lens_only.comp
     engine/shaders/film_expose.comp
     engine/shaders/scatter_mix.comp
     engine/shaders/accumulate_scaled.comp

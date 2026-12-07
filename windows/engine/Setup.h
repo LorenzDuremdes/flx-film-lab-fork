@@ -37,6 +37,12 @@ struct LensBlock {
     Vec4 character;   // x: off-axis gain (scales the field position the PSF is read at), y: Bokeh gain, z: in-focus PSF px per support unit (format-independent)
     Vec4 outer;       // the fall-off's outer boundary: rotation in radians, aspect, mode (0 elliptical, 1 linear), 1 when it has its own shape
 };
+// Lens only (lens_only.comp): the picture after the lens rendered as
+// Original shows the file, in place of the film and the paper.
+struct LensOnlyBlock {
+    Vec4 params;      // gain, shadow offset, scale after it, 1 for Apple's tone curve (a raw file)
+    Vec4 rows[3];     // linear Rec.2020 to the output colour space, by rows
+};
 // Diffraction at the iris (lens_diffraction.comp, Diffraction.h).
 struct LensDiffractionBlock {
     Vec4 params;      // px per lambda N for the core (with its gain), px per lambda N for the spikes, first spike angle, final quality
@@ -177,6 +183,10 @@ struct RenderSetup {
     EncodeBlock encode;
     int outputWidth = 0, outputHeight = 0;  // the print's size when shaped
     EffectsParams effects;
+    // Lens only: no film, no paper, no effects or curves; the lens's picture
+    // through lensOnlyBlock, then shaped and encoded as a print would be.
+    bool lensOnly = false;
+    LensOnlyBlock lensOnlyBlock;
     // The curves' table (PrintCurves::table: red's 4096 samples, then
     // green's, then blue's), laid on the print last; empty without curves.
     std::vector<float> printCurves;

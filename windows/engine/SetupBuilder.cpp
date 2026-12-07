@@ -619,6 +619,18 @@ BuiltSetup SetupBuilder::build(const Recipe &recipe, float exposureEV, int width
     // the frame as it is, and the screen's encoding
     s.shape.columns = {1, 0, 0, 1};
     s.encode.modes = {recipe.outputColorSpace == "ProPhoto RGB" ? 2 : 1, 0, 0, 0};
+    // Lens only: the lens's picture in the output colour space's primaries
+    // (D65, as Rec.2020's white); the tones are set by the renderer, which
+    // knows the file (RenderEngine::setupFor).
+    if (recipe.lensOnly) {
+        static const float rec2020ToXYZ[9] = {0.636958f, 0.144617f, 0.168881f, 0.262700f, 0.677998f,
+                                              0.059302f, 0.0f,      0.028073f, 1.060985f};
+        const Mat3 m = shared.xyzToRGBMatrix("D65", recipe.outputColorSpace) * Mat3::rowMajor(rec2020ToXYZ);
+        s.lensOnly = true;
+        for (int r = 0; r < 3; ++r)
+            s.lensOnlyBlock.rows[r] = {m.at(r, 0), m.at(r, 1), m.at(r, 2), 0};
+        s.lensOnlyBlock.params = {1, 0, 1, 0};
+    }
     if (recipe.curves && !recipe.curves->isIdentity())
         s.printCurves = recipe.curves->table();
     s.encode.columns = s.shape.columns;

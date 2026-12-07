@@ -7,6 +7,7 @@
 #include "GpuDecoder.h"
 #include "GpuError.h"
 #include "Provenance.h"
+#include "AppleRendering.h"
 #include "version.h"
 
 #include <QElapsedTimer>
@@ -252,6 +253,7 @@ try
     m_picture = std::move(picture.pixels);
     m_previewNeedsUpload = false;
     m_fileName = QFileInfo(path).fileName().toStdString();
+    m_originalLook = originalLookOf(picture);
     m_focal35 = picture.mosaic.photo.focalLength35 > 0 ? double(picture.mosaic.photo.focalLength35)
               : picture.mosaic.cropFactor > 0 ? double(picture.mosaic.focalLength * picture.mosaic.cropFactor) : 0;
     m_shutter = picture.mosaic.photo.shutter;
@@ -396,6 +398,21 @@ BuiltSetup RenderEngine::setupFor(const Recipe &resolved, int width, int height,
         built.setup.effects.mask = resolved.effectMask;
         built.setup.effects.maskSpread = resolved.effectMaskSpread;
     }
+    if (built.setup.lensOnly) {
+        // Original's rendering of this file, with Exposure set by hand on
+        // top (Auto exposure meters the film, so it counts as 0 here)
+        const OriginalLook &o = m_originalLook;
+        const float userEV = resolved.autoExposure ? 0.0f : float(resolved.exposureEV);
+        LensOnlyBlock &b = built.setup.lensOnlyBlock;
+        if (o.raw) {
+            const float s = applerendering::shadowBias(o.dng) / 1000;
+            b.params = {std::exp2(o.baselineExposure - o.decodedExposure + userEV), s * std::exp2(o.baselineExposure),
+                        1 / (1 - s), 1};
+        } else {
+            b.params = {std::exp2(userEV), 0, 1, 0};
+        }
+        built.setup.effects = {};
+    }
     built.setup.fileSeed = fnv1a(fileName);
     built.setup.grainSeed = fnv1a(resolved.filmStock) ^ (built.setup.fileSeed * 0x9E3779B9u);
     return built;
@@ -529,6 +546,12 @@ QSize RenderEngine::exportOnce(const Recipe &recipe, const DecodeKey &key, const
     DecodeKey full = key;
     full.maxDimension = 0;
     DecodedPicture picture = decode(full);
+    // Lens only renders as this decode's Original does
+    struct Keep {
+        OriginalLook &look, before;
+        ~Keep() { look = before; }
+    } keep{m_originalLook, m_originalLook};
+    m_originalLook = originalLookOf(picture);
     const int w = picture.pixels.width, h = picture.pixels.height;
     std::vector<float> linear;
     QSize out;

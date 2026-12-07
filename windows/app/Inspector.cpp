@@ -323,6 +323,16 @@ void Inspector::buildLens()
         });
     };
     toggleLens("Enable lens", &LensSimulation::enabled);
+    auto *lensOnly = new ToggleRow(QStringLiteral("Lens only, no film or paper"));
+    lensOnly->setHelp(QStringLiteral(
+        "Show and export the picture with only the lens applied, rendered as Original (\\) shows the file: a raw "
+        "file with the camera's default rendering, a TIFF or JPEG with its own tones. Film, paper, grain, halation, "
+        "Bloom & Glow, the curves, dodge & burn and graduated exposure are left out; the crop and Output's colour "
+        "space still apply, and Exposure set by hand moves the picture in stops (Auto exposure counts as 0). For "
+        "seeing what the lens alone does, or exporting a lens-only TIFF to finish elsewhere."));
+    body->addWidget(lensOnly);
+    connect(lensOnly, &ToggleRow::toggled, this, [this](bool on) { edit([&](Recipe &r) { r.lensOnly = on; }); });
+    m_refreshers.push_back([this, lensOnly] { lensOnly->setChecked(m_doc.recipe().lensOnly); });
     auto *scope = new Choice(QStringLiteral("Apply lens to"));
     scope->addItem(QStringLiteral("Bokeh only"), false);
     scope->addItem(QStringLiteral("Entire image"), true);

@@ -141,6 +141,8 @@ uint64_t FilmRenderer::filmKey(const RenderSetup &s) const
     h.value(s.lensCharacterActive);
     h.value(s.lensDiffraction);
     h.value(s.lensDiffractionActive);
+    h.value(s.lensOnly);
+    h.value(s.lensOnlyBlock);
     if (s.atlas) h.bytes(s.atlas->data.data(), s.atlas->data.size()*sizeof(Vec4));
     h.bytes(s.gradients.data(), s.gradients.size() * sizeof(Vec4));
     h.value(s.develop);
@@ -657,6 +659,48 @@ void FilmRenderer::load(const RenderSetup &s)
                                     B::sampledTexture(3, kCompute, glare, m_linear)});
             source = shaped;
         }
+    }
+    // Lens only: no film and no paper. The lens's picture rendered as Original
+    // shows the file, then shaped and encoded as a print is; the film stage
+    // ends with the rendering, and nothing of the print stage is kept.
+    if (s.lensOnly) {
+        QRhiTexture *rendered = texture(QRhiTexture::RGBA32F, m_size, true);
+        pass("lens_only", {input(0, source), B::imageStore(1, kCompute, rendered, 0),
+                           B::uniformBuffer(2, kCompute, uniform(s.lensOnlyBlock))});
+        m_filmPasses = m_passes.size();
+        m_filmKey = filmKey(s);
+        m_layoutKeeps = false;
+        m_layoutKeptKey.reset();
+        m_layoutPrintsFromKept = false;
+        for (auto &b : m_keptExposure)
+            m_keptRetired.push_back(std::move(b));
+        m_keptExposure.clear();
+        m_keptKey.reset();
+        QRhiTexture *print = rendered, *screen = display;
+        if (shaped) {
+            const QSize out(std::max(s.outputWidth, 1), std::max(s.outputHeight, 1));
+            ensureShaped(out);
+            m_passSize = out;
+            pass("apply_geometry", {input(0, rendered), B::imageStore(1, kCompute, m_shapedPrinted, 0),
+                                    B::uniformBuffer(2, kCompute, s.part ? uniform(s.part->held) : m_shapeU)});
+            print = m_shapedPrinted;
+            screen = m_shapedDisplay;
+        }
+        m_binsAfter = m_binsBefore = nullptr;
+        if (m_measuresHistogram) {
+            m_binsAfter = storage(nullptr, 768 * sizeof(uint32_t));
+            pass("histogram_rgb", {input(0, print), B::bufferLoadStore(1, kCompute, m_binsAfter),
+                                   B::uniformBuffer(2, kCompute, encodeU)});
+        }
+        pass("encode_display", {input(0, print), B::imageStore(1, kCompute, screen, 0),
+                                B::uniformBuffer(2, kCompute, encodeU)});
+        m_logE = rendered;
+        m_negative = rendered;
+        m_printed = print;
+        m_display = screen;
+        m_setup = nullptr;
+        endLayout();
+        return;
     }
     // 1 - filming.expose
     pass("film_expose", {input(0, source), B::imageStore(1, kCompute, raw, 0), input(2, tcLut),

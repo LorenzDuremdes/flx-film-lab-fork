@@ -177,6 +177,9 @@ struct Recipe {
     // before them, leaves the print as it is.
     std::optional<PrintCurves> curves;
     std::optional<bool> scanFilm;
+    // Lens only: the picture after the lens rendered as Original shows the
+    // file, without film, paper, grain, halation, Bloom & Glow or curves.
+    bool lensOnly = false;
     // The mask view while a Bloom or Glow slider is dragged with Alt held:
     // 1 Bloom's selection, 2 Glow's, shown alone in place of the print;
     // spread by the effect's Size when effectMaskSpread. Set only for the
