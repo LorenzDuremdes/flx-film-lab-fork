@@ -68,7 +68,13 @@ With a profile, **Apply lens to** chooses what the lens touches:
 - **Entire image** (the default) keeps the mask for where the blur goes, and also gives the sharp area the lens's in-focus point spread from the trace: its sharpness or softness, such as the Varisoft's glow, without blurring what should be sharp. The lens's other characteristics apply to the whole frame: diffraction and its stars, distortion, lateral colour, lens bloom, colour cast and vignetting.
 - **Bokeh only** blurs what lies outside the mask and leaves the sharp area exactly as it was. With a profile the lens's other characteristics (diffraction and its stars, lateral colour, lens bloom, colour cast, vignetting, pupil shading) apply outside the sharp area too, fading in with the blur over the fall-off. **Distortion** needs Entire image: it moves the whole picture, and the untouched sharp area cannot move with it. The stars' extra light comes from lamps in focus, which lie in the sharp area, so Bokeh only draws only the iris's physical spikes around blurred lights.
 
+With Entire image, **Out-of-focus blur** off adds no blur: the whole frame gets the lens's in-focus rendering and its other characteristics, and the photograph's own background blur stays as photographed. Background / foreground and Bokeh do nothing then and are greyed out.
+
 The Custom Lens has no in-focus rendering: it always blurs outside the focus mask.
+
+**Lock fall-off to focus shape** (on by default) makes the outer outline the focus shape grown by Focus fall-off. Off, the fall-off has its own **Fall-off shape** (ellipse or band), aspect ratio and rotation, so a round sharp area can fade out in an oval. Along each line from the focus centre the blur grows from the focus outline to the outer one; where the outer outline lies inside the focus shape the blur is full at once. The outer outline is then dashed, and its dots resize and turn it on their own.
+
+On the photo, dragging the centre moves the shape, dragging an outline scales it, and dragging a dot along the outline turns it (toward or away from the centre it stretches that axis). The turn starts only after the pointer has moved 20 pixels along the outline, so a resize that wanders sideways does not turn the shape; Shift snaps to 15°.
  Light from the sharp subject is kept out of the blur gathered around it, so bright edges do not leave a halo in the background.
 
 ### Lens character
@@ -83,10 +89,12 @@ At the top of the panel, **Amount** and one gain per characteristic, each from 0
   - About 4–5% for the uncoated Tessar and Sonnar, 1.5% for the single-coated Nikkor-N, 0.1–0.3% for multicoated lenses.
   - One half lifts the whole frame by its mean light; the other spreads around bright areas.
   - It happens before the film and is separate from Bloom and Glow, which act on the print.
+- **Softness in focus**: the blur the lens's aberrations give a point in focus, from the trace: a fast lens's glow wide open, a soft-focus lens's halo. 0% keeps the photograph's own detail and micro-contrast in the sharp area while the other characteristics stay. Entire image only.
 - **Diffraction**: every point spreads into the Airy pattern of the lens's iris, computed as the Fourier transform of its opening.
   - It grows with the working f-number at the focus distance and with the wavelength, and shrinks relative to the frame on larger formats.
   - Example: on 35 mm at f/22 the Airy disc is about 30 µm across; on 4x5 at f/64 about 86 µm, which is relatively smaller.
   - It softens sharp areas too.
+  - The slider is progressive (its value squared), so the low half is fine-grained; 0% keeps the original detail.
 - **Diffraction stars**: the spikes that straight iris blades diffract around bright points. Off by default: a switch turns them on, with **Strength** and **Threshold** under it. They add light around every lamp in focus, which a soft lens or a strong Highlight boost can make too bright. How the lamps' light is estimated is described in [Diffraction stars in detail](#diffraction-stars-in-detail).
 - **Colour cast**: the transmission per colour of uncoated glass, which passes slightly more red than blue.
 - **Vignetting**: the corner falloff the lens predicts at this aperture and distance, from its pupil clipping and the cos⁴ law. **Pupil shading** adds only the light loss beyond it.
@@ -195,6 +203,10 @@ Before the lens spreads the light, highlights can be lifted so that small light 
 - At 100% those highlights are lifted until they stand about three stops above the median (lift at least 0.25, at most 3 stops). A frame whose highlights already stand far above the median gets only the minimum lift. Other percentages scale the lift, up to 4 stops.
 - **Highlight boost follows film and paper** (off by default) corrects the lift for how contrasty the chosen film, paper and grade print compared with Portra 400 on Endura: the lift is lowered by log₂ of that contrast ratio (a print twice as contrasty gets one stop less), so highlights stand out about equally on every stock.
 - **Advanced highlight controls** expose the boost in EV, threshold, knee and saturation.
+
+### Lens only
+
+**Lens only, no film or paper**, under Enable lens, renders the picture through the lens as **Original** (\\) shows it: a raw file with Apple's rendering, a TIFF or other rendered file (the usual case, for example from another raw developer) as it is. Film, paper, grain, halation, Bloom, Glow and the curves are left out; Exposure and the crop still apply. The export file and its comment then name only the lens.
 
 ### Custom Lens
 
@@ -638,6 +650,11 @@ unless the camera or an editor left one, and an exported clip's description.
 Settings chooses what it says: *Edited with FLX Film Lab.*, the film profile,
 the paper or print film and the camera filter, or nothing at all (*Settings*;
 in the Windows fork its Export tab, which adds the lens).
+
+In the Windows fork the exported file is named after the picture and the film,
+and with a
+lens, the lens after it with an underscore, spaces left out:
+`DSC_0655_KodakPortra400_Sonnar5cmf1.5.tif`. With Lens only it names the lens alone.
 
 The format and the size are chosen beside Export in the toolbar, and kept
 between launches. The size is **Full Size**, or a long edge in pixels, 2048 to
@@ -1269,6 +1286,12 @@ surroundings without making anything brighter. Glow adds their light on top.
   halo takes the light's colour. A soft shoulder rolls the sum off towards
   white instead of clipping it. It follows NegPy's glow.
 
+In the Windows fork, holding Alt while dragging a Bloom or Glow slider shows
+the selection in grey instead of the picture, as Lightroom and darktable show
+a mask: white is fully selected, black not at all. Threshold and its softness
+show the highlights selected; the other sliders show them spread by the
+effect's size.
+
 Bloom suits a soft, low-contrast look, such as a backlit portrait; glow makes
 lamps, windows and reflections shine. Used together, the bloom goes on first.
 
@@ -1396,6 +1419,9 @@ keeps it between launches. Its General tab:
   together, so nothing is cut short. The toolbar keeps the system's size.
 - **Control names.** Photographic or Darkroom, for the Stills sliders (*How
   shadows and highlights are controlled*).
+- **Preview films and papers on hover** (Windows fork). Pointing at a film
+  or paper in its menu shows the picture with it, as Lightroom previews
+  presets; only a click applies it. On by default.
 - **Preview size.** The Stills preview's long side, 1024 to 4096 px
   (*Performance*).
 - **Save settings beside images.** A `.flx` file beside each picture or clip

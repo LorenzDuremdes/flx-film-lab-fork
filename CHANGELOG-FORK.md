@@ -27,6 +27,18 @@ Faster full-size exports with a lens, and the source's stars in the exported fil
 - **Pupil shading without a ring around the focus area.** It read the light from only the rays the preview draws, which jumped where the preview changes how many it draws; it now reads each traced cell's transmission. With Bokeh only it is relative to the lens in focus, so the blur meets the untouched sharp area without a step.
 - **Bokeh only keeps the lens's characteristics outside the sharp area.** Diffraction and its spikes, lateral colour, lens bloom, colour cast and vignetting now apply outside the focus area, fading in with the blur; only the sharp area stays as photographed. Distortion still needs Entire image.
 
+### Lens and editing features
+
+- **Films and papers preview on hover.** Pointing at a film or a paper in its menu shows the picture with it after a moment, as Lightroom does with presets; only a click applies it, and leaving the menu brings back the picture as it was. *Settings > General > Preview films and papers on hover* turns it off.
+- **Alt shows the Bloom and Glow selection.** Holding Alt while dragging a Bloom or Glow slider shows the highlights it selects in grey: white fully selected, black not at all. Threshold and softness show the selection as it is, the other sliders spread by the effect's size.
+- **Lens only, no film or paper.** A switch under *Enable lens* renders the picture through the lens as **Original** shows it (for a raw file Apple's rendering, for a TIFF from another program the file itself), without film, paper, grain, halation, Bloom, Glow or curves. Exposure and crop still apply.
+- **The lens in the export file name.** After the film, with an underscore: `DSC_0655_KodakPortra400_Sonnar5cmf1.5.tif`. In Lens only the lens alone.
+- **Only the lens's character, no extra blur.** With an optical profile and Entire image, *Out-of-focus blur* off gives the whole frame the lens's in-focus rendering (its sharpness or softness, diffraction, distortion, colour, bloom, vignetting) and adds no bokeh: the photograph's own blur stays as it was.
+- **Fall-off with its own shape.** *Lock fall-off to focus shape* (on by default) keeps the outer outline the focus shape grown by Focus fall-off, as before. Off, the fall-off gets its own **Fall-off shape** (ellipse or band), aspect ratio and rotation, for example an oval fall-off around a round sharp area; its outline is dashed and its dots drag on their own.
+- **Turning the focus shape by its dots.** Dragging a dot of the focus shape (or of an unlocked fall-off) along the outline turns the shape; dragging it toward or away from the centre resizes it, as before. The turn starts only after the pointer has moved 20 pixels along the outline, so a resize that wanders sideways does not turn it. Shift snaps to 15°.
+- **Softness in focus.** A new lens character slider scales the blur the lens's aberrations give a point in focus, 0–200%. 0% keeps the photograph's own detail and micro-contrast in the sharp area while the other characteristics stay. Entire image only.
+- **Diffraction is progressive.** The slider's low half changes slowly (squared), so small amounts are easier to set; 0% gives the original detail.
+
 ## 2.2.0.5 (2026-12-06)
 
 The lens simulation of 2.2.0.4 with a sharpness estimate for each lens, lenses traced on the computer by a C++ tracer instead of shipped as tables (about 10 MB smaller installer), stronger diffraction stars on stopped-down lenses, a round loupe, Reset All Settings, a 7:6 crop and an Export tab in Settings.
