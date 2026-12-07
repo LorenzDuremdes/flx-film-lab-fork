@@ -4,6 +4,7 @@
 #include <QString>
 
 #include <cstdint>
+#include <optional>
 #include <vector>
 
 // What the source file says about the photograph, for the exported file
@@ -21,6 +22,10 @@ struct ExportMetadata {
     bool gps = false;
     double latitude[3] = {}, longitude[3] = {}, altitude = 0;
     char latitudeRef = 0, longitudeRef = 0, altitudeRef = 0, gpsStatus = 0;
+    // The source's own stars, as its embedded XMP gives them (xmp:Rating):
+    // 1 to 5, -1 rejected, 0 unrated; std::nullopt where it has none. The
+    // export carries them so a catalogue shows the stars the raw had.
+    std::optional<int> rating;
     // Whether the GPS block records where the picture was taken: a camera
     // without a fix still writes one, void, at 0 and 0 (Exporter.hasPosition).
     bool hasPosition() const;
@@ -68,3 +73,11 @@ ExifDirectories exifDirectories(const ExportMetadata &m, int width, int height, 
 // IFD0 and its EXIF and GPS directories. `jpeg`: with the two tags EXIF
 // requires of a JPEG, how its colour components are stored.
 QByteArray exifBlock(const ExportMetadata &m, int width, int height, bool srgb, bool jpeg);
+
+// The stars in a file's embedded XMP (a DNG's or TIFF's tag 700, else an
+// XMP packet near the start of the file): xmp:Rating, -1 to 5. Not a
+// sidecar: darktable's give every picture it imports one star.
+std::optional<int> embeddedRating(const QString &path);
+// A minimal XMP packet holding only the rating, for the export's tag 700,
+// a JPEG's XMP APP1 or a PNG's iTXt; empty without a rating.
+QByteArray ratingXmp(const ExportMetadata &m);

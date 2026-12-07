@@ -1,6 +1,7 @@
 #include "RenderEngine.h"
 
 #include "Exporter.h"
+#include "TiledStages.h"
 #include "ExportRecovery.h"
 #include "FilmRenderer.h"
 #include "Filters.h"
@@ -25,6 +26,7 @@
 
 #include <algorithm>
 #include <exception>
+#include <utility>
 #include <cmath>
 #include "DisplayColour.h"
 
@@ -412,6 +414,7 @@ BuiltSetup RenderEngine::setupFor(const Recipe &resolved, int width, int height,
             b.params = {std::exp2(userEV), 0, 1, 0};
         }
         built.setup.effects = {};
+        built.setup.printCurves.clear();
     }
     built.setup.fileSeed = fnv1a(fileName);
     built.setup.grainSeed = fnv1a(resolved.filmStock) ^ (built.setup.fileSeed * 0x9E3779B9u);
@@ -545,14 +548,23 @@ QSize RenderEngine::exportOnce(const Recipe &recipe, const DecodeKey &key, const
     const Recipe resolved = resolve(recipe).first;
     DecodeKey full = key;
     full.maxDimension = 0;
-    DecodedPicture picture = decode(full);
+    // The loupe's frame where it holds this decode (decoding a 40 MP raw
+    // again takes a second or more); else the file decoded now.
+    DecodedPicture picture;
+    const bool held = m_fullKey && *m_fullKey == full && !m_full.floats.empty();
+    if (!held)
+        picture = decode(full);
+    const Dump &frame = held ? m_full : picture.pixels;
+    const RawMosaic &m = held ? m_fullMosaic : picture.mosaic;
+    if (qEnvironmentVariableIsSet("FLX_TIMING") && held)
+        std::fprintf(stderr, "export from the loupe's frame: no decode\n");
     // Lens only renders as this decode's Original does
     struct Keep {
         OriginalLook &look, before;
         ~Keep() { look = before; }
     } keep{m_originalLook, m_originalLook};
-    m_originalLook = originalLookOf(picture);
-    const int w = picture.pixels.width, h = picture.pixels.height;
+    m_originalLook = held ? m_fullOriginalLook : originalLookOf(picture);
+    const int w = frame.width, h = frame.height;
     std::vector<float> linear;
     QSize out;
     // The whole print at once where the card holds it; else in tiles, each
@@ -579,23 +591,44 @@ QSize RenderEngine::exportOnce(const Recipe &recipe, const DecodeKey &key, const
         if (qEnvironmentVariableIsSet("FLX_TIMING"))
             std::fprintf(stderr, "export in %d px tiles: the whole print needs %lld MB of the GPU's, which has %lld MB free\n",
                          tile, need >> 20, free >> 20);
-        linear.assign(size_t(pw) * ph * 4, 0);
         PartRenderer tiles;
         const std::string fileName = QFileInfo(key.path).fileName().toStdString();
+        BuiltSetup built = setupFor(resolved, w, h, fileName);
+        RenderSetup &film = built.setup;
+        const qint64 stageBudget = free < 0 ? qint64(512) << 20 : std::max<qint64>(1, free / 2);
+        // the light through the lens, in a frame of its own: the held one stays as decoded
+        Dump lensed;
+        if (film.lens.aperture.x > 0 || film.lens.shading.x > 0 || film.lensCharacterActive || film.lensDiffractionActive)
+            lensed = renderTiledLens(m_rhi.get(), frame, film, stageBudget, tile);
+        const Dump &film0 = lensed.floats.empty() ? frame : lensed;
+
+        // Scene metering, lamp halation, crop and grain all use the original resolved setup.
+        // Only remove the passes whose full-resolution inputs cross a stage boundary.
+        film.lens = {};
+        film.lensDiffractionActive = film.lensCharacterActive = false;
+        const EffectsParams effects = std::exchange(film.effects, {});
+        auto curves = std::move(film.printCurves);
+        film.printCurves.clear();
+        linear.resize(size_t(pw) * ph * 4);
         for (int ty = 0; ty < ph; ty += tile)
             for (int tx = 0; tx < pw; tx += tile) {
                 const QRect window(tx, ty, std::min(tile, pw - tx), std::min(tile, ph - ty));
                 std::vector<float> part;
-                printPart(tiles, picture.pixels, fileName, resolved, window, most, nullptr, &part);
+                printPart(tiles, film0, fileName, resolved, window, most, nullptr, &part, &film);
                 for (int y = 0; y < window.height(); ++y)
                     std::memcpy(&linear[(size_t(ty + y) * pw + size_t(tx)) * 4], &part[size_t(y) * window.width() * 4],
                                 size_t(window.width()) * 16);
             }
+        tiles = {};
+        lensed.floats = {};
         picture.pixels.floats = {};
+        film.effects = effects;
+        film.printCurves = std::move(curves);
         out = QSize(pw, ph);
+        finishTiledPrint(m_rhi.get(), linear, out, film, stageBudget, tile);
     } else {
         FilmRenderer renderer(m_rhi.get(), FilmRenderer::Blur::Own);
-        renderer.setPicture(picture.pixels.floats.data(), w, h);
+        renderer.setPicture(frame.floats.data(), w, h);
         picture.pixels.floats = {};
         BuiltSetup built = setupFor(resolved, w, h, QFileInfo(key.path).fileName().toStdString());
         const GeometryMap map(resolved.geometry, w, h);
@@ -618,8 +651,7 @@ QSize RenderEngine::exportOnce(const Recipe &recipe, const DecodeKey &key, const
         renderer.render(nullptr, &linear);
         out = renderer.outputSize();
     }
-    // what the source says about the photograph
-    const RawMosaic &m = picture.mosaic;
+    // what the source says about the photograph (m, above)
     ExportMetadata metadata;
     metadata.make = QString::fromStdString(m.make);
     metadata.model = QString::fromStdString(m.model);
@@ -659,6 +691,7 @@ QSize RenderEngine::exportOnce(const Recipe &recipe, const DecodeKey &key, const
     metadata.longitudeRef = m.photo.longitudeRef;
     metadata.altitudeRef = m.photo.altitudeRef;
     metadata.gpsStatus = m.photo.gpsStatus;
+    metadata.rating = embeddedRating(key.path);
     const Provenance made = provenance(resolved, *m_packs, FLX_VERSION_TEXT, comment);
     metadata.software = QString::fromStdString(made.software);
     metadata.provenance = QString::fromStdString(made.description);
@@ -667,10 +700,15 @@ QSize RenderEngine::exportOnce(const Recipe &recipe, const DecodeKey &key, const
 
 // MARK: - The loupe
 
-void RenderEngine::holdFullFrame(DecodedPicture &&picture, const QString &path)
+void RenderEngine::holdFullFrame(DecodedPicture &&picture, const DecodeKey &key)
 {
+    m_fullOriginalLook = originalLookOf(picture);
     m_full = std::move(picture.pixels);
-    m_fullFileName = QFileInfo(path).fileName().toStdString();
+    m_fullFileName = QFileInfo(key.path).fileName().toStdString();
+    m_fullKey = key;
+    m_fullMosaic = std::move(picture.mosaic);
+    m_fullMosaic.data = {};
+    m_fullMosaic.linearRGB = {};
     m_loupe.box = {};
     m_loupe.masks.reset();
 }
@@ -678,6 +716,8 @@ void RenderEngine::holdFullFrame(DecodedPicture &&picture, const QString &path)
 void RenderEngine::releaseFullFrame()
 {
     m_full = {};
+    m_fullKey.reset();
+    m_fullMosaic = {};
     m_loupe = {};
 }
 
@@ -792,15 +832,15 @@ std::pair<int, int> span(double lo, double hi, int margin, int limit, int align,
 } // namespace
 
 void RenderEngine::printPart(PartRenderer &part, const Dump &full, const std::string &fileName, const Recipe &resolved,
-                             const QRect &window, int most, std::vector<uint8_t> *display, std::vector<float> *linear)
+                             const QRect &window, int most, std::vector<uint8_t> *display, std::vector<float> *linear,
+                             const RenderSetup *film)
 {
     const int W = full.width, H = full.height;
     const GeometryMap map(resolved.geometry, W, H);
     const int pw = map.outputWidth(), ph = map.outputHeight();
     const int wx = window.x(), wy = window.y(), ww = window.width(), wh = window.height();
 
-    BuiltSetup built = setupFor(resolved, W, H, fileName);
-    RenderSetup &s = built.setup;
+    RenderSetup s = film ? *film : setupFor(resolved, W, H, fileName).setup;
     shape(s, map, false);
     const Reach reach = reachOf(s);
     constexpr int kAlign = 64;
@@ -808,7 +848,7 @@ void RenderEngine::printPart(PartRenderer &part, const Dump &full, const std::st
     // to the same 32-pixel grid as the full frame, including right/bottom tiles.
     const bool optics = s.lens.aperture.x > 0 || s.lensCharacterActive || s.lensDiffractionActive;
     const int budgetSide = most;
-    if (optics)
+    if (optics || film)
         most = std::max(W, H) + 2 * kAlign;
     QRect box, made;
     if (map.isIdentity) {
@@ -831,14 +871,14 @@ void RenderEngine::printPart(PartRenderer &part, const Dump &full, const std::st
         box = QRect(bx, by, bw, bh);
     }
 
-    if (optics) {
+    if (optics || film) {
         box.setLeft(box.left() / kAlign * kAlign);
         box.setTop(box.top() / kAlign * kAlign);
         if (map.isIdentity) made = box;
-        // A very wide downstream Glow can consume the whole frame even
-        // for one output pixel. Reject an unaffordable footprint explicitly.
-        if (qint64(box.width()) * box.height() > qint64(budgetSide) * budgetSide) {
-            if (linear && std::max(ww, wh) > 128) {
+        const int maxSide = m_rhi->resourceLimit(QRhi::TextureSizeMax);
+        if (qint64(box.width()) * box.height() > qint64(budgetSide) * budgetSide ||
+            std::max({box.width(), box.height(), made.width(), made.height()}) > maxSide) {
+            if (linear && std::max(ww, wh) > (film ? 1 : 128)) {
                 const bool vertical = ww >= wh;
                 const int split = (vertical ? ww : wh) / 2;
                 QRect first = window, second = window;
@@ -847,7 +887,7 @@ void RenderEngine::printPart(PartRenderer &part, const Dump &full, const std::st
                 std::vector<float> output(size_t(ww) * wh * 4);
                 for (const QRect &slice : {first, second}) {
                     std::vector<float> pixels;
-                    printPart(part, full, fileName, resolved, slice, budgetSide, nullptr, &pixels);
+                    printPart(part, full, fileName, resolved, slice, budgetSide, nullptr, &pixels, film);
                     for (int y = 0; y < slice.height(); ++y)
                         std::memcpy(&output[(size_t(slice.y()-wy+y)*ww + slice.x()-wx)*4],
                                     &pixels[size_t(y)*slice.width()*4], size_t(slice.width())*16);
@@ -855,6 +895,8 @@ void RenderEngine::printPart(PartRenderer &part, const Dump &full, const std::st
                 *linear = std::move(output);
                 return;
             }
+            if (film)
+                fail("The GPU cannot hold the film input needed for one output pixel.");
             fail("Lens and film effects need more tile memory. Reduce maximum blur radius or downstream glow size.");
         }
     }

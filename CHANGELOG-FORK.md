@@ -1,5 +1,13 @@
 # Windows DNG fork changelog
 
+## 2.2.0.6 (unreleased)
+
+Faster full-size exports with a lens, and the source's stars in the exported file.
+
+- **Tiled export in separate GPU stages.** When the whole print does not fit the graphics card (a 40 MP raw with a lens and Bloom or Glow needs about 10 GB), the export used to print each tile through the whole chain, the lens included, with as much of the frame around it as the lens's blur reaches. That was slow (30 seconds or more for one 40 MP TIFF) or failed with *Lens and film effects need more tile memory*. Now the lens (bokeh, diffraction, character) runs once over the frame in tiles of its own, the film and paper print each tile from that, and Bloom, Glow, Halation and the curves run last over the assembled print. Each stage reads only as much around a tile as its own blur reaches. A 40 MP TIFF with a lens now prints in about a second on a card with 12 GB. With a normal edit the tiled and the whole-frame export give the same file.
+- **No second decode for an export.** When the loupe has read the picture at full size, the export prints from that frame instead of decoding the raw file again (about a second for 40 MP).
+- **Stars carried over.** The export now carries the rating of the source file's embedded XMP (xmp:Rating, as Lightroom, Bridge and Windows write it into a DNG): as XMP in the TIFF, JPEG and PNG, which Lightroom reads, and as EXIF Rating and RatingPercent, which Windows Explorer shows. A source without stars gives an export without stars. FLX never wrote a rating of its own: a TIFF imported into darktable gets one star from darktable's default import rating, in darktable's sidecar.
+
 ## 2.2.0.5 (2026-12-06)
 
 The lens simulation of 2.2.0.4 with a sharpness estimate for each lens, lenses traced on the computer by a C++ tracer instead of shipped as tables (about 10 MB smaller installer), stronger diffraction stars on stopped-down lenses, a round loupe, Reset All Settings, a 7:6 crop and an Export tab in Settings.

@@ -1,5 +1,6 @@
 #include "GpuGraph.h"
 #include "GpuError.h"
+#include "PrintCurves.h"
 
 #include "Filters.h"
 
@@ -305,6 +306,18 @@ QRhiTexture *GpuGraph::applyEffects(QRhiTexture *print, const EffectsParams &e, 
                                                             {},
                                                             {e.glow ? 1 : 0, e.halation ? 1 : 0, e.haloOnly ? 1 : 0, 0}}))});
     return m_effectOut;
+}
+
+void GpuGraph::applyPrintCurves(QRhiTexture *printed, const RenderSetup &s)
+{
+    if (s.printCurves.empty())
+        return;
+    struct CurvesBlock {
+        IVec4 modes;            // encoding, the table's samples a channel
+    } curves{{s.encode.modes.x, PrintCurves::tableSize, 0, 0}};
+    QRhiBuffer *table = storage(s.printCurves.data(), s.printCurves.size() * sizeof(float));
+    pass("apply_curves", {B::imageLoadStore(0, kCompute, printed, 0), B::bufferLoad(1, kCompute, table),
+                          B::uniformBuffer(2, kCompute, uniform(curves))});
 }
 
 double GpuGraph::run(const std::vector<std::pair<QRhiTexture *, QRhiReadbackResult *>> &readbacks, size_t first,

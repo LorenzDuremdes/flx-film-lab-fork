@@ -129,8 +129,9 @@ public:
 
     // The loupe (DocumentModel's on the Mac): the picture at full size,
     // decoded as the export decodes it, held in memory while it is open; on
-    // the GPU only the box under the loupe.
-    void holdFullFrame(DecodedPicture &&picture, const QString &path);
+    // the GPU only the box under the loupe. An export of the same decode
+    // prints from it rather than decoding the file again.
+    void holdFullFrame(DecodedPicture &&picture, const DecodeKey &key);
     void releaseFullFrame();
     bool holdsFullFrame() const { return !m_full.floats.empty(); }
     // The print at 100% under the loupe: `width` x `height` pixels of the
@@ -183,10 +184,13 @@ private:
     // that reaches into it, the box at most `most` pixels a side. Its screen
     // image, its linear print, each where asked for, `window` alone.
     void printPart(PartRenderer &part, const Dump &full, const std::string &fileName, const Recipe &resolved,
-                   const QRect &window, int most, std::vector<uint8_t> *display, std::vector<float> *linear);
+                   const QRect &window, int most, std::vector<uint8_t> *display, std::vector<float> *linear,
+                   const RenderSetup *film = nullptr);
     // the loupe's: the frame at full size, and its renderer
     Dump m_full;
     std::string m_fullFileName;
+    std::optional<DecodeKey> m_fullKey;     // the decode m_full is
+    RawMosaic m_fullMosaic;                 // what its file says, its data released
     PartRenderer m_loupe;
     std::string m_fileName;             // the grain's seed
     double m_focal35 = 0;
@@ -196,7 +200,7 @@ private:
     struct OriginalLook {
         float baselineExposure = 0, decodedExposure = 0;
         bool dng = false, raw = true;
-    } m_originalLook;
+    } m_originalLook, m_fullOriginalLook;   // the preview's picture's, the loupe's full frame's
     static OriginalLook originalLookOf(const DecodedPicture &picture)
     {
         return {picture.baselineExposure, picture.decodedExposure, picture.dng, picture.mosaic.width > 0};

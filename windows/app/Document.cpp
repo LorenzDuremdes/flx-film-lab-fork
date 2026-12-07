@@ -1509,7 +1509,7 @@ void Document::syncLoupe()
             DecodedPicture full = m_engine->decode(wanted);
             longEdge = std::max(full.pixels.width, full.pixels.height);
             shortEdge = std::min(full.pixels.width, full.pixels.height);
-            m_engine->holdFullFrame(std::move(full), wanted.path);
+            m_engine->holdFullFrame(std::move(full), wanted);
         } catch (const std::bad_alloc &) {
             error = QStringLiteral("There is not enough memory to hold the picture at full size for the loupe.");
         } catch (const std::exception &e) {

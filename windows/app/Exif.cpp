@@ -3,6 +3,8 @@
 #include <QStringList>
 
 #include <QDateTime>
+#include <QFile>
+#include <QRegularExpression>
 
 #include <algorithm>
 #include <cmath>
@@ -143,6 +145,12 @@ ExifDirectories exifDirectories(const ExportMetadata &m, int width, int height, 
         d.ifd0.push_back(text(306, when));
     if (!m.artist.isEmpty())
         d.ifd0.push_back(text(315, m.artist));
+    // Windows' stars: Rating and RatingPercent, as Explorer writes them
+    if (m.rating && *m.rating >= 1 && *m.rating <= 5) {
+        static const uint16_t percent[] = {0, 1, 25, 50, 75, 99};
+        d.ifd0.push_back(tiffEntry(18246, kShort, 1, tiffShorts({uint16_t(*m.rating)})));
+        d.ifd0.push_back(tiffEntry(18249, kShort, 1, tiffShorts({percent[*m.rating]})));
+    }
 
     if (m.shutter > 0) {
         const auto [n, den] = exposureTime(m.shutter);
@@ -245,4 +253,90 @@ QString photoLine(const QString &camera, double focalLength, double shutter, dou
     if (iso > 0)
         parts << QStringLiteral("ISO %1").arg(std::lround(iso));
     return parts.join(QStringLiteral("  ·  "));
+}
+
+namespace {
+
+std::optional<int> ratingIn(const QByteArray &xmp)
+{
+    // xmp:Rating="4" as an attribute, or <xmp:Rating>4</xmp:Rating>
+    static const QRegularExpression rating(QStringLiteral(R"(xmp:Rating\s*(?:=\s*["']|>)\s*(-?\d+))"));
+    const QRegularExpressionMatch found = rating.match(QString::fromUtf8(xmp));
+    if (!found.hasMatch())
+        return std::nullopt;
+    const int stars = found.captured(1).toInt();
+    if (stars < -1 || stars > 5)
+        return std::nullopt;
+    return stars;
+}
+
+// Tag 700 of a TIFF-based file's first directory (DNG, TIFF, most raws).
+QByteArray tiffXmp(QFile &file)
+{
+    if (!file.seek(0))
+        return {};
+    const QByteArray head = file.read(8);
+    if (head.size() < 8 || !(head.startsWith("II") || head.startsWith("MM")))
+        return {};
+    const bool little = head[0] == 'I';
+    const auto u16 = [&](const QByteArray &b, int at) {
+        const uint8_t x = uint8_t(b[at]), y = uint8_t(b[at + 1]);
+        return little ? uint32_t(x | y << 8) : uint32_t(x << 8 | y);
+    };
+    const auto u32 = [&](const QByteArray &b, int at) {
+        return little ? u16(b, at) | u16(b, at + 2) << 16 : u16(b, at) << 16 | u16(b, at + 2);
+    };
+    const uint32_t ifd = u32(head, 4);
+    if (!file.seek(ifd))
+        return {};
+    const QByteArray count = file.read(2);
+    if (count.size() < 2)
+        return {};
+    const int n = int(u16(count, 0));
+    const QByteArray entries = file.read(qint64(n) * 12);
+    for (int i = 0; i + 12 <= entries.size(); i += 12) {
+        if (u16(entries, i) != 700)
+            continue;
+        const uint32_t size = u32(entries, i + 4);      // BYTE or UNDEFINED
+        if (size <= 4 || size > (16u << 20) || !file.seek(u32(entries, i + 8)))
+            return {};
+        return file.read(size);
+    }
+    return {};
+}
+
+} // namespace
+
+std::optional<int> embeddedRating(const QString &path)
+{
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly))
+        return std::nullopt;
+    if (const QByteArray xmp = tiffXmp(file); !xmp.isEmpty())
+        return ratingIn(xmp);
+    // elsewhere (a JPEG's APP1, a raw that keeps its packet near the start)
+    if (!file.seek(0))
+        return std::nullopt;
+    const QByteArray start = file.read(4 << 20);
+    const qsizetype begin = start.indexOf("<x:xmpmeta");
+    if (begin < 0)
+        return std::nullopt;
+    const qsizetype end = start.indexOf("</x:xmpmeta>", begin);
+    return ratingIn(start.mid(begin, end < 0 ? -1 : end - begin));
+}
+
+QByteArray ratingXmp(const ExportMetadata &m)
+{
+    if (!m.rating)
+        return {};
+    return QStringLiteral(
+               "<?xpacket begin=\"\uFEFF\" id=\"W5M0MpCehiHzreSzNTczkc9d\"?>\n"
+               "<x:xmpmeta xmlns:x=\"adobe:ns:meta/\">\n"
+               " <rdf:RDF xmlns:rdf=\"http://www.w3.org/1999/02/22-rdf-syntax-ns#\">\n"
+               "  <rdf:Description rdf:about=\"\" xmlns:xmp=\"http://ns.adobe.com/xap/1.0/\" xmp:Rating=\"%1\"/>\n"
+               " </rdf:RDF>\n"
+               "</x:xmpmeta>\n"
+               "<?xpacket end=\"w\"?>")
+        .arg(*m.rating)
+        .toUtf8();
 }

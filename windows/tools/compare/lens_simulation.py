@@ -40,8 +40,8 @@ def check(app, root):
     lens = dict(enabled=True, amount=100, radius=0.65, size=48, aspect=2,
                 falloff=110, shape=1, blades=6, curve=5)
 
-    def render(name, optics=None, tiled=False, installed=None):
-        recipe = dict(controls)
+    def render(name, optics=None, tiled=False, installed=None, **edits):
+        recipe = dict(controls, **edits)
         if optics is not None:
             recipe["lensSimulation"] = optics
         path = root / (name + ".json")
@@ -90,6 +90,17 @@ def check(app, root):
     protected = np.s_[54:80, 1105:1137]
     assert np.abs(full[protected] - atlas[protected]).max() > 20
     np.testing.assert_allclose(full, render("profile-entire-image-tiles", whole, tiled=True), atol=4, rtol=0)
+
+    # Film grain must follow the same coordinates across tile boundaries, and
+    # finishing must use the assembled print, including its optical highlights.
+    finishing = dict(grainEnabled=True, effects={
+        "bloom": {"enabled": True, "amount": 30, "size": 45, "threshold": 50},
+        "glow": {"enabled": True, "amount": 95, "size": 40, "threshold": 20},
+    }, curves={"rgb": [{"x": 0, "y": 0}, {"x": .5, "y": .62}, {"x": 1, "y": 1}]})
+    reference = render("optics-grain-finish", whole, **finishing)
+    assert np.max(np.abs(reference - full)) > 20
+    tiled_print = render("optics-grain-finish-tiles", whole, tiled=True, **finishing)
+    np.testing.assert_allclose(tiled_print, reference, atol=4, rtol=0)
     # Entire image keeps the elliptical mask with a profile: the sharp area
     # receives the in-focus PSF. Entire image also applies the lens's
     # frame-wide characteristics (vignetting, distortion, lateral colour,
