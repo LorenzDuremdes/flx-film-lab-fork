@@ -116,15 +116,15 @@ std::shared_ptr<const DepthMap> readDepthMap(const QString &path)
         flxlog::line("depth: cannot read %s: %s", qPrintable(path), qPrintable(reader.errorString()));
         return nullptr;
     }
+    // A PNG may say how far its nearest value lies: the text FLXNearestMetres.
+    bool metres = false;
+    const double nearest = image.text(QStringLiteral("FLXNearestMetres")).toDouble(&metres);
     if (image.format() != QImage::Format_Grayscale16)
         image = image.convertToFormat(QImage::Format_Grayscale16);
     std::vector<uint16_t> inverse(size_t(image.width()) * image.height());
     for (int y = 0; y < image.height(); ++y)
         std::memcpy(inverse.data() + size_t(y) * image.width(), image.constScanLine(y), size_t(image.width()) * 2);
     auto map = std::make_shared<DepthMap>(image.width(), image.height(), std::move(inverse));
-    // A PNG may say how far its nearest value lies: the text FLXNearestMetres.
-    bool metres = false;
-    const double nearest = image.text(QStringLiteral("FLXNearestMetres")).toDouble(&metres);
     if (metres && nearest > 0 && std::isfinite(nearest))
         map->nearestMetres = nearest;
     flxlog::line("depth: %s, %d x %d, nearest at %.3f m", qPrintable(path), image.width(), image.height(),
