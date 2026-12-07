@@ -873,6 +873,20 @@ void Inspector::buildLens()
             choice("Focus mask shape", &LensSimulation::mode, {"Elliptical", "Linear"});
             toggleLens("Invert focus mask", &LensSimulation::inverted);
             toggleLens("Show focus mask guides", &LensSimulation::guides);
+            // a way of looking at the picture, not part of the edit
+            auto *focusMap = new ToggleRow(QStringLiteral("Show focus map"));
+            focusMap->setHelp(QStringLiteral(
+                "Lay a map over the picture of what the lens keeps sharp (F): clear where it is sharp, blue where "
+                "it lies behind the focus and orange in front of it, stronger the further out of focus. With a "
+                "depth map it shows everything at the focus point's depth, and where the map is wrong, before any "
+                "blur is drawn. With the focus shape alone the tint follows the shape's fall-off. Not part of the "
+                "picture or the export."));
+            body->addWidget(focusMap);
+            connect(focusMap, &ToggleRow::toggled, this, [this](bool on) { m_doc.setFocusMapShown(on); });
+            m_refreshers.push_back([this, focusMap] {
+                focusMap->setVisible(m_doc.recipe().lens.usesFocusMask());
+                focusMap->setChecked(m_doc.focusMapShown());
+            });
         }
         connect(row, &ParamSlider::valueChanged, this, [this, member = p.member, selected, apertureLimit](double v) {
             if (const PsfInfo *profile = selected(); profile && member == &LensSimulation::apertureF)

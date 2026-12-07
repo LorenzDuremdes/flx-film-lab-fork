@@ -32,6 +32,7 @@
 
 #include <algorithm>
 #include <exception>
+#include <mutex>
 #include <utility>
 #include <cmath>
 #include "DisplayColour.h"
@@ -609,21 +610,34 @@ double RenderEngine::sceneFocusMetres(const LensSimulation &l, const std::string
 
 // The depth map the test switch holds for this picture (DepthSwitch.h), read
 // once and again when its file is written again.
-std::shared_ptr<const DepthMap> RenderEngine::depthMapFor(const std::string &fileName)
+std::shared_ptr<const DepthMap> depthMapOf(const QString &picture)
 {
-    const QString path = depthMapFile(QString::fromStdString(fileName));
+    struct Loaded {
+        QString path;
+        qint64 written = 0;
+        std::shared_ptr<const DepthMap> map;
+    };
+    static std::mutex lock;
+    static std::vector<Loaded> loaded;
+    const QString path = depthMapFile(picture);
     if (path.isEmpty())
         return nullptr;
     const qint64 written = QFileInfo(path).lastModified().toMSecsSinceEpoch();
-    for (const LoadedDepthMap &m : m_depthMaps)
+    const std::lock_guard guard(lock);
+    for (const Loaded &m : loaded)
         if (m.path == path && m.written == written)
             return m.map;
-    std::erase_if(m_depthMaps, [&](const LoadedDepthMap &m) { return m.path == path; });
+    std::erase_if(loaded, [&](const Loaded &m) { return m.path == path; });
     // the preview's picture and the loupe's or the export's
-    if (m_depthMaps.size() >= 2)
-        m_depthMaps.erase(m_depthMaps.begin());
-    m_depthMaps.push_back({path, written, readDepthMap(path)});
-    return m_depthMaps.back().map;
+    if (loaded.size() >= 2)
+        loaded.erase(loaded.begin());
+    loaded.push_back({path, written, readDepthMap(path)});
+    return loaded.back().map;
+}
+
+std::shared_ptr<const DepthMap> RenderEngine::depthMapFor(const std::string &fileName)
+{
+    return depthMapOf(QString::fromStdString(fileName));
 }
 
 void RenderEngine::updateMasks(const std::vector<LocalMask> &masks)

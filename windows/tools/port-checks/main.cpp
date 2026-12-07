@@ -23,6 +23,7 @@
 #include "ImageLibrary.h"
 #include "DepthMap.h"
 #include "Diffraction.h"
+#include "FocusMap.h"
 #include "LensGuides.h"
 #include "Filters.h"
 #include "HEVCLevels.h"
@@ -1129,6 +1130,30 @@ static void lensGuideChecks()
     for (const LensControl &p : lensControls) {
         if (p.member != &LensSimulation::cx && p.member != &LensSimulation::cy)
             check(p.help && *p.help, "visible lens sliders describe their effect");
+    }
+    // The viewer's focus map works out the defocus as lens_bokeh.comp does.
+    {
+        LensSimulation shaped;
+        shaped.cx = 50; shaped.cy = 50; shaped.size = 20; shaped.falloff = 50; shaped.aspect = 1; shaped.mode = 0;
+        shaped.profileId = "profile";
+        shaped.signedDefocus = -1;
+        const FocusMap byShape(shaped, 600, 400, 0);
+        check(byShape.at(0.5, 0.5, 0) == 0 && byShape.at(0.6, 0.5, 0) == 0,
+              "the focus map is clear inside the focus shape");
+        check(byShape.at(0.95, 0.5, 0) == -1, "beyond the fall-off the focus map shows the full blur, behind the focus");
+        const double halfway = byShape.at(0.5 + 100.0 / 600, 0.5, 0);   // 1.25 radii out: half the fall-off
+        check(std::abs(halfway + 0.5) < 1e-9, "the focus map follows the fall-off's curve");
+        shaped.depthRange = 100;
+        shaped.depthField = 0;
+        const FocusMap byDepth(shaped, 600, 400, 0.5);
+        check(byDepth.at(0.95, 0.5, 0.5) == 0, "a point at the focus's depth is clear in the focus map");
+        check(byDepth.at(0.95, 0.5, 0) == -1 && byDepth.at(0.95, 0.5, 1) == 1,
+              "the focus map tells behind the focus from in front of it");
+        check(byDepth.at(0.5, 0.5, 0) == 0, "the focus shape's inside stays clear whatever the depth");
+        shaped.depthField = 100;    // nothing blurs within a defocus of 0.5
+        const FocusMap zoned(shaped, 600, 400, 0.5);
+        check(zoned.at(0.95, 0.5, 0.7) == 0 && zoned.at(0.95, 0.5, 0.26) == 0 && zoned.at(0.95, 0.5, 0) == -1,
+              "Focus depth widens the clear part of the focus map");
     }
 }
 

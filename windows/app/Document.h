@@ -199,6 +199,10 @@ public:
     // preference, kept between sessions.
     bool maskLinesHidden() const { return m_maskLinesHidden; }
     void setMaskLinesHidden(bool hidden);
+    // The focus map over the picture (Canvas): what the lens keeps sharp and
+    // how far the rest lies out of focus. A way of looking, not kept.
+    bool focusMapShown() const { return m_focusMapShown; }
+    void setFocusMapShown(bool shown);
     void setSelected(const std::string &id);
     void addGradient(bool oval = false);
     void addMask(MaskShape shape);
@@ -491,6 +495,7 @@ private:
     QString m_originalDecoding;                 // the path whose original is on its way
     std::string m_selected;
     bool m_maskLinesHidden = false;
+    bool m_focusMapShown = false;
 
     ImageLibrary &m_library;
     FolderBrowser m_browser;

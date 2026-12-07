@@ -192,12 +192,6 @@ private:
     std::shared_ptr<const DepthMap> depthMapFor(const std::string &fileName);
     // The scene's focus distance from that map, in metres, where it gives them and sets the blur; else 0.
     double sceneFocusMetres(const LensSimulation &l, const std::string &fileName);
-    struct LoadedDepthMap {
-        QString path;
-        qint64 written = 0;
-        std::shared_ptr<const DepthMap> map;
-    };
-    std::vector<LoadedDepthMap> m_depthMaps;
 
     AppData m_data;
     std::unique_ptr<QRhi> m_rhi;

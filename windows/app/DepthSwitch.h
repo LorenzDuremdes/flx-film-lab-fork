@@ -4,6 +4,10 @@
 #include <QFileInfo>
 #include <QString>
 
+#include <memory>
+
+struct DepthMap;
+
 // A switch for judging depth maps in the app's own lens stage, before the app
 // makes them itself: the environment variable FLX_DEPTH_DIR names a folder
 // with a map per picture, the picture's name with .png, .tif or .tiff in
@@ -24,3 +28,8 @@ inline QString depthMapFile(const QString &picture)
     }
     return {};
 }
+
+// That map, read once and again when its file is written again
+// (RenderEngine.cpp); none where the picture has no map or it cannot be read.
+// The renderer and the viewer's focus map share it, from their own threads.
+std::shared_ptr<const DepthMap> depthMapOf(const QString &picture);

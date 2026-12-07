@@ -428,6 +428,15 @@ MainWindow::MainWindow(Document &document, MotionDocument &motion, QWidget *pare
     m_original->setCheckable(true);
     m_original->setToolTip(QStringLiteral("The picture before film and paper (\\): the RAW as shot, rendered as macOS "
                                           "renders it, in the print's place. Again for the print."));
+    m_focusMap = menuAction(view, QStringLiteral("&Focus Map"), QKeySequence(Qt::Key_F), this, [this] {
+        if (m_doc.hasImage())
+            m_doc.setFocusMapShown(!m_doc.focusMapShown());
+    });
+    m_focusMap->setCheckable(true);
+    m_focusMap->setToolTip(QStringLiteral("What the lens keeps sharp, laid over the picture (F): clear where it is "
+                                          "sharp, blue behind the focus, orange in front of it, stronger the further "
+                                          "out of focus. With a depth map it shows what lies at the focus point's "
+                                          "depth. Not part of the picture or the export."));
     m_logFootage = menuAction(view, QStringLiteral("&Log Footage"), QKeySequence(Qt::Key_Backslash), this,
                               [this] { m_motion.setShowLog(!m_motion.showLog()); });
     m_logFootage->setCheckable(true);
@@ -809,6 +818,9 @@ void MainWindow::refresh()
     m_original->setChecked(m_doc.showOriginal());
     m_hideMaskLines->setEnabled(!motion && m_doc.hasImage());
     m_hideMaskLines->setChecked(m_doc.maskLinesHidden());
+    m_focusMap->setEnabled(!motion && m_doc.hasImage() && m_doc.recipe().lens.enabled &&
+                           m_doc.recipe().lens.usesFocusMask());
+    m_focusMap->setChecked(m_doc.focusMapShown());
     const bool canExport = motion ? m_motion.clip().has_value() && !m_motion.isExporting() : ready && !m_doc.isExporting();
     m_export->setEnabled(canExport);
     m_exportMenu->setEnabled(canExport);

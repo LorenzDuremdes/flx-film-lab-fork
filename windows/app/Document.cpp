@@ -1279,6 +1279,14 @@ void Document::setMaskLinesHidden(bool hidden)
     emit changed();
 }
 
+void Document::setFocusMapShown(bool shown)
+{
+    if (shown == m_focusMapShown)
+        return;
+    m_focusMapShown = shown;
+    emit changed();
+}
+
 std::vector<PointD> Document::framePoints(const std::vector<PointD> &points) const
 {
     if (!m_displayMap || m_displayMap->isIdentity)

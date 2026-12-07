@@ -7,7 +7,9 @@
 #include <QPixmap>
 #include <QWidget>
 
+#include <cstdint>
 #include <optional>
+#include <vector>
 
 class Document;
 class QLabel;
@@ -74,6 +76,17 @@ private:
     // outer boundary's
     QTransform lensTransform(bool outer = false) const;
     void paintLensGuides(QPainter &p);
+    // The focus map: what the lens keeps sharp, laid over the picture.
+    bool focusMapVisible() const;
+    void paintFocusMap(QPainter &p);
+    // the map in the frame's own shape, tinted, and what it was made from
+    QImage m_focusMap;
+    std::vector<double> m_focusMapKey;
+    quint64 m_focusMapDepth = 0;
+    // the depth map reduced to the focus map's size, made once a depth map
+    std::vector<uint16_t> m_focusPlane;
+    quint64 m_focusPlaneDepth = 0;
+    QSize m_focusPlaneSize;
     void dragLens(QPointF at, Qt::KeyboardModifiers modifiers);
     lensguides::Part m_lensHandle = lensguides::Part::None;
     LensSimulation m_lensStart;
