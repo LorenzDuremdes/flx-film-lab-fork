@@ -1611,6 +1611,14 @@ void Document::requestLoupe()
 {
     if (!m_loupeOn || m_loupeLoading || m_isCropping || !m_fullFrameKey || m_loupeSize.isEmpty() || !m_loaded)
         return;
+    // Between opening another picture and reading it at full size, the frame
+    // held is the last picture's: no part of it with this picture's settings
+    // (a drag that goes on through the switch would print them, and could
+    // make the lens's frame of the wrong picture).
+    DecodeKey shown = m_loaded->key;
+    shown.maxDimension = 0;
+    if (*m_fullFrameKey != shown)
+        return;
     if (m_loupeInFlight) {
         m_loupeAgain = true;
         return;

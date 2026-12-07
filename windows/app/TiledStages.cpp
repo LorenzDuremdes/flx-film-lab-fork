@@ -158,6 +158,9 @@ std::vector<float> renderStage(QRhi *rhi, Stage stage, const RenderSetup &s, QSi
             if (progress)
                 progress(double(++done) / std::max(tiles, 1));
         }
+    // this stage's textures let go before the next stage makes its own
+    graph.reset();
+    flushGpuReleases(rhi);
     return out;
 }
 
