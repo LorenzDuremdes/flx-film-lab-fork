@@ -156,16 +156,17 @@ std::vector<float> renderStage(QRhi *rhi, Stage stage, const RenderSetup &s, QSi
 
 } // namespace
 
-void renderTiledLens(QRhi *rhi, Dump &frame, const RenderSetup &s, qint64 budget, int tileEdge)
+Dump renderTiledLens(QRhi *rhi, const Dump &frame, const RenderSetup &s, qint64 budget, int tileEdge)
 {
     const QSize size(frame.width, frame.height);
-    auto light = renderStage(rhi, Stage::Bokeh, s, size, frame.floats, nullptr, budget, tileEdge);
+    Dump out{frame.width, frame.height, frame.channels, {}, {}};
+    out.floats = renderStage(rhi, Stage::Bokeh, s, size, frame.floats, nullptr, budget, tileEdge);
     if (s.lensDiffractionActive)
-        light = renderStage(rhi, Stage::Diffraction, s, size, light,
-                            s.lensDiffraction.star.x > 0.5f ? &frame.floats : nullptr, budget, tileEdge);
-    frame.floats = std::move(light);
+        out.floats = renderStage(rhi, Stage::Diffraction, s, size, out.floats,
+                                 s.lensDiffraction.star.x > 0.5f ? &frame.floats : nullptr, budget, tileEdge);
     if (s.lensCharacterActive)
-        frame.floats = renderStage(rhi, Stage::Character, s, size, frame.floats, nullptr, budget, tileEdge);
+        out.floats = renderStage(rhi, Stage::Character, s, size, out.floats, nullptr, budget, tileEdge);
+    return out;
 }
 
 void finishTiledPrint(QRhi *rhi, std::vector<float> &print, QSize size, const RenderSetup &s, qint64 budget, int tileEdge)

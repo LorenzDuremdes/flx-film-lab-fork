@@ -129,8 +129,9 @@ public:
 
     // The loupe (DocumentModel's on the Mac): the picture at full size,
     // decoded as the export decodes it, held in memory while it is open; on
-    // the GPU only the box under the loupe.
-    void holdFullFrame(DecodedPicture &&picture, const QString &path);
+    // the GPU only the box under the loupe. An export of the same decode
+    // prints from it rather than decoding the file again.
+    void holdFullFrame(DecodedPicture &&picture, const DecodeKey &key);
     void releaseFullFrame();
     bool holdsFullFrame() const { return !m_full.floats.empty(); }
     // The print at 100% under the loupe: `width` x `height` pixels of the
@@ -188,6 +189,8 @@ private:
     // the loupe's: the frame at full size, and its renderer
     Dump m_full;
     std::string m_fullFileName;
+    std::optional<DecodeKey> m_fullKey;     // the decode m_full is
+    RawMosaic m_fullMosaic;                 // what its file says, its data released
     PartRenderer m_loupe;
     std::string m_fileName;             // the grain's seed
     double m_focal35 = 0;
