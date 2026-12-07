@@ -22,6 +22,7 @@
 #include "ExportRecovery.h"
 #include "ImageLibrary.h"
 #include "DepthMap.h"
+#include "DepthPipeline.h"
 #include "Diffraction.h"
 #include "FocusMap.h"
 #include "LensGuides.h"
@@ -1154,6 +1155,45 @@ static void lensGuideChecks()
         const FocusMap zoned(shaped, 600, 400, 0.5);
         check(zoned.at(0.95, 0.5, 0.7) == 0 && zoned.at(0.95, 0.5, 0.26) == 0 && zoned.at(0.95, 0.5, 0) == -1,
               "Focus depth widens the clear part of the focus map");
+    }
+    // From the depth model's output to the map (tools/depth/DepthPipeline.h):
+    // a wall 2 m away on the left, one 8 m away on the right, sky above.
+    {
+        using namespace depthmap;
+        int seenWidth = 0, seenHeight = 0;
+        modelSize(5184, 3456, 1036, seenWidth, seenHeight);
+        check(seenWidth == 1036 && seenHeight == 686, "the depth model sees a 3:2 picture at 1036 x 686");
+        const int w = 70, h = 42, width = 350, height = 210;
+        ModelOutput model{w, h, std::vector<float>(size_t(w) * h), std::vector<float>(size_t(w) * h, 1.0f), 2.0f};
+        for (int y = 0; y < h; ++y)
+            for (int x = 0; x < w; ++x) {
+                model.z[size_t(y) * w + x] = x < 35 ? 1.0f : 4.0f;     // times the scale of 2: 2 m and 8 m
+                if (y < 8) model.mask[size_t(y) * w + x] = 0;
+            }
+        std::vector<uint8_t> picture(size_t(width) * height * 3);
+        for (int y = 0; y < height; ++y)
+            for (int x = 0; x < width; ++x)
+                for (int c = 0; c < 3; ++c)
+                    picture[(size_t(y) * width + x) * 3 + c] = uint8_t(y < 40 ? 200 : x < 175 ? 40 + 30 * c : 150 - 20 * c);
+        const Map map = toMap(model, picture, width, height);
+        const auto at = [&](int x, int y) { return double(map.inverse[size_t(y) * width + x]); };
+        check(std::abs(at(60, 120) - 0.5) < 0.005 && std::abs(at(300, 120) - 0.125) < 0.002,
+              "the depth map holds one over each wall's distance in metres");
+        check(at(100, 10) == 0 && at(100, 80) > 0, "the sky lies at infinity in the depth map");
+        int ramp = 0;
+        for (int x = 0; x < width; ++x)
+            if (at(x, 120) < 0.5 - 0.02 && at(x, 120) > 0.125 + 0.02) ++ramp;
+        check(ramp <= 4, "a step in depth is a few pixels wide in the depth map, not the model's blur");
+        // the parts of it
+        std::vector<float> spike(21 * 21, 0.0f);
+        spike[10 * 21 + 10] = 1;
+        const std::vector<float> spread = extreme(spike, 21, 21, 3, true);
+        check(std::count(spread.begin(), spread.end(), 1.0f) == 33 && spread[10 * 21 + 13] == 1 && spread[7 * 21 + 12] == 0,
+              "the largest value is taken within a round reach");
+        std::vector<float> flat(40 * 30 * 3, 0.25f);
+        const std::vector<float> smaller = resize(flat, 40, 30, 3, 13, 7, areaTaps);
+        check(std::all_of(smaller.begin(), smaller.end(), [](float v) { return std::abs(v - 0.25f) < 1e-6f; }),
+              "reducing a picture for the depth model keeps its mean");
     }
 }
 

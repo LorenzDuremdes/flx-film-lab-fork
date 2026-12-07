@@ -192,7 +192,7 @@ flx_tool(flxport-lut tools/port-lut/main.cpp)
 flx_tool(flxport-checks tools/port-checks/main.cpp)
 # the undo steps' names are the app's (EditNames)
 target_sources(flxport-checks PRIVATE app/EditNames.cpp app/Vocabulary.cpp app/Presets.cpp)
-target_include_directories(flxport-checks PRIVATE app)
+target_include_directories(flxport-checks PRIVATE app tools/depth)
 
 # The optical profile generator (tools/optics/generate.py) in C++, engine/
 # LensTracer: --check traces every lens of tools/optics/designs.json and
@@ -294,6 +294,9 @@ flx_tool(flxport-motion tools/port-motion/main.cpp)
 target_sources(flxport-motion PRIVATE ${MOTION_SOURCES})
 target_link_libraries(flxport-motion PRIVATE flx_ffmpeg)
 flx_tool(flxport-export tools/port-export/main.cpp)
+
+# flx-depth, the depth model's runner (tools/depth)
+include(cmake/DepthRunner.cmake)
 target_sources(flxport-export PRIVATE ${MOTION_SOURCES})
 target_link_libraries(flxport-export PRIVATE flx_ffmpeg)
 # the library's records hold clips' looks too (ImageLibrary), in the Mac's form

@@ -1,32 +1,87 @@
 #pragma once
 
+#include <QCoreApplication>
+#include <QCryptographicHash>
 #include <QDir>
 #include <QFileInfo>
+#include <QStandardPaths>
 #include <QString>
 
 #include <memory>
 
 struct DepthMap;
 
-// A switch for judging depth maps in the app's own lens stage, before the app
-// makes them itself: the environment variable FLX_DEPTH_DIR names a folder
-// with a map per picture, the picture's name with .png, .tif or .tiff in
-// place of its suffix (RenderEngine's readDepthMap gives the form). A picture
-// with a map there has its lens blur follow the map, and the Lens panel
-// shows the depth's own sliders. The folder is read when the app starts.
-// The map's file for this picture, or none.
+// Where a picture's depth map is, for the lens's Sharp area from the focus
+// shape and the depth map. The app makes a map with flx-depth (tools/depth)
+// and the depth model, once per picture, and keeps it in its data folder
+// (Document::makeDepthMap). A picture with a map has its lens blur follow
+// the map, and the Lens panel shows the depth's own sliders.
+
+// The folder the app keeps the maps it made in.
+inline QString depthMapFolder()
+{
+    return QDir(QStandardPaths::writableLocation(QStandardPaths::AppDataLocation)).filePath(QStringLiteral("Depth maps"));
+}
+
+// The map the app makes for this picture: named after the picture, with its
+// folder in a hash, so that two pictures of one name in different folders
+// each keep their own.
+inline QString madeDepthMapFile(const QString &picture)
+{
+    const QFileInfo file(picture);
+    const QByteArray folder = QCryptographicHash::hash(QDir::cleanPath(file.absolutePath()).toLower().toUtf8(),
+                                                       QCryptographicHash::Sha1).toHex().left(10);
+    return QDir(depthMapFolder()).filePath(file.completeBaseName() + QLatin1Char('.') + file.suffix().toLower()
+                                           + QLatin1Char('.') + QString::fromLatin1(folder) + QStringLiteral(".png"));
+}
+
+// The map's file for this picture, or none. A switch for judging maps made
+// elsewhere comes first: the environment variable FLX_DEPTH_DIR names a
+// folder with a map per picture, the picture's name with .png, .tif or
+// .tiff in place of its suffix (RenderEngine's readDepthMap gives the form).
 inline QString depthMapFile(const QString &picture)
 {
-    static const QString directory = qEnvironmentVariable("FLX_DEPTH_DIR");
-    if (directory.isEmpty() || picture.isEmpty())
+    if (picture.isEmpty())
         return {};
-    const QString base = QFileInfo(picture).completeBaseName();
-    for (const char *suffix : {".png", ".tif", ".tiff"}) {
-        const QFileInfo file(QDir(directory).filePath(base + QLatin1String(suffix)));
-        if (file.isFile())
-            return file.absoluteFilePath();
+    static const QString directory = qEnvironmentVariable("FLX_DEPTH_DIR");
+    if (!directory.isEmpty()) {
+        const QString base = QFileInfo(picture).completeBaseName();
+        for (const char *suffix : {".png", ".tif", ".tiff"}) {
+            const QFileInfo file(QDir(directory).filePath(base + QLatin1String(suffix)));
+            if (file.isFile())
+                return file.absoluteFilePath();
+        }
     }
-    return {};
+    const QFileInfo made(madeDepthMapFile(picture));
+    return made.isFile() ? made.absoluteFilePath() : QString();
+}
+
+// The program that runs the depth model, beside the app.
+inline QString depthRunnerFile()
+{
+#ifdef Q_OS_WIN
+    return QDir(QCoreApplication::applicationDirPath()).filePath(QStringLiteral("flx-depth.exe"));
+#else
+    return QDir(QCoreApplication::applicationDirPath()).filePath(QStringLiteral("flx-depth"));
+#endif
+}
+
+// The depth model, MoGe-2 (ViT-L, with normals) as its authors exported it
+// to ONNX: 1.3 GB, not part of the installer. In the app's data folder, or
+// where the environment variable FLX_DEPTH_MODEL says.
+inline QString depthModelFile()
+{
+    static const QString elsewhere = qEnvironmentVariable("FLX_DEPTH_MODEL");
+    if (!elsewhere.isEmpty())
+        return elsewhere;
+    return QDir(QStandardPaths::writableLocation(QStandardPaths::AppDataLocation))
+        .filePath(QStringLiteral("Models/moge-2-vitl-normal.onnx"));
+}
+
+// Whether the app can make a map itself: the runner and the model are there.
+inline bool depthMapsCanBeMade()
+{
+    return QFileInfo(depthRunnerFile()).isFile() && QFileInfo(depthModelFile()).isFile();
 }
 
 // That map, read once and again when its file is written again

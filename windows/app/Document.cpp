@@ -1,4 +1,5 @@
 #include "Document.h"
+#include "DepthSwitch.h"
 #include "EditNames.h"
 #include "Exif.h"
 #include "AppSettings.h"
@@ -15,7 +16,11 @@
 #include <QPainter>
 #include <QTransform>
 #include <QDir>
+#include <QFile>
 #include <QFileInfo>
+#include <QProcess>
+#include <QSaveFile>
+#include <QStandardPaths>
 #include <QtMath>
 #include <QTimer>
 
@@ -863,6 +868,7 @@ void Document::scheduleRender()
 {
     if (!m_loaded)
         return;
+    considerDepthMap();
     if (m_renderInFlight) {
         m_renderAgain = true;
         return;
@@ -1285,6 +1291,180 @@ void Document::setFocusMapShown(bool shown)
         return;
     m_focusMapShown = shown;
     emit changed();
+}
+
+// MARK: the depth map
+
+void Document::considerDepthMap()
+{
+    if (!m_loaded || m_file.isEmpty() || m_loaded->key.path != m_file || !m_depthMaking.isEmpty())
+        return;
+    const LensSimulation &l = m_edits.recipe.lens;
+    if (!l.active() || l.sharpFrom != 1 || !l.usesFocusMask())
+        return;
+    // one that failed is not tried again by itself: the Lens panel offers to
+    if (m_depthFailed == m_file || !depthMapFile(m_file).isEmpty() || !depthMapsCanBeMade())
+        return;
+    makeDepthMap();
+}
+
+// The picture as flx-depth reads it: the original (as Original shows it,
+// with the camera's white balance) at depthMapLongEdge pixels, upright and
+// uncropped as the lens stage's frame is, written as an 8-bit PPM.
+void Document::makeDepthMap()
+{
+    if (!m_loaded || !m_depthMaking.isEmpty() || !depthMapsCanBeMade())
+        return;
+    const QString picture = m_loaded->key.path;
+    DecodeKey key = m_loaded->key;
+    key.whiteBalance = "as-shot";
+    key.maxDimension = depthMapLongEdge;
+    m_depthMaking = picture;
+    m_depthFailed.clear();
+    m_depthError.clear();
+    emit changed();
+    const QString frame = QDir(QStandardPaths::writableLocation(QStandardPaths::TempLocation))
+                              .filePath(QStringLiteral("flx-depth-%1-frame.ppm").arg(QCoreApplication::applicationPid()));
+    onEngine([this, key, picture, frame] {
+        QString error;
+        try {
+            const DecodedPicture decoded = m_engine->decode(key);
+            const Dump &pixels = decoded.pixels;
+            const size_t count = size_t(pixels.width) * pixels.height;
+            std::vector<uint8_t> rgba(count * 4);
+            applerendering::toSRGB8(pixels.floats.data(), count, decoded.baselineExposure, decoded.decodedExposure,
+                                    decoded.dng, rgba.data(), decoded.mosaic.width > 0);
+            QByteArray bytes = QByteArrayLiteral("P6\n") + QByteArray::number(pixels.width) + ' '
+                               + QByteArray::number(pixels.height) + QByteArrayLiteral("\n255\n");
+            const qsizetype header = bytes.size();
+            bytes.resize(header + qsizetype(count) * 3);
+            char *out = bytes.data() + header;
+            for (size_t i = 0; i < count; ++i) {
+                out[3 * i] = char(rgba[4 * i]);
+                out[3 * i + 1] = char(rgba[4 * i + 1]);
+                out[3 * i + 2] = char(rgba[4 * i + 2]);
+            }
+            QFile file(frame);
+            if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate) || file.write(bytes) != bytes.size())
+                throw std::runtime_error("the picture could not be written for the depth model: "
+                                         + file.errorString().toStdString());
+        } catch (const std::exception &e) {
+            error = QString::fromUtf8(e.what());
+        }
+        QMetaObject::invokeMethod(this, [this, picture, frame, error] { runDepthModel(picture, frame, error); },
+                                  Qt::QueuedConnection);
+    });
+}
+
+void Document::runDepthModel(const QString &picture, const QString &frame, const QString &error)
+{
+    const QString map = QDir(QFileInfo(frame).absolutePath())
+                            .filePath(QStringLiteral("flx-depth-%1-map.pgm").arg(QCoreApplication::applicationPid()));
+    if (!error.isEmpty()) {
+        finishDepthMap(picture, frame, map, {}, error);
+        return;
+    }
+    QFile::remove(map);
+    auto *process = new QProcess(this);
+    process->setProgram(depthRunnerFile());
+    process->setArguments({QStringLiteral("--model"), depthModelFile(), QStringLiteral("--image"), frame,
+                           QStringLiteral("--out"), map});
+    // finished and a failure to start may both come, or either alone: the first one counts
+    auto done = std::make_shared<bool>(false);
+    const auto finish = [this, process, done, picture, frame, map](const QString &failure) {
+        if (*done)
+            return;
+        *done = true;
+        const QString said = QString::fromUtf8(process->readAllStandardOutput());
+        QString why = failure;
+        if (!why.isEmpty()) {
+            const QString told = QString::fromUtf8(process->readAllStandardError()).trimmed();
+            if (!told.isEmpty())
+                why = told.section(QLatin1Char('\n'), -1);
+        }
+        process->deleteLater();
+        finishDepthMap(picture, frame, map, said, why);
+    };
+    connect(process, &QProcess::finished, this, [finish](int code, QProcess::ExitStatus status) {
+        finish(status == QProcess::NormalExit && code == 0 ? QString()
+               : status == QProcess::NormalExit ? QStringLiteral("the depth model's program failed")
+                                                : QStringLiteral("the depth model's program stopped unexpectedly"));
+    });
+    connect(process, &QProcess::errorOccurred, this, [finish](QProcess::ProcessError problem) {
+        if (problem == QProcess::FailedToStart)
+            finish(QStringLiteral("the depth model's program (flx-depth) could not be started"));
+    });
+    flxlog::line("depth: making the map of %s", qPrintable(QFileInfo(picture).fileName()));
+    process->start();
+}
+
+// flx-depth's map (a 16-bit PGM, most significant byte first) into the
+// app's folder as the PNG the lens stage reads (RenderEngine's readDepthMap).
+void Document::finishDepthMap(const QString &picture, const QString &frame, const QString &map, const QString &said,
+                              const QString &error)
+{
+    QString why = error;
+    if (why.isEmpty()) {
+        QFile file(map);
+        QByteArray bytes;
+        if (file.open(QIODevice::ReadOnly))
+            bytes = file.readAll();
+        // "P5", the width, the height and the largest value, a blank after each, then the values
+        int width = 0, height = 0, most = 0;
+        qsizetype at = 0;
+        for (int blanks = 0; at < bytes.size() && blanks < 4; ++at)
+            if (bytes[at] == '\n' || bytes[at] == ' ')
+                ++blanks;
+        const QList<QByteArray> header = bytes.left(at).simplified().split(' ');
+        if (header.size() == 4 && header[0] == "P5") {
+            width = header[1].toInt();
+            height = header[2].toInt();
+            most = header[3].toInt();
+        }
+        if (most != 65535 || width < 1 || height < 1 || bytes.size() != at + qsizetype(width) * height * 2) {
+            why = QStringLiteral("the depth model's program wrote no map");
+        } else {
+            QImage image(width, height, QImage::Format_Grayscale16);
+            const uchar *in = reinterpret_cast<const uchar *>(bytes.constData()) + at;
+            for (int y = 0; y < height; ++y) {
+                quint16 *line = reinterpret_cast<quint16 *>(image.scanLine(y));
+                for (int x = 0; x < width; ++x, in += 2)
+                    line[x] = quint16(in[0] << 8 | in[1]);
+            }
+            // The model's own distances serve up to a short telephoto: it
+            // judges the angle of view itself, takes a long lens for a
+            // shorter one and puts the scene several times too near. Beyond
+            // 200 mm (in 35 mm terms), and where the focal length is not
+            // known, the map gives ratios only and Profile focus distance
+            // sets the distance in focus.
+            double nearest = 0;
+            for (const QString &line : said.split(QLatin1Char('\n')))
+                if (line.startsWith(QStringLiteral("nearest_metres ")))
+                    nearest = line.mid(15).trimmed().toDouble();
+            const double focal35 = m_file == picture && m_resolved ? m_resolved->lens.photoFocal35 : 0;
+            if (nearest > 0 && focal35 > 0 && focal35 < 200)
+                image.setText(QStringLiteral("FLXNearestMetres"), QString::number(nearest, 'f', 4));
+            const QString made = madeDepthMapFile(picture);
+            QDir().mkpath(QFileInfo(made).absolutePath());
+            QSaveFile kept(made);
+            if (!kept.open(QIODevice::WriteOnly) || !image.save(&kept, "PNG") || !kept.commit())
+                why = QStringLiteral("the depth map could not be saved: ") + kept.errorString();
+            else
+                flxlog::line("depth: made %s, %d x %d, %s", qPrintable(made), width, height,
+                             qPrintable(said.trimmed().replace(QLatin1Char('\n'), QStringLiteral("; "))));
+        }
+    }
+    QFile::remove(frame);
+    QFile::remove(map);
+    m_depthMaking.clear();
+    if (!why.isEmpty()) {
+        m_depthFailed = picture;
+        m_depthError = why;
+        flxlog::line("depth: no map of %s: %s", qPrintable(QFileInfo(picture).fileName()), qPrintable(why));
+    }
+    emit changed();
+    // the picture on screen through its new map, or the map of the picture stepped to meanwhile
+    scheduleRender();
 }
 
 std::vector<PointD> Document::framePoints(const std::vector<PointD> &points) const

@@ -624,7 +624,7 @@ void Inspector::buildLens()
                                                "depth beside it."));
             body->addWidget(heading);
             m_refreshers.push_back([this, heading] { heading->setVisible(m_doc.recipe().lens.usesFocusMask()); });
-            // What sets the sharp area, offered for a picture that has a depth map.
+            // What sets the sharp area, offered for a picture that has a depth map or can be given one.
             auto *from = new Choice(QStringLiteral("Sharp area from"));
             from->addItem(QStringLiteral("Focus shape"), 0);
             from->addItem(QStringLiteral("Focus shape and depth map"), 1);
@@ -639,7 +639,10 @@ void Inspector::buildLens()
                 "the subject keeps all of it sharp where the depth map is off. How large the blur is at a distance "
                 "follows the lens: a wider Profile aperture, a larger Lens format and a closer focus distance blur "
                 "more. With a depth map that gives distances in metres the focus distance is the scene's own, and "
-                "Profile focus distance is not shown."));
+                "Profile focus distance is not shown. The map is made the first time a picture asks for it, by a "
+                "depth model on the graphics card in a few seconds, and kept; a picture taken through a long lens "
+                "(from 200 mm in 35 mm terms) gets a map without metres, because the model misjudges those "
+                "distances."));
             body->addWidget(from);
             connect(from, &Choice::chosen, this, [this](const QVariant &v) {
                 edit([&](Recipe &r) {
@@ -647,10 +650,31 @@ void Inspector::buildLens()
                     r.lens.preset = 8;
                 });
             });
-            m_refreshers.push_back([this, from] {
+            // The depth map is made the first time a picture's lens asks for
+            // it (Document::makeDepthMap), which takes some seconds: what
+            // goes on meanwhile, and what went wrong if it did.
+            auto *depthNote = ::note(QString());
+            body->addWidget(depthNote);
+            auto *depthAgain = new LinkButton(QStringLiteral("Try the depth map again"));
+            body->addWidget(depthAgain);
+            connect(depthAgain, &QPushButton::clicked, this, [this] { m_doc.makeDepthMap(); });
+            m_refreshers.push_back([this, from, depthNote, depthAgain] {
                 const auto &l = m_doc.recipe().lens;
-                from->setVisible(l.usesFocusMask() && !depthMapFile(m_doc.filePath()).isEmpty());
+                const bool has = !depthMapFile(m_doc.filePath()).isEmpty();
+                const bool offered = l.usesFocusMask() && m_doc.hasImage() && (has || depthMapsCanBeMade());
+                from->setVisible(offered);
                 from->setCurrent(l.sharpFrom);
+                const bool asked = offered && l.sharpFrom == 1 && !has;
+                const QString error = m_doc.depthMapError();
+                QString text;
+                if (asked && m_doc.depthMapBeingMade())
+                    text = QStringLiteral("Making this picture's depth map, once; it is kept for the next time. Until "
+                                          "it is ready the focus shape alone sets the blur.");
+                else if (asked && !error.isEmpty())
+                    text = QStringLiteral("No depth map: %1. The focus shape alone sets the blur.").arg(error);
+                depthNote->setText(text);
+                depthNote->setVisible(!text.isEmpty());
+                depthAgain->setVisible(asked && !error.isEmpty() && !m_doc.depthMapBeingMade());
             });
         }
         if (p.member == &LensSimulation::radius)
