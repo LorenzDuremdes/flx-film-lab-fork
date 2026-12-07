@@ -106,18 +106,21 @@ def check(app, root):
     # Entire image keeps the elliptical mask with a profile: the sharp area
     # receives the in-focus PSF. Entire image also applies the lens's
     # frame-wide characteristics (vignetting, distortion, lateral colour,
-    # bloom, cast, diffraction and stars); with those at 0 % the background
+    # bloom, cast, diffraction and stars). Bokeh only applies them outside the
+    # sharp area too, distortion excepted. With those at 0 % the background
     # matches Bokeh only, and at their defaults it does not.
     frame_off = dict(distortionGain=0, chromaticGain=0, glareGain=0, castGain=0,
                      diffractionGain=0, starGain=0, vignetting=0)
+    bokeh_only_off = render("profile-frame-off", dict(profile, **frame_off))
+    np.testing.assert_array_equal(bokeh_only_off[protected], legacy[protected])
     in_focus = dict(profile, mode=2, focusShape=0, **frame_off)
     character = render("profile-in-focus-character", in_focus)
     assert np.abs(character[protected] - legacy[protected]).max() > 2
-    np.testing.assert_allclose(character[:, :200], atlas[:, :200], atol=4, rtol=0)
+    np.testing.assert_allclose(character[:, :200], bokeh_only_off[:, :200], atol=4, rtol=0)
     np.testing.assert_allclose(character, render("profile-in-focus-character-tiles", in_focus, tiled=True),
                                atol=4, rtol=0)
     framed = render("profile-entire-image-character", dict(profile, mode=2, focusShape=0))
-    assert np.abs(framed[:, :200] - atlas[:, :200]).max() > 20
+    assert np.abs(framed[:, :200] - bokeh_only_off[:, :200]).max() > 20
     near = render("profile-foreground",dict(profile,signedDefocus=0.7))
     assert np.abs(near-atlas).max() > 20
     # At zero nominal defocus, the portrait model keeps both a sharp core
