@@ -571,8 +571,10 @@ int main(int argc, char **argv)
                     QCoreApplication::exit(1);
                 }
             }
+            // a depth map the recipe asks for is made first: an export would
+            // otherwise leave without it, with the focus shape alone
             const bool busy = document.isDecoding() || document.isRendering() || document.displayImage().isNull()
-                || document.isExporting() || !sidebarReady(document.browser());
+                || document.isExporting() || document.depthMapBeingMade() || !sidebarReady(document.browser());
             *quiet = busy ? 0 : *quiet + 1;
             if (*quiet < 3)
                 return;

@@ -224,6 +224,20 @@ Document::~Document()
     QMetaObject::invokeMethod(m_engineContext, [this] { m_engine.reset(); }, Qt::BlockingQueuedConnection);
     m_thread.quit();
     m_thread.wait();
+    // A depth map still being made when the app quits is given up: its
+    // program goes with the app, and the picture written for it would stay
+    // in the temporary folder (72 MB for 24 megapixels).
+    if (!m_depthMaking.isEmpty()) {
+        for (QProcess *running : findChildren<QProcess *>(QStringLiteral("flx-depth"))) {
+            running->disconnect(this);
+            running->kill();
+            running->waitForFinished(3000);
+        }
+        const QDir temp(QStandardPaths::writableLocation(QStandardPaths::TempLocation));
+        const qint64 pid = QCoreApplication::applicationPid();
+        QFile::remove(temp.filePath(QStringLiteral("flx-depth-%1-frame.ppm").arg(pid)));
+        QFile::remove(temp.filePath(QStringLiteral("flx-depth-%1-map.pgm").arg(pid)));
+    }
 }
 
 template<typename F>
@@ -1375,6 +1389,7 @@ void Document::runDepthModel(const QString &picture, const QString &frame, doubl
     }
     QFile::remove(map);
     auto *process = new QProcess(this);
+    process->setObjectName(QStringLiteral("flx-depth")); // ~Document ends it by this name
     process->setProgram(depthRunnerFile());
     process->setArguments({QStringLiteral("--model"), depthModelFile(), QStringLiteral("--image"), frame,
                            QStringLiteral("--out"), map});
