@@ -254,6 +254,18 @@ void Canvas::paintEvent(QPaintEvent *)
     capsule(p, QPointF(width() / 2.0, bottom), parts.join(QStringLiteral("   ")), theme::mono(11),
             light ? QColor(235, 235, 235, 230) : QColor(40, 40, 40, 220), light ? QColor(70, 70, 70) : theme::secondary());
     bottom -= 34;
+    // the export's progress, a thin bar above the status
+    if (m_doc.isExporting() && m_doc.exportFraction() >= 0) {
+        const QRectF track(width() / 2.0 - 90, bottom + 4, 180, 4);
+        p.save();
+        p.setPen(Qt::NoPen);
+        p.setBrush(light ? QColor(0, 0, 0, 40) : QColor(255, 255, 255, 40));
+        p.drawRoundedRect(track, 2, 2);
+        p.setBrush(theme::accent());
+        p.drawRoundedRect(QRectF(track.topLeft(), QSizeF(track.width() * m_doc.exportFraction(), track.height())), 2, 2);
+        p.restore();
+        bottom -= 10;
+    }
     if (!m_doc.errorMessage().isEmpty())
         capsule(p, QPointF(width() / 2.0, bottom), m_doc.errorMessage(), theme::small(), QColor(215, 45, 45, 217),
                 Qt::white, std::min(width() - 80.0, 760.0));

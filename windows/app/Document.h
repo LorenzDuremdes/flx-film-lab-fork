@@ -85,6 +85,8 @@ public:
     // A render under way for 0.3 s or more, for the status line.
     bool isRenderingSlowly() const { return m_renderInFlight && m_renderSlow; }
     bool isExporting() const { return m_isExporting; }
+    // how far the export is, 0 to 1; -1 when none is under way
+    double exportFraction() const { return m_exportFraction; }
     double lastRenderMilliseconds() const { return m_lastMilliseconds; }
     QString lastRenderBreakdown() const { return m_lastBreakdown; }
     const Metered &metered() const { return m_metered; }
@@ -374,6 +376,7 @@ private:
     std::atomic<int> m_generation{0};
     bool m_isDecoding = false;
     bool m_isExporting = false;
+    double m_exportFraction = -1;
     bool m_renderInFlight = false;
     bool m_renderAgain = false;
     // since the last frame of an edit to the picture on screen: with
