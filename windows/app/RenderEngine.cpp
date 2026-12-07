@@ -543,6 +543,23 @@ BuiltSetup RenderEngine::setupFor(const Recipe &resolved, int width, int height,
                                       float(resolved.lens.depthField / 200)};
         }
     }
+    // What an export or the loupe draws the blur at, for checking it against
+    // the lens: the on-axis spot at full defocus behind the focus.
+    if (finalQuality && built.setup.atlas && built.setup.lens.aperture.x > 0 && built.setup.atlas->data.size() > 2) {
+        const auto &data = built.setup.atlas->data;
+        const size_t fields = size_t(data[0].x), defocus = size_t(data[0].y), azimuths = size_t(data[1].y);
+        const size_t cells = 1 + fields + defocus + (azimuths > 1 ? azimuths : 0);
+        if (cells < data.size()) {
+            const RenderSetup &s = built.setup;
+            const double unit = s.lens.aperture.x / std::max(s.lens.character.y, 0.01f);
+            const double over = std::max(s.lens.character.w, 1.0f);
+            flxlog::line("lens: f/%.3g focused at %.2f m, frame %.1f x %.1f mm, %d x %d px: at defocus %.2g the blur's "
+                         "radius is %.1f px (maximum %.1f px, the lens's own unit x%.2f)",
+                         resolved.lens.apertureF, resolved.lens.focusDistance(), double(s.recipe.frameLongMM),
+                         double(s.recipe.frameShortMM), width, height, double(data[1 + fields].x),
+                         std::min(unit, unit * over * data[cells].x), unit, over);
+        }
+    }
     // the effects' sizes follow the frame, so the preview blooms as the export does
     built.setup.effects = effectsFor(resolved.effects, std::max(width, height));
     if (resolved.effectMask != 0) {

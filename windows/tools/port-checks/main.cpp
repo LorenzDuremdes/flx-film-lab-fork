@@ -312,7 +312,12 @@ void instantChecks(PackLibrary &packs)
               "stars' extra light");
         // Maximum radius limits the blur drawn; it is not a scale that hides
         // the aperture and the focus distance of a long lens.
-        check(bokehOnly.setup.lens.character.w == 1, "a blur below Maximum radius is the lens's own");
+        // On its own design format the Varisoft's largest blur is 7% of the
+        // diagonal, below the maximum of 12% of the long edge.
+        Recipe native = night;
+        native.lens.format = "native";
+        check(builder.build(native, 0, 3000, 2400).setup.lens.character.w == 1,
+              "a blur below Maximum radius is the lens's own");
         Recipe tele = night;
         tele.lens.photoFocal35 = 2000;
         const BuiltSetup capped = builder.build(tele, 0, 3000, 2400);
