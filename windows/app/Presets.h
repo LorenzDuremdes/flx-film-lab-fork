@@ -30,6 +30,10 @@ struct Look {
 struct Preset {
     QString name;
     Look look;
+    // Whether applying the preset brings back its own Profile aperture. Off,
+    // the optical profile opens at the aperture matching the photograph's
+    // (lensMatchingAperture), as choosing the profile does.
+    bool keepsAperture = false;
 };
 
 // The presets on disk, one JSON file each in the Mac's form (Presets.swift),

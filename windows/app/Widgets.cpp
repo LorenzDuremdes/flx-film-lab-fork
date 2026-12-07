@@ -4,6 +4,7 @@
 #include "Theme.h"
 
 #include <QButtonGroup>
+#include <QEvent>
 #include <QComboBox>
 #include <QWheelEvent>
 #include <QMenu>
@@ -141,18 +142,30 @@ void ValueSlider::mousePressEvent(QMouseEvent *e)
     if (e->button() != Qt::LeftButton)
         return QWidget::mousePressEvent(e);
     m_dragging = true;
+    setAltDrag(e->modifiers() & Qt::AltModifier);
     moveTo(valueAt(e->position().x()));
 }
 
 void ValueSlider::mouseMoveEvent(QMouseEvent *e)
 {
-    if (m_dragging)
+    if (m_dragging) {
+        setAltDrag(e->modifiers() & Qt::AltModifier);
         moveTo(valueAt(e->position().x()));
+    }
 }
 
 void ValueSlider::mouseReleaseEvent(QMouseEvent *)
 {
     m_dragging = false;
+    setAltDrag(false);
+}
+
+void ValueSlider::setAltDrag(bool on)
+{
+    if (on == m_altDrag)
+        return;
+    m_altDrag = on;
+    emit altDragChanged(on);
 }
 
 void ValueSlider::mouseDoubleClickEvent(QMouseEvent *e)
@@ -259,6 +272,7 @@ ParamSlider::ParamSlider(const QString &title, double low, double high, double d
         refresh();
         emit valueChanged(v);
     });
+    connect(m_slider, &ValueSlider::altDragChanged, this, &ParamSlider::altDragChanged);
     connect(m_slider, &ValueSlider::resetRequested, this, [this] {
         m_slider->setValue(m_default);
         refresh();
@@ -345,13 +359,50 @@ Switch::Switch(QWidget *parent)
 
 QSize Switch::sizeHint() const
 {
+    if (m_lock)
+        return {int(std::lround(28 * m_scale)), int(std::lround(16 * m_scale))}; // a switch's place
     return {int(std::lround(28 * m_scale)), int(std::lround(16 * m_scale))};
+}
+
+void Switch::setLockIcon(bool lock)
+{
+    m_lock = lock;
+    updateGeometry();
+    update();
 }
 
 void Switch::paintEvent(QPaintEvent *)
 {
     QPainter p(this);
     p.setRenderHint(QPainter::Antialiasing);
+    if (m_lock) {
+        // a padlock: closed and in the accent colour when on, its shackle
+        // lifted and swung open when off
+        const bool on = isChecked();
+        const QColor colour = !isEnabled() ? QColor(90, 90, 90) : on ? theme::accent() : QColor(150, 150, 150);
+        const double h = height(), w = h * 0.62, x0 = width() - w - h * 0.2; // at the switches' right edge
+        const QRectF body(x0, h * 0.46, w, h * 0.48);
+        const double stroke = std::max(1.5, h * 0.1), lift = on ? 0 : h * 0.07;
+        const double sw = w * 0.66, sx = x0 + (w - sw) / 2;
+        QPainterPath shackle;
+        const double arcTop = h * 0.12 - lift, legY = arcTop + sw / 2; // all inside the widget
+        shackle.moveTo(sx, body.top());
+        shackle.lineTo(sx, legY);
+        shackle.arcTo(QRectF(sx, arcTop, sw, sw), 180, -180);
+        shackle.lineTo(sx + sw, on ? body.top() : legY);
+        p.setPen(QPen(colour, stroke, Qt::SolidLine, Qt::RoundCap));
+        p.setBrush(Qt::NoBrush);
+        p.drawPath(shackle);
+        p.setPen(Qt::NoPen);
+        p.setBrush(colour);
+        p.drawRoundedRect(body, h * 0.08, h * 0.08);
+        if (hasFocus()) {
+            p.setBrush(Qt::NoBrush);
+            p.setPen(QPen(theme::accent().lighter(140), 1));
+            p.drawRoundedRect(QRectF(rect()).adjusted(0.5, 0.5, -0.5, -0.5), 3, 3);
+        }
+        return;
+    }
     const QRectF r = QRectF(rect()).adjusted(0.5, 0.5, -0.5, -0.5);
     const bool on = isChecked();
     p.setPen(Qt::NoPen);
@@ -569,6 +620,24 @@ void TrimRow::refresh()
 
 // MARK: - MenuButton, Choice, StockPicker
 
+namespace {
+// Calls `left` when the watched widget loses the pointer.
+class LeaveWatcher : public QObject
+{
+public:
+    LeaveWatcher(std::function<void()> left, QObject *parent) : QObject(parent), m_left(std::move(left)) {}
+    bool eventFilter(QObject *watched, QEvent *e) override
+    {
+        if (e->type() == QEvent::Leave)
+            m_left();
+        return QObject::eventFilter(watched, e);
+    }
+
+private:
+    std::function<void()> m_left;
+};
+} // namespace
+
 MenuButton::MenuButton(QWidget *parent)
     : QComboBox(parent)
 {
@@ -598,14 +667,27 @@ void MenuButton::showPopup()
         }
     }
     menu.setMinimumWidth(width());
+    if (hovered) {
+        connect(&menu, &QMenu::hovered, this, [this](QAction *a) {
+            hovered(a->isEnabled() && a->data().isValid() ? a->data().toInt() : -1);
+        });
+        // the pointer leaving the menu shows the current choice again
+        auto *leave = new LeaveWatcher([this] { hovered(-1); }, &menu);
+        menu.installEventFilter(leave);
+    }
     QAction *chosen = current ? menu.exec(mapToGlobal(QPoint(0, 0)), current)
                               : menu.exec(mapToGlobal(QPoint(0, height())));
+    // the choice first, then the end of the hover preview: a hovered item
+    // that is clicked goes straight from its preview to the edit, without
+    // showing the picture as it was in between
     if (chosen && chosen->data().isValid()) {
         const int i = chosen->data().toInt();
         if (i != currentIndex())
             setCurrentIndex(i);
         emit activated(i);
     }
+    if (closed)
+        closed();
     update();
 }
 
@@ -664,6 +746,8 @@ Choice::Choice(const QString &title, QWidget *parent)
         if (!m_quiet)
             emit chosen(m_combo->itemData(index));
     });
+    m_combo->hovered = [this](int index) { emit hovered(index >= 0 ? m_combo->itemData(index) : QVariant()); };
+    m_combo->closed = [this] { emit hoverEnded(); };
 }
 
 void Choice::setTitle(const QString &title)

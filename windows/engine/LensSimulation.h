@@ -57,12 +57,18 @@ inline std::optional<LensSceneLight> measureLensSceneLight(const float *values, 
 }
 
 struct LensSimulation {
-    bool enabled = false, inverted = false, guides = true, wholeImage = false;
+    // Entire image is the default: with an optical profile the sharp area
+    // gets the lens's in-focus rendering and the frame its characteristics.
+    bool enabled = false, inverted = false, guides = true, wholeImage = true;
     // Simple mode drives the highlight stage from one percentage. Advanced
     // mode exposes EV, threshold, knee and saturation. Sidecars written before
     // highlightBoost existed open in advanced mode so their look is unchanged.
     bool advancedHighlights = false;
-    double highlightBoost = 100;
+    double highlightBoost = 0;
+    // Where the simple boost begins, in % of the level at which the frame's
+    // brightest 0.1 % begins: 50 % is one stop below it, the adaptive
+    // default. As the Threshold of the stars and the Lamp light.
+    double highlightThreshold = 50;
     // Off (the default), the simple boost is a fixed lift in scene light: a
     // harder film, paper or grade then makes small lights brighter. On, the
     // lift is scaled by how much the film and paper steepen the picture
@@ -79,6 +85,18 @@ struct LensSimulation {
     double aspect = 1.8;
     double angle = 0;
     double falloff = 130;
+    // The fall-off's outer boundary, where the blur is full. Locked (the
+    // default) it is the focus shape grown by Focus fall-off. Unlocked it has
+    // its own shape (0 elliptical, 1 linear), aspect ratio and rotation, still
+    // grown from the focus size by Focus fall-off: a round sharp area can
+    // fade out over an oval, or a linear band over a tilted one.
+    bool falloffLocked = true;
+    int falloffMode = 0;
+    double falloffAspect = 1.8;
+    double falloffAngle = 0;
+    int outerMode() const { return falloffLocked ? mode : falloffMode; }
+    double outerAspect() const { return falloffLocked ? aspect : falloffAspect; }
+    double outerAngle() const { return falloffLocked ? angle : falloffAngle; }
     double threshold = defaultThreshold;
     double knee = defaultKnee;
     double saturation = 100;
@@ -109,12 +127,23 @@ struct LensSimulation {
     // gain x Amount / 100. Profiles without data for a characteristic leave it out.
     double lensAmount = 100, bokehGain = 100, offAxisGain = 100, distortionGain = 100, chromaticGain = 100,
            glareGain = 100, castGain = 100, diffractionGain = 100, starGain = 100;
+    // The size of the in-focus spot the lens's aberrations draw (Entire
+    // image): 100 % the traced lens, 0 % the photograph's own detail.
+    double focusGain = 100;
     // From what share of the frame's peak a highlight counts as a lamp for
     // the stars' extra light, in %.
     double starThreshold = 50;
-    // Diffraction stars at the physical iris's strength instead of scaled to
-    // the picture so they are visible (fillLensDiffraction).
-    bool physicalStars = false;
+    // Diffraction stars are off until turned on: they add light around
+    // lamps in focus, which a soft lens or a strong Highlight boost can make
+    // far too bright. Edits saved before this switch keep theirs (Recipe.cpp).
+    bool stars = false;
+    // With an optical profile and Entire image: off renders only the lens's
+    // character (its in-focus rendering over the whole frame, diffraction,
+    // distortion, lateral colour, bloom, cast, vignetting) and adds no
+    // out-of-focus blur, for a photograph whose own bokeh is already strong.
+    bool addBlur = true;
+    // Entire image with a profile and no added blur: no focus mask.
+    bool characterOnly() const { return wholeImage && !profileId.empty() && !addBlur; }
     double characterGain(double LensSimulation::*gain) const { return this->*gain * lensAmount / 10000; }
     // The format an optical profile is simulated on (lensFormats): empty
     // follows the film format, "native" keeps the profile's own design frame.
@@ -177,20 +206,32 @@ struct LensSimulation {
     }
     double thresholdEV() const {
         if (advancedHighlights) return threshold;
-        if (!scene) return defaultThreshold;
+        // Threshold in stops: 50 % is one stop below the brightest 0.1 %.
+        const double shift = std::log2(std::clamp(highlightThreshold, 1.0, 100.0) / 100);
+        if (!scene) return defaultThreshold + 1 + shift;
         // The knee's lower edge sits at least minimumHighlightStops above the median.
-        return std::max(scene->highlightEV - 1, scene->medianEV + minimumHighlightStops + defaultKnee / 2);
+        return std::max(scene->highlightEV + shift, scene->medianEV + minimumHighlightStops + defaultKnee / 2);
     }
     double kneeEV() const { return advancedHighlights ? knee : defaultKnee; }
     double boostSaturation() const { return advancedHighlights ? saturation : 100; }
     static constexpr double defaultThreshold = -0.5, defaultKnee = 1, targetHeadroom = 3, minimumHighlightStops = 2;
-    // The renderer and older sidecars encode whole-image coverage as mode 2.
+    // Sidecars encode Entire image as mode 2, with the mask's shape in focusShape.
     int renderMode() const { return wholeImage ? 2 : mode; }
     // With an optical profile, Entire image keeps the focus mask: the sharp
     // area receives the profile's in-focus PSF and the rest its defocus.
-    // The procedural lens has no in-focus PSF and blurs the whole frame.
+    // The procedural lens has no in-focus PSF: it blurs outside the focus
+    // mask with either choice.
     bool inFocusCharacter() const { return wholeImage && !profileId.empty(); }
-    bool usesFocusMask() const { return !wholeImage || !profileId.empty(); }
+    bool usesFocusMask() const { return !characterOnly(); }
+    // Background / foreground at zero would put the background at the focus
+    // distance: nothing outside the sharp area would blur, and the focus
+    // mask would seem to do nothing. The slider skips the band around zero.
+    static constexpr double minimumDefocus = 0.1;
+    static double withoutDeadZone(double value, double previous) {
+        if (std::abs(value) >= minimumDefocus) return value;
+        const double side = value != 0 ? value : previous;
+        return side > 0 ? minimumDefocus : -minimumDefocus;
+    }
     bool physical() const { return !profileId.empty() && !advancedBlur; }
     bool active() const {
         return enabled && (physical() || (amount > 0 && radius > 0) || (!profileId.empty() && lensAmount > 0));
@@ -278,8 +319,9 @@ inline constexpr LensControl lensControls[] = {
     {"lensAmount", "Amount", &LensSimulation::lensAmount, 0, 200, 0, " %", "Scale all characteristics of the lens below together, Vignetting included. 100% is the real lens as traced, 0% turns them off, 200% doubles them. Each characteristic's own gain is multiplied by this."},
     {"bokehGain", "Bokeh", &LensSimulation::bokehGain, 0, 200, 0, " %", "Scale the size of the lens's out-of-focus blur. 100% is the real lens at this aperture and distance; lower values blur less, higher values more. The shape of the blur still follows the lens."},
     {"offAxisGain", "Off-axis aberrations", &LensSimulation::offAxisGain, 0, 200, 0, " %", "Scale how much the blur changes toward the corners: coma, astigmatism, cat-eye clipping and the swirl they produce. 100% follows the lens; 0% gives the whole frame the blur of the centre; higher values move the corner blur further inward."},
-    {"diffractionGain", "Diffraction", &LensSimulation::diffractionGain, 0, 200, 0, " %", "Spread every point by diffraction at the iris: the Airy disc and its rings, larger at higher f-numbers and on smaller formats, larger in red than in blue. It softens the whole picture, sharp areas included, and lowers fine contrast. 100% is the physical size for this lens, aperture, focus distance and format; 0% turns it off, 200% doubles the size."},
-    {"starGain", "Diffraction stars", &LensSimulation::starGain, 0, 200, 0, " %", "Draw the spikes that the iris blades' straight edges diffract around bright points in focus: as many spikes as blades for an even count, twice as many for an odd count, weaker for rounded blades, thinner at wider apertures. Rounded blades are about round two stops below the widest aperture and straighten as the lens stops down further, so a stopped-down lens draws clear stars. A lamp is clipped in the raw file, so its recorded light is far less than it was. At 100% the spikes carry the light each lamp really had, estimated from its clipped radius R: the camera lens spreads a lamp's light in a halo falling as c/r^2, and the raw clips where that halo still reaches the clipping level, so the lamp held R^2/c. c follows the photograph's own lens: largest wide open, smaller as it was stopped down. A misty or hazy halo lowers the estimate. At most a lamp of 50,000 cd/m2, using the scene luminance at which the sensor clips from the photograph's f-number, shutter speed and ISO. Higher values brighten and lengthen the stars, lower values weaken them, 0% turns them off. The extra light comes only from clipped lamp cores, not from the glow around them, and is drawn from the middle of each core, where the lamp is: the core is as wide as the camera lens's halo made it, and spikes drawn from all of it were as wide and far fainter. Without exposure metadata the stars are scaled to stay visible a short way from a small lamp. A light out of focus draws its stars as blurred as its bokeh, as a stopped-down lens does, without the extra light, which its bokeh lacks too. With Physical diffraction stars on, 100% is the iris's strength for the recorded, clipped light. A round iris or a mirror lens has none."},
+    {"focusGain", "Softness in focus", &LensSimulation::focusGain, 0, 200, 0, " %", "Scale the blur the lens's aberrations give a point in focus: the sharpness or softness of the sharp area, such as a fast lens's glow wide open or a soft-focus lens's halo. 100% is the traced lens at this aperture; lower values keep more of the photograph's own detail and micro-contrast, 0% leaves it exactly as photographed while the lens's other characteristics still apply; 200% doubles the spread. Out-of-focus blur is unchanged. Only with Apply lens to Entire image."},
+    {"diffractionGain", "Diffraction", &LensSimulation::diffractionGain, 0, 200, 0, " %", "Spread every point by diffraction at the iris: the Airy disc and its rings, larger at higher f-numbers and on smaller formats, larger in red than in blue. It softens the whole picture, sharp areas included, and lowers fine contrast. 100% is the physical size for this lens, aperture, focus distance and format; 0% turns it off, so diffraction leaves detail as photographed; 200% doubles the size. The slider gives most of its track to low values: 25% sits at half of it, 100% at about 70%. The lens's own in-focus softness is set by Softness in focus."},
+    {"starGain", "Strength", &LensSimulation::starGain, 0, 200, 0, " %", "Draw the spikes that the iris blades' straight edges diffract around bright points in focus: as many spikes as blades for an even count, twice as many for an odd count, weaker for rounded blades, thinner at wider apertures. Rounded blades are about round two stops below the widest aperture and straighten as the lens stops down further, so a stopped-down lens draws clear stars. A lamp is clipped in the raw file, so its recorded light is far less than it was. At 100% the spikes carry the light each lamp really had, estimated from its clipped radius R: the camera lens spreads a lamp's light in a halo falling as c/r^2, and the raw clips where that halo still reaches the clipping level, so the lamp held R^2/c. c follows the photograph's own lens: largest wide open, smaller as it was stopped down. A misty or hazy halo lowers the estimate. At most a lamp of 50,000 cd/m2, using the scene luminance at which the sensor clips from the photograph's f-number, shutter speed and ISO. Higher values brighten and lengthen the stars, lower values weaken them, 0% turns them off. The extra light comes only from clipped lamp cores, not from the glow around them, and is drawn from the middle of each core, where the lamp is: the core is as wide as the camera lens's halo made it, and spikes drawn from all of it were as wide and far fainter. Without exposure metadata the stars are scaled to stay visible a short way from a small lamp. A light out of focus draws its stars as blurred as its bokeh, as a stopped-down lens does, without the extra light, which its bokeh lacks too. A round iris or a mirror lens has none."},
     {"starThreshold", "Threshold", &LensSimulation::starThreshold, 10, 95, 0, " %", "How bright a highlight must be, as a share of the frame's brightest pixels, to count as a clipped lamp that gets the stars' extra light. Lower values give stars to dimmer highlights too, such as reflections and lit windows; higher values keep them to the brightest lamp cores. It does not change the iris's own physical spikes."},
     {"distortionGain", "Distortion", &LensSimulation::distortionGain, 0, 200, 0, " %", "Bend straight lines as the traced lens does: outward toward the corners for pincushion, inward for barrel distortion. 100% is the real lens, 0% keeps lines straight, higher values bend them more. The picture is scaled so the frame stays filled."},
     {"chromaticGain", "Lateral colour", &LensSimulation::chromaticGain, 0, 200, 0, " %", "Shift red and blue against green toward the corners, as the traced lens does: colour fringes along edges far from the centre. 100% is the real lens, 0% turns it off, higher values widen the fringes."},
@@ -289,18 +331,21 @@ inline constexpr LensControl lensControls[] = {
     {"softFocus", "Soft focus", &LensSimulation::softFocus, 0, 100, 0, " %", "Turn the lens's soft-focus ring. It widens an air space inside the lens, which adds spherical aberration: a glow of out-of-focus light spreads around a sharp core, wider and brighter at larger apertures and almost gone when stopped down to f/5.6 and smaller. 0% is the ring's sharp position, 100% its softest; the lens refocuses with the ring as the real one does. Traced at four ring positions, interpolated between them. On the Varisoft 0% is the ring at 0 (sharp), 33% at 1, 67% at 2 and 100% at 3, the softest."},
     {"apertureF", "Profile aperture", &LensSimulation::apertureF, 0.1, 512, 2, " f/N", "Set the lens's f-number. Lower numbers open the aperture: more blur and usually darker corners. Higher numbers stop it down: less blur. A profile and a preset start at the same place in this lens's range as the photograph's f-number has in the camera lens's range, in stops, as the raw file gives that range (f/22 where it gives no smallest aperture)."},
     {"focusMetres", "Profile focus distance", &LensSimulation::focusMetres, 0.001, 1000000, 3, " m", "Set the subject distance the optical profile is focused at, in metres. Closer distances usually give more blur at the same aperture, farther distances less."},
-    {"signedDefocus", "Background / foreground", &LensSimulation::signedDefocus, -1, 1, 2, "", "Choose where the blur outside the sharp region lies. Negative places it behind the subject, positive in front, zero at the focus distance. The further from zero, the stronger the defocus. At -0.5, the default, the background lies at twice the focus distance; at -1 it is at infinity."},
     {"pupilShading", "Pupil shading", &LensSimulation::pupilShading, 0, 100, 0, " %", "Darken the image where the profile predicts that the lens blocks incoming light. Higher values darken more; 0% turns it off."},
     {"amount", "Blur strength", &LensSimulation::amount, 0, 100, 1, " %", "Scale the spread of out-of-focus light. Higher values blur more; at zero no blur is applied. The blur radius grows in proportion, but the slider gives most of its length to low values for subtle blur: 1% sits at about a sixth of the track, 18% at the middle. With Custom Lens the preview uses a lighter blur with softer bokeh edges; the export and the 100% loupe use full quality."},
-    {"highlightBoost", "Highlight boost", &LensSimulation::highlightBoost, 0, 400, 0, " %", "Estimate the light the sensor clipped and add it back before the lens spreads it. A clipped lamp or reflection was brighter in the scene than the raw records; film would still separate it on its shoulder and spread its full light as bokeh and halation. The true brightness cannot be measured after clipping, so the lift is estimated from the picture: highlights at least 2.5 stops above the median are raised, at 100 % to about three stops above it. Higher values assume brighter lights (up to +4 EV); lower values stay closer to the raw; 0 % turns it off. Turn on Advanced highlight controls for exact EV, threshold and knee."},
-    {"boost", "Boost highlights (EV)", &LensSimulation::boost, 0, 4, 2, " EV", "Brighten highlights before the lens spreads their light. Higher values give brighter bokeh highlights; one EV doubles the light above the soft transition, 0 EV turns it off."},
+    {"highlightBoost", "Highlight boost", &LensSimulation::highlightBoost, 0, 400, 0, " %", "Estimate the light the sensor clipped and add it back before the lens spreads it. A clipped lamp or reflection was brighter in the scene than the raw records; film would still separate it on its shoulder and spread its full light as bokeh and halation. The true brightness cannot be measured after clipping, so the lift is estimated from the picture: highlights at least 2.5 stops above the median are raised, at 100 % to about three stops above it. Higher values assume brighter lights (up to +4 EV); lower values stay closer to the raw; 0 %, the default, turns it off. The boost shows where the lens spreads the light, in the blur: the focus area keeps its highlights as recorded, and the boost grows with the blur toward its full value where the blur is full (with an optical profile also with Bokeh up to 100 %). Threshold below sets which highlights count. Turn on Advanced highlight controls for exact EV, threshold and knee."},
+    {"highlightThreshold", "Threshold", &LensSimulation::highlightThreshold, 10, 95, 0, " %", "How bright a highlight must be to be boosted, as a share of the level where the frame's brightest 0.1% begins. Lower values boost dimmer highlights too, such as reflections and lit windows; higher values keep the boost to the brightest lights. 50% starts one stop below them. Never closer than 2.5 stops to the frame's median, so a flat or dark frame keeps its middle tones."},
+    {"boost", "Boost highlights (EV)", &LensSimulation::boost, 0, 4, 2, " EV", "Brighten highlights before the lens spreads their light. Higher values give brighter bokeh highlights; one EV doubles the light above the soft transition, 0 EV turns it off. The focus area keeps its highlights as recorded; the boost grows with the blur."},
     {"radius", "Maximum radius", &LensSimulation::radius, 0, 12, 2, " %", "Limit the blur radius as a percentage of the long image edge at full strength. Higher values allow larger blur."},
     {"cx", "Focus X", &LensSimulation::cx, 0, 100, 1, " %", nullptr},
     {"cy", "Focus Y", &LensSimulation::cy, 0, 100, 1, " %", nullptr},
-    {"size", "Focus radius", &LensSimulation::size, 0.5, 120, 1, " %", "Set the size of the sharp region. Higher values enlarge it, lower values shrink it. Drag its outline on the picture to resize both axes together."},
+    {"size", "Focus radius", &LensSimulation::size, 0.5, 400, 1, " %", "Set the size of the sharp region, as a share of the short image edge. Higher values enlarge it, lower values shrink it; above about 90% it reaches past the corners, so only Focus fall-off decides how soft the edges become. Drag its outline on the picture to resize both axes together."},
+    {"falloff", "Focus fall-off", &LensSimulation::falloff, 1, 1000, 0, " %", "Set the distance from the focus boundary to full blur, as a share of Focus radius. Higher values give a gradual transition, lower values an abrupt one. With the outer outline beyond the frame the edges get only part of the blur. Drag the outer outline on the picture, or an outer dot outward or inward; drag an outer dot along the outline to rotate."},
+    {"signedDefocus", "Background / foreground", &LensSimulation::signedDefocus, -1, 1, 2, "", "Choose where the blur outside the sharp region lies. Negative places it behind the subject, positive in front. The further from zero, the stronger the defocus. At -0.5, the default, the background lies at twice the focus distance; at -1 it is at infinity. The slider skips the band between -0.1 and 0.1: at zero the background would lie at the focus distance and nothing outside the sharp region would blur."},
     {"aspect", "Focus aspect ratio", &LensSimulation::aspect, 0.1, 10, 2, "", "Change the width of the focus region relative to its height. Above 1 it is wider, below 1 taller. Drag an inner dot to adjust one axis."},
-    {"angle", "Focus rotation", &LensSimulation::angle, -180, 180, 0, "°", "Rotate the focus ellipse or linear band around its centre."},
-    {"falloff", "Focus fall-off", &LensSimulation::falloff, 1, 500, 0, " %", "Set the distance from the focus boundary to full blur. Higher values give a gradual transition, lower values an abrupt one. Drag an outer dot or the outer outline on the picture."},
+    {"angle", "Focus rotation", &LensSimulation::angle, -180, 180, 0, "°", "Rotate the focus ellipse or linear band around its centre. On the picture, drag an inner dot along the outline: past a short distance it turns the shape, following the pointer (Shift: 15° steps)."},
+    {"falloffAspect", "Fall-off aspect ratio", &LensSimulation::falloffAspect, 0.1, 10, 2, "", "With the fall-off unlocked: the width of its outer boundary relative to its height. Above 1 it is wider, below 1 taller; with a round focus area, an oval fall-off blurs sooner above and below than at the sides. Drag an outer dot outward or inward."},
+    {"falloffAngle", "Fall-off rotation", &LensSimulation::falloffAngle, -180, 180, 0, "°", "With the fall-off unlocked: rotate its outer boundary around the focus centre. Drag an outer dot along the outline."},
     {"threshold", "Highlight threshold", &LensSimulation::threshold, -6, 6, 2, " EV", "Set the brightness where highlight boosting begins, in stops relative to linear white. Higher values boost only the brightest lights, lower values boost more of the picture."},
     {"knee", "Highlight soft knee", &LensSimulation::knee, 0.01, 4, 2, " EV", "Set how gradually highlight boosting starts around the threshold. Higher values give a gentler transition, lower values a harder cut-off."},
     {"saturation", "Highlight saturation", &LensSimulation::saturation, 0, 200, 0, " %", "Adjust the colour intensity of the light added by Boost highlights. 100% keeps the original colour, lower values turn it toward white, higher values make it more saturated."},
@@ -460,12 +505,18 @@ inline void applyLensPreset(LensSimulation &l, int index)
     l.aspect = saved.aspect;
     l.angle = saved.angle;
     l.falloff = saved.falloff;
+    l.falloffLocked = saved.falloffLocked;
+    l.falloffMode = saved.falloffMode;
+    l.falloffAspect = saved.falloffAspect;
+    l.falloffAngle = saved.falloffAngle;
     // The highlight strength is the photographer's choice, not part of a look.
     // Preset EV values below apply in advanced mode.
     l.advancedHighlights = saved.advancedHighlights;
     l.highlightBoost = saved.highlightBoost;
     l.highlightFollowsPrint = saved.highlightFollowsPrint;
-    l.physicalStars = saved.physicalStars;
+    l.highlightThreshold = saved.highlightThreshold;
+    l.stars = saved.stars;
+    l.addBlur = saved.addBlur;
     l.format = saved.format;
     l.advancedBlur = saved.advancedBlur;
     l.advancedBlurSet = saved.advancedBlurSet;

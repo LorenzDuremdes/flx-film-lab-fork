@@ -24,6 +24,7 @@
 #include <QWindow>
 #include <QButtonGroup>
 #include <QCloseEvent>
+#include <QCheckBox>
 #include <QComboBox>
 #include <QDesktopServices>
 #include <QDir>
@@ -883,6 +884,16 @@ void MainWindow::savePresetDialog()
     name->setText(film ? QString::fromStdString(film->name) : QString());
     name->selectAll();
     layout->addWidget(name);
+    // With an optical profile: whether the preset brings back its own f-number
+    // or opens at the photograph's, as choosing the profile does.
+    const LensSimulation &lens = m_doc.recipe().lens;
+    auto *aperture = new QCheckBox(QStringLiteral("Save Profile aperture (f/%1)").arg(lens.apertureF, 0, 'g', 3));
+    aperture->setChecked(true);
+    aperture->setToolTip(QStringLiteral(
+        "On, the preset always opens the lens at this f-number. Off, it opens at the place in the lens's range "
+        "that matches the photograph's own aperture, as choosing the lens does."));
+    aperture->setVisible(lens.enabled && !lens.profileId.empty());
+    layout->addWidget(aperture);
     auto *warning = new QLabel(QStringLiteral(" "));
     warning->setFont(theme::small());
     warning->setStyleSheet(QStringLiteral("color: #ff9f0a;"));
@@ -905,7 +916,7 @@ void MainWindow::savePresetDialog()
     update();
     dialog.setFixedWidth(380);
     if (dialog.exec() == QDialog::Accepted)
-        m_doc.savePreset(name->text());
+        m_doc.savePreset(name->text(), !aperture->isHidden() && aperture->isChecked());
 }
 
 void MainWindow::openDialog()
@@ -1145,6 +1156,12 @@ QString MainWindow::exportFilename() const
     const ProfilePack *film = const_cast<Document &>(m_doc).filmPack();
     QString name = film ? QString::fromStdString(film->name) : QStringLiteral("film");
     name.remove(QLatin1Char(' '));
+    // the lens after the film, while it is on; lens only names the lens alone
+    const std::string lens = lensFileName(m_doc.recipe());
+    if (m_doc.recipe().lensOnly)
+        name = lens.empty() ? QStringLiteral("LensOnly") : QString::fromStdString(lens);
+    else if (!lens.empty())
+        name += QLatin1Char('_') + QString::fromStdString(lens);
     return stem + QLatin1Char('_') + name;
 }
 

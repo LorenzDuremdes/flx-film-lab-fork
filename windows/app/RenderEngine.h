@@ -10,11 +10,13 @@
 #include "SetupBuilder.h"
 
 #include <QColorSpace>
+#include <QElapsedTimer>
 #include <QImage>
 #include <QPointF>
 #include <QRect>
 #include <QString>
 
+#include <functional>
 #include <map>
 #include <memory>
 #include <optional>
@@ -22,6 +24,7 @@
 
 class QRhi;
 class FilmRenderer;
+class TiledLensJob;
 class GpuDecoder;
 
 // Where the app's data is: the film packs, Apple's colour per camera,
@@ -123,14 +126,19 @@ public:
     // screen shows it, written to `path`, shrunk to `longEdge` when that is
     // smaller (0: the full size), its comment saying what `comment` asks
     // for (Settings, read on the main thread). Returns the size written.
+    // `progress`, where given, hears how far it is, 0 to 1, and the stage
+    // ("reading", "lens", "film", "finishing", "writing"), on this thread.
     // Throws std::runtime_error.
+    using ExportProgress = std::function<void(double fraction, const char *stage)>;
     QSize exportTo(const Recipe &recipe, const DecodeKey &key, const QString &path, ExportFormat format,
-                   int longEdge = 0, const ExportComment &comment = {}, bool forceTiles = false);
+                   int longEdge = 0, const ExportComment &comment = {}, bool forceTiles = false,
+                   const ExportProgress &progress = {});
 
     // The loupe (DocumentModel's on the Mac): the picture at full size,
     // decoded as the export decodes it, held in memory while it is open; on
-    // the GPU only the box under the loupe.
-    void holdFullFrame(DecodedPicture &&picture, const QString &path);
+    // the GPU only the box under the loupe. An export of the same decode
+    // prints from it rather than decoding the file again.
+    void holdFullFrame(DecodedPicture &&picture, const DecodeKey &key);
     void releaseFullFrame();
     bool holdsFullFrame() const { return !m_full.floats.empty(); }
     // The print at 100% under the loupe: `width` x `height` pixels of the
@@ -141,8 +149,25 @@ public:
     // `window` and `print`, where given, are set to where in the print they
     // lie (at its edges they are not centred on `centre`) and to the print's
     // size, in its pixels.
+    // With a lens, a part is printed from the frame through the lens where
+    // that is kept for the recipe's lens; where it is not, the lens is run
+    // for the part alone, which is slow, and `lensFramePending` is set: the
+    // frame is then made by advanceLoupeLens.
     QImage renderLoupe(const Recipe &recipe, QPointF centre, int width, int height, QRect *window = nullptr,
-                       QSize *print = nullptr);
+                       QSize *print = nullptr, bool *lensFramePending = nullptr);
+    // The frame held through the recipe's lens, whole, one tile further (a
+    // tile takes some tenths of a second of the GPU): to call between other
+    // work until it says Ready. Begun again when the lens's settings change.
+    // None: there is no lens, or no frame of the picture on screen is held.
+    // Throws std::runtime_error.
+    struct LensFrame {
+        enum State { None, Working, Ready } state = None;
+        double fraction = 0;        // the share made, 0 to 1
+    };
+    LensFrame advanceLoupeLens(const Recipe &recipe);
+
+    // for the log (DebugLog): the memory the app and the GPU hold
+    void logMemory();
 
     // The backend's name, once there is a device.
     QString backendName() const;
@@ -152,7 +177,7 @@ private:
     void resetDevice();
     bool m_previewNeedsUpload = false;
     QSize exportOnce(const Recipe &recipe, const DecodeKey &key, const QString &path, ExportFormat format,
-                     int longEdge, const ExportComment &comment, bool &tiled);
+                     int longEdge, const ExportComment &comment, bool &tiled, const ExportProgress &progress);
     // the part of the frame an upright crop keeps, cut once per crop
     const Dump &meteredArea(const FrameGeometry &upright);
     // the print's shape into the setup
@@ -183,13 +208,43 @@ private:
     // that reaches into it, the box at most `most` pixels a side. Its screen
     // image, its linear print, each where asked for, `window` alone.
     void printPart(PartRenderer &part, const Dump &full, const std::string &fileName, const Recipe &resolved,
-                   const QRect &window, int most, std::vector<uint8_t> *display, std::vector<float> *linear);
+                   const QRect &window, int most, std::vector<uint8_t> *display, std::vector<float> *linear,
+                   const RenderSetup *film = nullptr);
     // the loupe's: the frame at full size, and its renderer
     Dump m_full;
     std::string m_fullFileName;
+    std::optional<DecodeKey> m_fullKey;     // the decode m_full is
+    RawMosaic m_fullMosaic;                 // what its file says, its data released
     PartRenderer m_loupe;
+    // The loupe's frame through the lens, whole, kept while the lens's
+    // settings stay: each loupe part then prints only the film and paper
+    // around it, not the lens's whole reach. Made a tile at a time
+    // (advanceLoupeLens), `m_lensJob` what is made of it so far.
+    Dump m_loupeLensed;
+    std::string m_loupeLensKey, m_lensJobKey;
+    std::unique_ptr<TiledLensJob> m_lensJob;
+    QElapsedTimer m_lensJobClock;       // for the log: since the job began, and its work
+    double m_lensJobWork = 0;
+    QString m_picturePath;              // the preview's picture
+    // the frame held at full size is the preview's picture's
+    bool loupeFrameIsShown() const;
+    std::optional<bool> m_loupeFromLensed;  // which frame m_loupe's box holds
+    // for the log: the last part's box, and whether its pixels were uploaded
+    QRect m_partBox;
+    bool m_partUploaded = false;
     std::string m_fileName;             // the grain's seed
     double m_focal35 = 0;
+    // How Original renders the picture (AppleRendering), which Lens only
+    // follows: Apple's exposure for it, the decode's, whether it is a DNG and
+    // whether it is a raw file at all (a TIFF or JPEG keeps its own tones).
+    struct OriginalLook {
+        float baselineExposure = 0, decodedExposure = 0;
+        bool dng = false, raw = true;
+    } m_originalLook, m_fullOriginalLook;   // the preview's picture's, the loupe's full frame's
+    static OriginalLook originalLookOf(const DecodedPicture &picture)
+    {
+        return {picture.baselineExposure, picture.decodedExposure, picture.dng, picture.mosaic.width > 0};
+    }
     double m_shutter = 0, m_iso = 0, m_fNumber = 0, m_widest = 0, m_sensorDiagonal = 0, m_fullLongEdge = 0, m_fullShortEdge = 0; // the picture's exposure, 0 where unknown               // the picture's focal length in 35 mm terms, 0 if unknown
     int m_sourceID = 0;
 

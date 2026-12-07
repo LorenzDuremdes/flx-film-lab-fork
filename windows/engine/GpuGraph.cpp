@@ -1,5 +1,6 @@
 #include "GpuGraph.h"
 #include "GpuError.h"
+#include "PrintCurves.h"
 
 #include "Filters.h"
 
@@ -241,8 +242,21 @@ QRhiTexture *GpuGraph::applyEffects(QRhiTexture *print, const EffectsParams &e, 
             t = make(working);
         m_effectOut = make(QRhiTexture::RGBA32F);
     }
-    const bool lights = e.glow || e.halation;
     QRhiTexture **t = m_effect;
+    if (e.mask != 0) {
+        // the selection alone, white where a highlight is selected
+        const bool bloom = e.mask == 1;
+        const EffectBlock select{{bloom ? e.bloomT0 : e.glowT0, bloom ? e.bloomT1 : 1.0f, 0, 0}, {}, {e.mask, 0, 0, 0}};
+        pass("effects_mask", {input(0, print), B::imageStore(1, kCompute, t[0], 0), B::uniformBuffer(2, kCompute, uniform(select))});
+        QRhiTexture *selection = t[0];
+        if (e.maskSpread)
+            selection = blurAll(t[0], t[1], t[2], bloom ? e.bloomSigma : e.glowSigma);
+        const EffectBlock shown{{}, {}, {e.mask, 1, 0, 0}};
+        pass("effects_mask", {input(0, selection), B::imageStore(1, kCompute, m_effectOut, 0),
+                              B::uniformBuffer(2, kCompute, uniform(shown))});
+        return m_effectOut;
+    }
+    const bool lights = e.glow || e.halation;
     QRhiTexture *current = print;
     if (e.bloom) {
         pass("effects_bloom_select", {input(0, print), B::imageStore(1, kCompute, t[0], 0),
@@ -292,6 +306,18 @@ QRhiTexture *GpuGraph::applyEffects(QRhiTexture *print, const EffectsParams &e, 
                                                             {},
                                                             {e.glow ? 1 : 0, e.halation ? 1 : 0, e.haloOnly ? 1 : 0, 0}}))});
     return m_effectOut;
+}
+
+void GpuGraph::applyPrintCurves(QRhiTexture *printed, const RenderSetup &s)
+{
+    if (s.printCurves.empty())
+        return;
+    struct CurvesBlock {
+        IVec4 modes;            // encoding, the table's samples a channel
+    } curves{{s.encode.modes.x, PrintCurves::tableSize, 0, 0}};
+    QRhiBuffer *table = storage(s.printCurves.data(), s.printCurves.size() * sizeof(float));
+    pass("apply_curves", {B::imageLoadStore(0, kCompute, printed, 0), B::bufferLoad(1, kCompute, table),
+                          B::uniformBuffer(2, kCompute, uniform(curves))});
 }
 
 double GpuGraph::run(const std::vector<std::pair<QRhiTexture *, QRhiReadbackResult *>> &readbacks, size_t first,

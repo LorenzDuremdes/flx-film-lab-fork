@@ -135,6 +135,16 @@ QString ExportSize::phrase() const
     return fullSize ? QStringLiteral(" at full size") : QStringLiteral(", %1 px on the long edge").arg(longEdge);
 }
 
+bool previewsStockOnHover()
+{
+    return appSettings().value("hoverPreview", true).toBool();
+}
+
+void setPreviewsStockOnHover(bool enabled)
+{
+    appSettings().setValue("hoverPreview", enabled);
+}
+
 bool renderInTiles()
 {
     return appSettings().value("renderInTiles", false).toBool();

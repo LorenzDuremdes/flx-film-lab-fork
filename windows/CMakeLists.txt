@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.21)
 # the Mac release this port matches, and the fork's own release on it as a fourth number
-project(flx_film_lab_win VERSION 2.2.0.5 LANGUAGES C CXX)
+project(flx_film_lab_win VERSION 2.2.0.6 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -16,6 +16,7 @@ set(ENGINE_SOURCES
     engine/Setup.cpp
     engine/Filters.cpp
     engine/GpuGraph.cpp
+    engine/LensPasses.cpp
     engine/FilmRenderer.cpp
     engine/PsfAtlas.cpp
     engine/LensTracer.cpp
@@ -51,6 +52,7 @@ set(ENGINE_KERNELS
     engine/shaders/lens_starscale.comp
     engine/shaders/lens_starcentre.comp
     engine/shaders/lens_character.comp
+    engine/shaders/lens_only.comp
     engine/shaders/film_expose.comp
     engine/shaders/scatter_mix.comp
     engine/shaders/accumulate_scaled.comp
@@ -75,6 +77,7 @@ set(ENGINE_KERNELS
     engine/shaders/effects_bloom_select.comp
     engine/shaders/effects_bloom_composite.comp
     engine/shaders/effects_mix.comp
+    engine/shaders/effects_mask.comp
     engine/shaders/effects_glow_select.comp
     engine/shaders/effects_halation_select.comp
     engine/shaders/effects_light_combine.comp
@@ -294,6 +297,7 @@ set(APP_SOURCES
     app/EditNames.cpp
     app/Presets.cpp
     app/RenderEngine.cpp
+    app/TiledStages.cpp
     app/Exporter.cpp
     app/Exif.cpp
     app/MotionEngine.cpp

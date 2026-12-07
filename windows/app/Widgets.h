@@ -14,6 +14,7 @@
 
 #include <QComboBox>
 
+#include <functional>
 #include <utility>
 
 class QVBoxLayout;
@@ -50,6 +51,8 @@ public:
 signals:
     void moved(double value);       // by the user
     void resetRequested();
+    // Dragged with Alt held, or no longer (a mask view while dragging)
+    void altDragChanged(bool on);
 
 protected:
     void paintEvent(QPaintEvent *) override;
@@ -65,6 +68,8 @@ protected:
 private:
     double valueAt(double x) const;
     double fraction(double value) const;    // where `value` lies along the track, 0 to 1
+    void setAltDrag(bool on);
+    bool m_altDrag = false;
     void moveTo(double value);
     double m_low = 0, m_high = 1, m_value = 0;
     bool m_logarithmic = false;
@@ -96,6 +101,8 @@ public:
 
 signals:
     void valueChanged(double value);
+    // Its slider dragged with Alt held, or no longer (ValueSlider::altDragChanged)
+    void altDragChanged(bool on);
 
 private:
     void refresh();
@@ -113,12 +120,15 @@ class Switch : public QAbstractButton
 public:
     explicit Switch(QWidget *parent = nullptr);
     QSize sizeHint() const override;
+    // drawn as a padlock, closed when on, instead of a switch
+    void setLockIcon(bool lock);
 
 protected:
     void paintEvent(QPaintEvent *) override;
 
 private:
     double m_scale;     // the panels' text size when it was made (Theme)
+    bool m_lock = false;
 };
 
 class ToggleRow : public QWidget
@@ -130,6 +140,7 @@ public:
     void setChecked(bool on);       // no signal
     bool isChecked() const;
     void setHelp(const QString &help);
+    void setLockIcon(bool lock) { m_switch->setLockIcon(lock); }
 
 signals:
     void toggled(bool on);
@@ -198,6 +209,11 @@ public:
     // The choices as a menu, as the Mac's pop-up buttons show them: groups
     // under their names, the one chosen ticked and over the button.
     void showPopup() override;
+    // While the menu is open: the item under the pointer, -1 for none (a
+    // group's name, or the pointer outside the menu); then, once it closes,
+    // before a choice is reported, closed.
+    std::function<void(int index)> hovered;
+    std::function<void()> closed;
 
 protected:
     void paintEvent(QPaintEvent *) override;
@@ -225,6 +241,10 @@ public:
 
 signals:
     void chosen(const QVariant &value);
+    // The value of the item under the pointer while the menu is open, an
+    // invalid one for none; hoverEnded when the menu closes, before chosen.
+    void hovered(const QVariant &value);
+    void hoverEnded();
 
 private:
     QLabel *m_title;

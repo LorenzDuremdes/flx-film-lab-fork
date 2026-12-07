@@ -4,6 +4,7 @@
 #include "AppSettings.h"
 #include "Exporter.h"
 #include "Loupe.h"
+#include "DebugLog.h"
 #include "Thumbnails.h"
 #include "AppleRendering.h"
 #include "DisplayColour.h"
@@ -164,6 +165,12 @@ Document::Document(const AppData &data, ImageLibrary &library, QObject *parent)
     m_loupeIdle.setSingleShot(true);
     m_loupeIdle.setInterval(400);
     connect(&m_loupeIdle, &QTimer::timeout, this, [this] { requestLoupe(); });
+    m_lensTimer.setSingleShot(true);
+    m_lensTimer.setInterval(100);
+    connect(&m_lensTimer, &QTimer::timeout, this, [this] { advanceLensFrame(); });
+    m_hoverTimer.setSingleShot(true);
+    m_hoverTimer.setInterval(80);
+    connect(&m_hoverTimer, &QTimer::timeout, this, [this] { showHoveredStock(); });
     m_printTimer.setSingleShot(true);
     m_printTimer.setInterval(1500);
     connect(&m_printTimer, &QTimer::timeout, this, [this] { keepPrint(m_file); });
@@ -317,6 +324,8 @@ void Document::open(const QString &given)
         m_pending.clear();
     } else {
         m_pending = path;
+        flxlog::line("open %s (on screen: %s)", qPrintable(QFileInfo(path).fileName()),
+                     qPrintable(QFileInfo(m_file).fileName()));
         // the sidebar marks it at once; the status line says so only if it
         // takes a while (isBusy)
         m_browser.setCurrent(path);
@@ -533,10 +542,15 @@ void Document::adopt(const RenderEngine::Source &source, const DecodeKey &key)
                       source.focalLength, source.shutter, source.iso, source.aperture,
                       source.widestAperture, source.smallestAperture, source.fullLongEdge};
     m_status = statusLine();
-    syncLoupe();
+    flxlog::line("adopt %s, source %d, %d x %d (loupe %s, dragging %d)", qPrintable(QFileInfo(key.path).fileName()),
+                 source.id, source.width, source.height, m_loupeOn ? "on" : "off", int(m_loupeDragging));
     // the incoming edits may want a decode of their own
     syncSource();
+    // The picture's first frame before the loupe's read of it at full size:
+    // the engine does one after the other, and the read takes a second or
+    // more, through which the last picture stayed on screen.
     scheduleRender();
+    syncLoupe();
     updateBusy();
     prefetchNeighbours();
     emit changed();
@@ -573,6 +587,94 @@ void Document::selectPaper(const std::string &stock)
     Recipe next = m_edits.recipe;
     next.printStock = stock;
     setRecipe(next);
+}
+
+void Document::previewFilm(const std::string &stock)
+{
+    if (stock.empty() || stock == m_edits.recipe.filmStock) {
+        endStockPreview();
+        return;
+    }
+    // passing over several items reads and renders only the one the pointer stays on
+    m_hoverEdit = {};
+    m_hoverStock = {true, stock};
+    m_hoverTimer.start();
+}
+
+void Document::previewPaper(const std::string &stock)
+{
+    if (stock.empty() || stock == m_edits.recipe.printStock) {
+        endStockPreview();
+        return;
+    }
+    m_hoverEdit = {};
+    m_hoverStock = {false, stock};
+    m_hoverTimer.start();
+}
+
+void Document::previewEdit(std::function<void(Recipe &)> change)
+{
+    if (!change) {
+        endStockPreview();
+        return;
+    }
+    m_hoverStock = {};
+    m_hoverEdit = std::move(change);
+    m_hoverTimer.start();
+}
+
+void Document::showHoveredStock()
+{
+    if (m_hoverEdit) {
+        Recipe next = m_edits.recipe;
+        m_hoverEdit(next);
+        m_hoverRecipe = next;
+        scheduleRender();
+        requestLoupe();
+        return;
+    }
+    const auto &[film, stock] = m_hoverStock;
+    if (stock.empty())
+        return;
+    if (film) {
+        // the paper the film would bring, as choosing it does, without
+        // remembering anything
+        PaperMemory memory = paperMemory();
+        m_hoverRecipe = pickingFilm(m_edits.recipe, stock, *m_packs, paperRule(), memory);
+    } else {
+        Recipe next = m_edits.recipe;
+        next.printStock = stock;
+        m_hoverRecipe = next;
+    }
+    scheduleRender();
+    requestLoupe();
+}
+
+void Document::setEffectMask(int effect, bool spread)
+{
+    if (effect == m_effectMask && (effect == 0 || spread == m_effectMaskSpread))
+        return;
+    m_effectMask = effect;
+    m_effectMaskSpread = spread;
+    scheduleRender();
+    requestLoupe();
+}
+
+void Document::endStockPreview()
+{
+    m_hoverTimer.stop();
+    m_hoverStock = {};
+    m_hoverEdit = {};
+    if (!m_hoverRecipe)
+        return;
+    // a hovered item that was clicked is the edit now: the picture on
+    // screen already shows it
+    const bool same = *m_hoverRecipe == m_edits.recipe;
+    m_hoverRecipe.reset();
+    if (same)
+        return;
+    scheduleRender();
+    requestLoupe();
 }
 
 // MARK: - Copy and paste, presets
@@ -633,13 +735,13 @@ void Document::reloadPresets()
     emit changed();
 }
 
-void Document::savePreset(const QString &name)
+void Document::savePreset(const QString &name, bool keepsAperture)
 {
     const QString trimmed = name.trimmed();
     if (!canCopySettings() || trimmed.isEmpty())
         return;
     try {
-        m_presetStore.save({trimmed, m_edits});
+        m_presetStore.save({trimmed, m_edits, keepsAperture});
     } catch (const std::exception &e) {
         m_error = QStringLiteral("Could not save the preset %1: %2").arg(trimmed, QString::fromUtf8(e.what()));
     }
@@ -663,12 +765,12 @@ void Document::applyPreset(const Preset &preset)
         return;
     }
     // A preset's optical profile opens at the aperture matching this
-    // photograph's (lensMatchingAperture), as choosing the profile does, not
-    // at the preset's own.
+    // photograph's (lensMatchingAperture), as choosing the profile does,
+    // unless the preset was saved with its own Profile aperture.
     Look look = preset.look;
     LensSimulation &lens = look.recipe.lens;
     const double taken = photoAperture();
-    if (!lens.profileId.empty() && taken > 0 && std::isfinite(taken)) {
+    if (!preset.keepsAperture && !lens.profileId.empty() && taken > 0 && std::isfinite(taken)) {
         const QString id = QString::fromStdString(lens.profileId);
         for (const PsfInfo &p : psf::catalog(psf::isLegacy(id) ? id : QString()))
             if (p.id == id) {
@@ -768,18 +870,25 @@ void Document::scheduleRender()
     m_renderInFlight = true;
     if (!m_renderSlowTimer.isActive())
         m_renderSlowTimer.start();
-    const Recipe recipe = m_edits.recipe;
+    const Recipe recipe = shownRecipe();
     const int sourceID = m_loaded->sourceID;
     const bool wholeFrame = m_isCropping;
     const std::optional<FrameGeometry> metering = m_shapeBeforeCropping;
-    onEngine([this, recipe, sourceID, wholeFrame, metering] {
+    QElapsedTimer asked;
+    asked.start();
+    onEngine([this, recipe, sourceID, wholeFrame, metering, asked] {
         std::optional<RenderEngine::Output> output;
         QString error;
+        const double waited = double(asked.nsecsElapsed()) / 1e6;
         try {
             output = m_engine->render(recipe, sourceID, wholeFrame, metering);
         } catch (const std::exception &e) {
             error = QString::fromUtf8(e.what());
         }
+        if (flxlog::on())
+            flxlog::line("frame of source %d: waited %.0f ms, %s%s", sourceID, waited,
+                         output ? qPrintable(output->breakdown) : "none (another picture by now)",
+                         error.isEmpty() ? "" : qPrintable(QStringLiteral("; error: ") + error));
         QMetaObject::invokeMethod(this, [this, output = std::move(output), error, sourceID]() mutable {
             finishRender(std::move(output), error, sourceID);
         }, Qt::QueuedConnection);
@@ -822,7 +931,9 @@ void Document::finishRender(std::optional<RenderEngine::Output> output, const QS
         }
         emit imageChanged();
         requestLoupe();
-        m_printTimer.start();
+        // a hovered film's print is never kept as the picture's
+        if (!m_hoverRecipe && m_effectMask == 0)
+            m_printTimer.start();
     }
     if (!error.isEmpty()) {
         m_error = error;
@@ -970,16 +1081,37 @@ void Document::exportTo(const QString &path, ExportFormat format, int longEdge)
     const DecodeKey key = m_loaded->key;
     const ExportComment comment = exportComment();
     const bool tiles = renderInTiles();
-    onEngine([this, recipe, key, path, format, longEdge, comment, tiles] {
+    m_exportFraction = 0;
+    const QString exporting = m_status;
+    onEngine([this, recipe, key, path, format, longEdge, comment, tiles, exporting] {
         QString error;
         QSize written;
+        // how far it is, on the status line: at each whole percent or new stage
+        int shownPercent = -1;
+        QString shownStage;
+        const auto progress = [&](double fraction, const char *stage) {
+            const int percent = int(fraction * 100);
+            const QString named = QString::fromLatin1(stage);
+            if (percent == shownPercent && named == shownStage)
+                return;
+            shownPercent = percent;
+            shownStage = named;
+            QMetaObject::invokeMethod(this, [this, fraction, percent, named, exporting] {
+                if (!m_isExporting)
+                    return;
+                m_exportFraction = fraction;
+                m_status = QStringLiteral("%1 %2% · %3").arg(exporting).arg(percent).arg(named);
+                emit changed();
+            }, Qt::QueuedConnection);
+        };
         try {
-            written = m_engine->exportTo(recipe, key, path, format, longEdge, comment, tiles);
+            written = m_engine->exportTo(recipe, key, path, format, longEdge, comment, tiles, progress);
         } catch (const std::exception &e) {
             error = QString::fromUtf8(e.what());
         }
         QMetaObject::invokeMethod(this, [this, error, path, written] {
             m_isExporting = false;
+            m_exportFraction = -1;
             if (error.isEmpty()) {
                 m_status = QStringLiteral("Exported %1, %2 × %3")
                                .arg(QFileInfo(path).fileName()).arg(written.width()).arg(written.height());
@@ -1360,6 +1492,7 @@ void Document::setLoupeOn(bool on)
     if (on == m_loupeOn || (on && !m_loaded))
         return;
     m_loupeOn = on;
+    flxlog::line("loupe %s", on ? "on" : "off");
     if (on)
         syncLoupe();
     else
@@ -1375,15 +1508,20 @@ void Document::moveLoupe(QPointF centre)
     // a part printed in a few ms follows the drag; a slower one (a lens, a
     // large part) is printed once the drag pauses, the preview's print under
     // the loupe meanwhile, so the GPU is not kept busy with places passed
-    if (m_loupeMilliseconds < 40 || !m_loupeDragging)
+    ++m_logMoves;
+    m_sinceLoupeMove.start();
+    if (m_loupeMilliseconds < 40 || !m_loupeDragging) {
         requestLoupe();
-    else
+    } else {
+        ++m_logWaiting;
         m_loupeIdle.start();
+    }
 }
 
 void Document::setLoupeDragging(bool dragging)
 {
     m_loupeDragging = dragging;
+    flxlog::line("loupe drag %s", dragging ? "begins" : "ends");
     if (!dragging) {
         m_loupeIdle.stop();
         requestLoupe();
@@ -1436,22 +1574,39 @@ void Document::syncLoupe()
     m_heldLongEdge = m_heldShortEdge = 0;
     m_loupeMostPrinted = 1024;
     m_loupeMilliseconds = 0;
-    onEngine([this, wanted, generation] {
+    m_lensFramePending = m_lensFrameFailed = m_lensFrameJustMade = false;
+    m_lensFraction = -1;
+    flxlog::line("loupe: asks for %s at full size (read %d)", qPrintable(QFileInfo(wanted.path).fileName()), generation);
+    QElapsedTimer asked;
+    asked.start();
+    onEngine([this, wanted, generation, asked] {
         QString error;
         int longEdge = 0, shortEdge = 0;
+        const double waited = double(asked.nsecsElapsed()) / 1e6;
         try {
+            // The last picture's frame and the loupe's renderer go first, as
+            // turning the loupe off and on lets them go: a full-size decode
+            // on the GPU next to the loupe's textures for the last picture
+            // could fill the card's memory, and Windows then moves textures
+            // to system memory, which left the loupe slow afterwards.
+            m_engine->releaseFullFrame();
             DecodedPicture full = m_engine->decode(wanted);
             longEdge = std::max(full.pixels.width, full.pixels.height);
             shortEdge = std::min(full.pixels.width, full.pixels.height);
-            m_engine->holdFullFrame(std::move(full), wanted.path);
+            m_engine->holdFullFrame(std::move(full), wanted);
         } catch (const std::bad_alloc &) {
             error = QStringLiteral("There is not enough memory to hold the picture at full size for the loupe.");
         } catch (const std::exception &e) {
             error = QStringLiteral("Could not read the picture at full size: %1").arg(QString::fromUtf8(e.what()));
         }
+        flxlog::line("loupe: read %d of %s done: waited %.0f ms, took %.0f ms%s", generation,
+                     qPrintable(QFileInfo(wanted.path).fileName()), waited, double(asked.nsecsElapsed()) / 1e6 - waited,
+                     error.isEmpty() ? "" : qPrintable(QStringLiteral("; error: ") + error));
         QMetaObject::invokeMethod(this, [this, generation, error, longEdge, shortEdge] {
-            if (generation != m_loupeGeneration)
+            if (generation != m_loupeGeneration) {
+                flxlog::line("loupe: read %d is stale (now %d)", generation, m_loupeGeneration);
                 return;
+            }
             m_loupeLoading = false;
             m_heldLongEdge = error.isEmpty() ? longEdge : 0;
             m_heldShortEdge = error.isEmpty() ? shortEdge : 0;
@@ -1468,6 +1623,12 @@ void Document::syncLoupe()
     });
 }
 
+void Document::logMemory()
+{
+    if (flxlog::on())
+        onEngine([this] { m_engine->logMemory(); });
+}
+
 void Document::closeLoupe()
 {
     ++m_loupeGeneration;
@@ -1481,6 +1642,10 @@ void Document::closeLoupe()
     m_heldLongEdge = m_heldShortEdge = 0;
     m_loupeLoading = false;
     m_loupeAgain = false;
+    m_lensFramePending = m_lensFrameFailed = m_lensFrameJustMade = false;
+    m_lensFraction = -1;
+    m_lensTimer.stop();
+    flxlog::line("loupe: closed");
     onEngine([this] { m_engine->releaseFullFrame(); });
 }
 
@@ -1491,33 +1656,66 @@ void Document::requestLoupe()
 {
     if (!m_loupeOn || m_loupeLoading || m_isCropping || !m_fullFrameKey || m_loupeSize.isEmpty() || !m_loaded)
         return;
+    // Between opening another picture and reading it at full size, the frame
+    // held is the last picture's: no part of it with this picture's settings
+    // (a drag that goes on through the switch would print them, and could
+    // make the lens's frame of the wrong picture).
+    DecodeKey shown = m_loaded->key;
+    shown.maxDimension = 0;
+    if (*m_fullFrameKey != shown)
+        return;
     if (m_loupeInFlight) {
         m_loupeAgain = true;
         return;
     }
     m_loupeInFlight = true;
-    const Recipe recipe = m_edits.recipe;
+    const Recipe recipe = shownRecipe();
     const QPointF centre = m_loupeCentre;
     const QSize size = m_loupeSize;
     const int generation = m_loupeGeneration;
-    onEngine([this, recipe, centre, size, generation] {
+    QElapsedTimer asked;
+    asked.start();
+    onEngine([this, recipe, centre, size, generation, asked] {
         QImage image;
         QRect window;
         QSize print;
         QString error;
+        const double waited = double(asked.nsecsElapsed()) / 1e6;
         QElapsedTimer clock;
         clock.start();
+        bool lensPending = false;
         try {
-            image = m_engine->renderLoupe(recipe, centre, size.width(), size.height(), &window, &print);
+            image = m_engine->renderLoupe(recipe, centre, size.width(), size.height(), &window, &print, &lensPending);
         } catch (const std::exception &e) {
             error = QString::fromUtf8(e.what());
         }
         const double ms = double(clock.nsecsElapsed()) / 1e6;
         QMetaObject::invokeMethod(this, [this, image = std::move(image), window, print, error, generation, size,
-                                         ms]() mutable {
+                                         ms, waited, asked, lensPending]() mutable {
             m_loupeInFlight = false;
+            if (flxlog::on())
+                flxlog::line("loupe part shown: asked %.0f ms ago (waited %.0f, printed %.1f), %d px%s%s; "
+                             "since the last: %d moves, %d of them waiting for a pause; dragging %d, again %d%s",
+                             double(asked.nsecsElapsed()) / 1e6, waited, ms, size.width(),
+                             image.isNull() ? ", no picture" : "",
+                             generation == m_loupeGeneration && m_loupeOn ? "" : ", stale",
+                             m_logMoves, m_logWaiting, int(m_loupeDragging), int(m_loupeAgain),
+                             error.isEmpty() ? "" : qPrintable(QStringLiteral("; error: ") + error));
+            m_logMoves = m_logWaiting = 0;
             if (generation == m_loupeGeneration && m_loupeOn) {
                 m_loupeMilliseconds = ms;
+                // the lens's whole frame, which makes the parts after it
+                // fast, is made between other work (advanceLensFrame)
+                m_lensFramePending = lensPending;
+                if (!lensPending)
+                    m_lensFraction = -1;
+                // The first part from a frame just made uploads its box and
+                // runs the film for it (65 ms where the next take 9): not a
+                // reason to wait for the next drag's first pause.
+                if (!lensPending && m_lensFrameJustMade) {
+                    m_lensFrameJustMade = false;
+                    m_loupeMilliseconds = 0;
+                }
                 if (!image.isNull()) {
                     m_loupeImage = std::move(image);
                     m_loupeWindow = window;
@@ -1541,6 +1739,70 @@ void Document::requestLoupe()
                 m_loupeAgain = false;
                 requestLoupe();
             }
+            advanceLensFrame();
+        }, Qt::QueuedConnection);
+    });
+}
+
+// The loupe's frame through the lens, a tile at a time, while nothing else
+// wants the GPU: not while the loupe moves or a part of it is printed, nor
+// while frames are drawn (a slider), a picture is opened or exported, or a
+// menu's item is previewed. A tile holds the GPU for some tenths of a second,
+// and a whole frame for seconds, through which a drag stuttered and nothing
+// else was drawn when it was made at once. Until it is whole the loupe's
+// parts run the lens themselves, slowly, when a drag pauses.
+void Document::advanceLensFrame()
+{
+    if (!m_loupeOn || !m_lensFramePending || m_lensFrameFailed || m_lensStepInFlight || m_loupeLoading
+        || !m_fullFrameKey || !m_loaded)
+        return;
+    DecodeKey shown = m_loaded->key;
+    shown.maxDimension = 0;
+    if (*m_fullFrameKey != shown)
+        return;
+    // while the loupe is held, the place it pauses on is printed first (400 ms)
+    const int rest = m_loupeDragging ? 700 : 250;
+    const bool busy = m_loupeInFlight || m_loupeAgain || m_loupeIdle.isActive() || m_isCropping || m_isExporting
+        || m_hoverRecipe || m_isDecoding || !m_pending.isEmpty() || framesComing()
+        || (m_sinceLoupeMove.isValid() && m_sinceLoupeMove.elapsed() < rest);
+    if (busy) {
+        if (!m_lensTimer.isActive())
+            m_lensTimer.start();
+        return;
+    }
+    m_lensStepInFlight = true;
+    const Recipe recipe = shownRecipe();
+    const int generation = m_loupeGeneration;
+    onEngine([this, recipe, generation] {
+        RenderEngine::LensFrame made;
+        QString error;
+        try {
+            made = m_engine->advanceLoupeLens(recipe);
+        } catch (const std::exception &e) {
+            error = QString::fromUtf8(e.what());
+        }
+        QMetaObject::invokeMethod(this, [this, made, error, generation] {
+            m_lensStepInFlight = false;
+            if (generation != m_loupeGeneration || !m_loupeOn)
+                return;
+            if (!error.isEmpty()) {
+                // the parts go on running the lens themselves
+                flxlog::line("loupe: the lens's frame failed: %s", qPrintable(error));
+                m_lensFrameFailed = true;
+                m_lensFraction = -1;
+            } else if (made.state == RenderEngine::LensFrame::Working) {
+                m_lensFraction = made.fraction;
+                advanceLensFrame();
+            } else {
+                m_lensFramePending = false;
+                m_lensFraction = -1;
+                // from the frame now, in a few ms: the drag is followed again
+                if (made.state == RenderEngine::LensFrame::Ready) {
+                    m_lensFrameJustMade = true;
+                    requestLoupe();
+                }
+            }
+            emit loupeChanged();
         }, Qt::QueuedConnection);
     });
 }
@@ -1698,10 +1960,14 @@ void Document::prefetchNext(std::vector<DecodeKey> keys, int generation)
         if (generation == m_prefetchGeneration) {
             if (!m_prefetchEngine)
                 m_prefetchEngine = std::make_unique<RenderEngine>(data);
+            QElapsedTimer clock;
+            clock.start();
             try {
                 picture = std::make_shared<const DecodedPicture>(m_prefetchEngine->decode(key));
             } catch (const std::exception &) {
             }
+            flxlog::line("decoded ahead %s in %.0f ms%s", qPrintable(QFileInfo(key.path).fileName()),
+                         double(clock.nsecsElapsed()) / 1e6, picture ? "" : " (failed)");
             // the engine let go once nothing has been decoded ahead for a while
             QTimer::singleShot(30000, m_prefetchContext, [this, generation] {
                 if (generation == m_prefetchGeneration)
@@ -1841,6 +2107,10 @@ void Document::exportSelected(const QString &folder, ExportFormat format, int lo
         const ProfilePack *film = tryPack(*m_packs, e.recipe.filmStock);
         QString filmName = film ? QString::fromStdString(film->name) : QStringLiteral("film");
         filmName.remove(QLatin1Char(' '));
+        if (const std::string lens = lensFileName(e.recipe); e.recipe.lensOnly)
+            filmName = lens.empty() ? QStringLiteral("LensOnly") : QString::fromStdString(lens);
+        else if (!lens.empty())
+            filmName += QLatin1Char('_') + QString::fromStdString(lens);
         const QString stem = QFileInfo(path).completeBaseName() + QLatin1Char('_') + filmName;
         QString name = stem + QLatin1Char('.') + extension;
         for (int n = 2; taken.count(name.toLower()) || QFileInfo::exists(QDir(folder).filePath(name)); ++n)

@@ -3,6 +3,8 @@
 
 #include "Document.h"
 #include "Loupe.h"
+#include "DebugLog.h"
+#include <QElapsedTimer>
 #include "Theme.h"
 
 #include <QHBoxLayout>
@@ -171,6 +173,17 @@ void Canvas::layoutPlaceholder()
 
 void Canvas::paintEvent(QPaintEvent *)
 {
+    // for the log: a paint slow enough to make a drag stutter
+    struct Timed {
+        QElapsedTimer clock;
+        Timed() { clock.start(); }
+        ~Timed()
+        {
+            const double ms = double(clock.nsecsElapsed()) / 1e6;
+            if (ms > 12)
+                flxlog::line("canvas painted in %.1f ms", ms);
+        }
+    } timed;
     QPainter p(this);
     p.fillRect(rect(), displaycolour::toScreen(surroundColour(m_surround)));
     p.setRenderHint(QPainter::Antialiasing);
@@ -254,6 +267,18 @@ void Canvas::paintEvent(QPaintEvent *)
     capsule(p, QPointF(width() / 2.0, bottom), parts.join(QStringLiteral("   ")), theme::mono(11),
             light ? QColor(235, 235, 235, 230) : QColor(40, 40, 40, 220), light ? QColor(70, 70, 70) : theme::secondary());
     bottom -= 34;
+    // the export's progress, a thin bar above the status
+    if (m_doc.isExporting() && m_doc.exportFraction() >= 0) {
+        const QRectF track(width() / 2.0 - 90, bottom + 4, 180, 4);
+        p.save();
+        p.setPen(Qt::NoPen);
+        p.setBrush(light ? QColor(0, 0, 0, 40) : QColor(255, 255, 255, 40));
+        p.drawRoundedRect(track, 2, 2);
+        p.setBrush(theme::accent());
+        p.drawRoundedRect(QRectF(track.topLeft(), QSizeF(track.width() * m_doc.exportFraction(), track.height())), 2, 2);
+        p.restore();
+        bottom -= 10;
+    }
     if (!m_doc.errorMessage().isEmpty())
         capsule(p, QPointF(width() / 2.0, bottom), m_doc.errorMessage(), theme::small(), QColor(215, 45, 45, 217),
                 Qt::white, std::min(width() - 80.0, 760.0));
@@ -377,7 +402,9 @@ void Canvas::mousePressEvent(QMouseEvent *e)
     if (!m_doc.isCropping() && e->button() == Qt::LeftButton && !m_doc.displayImage().isNull()) {
         if (lensGuidesVisible()) {
             m_lensStartTransform = lensTransform();
-            m_lensHandle = lensguides::hit(e->position(), m_lensStartTransform, m_doc.recipe().lens);
+            m_lensStartOuter = lensTransform(true);
+            m_lensHandle = lensguides::hit(e->position(), m_lensStartTransform, m_lensStartOuter, m_doc.recipe().lens);
+            m_lensDrag = LensDrag::Undecided;
         }
         if (m_lensHandle != lensguides::Part::None) {
             m_lensStart = m_doc.recipe().lens;
@@ -414,7 +441,7 @@ void Canvas::mousePressEvent(QMouseEvent *e)
 void Canvas::mouseMoveEvent(QMouseEvent *e)
 {
     if (m_lensHandle != lensguides::Part::None) {
-        dragLens(e->position());
+        dragLens(e->position(), e->modifiers());
         return;
     }
     if (originalShowing() && !m_loupeGrab && m_handle < 0 && m_drag.part == Part::None) {
@@ -486,7 +513,8 @@ void Canvas::mouseMoveEvent(QMouseEvent *e)
     if (!m_doc.isCropping()) {
         // over a handle, the cursor says it can be dragged
         bool over = lensGuidesVisible() && !m_doc.displayImage().isNull() &&
-                    lensguides::hit(e->position(), lensTransform(), m_doc.recipe().lens) != lensguides::Part::None;
+                    lensguides::hit(e->position(), lensTransform(), lensTransform(true), m_doc.recipe().lens)
+                        != lensguides::Part::None;
         over = over || (m_doc.loupeOn() && overLoupe(e->position()));
         for (const PointD &h : selectedHandles()) {
             const QPointF v = toView(h);
@@ -704,15 +732,16 @@ bool Canvas::lensGuidesVisible() const
 
 // Transform a unit ellipse in lens space through source pixels and the
 // existing crop/rotate/preview mapping. Its inverse also drives the handles.
-QTransform Canvas::lensTransform() const
+QTransform Canvas::lensTransform(bool outer) const
 {
     const auto &l = m_doc.recipe().lens;
     const auto &map = m_doc.displayMap();
     const double w = map ? map->sourceWidth : pictureRect().width();
     const double h = map ? map->sourceHeight : pictureRect().height();
-    const double base = std::min(w,h) * l.size / 100;
-    const double a = base * std::sqrt(l.aspect), b = base / std::sqrt(l.aspect);
-    const double c = std::cos(l.angle*kPi/180), s = std::sin(l.angle*kPi/180);
+    const double base = std::min(w,h) * l.size / 100 * (outer ? 1 + l.falloff / 100 : 1);
+    const double aspect = outer ? l.outerAspect() : l.aspect, angle = outer ? l.outerAngle() : l.angle;
+    const double a = base * std::sqrt(aspect), b = base / std::sqrt(aspect);
+    const double c = std::cos(angle*kPi/180), s = std::sin(angle*kPi/180);
     const PointD center{l.cx/100, l.cy/100};
     const QPointF origin = toView(center);
     const QPointF x = toView({center.x + a*c/w, center.y + a*s/h}) - origin;
@@ -723,36 +752,74 @@ QTransform Canvas::lensTransform() const
 void Canvas::paintLensGuides(QPainter &p)
 {
     const auto &l = m_doc.recipe().lens;
-    const QTransform t = lensTransform();
-    const double outer = 1 + l.falloff/100;
+    const QTransform inner = lensTransform(), outer = lensTransform(true);
     p.save();
     p.setRenderHint(QPainter::Antialiasing);
-    p.setPen(QPen(QColor(246,187,69,205), 1.4));
+    const QColor guide(246,187,69,205);
+    p.setPen(QPen(guide, 1.4));
     p.setBrush(Qt::NoBrush);
-    for (double r : {1.0, outer})
-        p.drawPath(lensguides::outline(t, l.mode == 0, r));
+    p.drawPath(lensguides::outline(inner, l.mode == 0));
+    // an unlocked fall-off, its own shape, dashed
+    QPen outerPen(guide, 1.4);
+    if (!l.falloffLocked) outerPen.setDashPattern({5, 3});
+    p.setPen(outerPen);
+    p.drawPath(lensguides::outline(outer, l.outerMode() == 0));
 
+    p.setPen(QPen(guide, 1.4));
     p.setBrush(QColor(245,184,68));
-    p.drawEllipse(t.map(QPointF()), 4, 4);
-    for (double r : {1.0, outer}) {
-        for (double side : {-r, r}) {
-            if (l.mode == 0) p.drawEllipse(t.map(QPointF(side, 0)), 4, 4);
+    p.drawEllipse(inner.map(QPointF()), 4, 4);
+    for (const auto &[t, elliptical] : {std::pair{inner, l.mode == 0}, std::pair{outer, l.outerMode() == 0}}) {
+        for (double side : {-1.0, 1.0}) {
+            if (elliptical) p.drawEllipse(t.map(QPointF(side, 0)), 4, 4);
             p.drawEllipse(t.map(QPointF(0, side)), 4, 4);
         }
     }
     p.restore();
 }
 
-void Canvas::dragLens(QPointF at)
+void Canvas::dragLens(QPointF at, Qt::KeyboardModifiers modifiers)
 {
     Recipe r = m_doc.recipe();
     auto &l = r.lens;
+    const QPointF centre = m_lensStartTransform.map(QPointF());
     if (m_lensHandle == lensguides::Part::Center) {
-        const PointD c = fromView(m_lensStartTransform.map(QPointF()) + (at - m_lensGrab));
+        const PointD c = fromView(centre + (at - m_lensGrab));
         l.cx = std::clamp(100 * c.x, 0.0, 100.0);
         l.cy = std::clamp(100 * c.y, 0.0, 100.0);
+        m_doc.setRecipe(r);
+        return;
+    }
+    if (lensguides::isDot(m_lensHandle) && m_lensDrag == LensDrag::Undecided) {
+        // Toward or away from the centre resizes at once; along the shape
+        // turns it only past rotateAfter, so a resize that wanders sideways
+        // never turns it.
+        const QPointF out = m_lensGrab - centre, moved = at - m_lensGrab;
+        const double length = std::hypot(out.x(), out.y());
+        if (length < 1)
+            return;
+        const double radial = (moved.x() * out.x() + moved.y() * out.y()) / length;
+        const double along = (out.x() * moved.y() - out.y() * moved.x()) / length;
+        if (std::abs(along) >= lensguides::rotateAfter && std::abs(along) > 1.5 * std::abs(radial)) {
+            m_lensDrag = LensDrag::Rotate;
+            m_lensRotateFrom = std::atan2(at.y() - centre.y(), at.x() - centre.x());
+        } else if (std::abs(radial) >= lensguides::resizeAfter && std::abs(radial) >= std::abs(along)) {
+            m_lensDrag = LensDrag::Resize;
+        } else {
+            return;
+        }
+    }
+    if (m_lensDrag == LensDrag::Rotate) {
+        // the shape follows the pointer around the centre from where turning
+        // began, so it never jumps; a mirrored view turns the other way
+        double turned = (std::atan2(at.y() - centre.y(), at.x() - centre.x()) - m_lensRotateFrom) * 180 / kPi;
+        if (m_lensStartTransform.determinant() < 0) turned = -turned;
+        double LensSimulation::*angle = lensguides::rotated(m_lensHandle, m_lensStart);
+        double next = lensguides::wrapDegrees(m_lensStart.*angle + turned);
+        if (modifiers & Qt::ShiftModifier) next = lensguides::wrapDegrees(15 * std::round(next / 15));
+        l.*angle = next;
+        l.preset = 8;
     } else {
-        const QTransform inverse = m_lensStartTransform.inverted();
+        const QTransform inverse = (lensguides::isFalloff(m_lensHandle) ? m_lensStartOuter : m_lensStartTransform).inverted();
         lensguides::resize(l, m_lensStart, m_lensHandle, inverse.map(m_lensGrab), inverse.map(at));
     }
     m_doc.setRecipe(r);
@@ -1056,16 +1123,22 @@ void Canvas::paintLoupe(QPainter &p)
                          centre.y() + (window.y() - m_doc.loupeCentre().y() * print.height()) * zoom / dpr);
         drawZoomed(p, part, at, zoom, dpr, m_loupePartShrunk, m_loupePartShrunkKey, m_loupePartShrunkSize);
     }
-    if (m_doc.loupeLoading() && printed) {
+    // what the loupe waits for: the picture at full size, then, with a lens,
+    // the picture through it (until then a part is printed when a drag pauses)
+    const double lensMade = m_doc.loupeLensProgress();
+    const QString waiting = !printed               ? QString()
+                            : m_doc.loupeLoading() ? QStringLiteral("Reading the picture at full size…")
+                            : lensMade >= 0        ? QStringLiteral("Lens at full size… %1%").arg(int(lensMade * 100))
+                                                   : QString();
+    if (!waiting.isEmpty()) {
         p.setFont(theme::small());
-        const QString reading = QStringLiteral("Reading the picture at full size…");
-        const QSizeF text = QFontMetricsF(p.font()).size(0, reading) + QSizeF(14, 6);
+        const QSizeF text = QFontMetricsF(p.font()).size(0, waiting) + QSizeF(14, 6);
         const QRectF pill(centre.x() - text.width() / 2, square.top() + 28, text.width(), text.height());
         p.setPen(Qt::NoPen);
         p.setBrush(QColor(0, 0, 0, 150));
         p.drawRoundedRect(pill, pill.height() / 2, pill.height() / 2);
         p.setPen(Qt::white);
-        p.drawText(pill, Qt::AlignCenter, reading);
+        p.drawText(pill, Qt::AlignCenter, waiting);
     }
     p.setClipping(false);
     p.setBrush(Qt::NoBrush);

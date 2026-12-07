@@ -1,0 +1,74 @@
+#version 440
+// Lens only: the picture after the lens, rendered as Original (\\) shows the
+// file, with no film or paper (AppleRendering.cpp's toSRGB8, on the GPU). A
+// raw file gets Apple's default rendering: its exposure, its shadow bias and
+// its tone curve on each channel of linear Rec.2020; a picture already
+// rendered (a TIFF or JPEG) keeps its own tones. Then the output colour
+// space's primaries, in linear light, as the print stage leaves its print.
+
+layout(local_size_x = 16, local_size_y = 16) in;
+
+layout(binding = 0) uniform sampler2D src;              // linear Rec.2020, after the lens
+layout(binding = 1, rgba32f) uniform writeonly image2D dst;
+layout(std140, binding = 2) uniform LensOnly {
+    vec4 params;           // x: gain, y: shadow offset, z: scale after it, w: 1 for the tone curve (a raw file)
+    vec4 row0, row1, row2; // linear Rec.2020 to the output colour space
+} u;
+
+// Apple's tone curve: its output for a linear input of 2^(-12 + i/16)
+const float curve[225] = float[225](
+    0.000183573, 0.000191143, 0.000196722, 0.000203697, 0.000211775, 0.000221065, 0.000230847, 0.000241194,
+    0.000251863, 0.000262938, 0.000274372, 0.000286405, 0.000299037, 0.000312431, 0.000326416, 0.000341016,
+    0.000356249, 0.000372181, 0.000388926, 0.000406479, 0.000424863, 0.000444132, 0.0004644, 0.00048579,
+    0.00050837, 0.000532011, 0.00055657, 0.000582147, 0.000608818, 0.000636695, 0.000665805, 0.000696177,
+    0.000727844, 0.000760899, 0.000795328, 0.000831332, 0.000868978, 0.000909053, 0.000951273, 0.000995919,
+    0.00104243, 0.00109089, 0.00114095, 0.00119313, 0.00124756, 0.00130447, 0.00136394, 0.00142607,
+    0.00149115, 0.00155938, 0.00163137, 0.00170718, 0.00178687, 0.00187062, 0.00195838, 0.00205039,
+    0.00214712, 0.0022486, 0.00235516, 0.00246686, 0.00258392, 0.0027068, 0.00283568, 0.00297092,
+    0.00311307, 0.0032624, 0.0034199, 0.00358604, 0.00376097, 0.00394615, 0.00414103, 0.00434646,
+    0.00456347, 0.00479214, 0.00503412, 0.00528953, 0.00555876, 0.00584326, 0.00614294, 0.00645899,
+    0.00679307, 0.00714555, 0.00751909, 0.00791424, 0.00833164, 0.00877306, 0.00923896, 0.00973132,
+    0.0102544, 0.010808, 0.011396, 0.0120181, 0.0126755, 0.0133723, 0.0141094, 0.0148906,
+    0.0157211, 0.0166018, 0.0175415, 0.0185424, 0.0196061, 0.0207392, 0.0219404, 0.0232152,
+    0.024575, 0.0260213, 0.0275691, 0.0292194, 0.0309761, 0.0328483, 0.0348347, 0.0369429,
+    0.0391882, 0.041578, 0.0441371, 0.0468693, 0.0497817, 0.0528914, 0.0561987, 0.0597179,
+    0.0634528, 0.067418, 0.0716225, 0.0760895, 0.0808352, 0.0858805, 0.091239, 0.0969291,
+    0.102961, 0.109358, 0.11612, 0.123262, 0.130816, 0.138762, 0.147159, 0.156013,
+    0.165299, 0.175076, 0.185284, 0.19595, 0.207133, 0.218662, 0.230712, 0.243236,
+    0.256173, 0.269654, 0.283535, 0.297889, 0.312799, 0.327998, 0.343714, 0.359839,
+    0.376142, 0.392873, 0.409681, 0.426722, 0.444134, 0.461543, 0.479358, 0.497429,
+    0.515502, 0.533896, 0.552291, 0.570808, 0.589593, 0.607875, 0.626269, 0.644515,
+    0.662365, 0.680245, 0.697672, 0.714975, 0.732319, 0.749162, 0.766022, 0.782694,
+    0.799041, 0.815341, 0.831098, 0.84648, 0.861686, 0.876244, 0.890637, 0.90464,
+    0.917793, 0.930558, 0.942253, 0.953097, 0.963392, 0.971807, 0.979322, 0.985426,
+    0.989748, 0.993317, 0.995633, 0.997342, 0.998644, 0.999249, 0.999692, 0.99989,
+    0.999962, 0.999995, 0.999999, 1.0, 1.0, 1.0, 1.0, 1.0,
+    1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0,
+    1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0,
+    1.0);
+const float firstLog2 = -12.0, stepsPerStop = 16.0;
+
+float tone(float linear)
+{
+    if (!(linear > 0.0)) return 0.0;
+    float position = (log2(linear) - firstLog2) * stepsPerStop;
+    if (position <= 0.0) return curve[0] * linear / exp2(firstLog2);
+    if (position >= float(225 - 1)) return curve[225 - 1];
+    int i = int(position);
+    return mix(curve[i], curve[i + 1], position - float(i));
+}
+
+void main()
+{
+    ivec2 gid = ivec2(gl_GlobalInvocationID.xy);
+    ivec2 size = imageSize(dst);
+    if (gid.x >= size.x || gid.y >= size.y) return;
+    vec3 c = texelFetch(src, gid, 0).rgb;
+    if (u.params.w > 0.5)
+        c = vec3(tone((c.r * u.params.x - u.params.y) * u.params.z), tone((c.g * u.params.x - u.params.y) * u.params.z),
+                 tone((c.b * u.params.x - u.params.y) * u.params.z));
+    else
+        c *= u.params.x;
+    vec3 o = vec3(dot(u.row0.xyz, c), dot(u.row1.xyz, c), dot(u.row2.xyz, c));
+    imageStore(dst, gid, vec4(max(o, vec3(0.0)), 1.0));
+}

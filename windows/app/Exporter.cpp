@@ -92,6 +92,9 @@ void writeTiff(const std::vector<uint16_t> &pixels, int width, int height, const
         ifd0.push_back(e);
     if (!icc.isEmpty())
         ifd0.push_back(tiffEntry(34675, 7, uint32_t(icc.size()), icc));
+    // XMP, for the source's stars, which Lightroom reads from it
+    if (const QByteArray xmp = ratingXmp(metadata); !xmp.isEmpty())
+        ifd0.push_back(tiffEntry(700, 1, uint32_t(xmp.size()), xmp));
     TiffEntry exifPointer = tiffEntry(34665, 4, 1, {});
     exifPointer.directory = 1;
     ifd0.push_back(exifPointer);
@@ -169,17 +172,45 @@ QByteArray withExifJpeg(const QByteArray &jpeg, const QByteArray &exif)
     return jpeg.left(2) + segment + jpeg.mid(2);
 }
 
-// The EXIF into a PNG Qt wrote: an eXIf chunk before its first image data.
-QByteArray withExifPng(const QByteArray &png, const QByteArray &exif)
+// An XMP packet into a JPEG, after its EXIF: an APP1 segment of its own.
+QByteArray withXmpJpeg(const QByteArray &jpeg, const QByteArray &xmp)
+{
+    const QByteArray payload = QByteArray("http://ns.adobe.com/xap/1.0/\0", 29) + xmp;
+    if (xmp.isEmpty() || jpeg.size() < 4 || payload.size() + 2 > 65535)
+        return jpeg;
+    // after the SOI and, where there is one, the EXIF's APP1
+    qsizetype at = 2;
+    if (uint8_t(jpeg[2]) == 0xFF && uint8_t(jpeg[3]) == 0xE1 && jpeg.size() >= 6)
+        at = 4 + (qsizetype(uint8_t(jpeg[4])) << 8 | uint8_t(jpeg[5]));
+    const uint16_t length = uint16_t(payload.size() + 2);
+    QByteArray segment("\xFF\xE1", 2);
+    segment.append(char(length >> 8));
+    segment.append(char(length & 0xFF));
+    segment.append(payload);
+    return jpeg.left(at) + segment + jpeg.mid(at);
+}
+
+// A chunk into a PNG Qt wrote, before its first image data.
+QByteArray withPngChunk(const QByteArray &png, const char type[4], const QByteArray &data)
 {
     const qsizetype idat = png.indexOf("IDAT");
     if (idat < 12)
         return png;
-    QByteArray chunk = bigEndian(uint32_t(exif.size()));
-    const QByteArray typed = QByteArray("eXIf", 4) + exif;
+    QByteArray chunk = bigEndian(uint32_t(data.size()));
+    const QByteArray typed = QByteArray(type, 4) + data;
     chunk.append(typed);
     chunk.append(bigEndian(crc32(typed)));
     return png.left(idat - 4) + chunk + png.mid(idat - 4);
+}
+
+// The EXIF into a PNG: an eXIf chunk; the XMP, where there is one, an iTXt
+// chunk under the keyword Adobe's tools read it from.
+QByteArray withExifPng(const QByteArray &png, const QByteArray &exif, const QByteArray &xmp)
+{
+    QByteArray out = withPngChunk(png, "eXIf", exif);
+    if (!xmp.isEmpty())
+        out = withPngChunk(out, "iTXt", QByteArray("XML:com.adobe.xmp\0\0\0\0\0", 22) + xmp);
+    return out;
 }
 
 } // namespace
@@ -227,8 +258,9 @@ QSize writeExport(const std::vector<float> &full, int fullWidth, int fullHeight,
     if (!writer.write(image))
         fail(QStringLiteral("cannot write %1: %2").arg(path, writer.errorString()));
     const QByteArray exif = exifBlock(metadata, width, height, colorSpace == "sRGB", format == ExportFormat::Jpeg);
-    const QByteArray bytes = format == ExportFormat::Jpeg ? withExifJpeg(encoded.data(), exif)
-                                                          : withExifPng(encoded.data(), exif);
+    const QByteArray xmp = ratingXmp(metadata);
+    const QByteArray bytes = format == ExportFormat::Jpeg ? withXmpJpeg(withExifJpeg(encoded.data(), exif), xmp)
+                                                          : withExifPng(encoded.data(), exif, xmp);
     QSaveFile file(path);
     if (!file.open(QIODevice::WriteOnly) || file.write(bytes) != bytes.size() || !file.commit())
         fail(QStringLiteral("cannot write %1: %2").arg(path, file.errorString()));

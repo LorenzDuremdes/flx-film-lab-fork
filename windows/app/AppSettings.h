@@ -65,6 +65,10 @@ struct ExportSize {
 // Export and Export Selected render a still in tiles, to use less GPU memory
 // (Output section and Settings, Export). One setting for the app, kept
 // between pictures and launches; no preset or picture's settings change it.
+// Hovering over a film or paper in its menu shows it on the picture until the
+// menu closes (on by default); off, only choosing one changes the picture.
+bool previewsStockOnHover();
+void setPreviewsStockOnHover(bool enabled);
 bool renderInTiles();
 void setRenderInTiles(bool enabled);
 // The output colour space every picture gets as settings come to it from

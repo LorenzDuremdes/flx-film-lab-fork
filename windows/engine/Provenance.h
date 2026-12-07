@@ -5,6 +5,7 @@
 #include "Recipe.h"
 
 #include <cctype>
+#include <cstring>
 #include <string>
 #include <vector>
 
@@ -46,6 +47,21 @@ inline std::string lensDescription(const Recipe &recipe)
     return l.preset >= 0 && l.preset < 8 ? lensPresets[l.preset] : "Custom Lens";
 }
 
+// The lens for an exported file's name, after the film's: its name without
+// the year, spaces or characters a file name cannot hold ("Sonnar 5 cm f/1.5
+// (1932)" gives "Sonnar5cmf1.5"); empty while the lens is off.
+inline std::string lensFileName(const Recipe &recipe)
+{
+    if (!recipe.lens.enabled || !recipe.lens.active()) return {};
+    std::string name = lensDescription(recipe);
+    if (const size_t open = name.rfind(" ("); open != std::string::npos && name.back() == ')')
+        name.erase(open);
+    std::string out;
+    for (char c : name)
+        if (!std::isspace(static_cast<unsigned char>(c)) && !std::strchr("/\\:*?\"<>|", c)) out += c;
+    return out;
+}
+
 inline Provenance provenance(const Recipe &recipe, PackLibrary &packs, const std::string &version,
                              const ExportComment &comment = {})
 {
@@ -59,19 +75,20 @@ inline Provenance provenance(const Recipe &recipe, PackLibrary &packs, const std
     Provenance p;
     p.software = version.empty() ? "FLX Film Lab" : "FLX Film Lab " + version;
     std::vector<std::string> parts;
-    if (comment.film)
+    // lens only: no film, filter or paper took part
+    if (comment.film && !recipe.lensOnly)
         parts.push_back("Film profile: " + name(recipe.filmStock));
     bool direct = recipe.scanFilm.value_or(false);
     try {
         const ProfilePack &film = packs.pack(recipe.filmStock);
         direct = film.isViewedDirectly(recipe.scanFilm);
-        if (const LensFilterRef *filter = film.lensFilter(recipe.lensFilter); filter && comment.filter)
+        if (const LensFilterRef *filter = film.lensFilter(recipe.lensFilter); filter && comment.filter && !recipe.lensOnly)
             parts.push_back("camera filter: " + filter->designation());
     } catch (const std::exception &) {
     }
     // a slide on the light table and an instant print, the print itself, are
     // seen as they are: no paper to name
-    if (comment.paper && !direct) {
+    if (comment.paper && !direct && !recipe.lensOnly) {
         bool motionPicture = false;
         try {
             motionPicture = packs.pack(recipe.printStock).isMotionPicture();

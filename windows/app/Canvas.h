@@ -70,13 +70,19 @@ private:
     std::vector<PointD> selectedHandles(std::vector<int> *kinds = nullptr) const;
     void paintMasks(QPainter &p);
     bool lensGuidesVisible() const;
-    QTransform lensTransform() const;
+    // the focus shape's unit circle in view pixels; outer: the fall-off's
+    // outer boundary's
+    QTransform lensTransform(bool outer = false) const;
     void paintLensGuides(QPainter &p);
-    void dragLens(QPointF at);
+    void dragLens(QPointF at, Qt::KeyboardModifiers modifiers);
     lensguides::Part m_lensHandle = lensguides::Part::None;
     LensSimulation m_lensStart;
-    QTransform m_lensStartTransform;
+    QTransform m_lensStartTransform, m_lensStartOuter;
     QPointF m_lensGrab;
+    // A dragged dot resizes its shape or, dragged far enough along it, turns
+    // it; undecided until the pointer has moved far enough to tell.
+    enum class LensDrag { Undecided, Resize, Rotate } m_lensDrag = LensDrag::Undecided;
+    double m_lensRotateFrom = 0;    // the pointer's angle around the centre when turning began, radians
     // MARK: the loupe (LoupeView), a round magnifier over the part of the print it shows
     static constexpr double kLoupe = 300;          // its diameter, in the screen's points
     QRectF loupeRect() const;                       // the square around its circle

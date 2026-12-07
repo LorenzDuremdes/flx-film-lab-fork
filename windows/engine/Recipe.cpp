@@ -267,7 +267,14 @@ Recipe recipeFromJson(const QJsonObject &o)
         r.lens.advancedHighlights = true;
     read(lens, "advancedHighlights", r.lens.advancedHighlights);
     read(lens, "highlightFollowsPrint", r.lens.highlightFollowsPrint);
-    read(lens, "physicalStars", r.lens.physicalStars);
+    // Edits from before the Diffraction stars switch drew stars wherever
+    // their slider was above 0; they keep them.
+    if (!lens.isEmpty() && !lens.contains("stars"))
+        r.lens.stars = r.lens.starGain > 0;
+    read(lens, "stars", r.lens.stars);
+    read(lens, "addBlur", r.lens.addBlur);
+    read(lens, "falloffLocked", r.lens.falloffLocked);
+    r.lens.falloffMode = std::clamp(lens.value("falloffShape").toInt(), 0, 1);
     // Edits from before the lens format keep their Blur strength, Maximum
     // radius and the profile's own format.
     if (!lens.isEmpty() && !lens.contains("advancedBlur")) {
@@ -283,9 +290,15 @@ Recipe recipeFromJson(const QJsonObject &o)
     read(lens, "format", r.lens.format);
     if (r.lens.format != "native" && !lensFormat(r.lens.format)) r.lens.format.clear();
     read(lens, "profileId", r.lens.profileId);
-    const int renderMode = std::clamp(lens.value("mode").toInt(), 0, 2);
-    r.lens.wholeImage = renderMode == 2;
-    r.lens.mode = r.lens.wholeImage ? std::clamp(lens.value("focusShape").toInt(), 0, 1) : renderMode;
+    // Without a saved mode the lens keeps its default, Entire image.
+    if (lens.contains("mode")) {
+        const int renderMode = std::clamp(lens.value("mode").toInt(), 0, 2);
+        r.lens.wholeImage = renderMode == 2;
+        r.lens.mode = r.lens.wholeImage ? std::clamp(lens.value("focusShape").toInt(), 0, 1) : renderMode;
+    }
+    // Background / foreground skips the band around zero, where nothing
+    // outside the focus mask would blur.
+    r.lens.signedDefocus = LensSimulation::withoutDeadZone(r.lens.signedDefocus, -1);
     r.lens.shape = std::clamp(lens.value("shape").toInt(), 0, 1);
     r.lens.preset = std::clamp(lens.value("preset").toInt(), 0, 8);
     if (o.value("effects").isObject())
@@ -295,6 +308,7 @@ Recipe recipeFromJson(const QJsonObject &o)
     if (o.value("scanFilm").isBool())
         r.scanFilm = o.value("scanFilm").toBool();
     read(o, "normalizeToBase", r.normalizeToBase);
+    read(o, "lensOnly", r.lensOnly);
     read(o, "outputColorSpace", r.outputColorSpace);
     read(o, "gamutCompress", r.gamutCompress);
     read(o, "filmFormat", r.filmFormat);
@@ -402,6 +416,8 @@ QJsonObject recipeToJson(const Recipe &r)
         {"gamutCompress", r.gamutCompress},
         {"filmFormat", str(r.filmFormat)},
     };
+    if (r.lensOnly)
+        o.insert("lensOnly", true);
     if (r.lensFilter)
         o.insert("lensFilter", str(*r.lensFilter));
     if (!r.gradients.empty()) {
@@ -449,7 +465,10 @@ QJsonObject recipeToJson(const Recipe &r)
                          {"inverted", r.lens.inverted}, {"guides", r.lens.guides}, {"preset", r.lens.preset},
                          {"advancedHighlights", r.lens.advancedHighlights},
                          {"highlightFollowsPrint", r.lens.highlightFollowsPrint},
-                         {"physicalStars", r.lens.physicalStars},
+                         {"stars", r.lens.stars},
+                         {"addBlur", r.lens.addBlur},
+                         {"falloffLocked", r.lens.falloffLocked},
+                         {"falloffShape", r.lens.falloffMode},
                          {"advancedBlur", r.lens.advancedBlur},
                          {"advancedBlurSet", r.lens.advancedBlurSet},
                          {"advancedHighlightsSet", r.lens.advancedHighlightsSet}};
