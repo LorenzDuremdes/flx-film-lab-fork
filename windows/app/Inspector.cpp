@@ -737,6 +737,8 @@ void Inspector::buildLens()
         // gives most of its length to small values so subtle bokeh is easy
         // to set: 1% sits at 16% of the track, 18% at the middle.
         if (p.member == &LensSimulation::amount) row->setExponent(2.5);
+        // Diffraction progressive: fine steps near 0%, where it starts to soften
+        if (p.member == &LensSimulation::diffractionGain) row->setExponent(2);
         QVBoxLayout *target = p.member == &LensSimulation::softFocus ? ownLayout : body;
         target->addWidget(row);
         // What the slider does to this lens at the current settings, in
@@ -759,7 +761,8 @@ void Inspector::buildLens()
                 member == &LensSimulation::offAxisGain || member == &LensSimulation::distortionGain ||
                 member == &LensSimulation::chromaticGain || member == &LensSimulation::glareGain ||
                 member == &LensSimulation::castGain || member == &LensSimulation::diffractionGain ||
-                member == &LensSimulation::starGain || member == &LensSimulation::starThreshold;
+                member == &LensSimulation::starGain || member == &LensSimulation::starThreshold ||
+                member == &LensSimulation::focusGain;
             bool profileControl = characterControl || member == &LensSimulation::apertureF || member == &LensSimulation::focusMetres ||
                                   member == &LensSimulation::signedDefocus || member == &LensSimulation::pupilShading ||
                                   member == &LensSimulation::vignetting;
@@ -922,8 +925,12 @@ QString Inspector::lensNote(double LensSimulation::*member, const PsfInfo &profi
         const size_t base = size_t(slice->data[0].z) + (size_t(focus) * 3 + 1) * size_t(taps);
         const double formatDiagonal = lensFormatDiagonal(l, slice->diagonalMm, frameLong, frameShort);
         // mm on the chosen format per unit of the slice's spot coordinates
+        const double focusGain = l.characterGain(&LensSimulation::focusGain);
+        if (l.wholeImage && focusGain <= 0 && l.characterGain(&LensSimulation::diffractionGain) <= 0)
+            return QStringLiteral("Sharpness: as photographed\t\tSoftness in focus and Diffraction are 0%: the sharp "
+                                  "area keeps the photograph's own detail; the lens's other characteristics still apply.");
         const double toMm = slice->supportPerDiagonal * lensSharpScale(l, slice->diagonalMm, slice->focalLengthMm) *
-                            formatDiagonal;
+                            formatDiagonal * (l.wholeImage ? focusGain : 1);
         std::vector<std::array<double, 3>> rays;
         double mass = 0;
         for (int i = 0; i < taps && base + i < slice->data.size(); ++i) {
@@ -993,11 +1000,14 @@ QString Inspector::lensNote(double LensSimulation::*member, const PsfInfo &profi
                                   .arg(diffraction ? QStringLiteral(", with diffraction") : QString());
         // rough bands in line pairs per picture height (README, Sharpness of the lens in focus)
         const double perHeight = nu * shortSide;
-        const QString verdict = noBlur ? QStringLiteral("not modelled")
+        const QString verdict = noBlur && l.wholeImage && focusGain <= 0 ? QStringLiteral("diffraction only")
+                              : noBlur ? QStringLiteral("not modelled")
                               : perHeight < 500 ? QStringLiteral("soft") : perHeight < 1000 ? QStringLiteral("moderately sharp")
                               : perHeight < 1500 ? QStringLiteral("sharp") : QStringLiteral("very sharp");
         const QString value = noBlur ? QString() : QStringLiteral("%1 lp/ph").arg(lpph(perHeight));
-        if (noBlur) {
+        if (noBlur && l.wholeImage && focusGain <= 0) {
+            detail << QStringLiteral("Softness in focus is 0%: only diffraction softens the sharp area.");
+        } else if (noBlur) {
             detail << QStringLiteral("This model draws what is in focus at the centre without blur of its own: only "
                                      "diffraction softens it, so there is no lens sharpness to estimate. A real lens "
                                      "of this kind is softer. Its character shows off the axis and out of focus.");

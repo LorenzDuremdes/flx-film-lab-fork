@@ -549,8 +549,11 @@ BuiltSetup SetupBuilder::build(const Recipe &recipe, float exposureEV, int width
             // with the format. A longer focal length than the design's
             // (same frame) enlarges aberrations in proportion, defocus by its
             // square. Blur strength and Max radius shape the defocus only.
+            // Softness in focus scales it; at 0 the spot is a point (never
+            // exactly 0, which the shader reads as "no in-focus scale").
             s.lens.character.z = float(s.atlas->supportPerDiagonal * std::hypot(double(width), double(height)) *
-                                       lensSharpScale(l, s.atlas->diagonalMm, s.atlas->focalLengthMm));
+                                       lensSharpScale(l, s.atlas->diagonalMm, s.atlas->focalLengthMm) *
+                                       std::max(l.characterGain(&LensSimulation::focusGain), 1e-6));
             // Bokeh only leaves the sharp area as it was: only the blur
             // outside it. The lens's other characteristics (vignetting,
             // distortion, lateral colour, bloom, cast, diffraction and its
