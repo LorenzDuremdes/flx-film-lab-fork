@@ -2,12 +2,15 @@
 
 #include <QApplication>
 #include <QCursor>
+#include <QFontMetrics>
 #include <QHelpEvent>
 #include <QKeyEvent>
 #include <QPointer>
 #include <QTextDocument>
 #include <QToolTip>
 #include <QWidget>
+
+#include <cmath>
 
 namespace tips {
 
@@ -67,9 +70,18 @@ private:
         QString text = html(m_full ? m_parts.full : m_parts.brief);
         if (!m_full)
             text += QStringLiteral("<div style=\"color:#9a9a9a; margin-top:4px;\">Press Alt for details</div>");
-        // <qt> makes it rich text whatever it starts with, wrapped to a
-        // readable width
-        text = QStringLiteral("<qt>") + text + QStringLiteral("</qt>");
+        // Qt wraps a rich-text tooltip by its own rule, which breaks even one
+        // sentence over three short lines. A table of a set width decides the
+        // line length instead: as wide as the text, up to about 70 characters.
+        QTextDocument measure;
+        measure.setDefaultFont(QToolTip::font());
+        measure.setDocumentMargin(0);
+        measure.setHtml(text);
+        const int widest = QFontMetrics(QToolTip::font()).averageCharWidth() * 70;
+        const int width = qMin(int(std::ceil(measure.idealWidth())), widest);
+        text = QStringLiteral("<qt><table cellspacing=\"0\" cellpadding=\"0\" width=\"%1\"><tr><td>")
+                   .arg(width)
+               + text + QStringLiteral("</td></tr></table></qt>");
         m_shown = text;
         QToolTip::showText(m_position, text, m_widget);
     }

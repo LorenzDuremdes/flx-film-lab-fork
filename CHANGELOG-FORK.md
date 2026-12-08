@@ -10,6 +10,8 @@
 - **The fork's own texts rewritten short.** The Lens panel's sliders and switches, Apply lens to, Lens only, the sharpness readout, Lamp light and its Threshold, Render in tiles, Reset all settings, the Loupe, the crop's proportions and the preset's Save Profile aperture each got a short text; their old text is the full one. The Lens section's subtitle is one line, the rest on hover. In Settings, the explanations under Preview on hover, Output colour space and Render in tiles are short, the full text on hover.
 - **The original texts unchanged.** A long tooltip from the original app (over about two lines, more than one sentence) shows its first sentence on hover and the whole text, word for word, with Alt. A slider's *Double-click the slider to reset* and its other vocabulary's name are in the full text only.
 
+- **Wider tooltip lines.** A tooltip is as wide as its text, up to about 70 characters a line. Before, Qt chose the width and broke one sentence over three short lines.
+
 ## 2.2.0.6 (2026-12-07)
 
 Faster full-size exports with a lens, and the source's stars in the exported file.
