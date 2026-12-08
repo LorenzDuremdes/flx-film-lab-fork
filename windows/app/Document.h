@@ -208,7 +208,11 @@ public:
     // while a mouse button is held on one of its sliders or on its lines and
     // points (or its menu is open), and for a moment after a change made
     // otherwise (the keys, a reset). Gone as the button is let go. Not kept.
-    bool focusMaskTinted() const { return m_tintHeld || m_tintPulse.isActive(); }
+    bool focusMaskTinted() const { return m_tintShown && (m_tintHeld || m_tintPulse.isActive()); }
+    // Off: never tinted (the Lens panel's Tint masks while editing). A viewing
+    // preference, kept between sessions, for all focus masks.
+    bool focusMaskTintShown() const { return m_tintShown; }
+    void setFocusMaskTintShown(bool shown);
     void holdFocusMaskTint(bool on);
     void pulseFocusMaskTint();
     // MARK: the depth map
@@ -529,6 +533,7 @@ private:
     std::string m_selected;
     bool m_maskLinesHidden = false;
     bool m_tintHeld = false;
+    bool m_tintShown = true;
     QTimer m_tintPulse;
     bool m_focusMapShown = false;
     // the picture whose depth map is being made, the one whose map failed last, and why

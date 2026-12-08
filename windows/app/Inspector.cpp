@@ -2264,6 +2264,13 @@ void Inspector::buildFocusMasks(QVBoxLayout *body)
     auto *maskLines = linesButton(m_doc, this, m_refreshers);
     addsRow->addWidget(maskLines);
     wholeLayout->addWidget(adds);
+    auto *tint = new QCheckBox(QStringLiteral("Tint masks while editing"));
+    tint->setFont(theme::panelSmall());
+    tint->setToolTip(QStringLiteral(
+        "On: while a mask's slider, line or point is held with the mouse, its area is tinted on the picture, blue "
+        "where it deblurs and orange where it blurs. Off: never tinted. For all focus masks, kept between sessions."));
+    connect(tint, &QCheckBox::toggled, this, [this](bool on) { m_doc.setFocusMaskTintShown(on); });
+    wholeLayout->addWidget(tint);
 
     auto built = std::make_shared<QString>();
     auto rowRefreshers = std::make_shared<std::vector<std::function<void()>>>();
@@ -2272,6 +2279,11 @@ void Inspector::buildFocusMasks(QVBoxLayout *body)
         whole->setVisible(l.usesFocusMask());
         empty->setVisible(l.masks.empty());
         maskLines->setVisible(!l.masks.empty());
+        tint->setVisible(!l.masks.empty());
+        {
+            const QSignalBlocker block(tint);
+            tint->setChecked(m_doc.focusMaskTintShown());
+        }
         QString signature = QString::fromStdString(m_doc.selected());
         for (const FocusMask &m : l.masks)
             signature += QLatin1Char('|') + QString::fromStdString(m.id);

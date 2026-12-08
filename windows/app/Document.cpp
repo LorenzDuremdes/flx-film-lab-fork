@@ -149,6 +149,7 @@ Document::Document(const AppData &data, ImageLibrary &library, QObject *parent)
     if (std::find(sizes.begin(), sizes.end(), saved) != sizes.end())
         m_previewSize = saved;
     m_maskLinesHidden = appSettings().value("hideMaskLines", false).toBool();
+    m_tintShown = appSettings().value("tintFocusMasks", true).toBool();
     m_loupeMagnification = loupe::chosen();
     m_presets = m_presetStore.load();
     m_history = std::make_unique<EditHistory<Look>>(
@@ -1291,6 +1292,16 @@ void Document::holdFocusMaskTint(bool on)
     // let go: the tint goes at once
     m_tintPulse.stop();
     emit tintChanged();
+}
+
+void Document::setFocusMaskTintShown(bool shown)
+{
+    if (shown == m_tintShown)
+        return;
+    m_tintShown = shown;
+    appSettings().setValue("tintFocusMasks", shown);
+    emit tintChanged();
+    emit changed();
 }
 
 void Document::pulseFocusMaskTint()
