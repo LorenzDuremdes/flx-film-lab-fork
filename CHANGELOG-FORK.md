@@ -1,5 +1,9 @@
 # Windows DNG fork changelog
 
+## Unreleased
+
+- **Lens Emulation.** The lens is now called Lens Emulation in the README and docs (was Lens Simulation): the traced lenses reproduce their patent prescriptions rather than imitate a look. The app's panel stays **Lens**.
+
 ## 2.2.0.6 (2026-12-07)
 
 Faster full-size exports with a lens, and the source's stars in the exported file.
@@ -135,7 +139,7 @@ The main-branch installer updates **FLX Film Lab DNG**. Builds on `experimental/
 - **Focus guides.** Move the centre directly on the photo. Drag the inner outline to resize the focus region proportionally, or drag an inner dot to adjust one axis. Drag the outer outline or a shared dot to widen the fall-off, even at its minimum. The Focus X and Focus Y sliders have been removed from the inspector. Lens sliders now explain their effect on hover.
 - **Pre-film lens simulation.** Shape bokeh and boost highlights in linear light before film exposure. Choose an elliptical, linear or global focus mask and adjust the aperture in Custom Lens.
 - **Optical profiles.** Includes two patent-derived simulations and one generic design, plus import of versioned PSF atlases. Optical rendering supports tiled export. [Controls](docs/windows-lens-simulation.md) · [Profiles and provenance](docs/optical-profiles.md)
-- Added a [lens simulation contributor guide](docs/optical-profiles.md#extending-the-lens-simulation) and a [project index](README.md#lens-simulation-resources-for-contributors).
+- Added a [lens simulation contributor guide](docs/optical-profiles.md#extending-the-lens-emulation) and a [project index](README.md#sources-for-more-custom-lens-emulations).
 
 ## Windows Stills export (2026-12-01)
 
