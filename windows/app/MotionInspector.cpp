@@ -77,6 +77,9 @@ MotionInspector::MotionInspector(MotionDocument &document, QWidget *parent)
     buildInput();
     buildExport();
     layout->addStretch(1);
+    keepOneSectionOpen(this);
+    if (onePanelAtATime())
+        closeAllButOneSection(this);
 
     connect(&m_doc, &MotionDocument::changed, this, &MotionInspector::refresh);
     refresh();

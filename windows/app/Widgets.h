@@ -17,6 +17,8 @@
 #include <functional>
 #include <utility>
 
+class QScrollArea;
+
 class QVBoxLayout;
 class QButtonGroup;
 
@@ -163,6 +165,13 @@ public:
     void setSubtitle(const QString &subtitle);
     void setExpanded(bool expanded);
     bool isExpanded() const { return m_expanded; }
+    // How many of the section's settings differ from how a new picture
+    // opens, shown in the accent beside the title; 0 shows nothing.
+    void setChangeCount(int count);
+
+signals:
+    // Opened with a click on its header (not by the app).
+    void openedByHeader();
 
 private:
     class Header;
@@ -172,6 +181,14 @@ private:
     QVBoxLayout *m_bodyLayout;
     bool m_expanded;
 };
+
+// One panel open at a time (Settings, General): a section of `panel` opened
+// by its header closes the panel's other sections, its header staying where
+// it was clicked. A section's own disclosures (Colour crossover, More) open
+// and close inside it and close nothing.
+void keepOneSectionOpen(QScrollArea *panel);
+// The setting turned on: the first open section of `panel` stays open.
+void closeAllButOneSection(QScrollArea *panel);
 
 // Three small sliders side by side, tinted, each named under it: the
 // per-layer trims (ChannelTrimRow) and the regional colour (CMYRow).

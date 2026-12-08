@@ -86,6 +86,8 @@ signals:
     void filmsChanged();
     // the inspector shows Render in tiles again
     void exportChanged();
+    // One panel at a time turned on or off
+    void panelsChanged();
 
 protected:
     void showEvent(QShowEvent *) override;
@@ -104,6 +106,7 @@ private:
     QComboBox *m_names, *m_preview;
     Switch *m_sidecars;
     Switch *m_hoverPreview;
+    Switch *m_onePanel;
     QComboBox *m_outputSpace;
     Switch *m_tiles;
     Switch *m_commentEditedWith, *m_commentFilm, *m_commentPaper, *m_commentFilter, *m_commentLens;

@@ -145,6 +145,16 @@ void setPreviewsStockOnHover(bool enabled)
     appSettings().setValue("hoverPreview", enabled);
 }
 
+bool onePanelAtATime()
+{
+    return appSettings().value("onePanelAtATime", false).toBool();
+}
+
+void setOnePanelAtATime(bool enabled)
+{
+    appSettings().setValue("onePanelAtATime", enabled);
+}
+
 bool renderInTiles()
 {
     return appSettings().value("renderInTiles", false).toBool();

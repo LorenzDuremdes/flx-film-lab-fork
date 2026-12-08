@@ -2,6 +2,7 @@
 #include "Icons.h"
 
 #include "Theme.h"
+#include "AppSettings.h"
 
 #include <QButtonGroup>
 #include <QEvent>
@@ -13,6 +14,10 @@
 #include <QMouseEvent>
 #include <QPainter>
 #include <QPainterPath>
+#include <QPointer>
+#include <QScrollArea>
+#include <QScrollBar>
+#include <QTimer>
 #include <QStandardItemModel>
 #include <QStylePainter>
 #include <QVBoxLayout>
@@ -467,6 +472,7 @@ public:
         setFixedHeight(theme::px(24));
     }
     bool expanded = true;
+    int count = 0;
     // the panels' text size when it was made (Theme)
     const double scale = theme::panelScale();
     const QFont font = theme::panelHeader();
@@ -492,8 +498,28 @@ protected:
         p.restore();
         p.setFont(font);
         p.setPen(theme::secondary());
-        p.drawText(QRectF(14 * s, 0, width() - 14 * s, height()).adjusted(0, 4 * s, 0, 0),
-                   Qt::AlignLeft | Qt::AlignVCenter, text().toUpper());
+        const QRectF titleArea = QRectF(14 * s, 0, width() - 14 * s, height()).adjusted(0, 4 * s, 0, 0);
+        QRectF drawn;
+        p.drawText(titleArea, Qt::AlignLeft | Qt::AlignVCenter, text().toUpper(), &drawn);
+        if (count <= 0)
+            return;
+        // the number of changed settings: a pill in the accent after the title
+        QFont small = font;
+        if (font.pointSizeF() > 0)
+            small.setPointSizeF(font.pointSizeF() * 0.85);
+        else
+            small.setPixelSize(std::max(1, int(std::lround(font.pixelSize() * 0.85))));
+        const QString number = QString::number(count);
+        const QFontMetricsF metrics(small);
+        const double h = std::round(metrics.height() + 1 * s);
+        const double w = std::max(h, std::round(metrics.horizontalAdvance(number) + 9 * s));
+        const QRectF pill(drawn.right() + 6 * s, drawn.center().y() - h / 2, w, h);
+        p.setPen(Qt::NoPen);
+        p.setBrush(theme::accent());
+        p.drawRoundedRect(pill, h / 2, h / 2);
+        p.setFont(small);
+        p.setPen(Qt::white);
+        p.drawText(pill, Qt::AlignCenter, number);
     }
 };
 
@@ -520,7 +546,71 @@ Section::Section(const QString &title, const QString &subtitle, bool expanded, Q
     layout->addWidget(m_body);
     layout->addSpacing(theme::px(8));
     layout->addWidget(hairline());
-    connect(m_header, &QAbstractButton::clicked, this, [this] { setExpanded(!m_expanded); });
+    connect(m_header, &QAbstractButton::clicked, this, [this] {
+        setExpanded(!m_expanded);
+        if (m_expanded)
+            emit openedByHeader();
+    });
+}
+
+// MARK: - One panel at a time
+
+namespace {
+
+QList<Section *> panelSections(QScrollArea *panel)
+{
+    // the panel's own sections, not a section inside one
+    QList<Section *> own;
+    for (Section *s : panel->widget()->findChildren<Section *>())
+        if (!s->parentWidget() || !qobject_cast<Section *>(s->parentWidget()->parentWidget()))
+            own << s;
+    return own;
+}
+
+} // namespace
+
+void keepOneSectionOpen(QScrollArea *panel)
+{
+    for (Section *section : panelSections(panel)) {
+        QObject::connect(section, &Section::openedByHeader, panel, [panel, section] {
+            if (!onePanelAtATime())
+                return;
+            // the opened header stays where it was clicked while those above it close
+            const int before = section->mapTo(panel->widget(), QPoint()).y() - panel->verticalScrollBar()->value();
+            for (Section *other : panelSections(panel))
+                if (other != section && other->isExpanded())
+                    other->setExpanded(false);
+            QTimer::singleShot(0, panel, [panel, section = QPointer<Section>(section), before] {
+                if (!section)
+                    return;
+                const int top = section->mapTo(panel->widget(), QPoint()).y();
+                panel->verticalScrollBar()->setValue(std::max(0, top - std::max(0, before)));
+            });
+        });
+    }
+}
+
+void closeAllButOneSection(QScrollArea *panel)
+{
+    bool kept = false;
+    for (Section *section : panelSections(panel)) {
+        if (section->isExpanded() && !kept)
+            kept = true;
+        else if (section->isExpanded())
+            section->setExpanded(false);
+    }
+}
+
+void Section::setChangeCount(int count)
+{
+    if (count == m_header->count)
+        return;
+    m_header->count = count;
+    m_header->setToolTip(count > 0 ? QStringLiteral("%1 setting%2 changed from how a new picture opens")
+                                         .arg(count)
+                                         .arg(count == 1 ? QString() : QStringLiteral("s"))
+                                   : QString());
+    m_header->update();
 }
 
 void Section::setTitle(const QString &title)

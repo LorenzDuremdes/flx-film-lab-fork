@@ -1,5 +1,10 @@
 # Windows DNG fork changelog
 
+## Unreleased
+
+- **One panel at a time.** Settings > General > Interface > *One panel at a time* (off by default): opening a section of the inspector closes the other sections, and the opened header stays where it was clicked. A section's own parts (Colour crossover, More) open inside it and close nothing. Stills and Motion.
+- **Changed settings per section.** A number in the accent beside a Stills section's name counts its settings that differ from how a new picture opens on the film in use: one per slider, switch or menu; an Auto and its slider count once; a gradient or dodge & burn mask once while it is on; a curve once per channel that is not straight. No number while everything is at its starting value.
+
 ## 2.2.0.6 (2026-12-07)
 
 Faster full-size exports with a lens, and the source's stars in the exported file.

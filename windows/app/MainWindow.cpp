@@ -278,6 +278,12 @@ SettingsDialog *MainWindow::showSettings()
         connect(m_settings, &SettingsDialog::vocabularyChanged, this,
                 [this](Vocabulary v) { m_inspector->setVocabulary(v); });
         connect(m_settings, &SettingsDialog::exportChanged, this, [this] { m_inspector->showExportSettings(); });
+        connect(m_settings, &SettingsDialog::panelsChanged, this, [this] {
+            if (onePanelAtATime()) {
+                closeAllButOneSection(m_inspector);
+                closeAllButOneSection(m_motionInspector);
+            }
+        });
         connect(m_settings, &SettingsDialog::filmsChanged, this, [this] {
             m_inspector->listFilms();
             m_motionInspector->listFilms();
