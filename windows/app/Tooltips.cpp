@@ -45,28 +45,38 @@ public:
             help->accept();
             return true;
         }
-        if (event->type() == QEvent::KeyPress) {
+        if (event->type() == QEvent::ShortcutOverride || event->type() == QEvent::KeyPress
+            || event->type() == QEvent::KeyRelease) {
             auto *key = static_cast<QKeyEvent *>(event);
-            // A key event is offered to the focus widget and then to each of
-            // its parents, each time through this filter: act on it once.
-            if (key->key() != Qt::Key_Alt || key->isAutoRepeat()) return false;
-            if (key == m_lastKey && key->timestamp() == m_lastTimestamp) return false;
-            m_lastKey = key;
-            m_lastTimestamp = key->timestamp();
-            if (!m_widget || !QToolTip::isVisible() || QToolTip::text() != m_shown) return false;
-            if (!m_widget->rect().contains(m_widget->mapFromGlobal(QCursor::pos()))) return false;
-            m_full = !m_full;
-            show();
+            if (key->key() != Qt::Key_Alt || !shown()) return false;
+            // Alt is the tooltip's while it shows: the menu bar would take
+            // a lone Alt press and release as "open the menus", and the
+            // focus moving to it hides the tooltip.
+            if (key->isAutoRepeat()) return true;
+            const bool down = event->type() != QEvent::KeyRelease;
+            if (m_full != down) {
+                m_full = down;
+                show();
+            }
+            return true;
         }
         return false;
     }
 
 private:
+    // Whether the tooltip this filter put up still shows, with the mouse on
+    // its control.
+    bool shown() const
+    {
+        return m_widget && QToolTip::isVisible() && QToolTip::text() == m_shown
+            && m_widget->rect().contains(m_widget->mapFromGlobal(QCursor::pos()));
+    }
+
     void show()
     {
         QString text = html(m_full ? m_parts.full : m_parts.brief);
         if (!m_full)
-            text += QStringLiteral("<div style=\"color:#9a9a9a; margin-top:4px;\">Press Alt for details</div>");
+            text += QStringLiteral("<div style=\"color:#9a9a9a; margin-top:4px;\">Hold Alt for details</div>");
         // <qt> makes it rich text whatever it starts with, wrapped to a
         // readable width
         text = QStringLiteral("<qt>") + text + QStringLiteral("</qt>");
@@ -79,8 +89,6 @@ private:
     Parts m_parts;
     bool m_full = false;
     QString m_shown;
-    const QKeyEvent *m_lastKey = nullptr;
-    quint64 m_lastTimestamp = 0;
 };
 
 } // namespace

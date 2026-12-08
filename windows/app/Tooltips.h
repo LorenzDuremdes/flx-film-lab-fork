@@ -5,8 +5,8 @@
 
 class QApplication;
 
-// Tooltips in two lengths: hovering shows a short one, and pressing Alt
-// while it shows switches to the full text (and back).
+// Tooltips in two lengths: hovering shows a short one, and holding Alt
+// while it shows switches to the full text; releasing Alt goes back.
 //
 // A tooltip string carries both, the short part first, separated by an
 // invisible record separator (tips::text). A tooltip without one that is
