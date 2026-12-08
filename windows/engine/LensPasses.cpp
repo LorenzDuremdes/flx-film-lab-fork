@@ -20,9 +20,13 @@ QRhiTexture *GpuGraph::depthPlane(const RenderSetup &s, const LensBlock &lens, Q
         const std::vector<uint16_t> plane = s.depth->plane(int(lens.frame.x), int(lens.frame.y), box.x(), box.y(),
                                                            box.width(), box.height());
         upload(m_depthPlane, plane.data(), plane.size() * sizeof(uint16_t));
+        const auto [least, most] = std::minmax_element(plane.begin(), plane.end());
+        m_depthPlaneLeast = plane.empty() ? 0 : *least;
+        m_depthPlaneMost = plane.empty() ? 65535 : *most;
     } else {
         const uint16_t none = 0;
         upload(m_depthPlane, &none, sizeof none);
+        m_depthPlaneLeast = m_depthPlaneMost = 0;
     }
     return m_depthPlane;
 }
@@ -35,119 +39,183 @@ QRhiTexture *GpuGraph::lensBokeh(const RenderSetup &s, const LensBlock &lens, QR
     const Vec4 empty{};
     auto *atlas = s.atlas ? storage(s.atlas->data.data(), s.atlas->data.size()*sizeof(Vec4))
                          : storage(&empty, sizeof(empty));
-    // One layer of the picture through the aperture: `light` is what the
-    // gather reads, `under` the picture it is drawn over, `spread` the front
-    // layer's reach (lens_near), null for the layer behind and for the focus
-    // shape alone. The front layer is lens_bokeh.comp compiled with
-    // FRONT_LAYER, the kernel lens_front.
-    const auto layer = [&](const LensBlock &block, QRhiTexture *light, QRhiTexture *under, QRhiTexture *to,
-                           QRhiTexture *radiance, bool premultiplied, QRhiTexture *spread) {
-        const auto depth = [&](int binding) { return B::sampledTexture(binding, kCompute, depthMap, m_linear); };
-        // A focus mask needs the premultiplied radiance even without a boost:
-        // it keeps the sharp region out of the blur gathered around it.
-        if (premultiplied || block.light.x != 0 || block.light.w != 1) {
-            if (!radiance)
-                radiance = texture(QRhiTexture::RGBA32F, size, true);
-            pass("lens_highlights", {input(0, light), B::imageStore(1, kCompute, radiance, 0),
-                                     B::uniformBuffer(2, kCompute, uniform(block)), depth(3)});
-        } else {
-            radiance = light;
-        }
-        // Box-filter the boosted radiance before aperture sampling. The small
-        // levels avoid sparse dots from a single hot pixel at large radii.
-        // Every level is built: the shader reads level i with texels 2^i
-        // apart, so a level left out (once aliased to the one below) put the
-        // picture at half its coordinates into the blur. An optical profile
-        // picks each tap's level from its ray spacing and the in-focus spot,
-        // which Blur strength does not bound: at a low Bokeh, a large Bokeh
-        // or with a wide ray spacing (Trioplan) taps read such levels and
-        // drew misplaced pieces of the picture, most visibly in the corners.
-        QRhiTexture *levels[8] = {radiance};
+    // The boosted light a gather reads, in eight levels. Box-filtered
+    // before aperture sampling: the small levels avoid sparse dots from a
+    // single hot pixel at large radii. Every level is built: the shader
+    // reads level i with texels 2^i apart, so a level left out (once aliased
+    // to the one below) put the picture at half its coordinates into the
+    // blur. An optical profile picks each tap's level from its ray spacing
+    // and the in-focus spot, which Blur strength does not bound: at a low
+    // Bokeh, a large Bokeh or with a wide ray spacing (Trioplan) taps read
+    // such levels and drew misplaced pieces of the picture, most visibly in
+    // the corners.
+    QRhiTexture *levels[8] = {};
+    const auto reduce = [&] {
         for (int i = 1; i < 8; ++i) {
             const QSize prev = levels[i - 1]->pixelSize();
             m_passSize = QSize((prev.width() + 1) / 2, (prev.height() + 1) / 2);
-            levels[i] = texture(QRhiTexture::RGBA32F, m_passSize, true);
+            if (!levels[i])
+                levels[i] = texture(QRhiTexture::RGBA32F, m_passSize, true);
             pass("lens_reduce", {input(0, levels[i - 1]), B::imageStore(1, kCompute, levels[i], 0)});
         }
         m_passSize = size;
-        auto level = [&](int i) { return B::sampledTexture(i < 6 ? 3 + i : 4 + i, kCompute, levels[i], m_linear); };
-        if (spread)
-            pass("lens_front", {input(0, under), B::imageStore(1, kCompute, to, 0),
-                                B::uniformBuffer(2, kCompute, uniform(block)), level(0), level(1), level(2),
-                                level(3), level(4), level(5), B::bufferLoad(9, kCompute, atlas), level(6), level(7),
-                                depth(12), B::sampledTexture(13, kCompute, spread, m_linear)});
-        else
-            pass("lens_bokeh", {input(0, under), B::imageStore(1, kCompute, to, 0),
-                                B::uniformBuffer(2, kCompute, uniform(block)), level(0), level(1), level(2),
-                                level(3), level(4), level(5), B::bufferLoad(9, kCompute, atlas), level(6), level(7),
-                                depth(12)});
     };
+    const auto level = [&](int i) { return B::sampledTexture(i < 6 ? 3 + i : 4 + i, kCompute, levels[i], m_linear); };
+    const auto depth = [&](int binding) { return B::sampledTexture(binding, kCompute, depthMap, m_linear); };
     const bool masked = lens.mask.z <= 1.5f;
-    // A depth map beside a focus shape draws the scene in two layers
-    // (lens_bokeh.comp): what lies at and behind the focus, then what lies
-    // in front of it, spread over the first by its own blur.
-    const bool layers = s.depth && lens.depth.x > 0.5f && (masked || (lens.mask.z > 2.5f && lens.mask.z < 4.5f));
-    if (!layers) {
-        layer(lens, source, source, destination, scratch, masked, nullptr);
+    // A depth map beside a focus shape draws the scene in depth slices, below.
+    const bool slices = s.depth && lens.depth.x > 0.5f && (masked || (lens.mask.z > 2.5f && lens.mask.z < 4.5f));
+    if (!slices) {
+        // A focus mask needs the premultiplied radiance even without a boost:
+        // it keeps the sharp region out of the blur gathered around it.
+        if (masked || lens.light.x != 0 || lens.light.w != 1) {
+            levels[0] = scratch ? scratch : texture(QRhiTexture::RGBA32F, size, true);
+            pass("lens_highlights", {input(0, source), B::imageStore(1, kCompute, levels[0], 0),
+                                     B::uniformBuffer(2, kCompute, uniform(lens)), depth(3)});
+        } else {
+            levels[0] = source;
+        }
+        reduce();
+        pass("lens_bokeh", {input(0, source), B::imageStore(1, kCompute, destination, 0),
+                            B::uniformBuffer(2, kCompute, uniform(lens)), level(0), level(1), level(2),
+                            level(3), level(4), level(5), B::bufferLoad(9, kCompute, atlas), level(6), level(7),
+                            depth(12)});
         return destination;
     }
-    LensBlock behind = lens;
-    behind.depth.x = 2;
-    QRhiTexture *base = texture(QRhiTexture::RGBA32F, size, true);
-    // premultiplied in Entire image too: sharp things must not glow into the blur
-    layer(behind, source, source, base, scratch, true, nullptr);
 
-    // Where the front layer spreads to: each block's largest defocus in
-    // front, carried as far as that blur reaches (lens_near.comp).
-    LensBlock reaching = lens;
-    // The blur's radius at full defocus in front of the focus, in pixels.
-    double reach = lens.aperture.x;
+    // With a depth map the scene is drawn in slices of its depth, the
+    // nearest first (lens_bokeh.comp compiled with SLICE, the kernel
+    // lens_slice). A slice holds the points whose defocus lies in its range
+    // and is gathered like the focus shape alone, every tap counting alike,
+    // so its blur is as even; each pixel then takes of a slice what the
+    // nearer ones left open. Weighing each tap by the depth at its centre,
+    // as one gather over all depths must, drew a copy of every depth edge
+    // for every ray of the profile: lines a ray's spacing apart along the
+    // outlines of blurred things.
+
+    // The blur's radius at full defocus, and the widest spot a point in
+    // focus has through an optical profile (its aberrations), in pixels.
+    double reach = lens.aperture.x, spot = 0;
     double squeeze = std::sqrt(std::max(double(lens.profile.w), 1e-6));
     squeeze = std::max(squeeze, 1 / squeeze);
-    if (s.atlas && lens.effects.y > 0 && s.atlas->data.size() > 2) {
+    const bool profile = s.atlas && lens.effects.y > 0;
+    if (profile && s.atlas->data.size() > 2) {
         const auto &data = s.atlas->data;
         const size_t fields = size_t(data[0].x), defocus = size_t(data[0].y), azimuths = size_t(data[1].y);
         const size_t cells = 1 + fields + defocus + (azimuths > 1 ? azimuths : 0);
-        // the widest spot at the profile's last defocus node, the furthest in front
-        double support = 0;
+        // the defocus nodes around the focus, and the last one, the furthest in front
+        size_t below = 0, above = defocus ? defocus - 1 : 0;
+        for (size_t d = 0; d < defocus && 1 + fields + d < data.size(); ++d)
+            if (data[1 + fields + d].x <= 0)
+                below = d;
+        for (size_t d = defocus; d-- > 0;)
+            if (1 + fields + d < data.size() && data[1 + fields + d].x >= 0)
+                above = d;
+        double support = 0, inFocus = 0;
         for (size_t a = 0; a < std::max<size_t>(azimuths, 1); ++a)
             for (size_t f = 0; f < fields; ++f) {
-                const size_t cell = cells + (a * fields + f) * defocus + defocus - 1;
-                if (cell < data.size())
-                    support = std::max(support, double(data[cell].x));
+                const size_t cell = cells + (a * fields + f) * defocus;
+                if (cell + defocus - 1 < data.size()) {
+                    support = std::max(support, double(data[cell + defocus - 1].x));
+                    inFocus = std::max({inFocus, double(data[cell + below].x), double(data[cell + above].x)});
+                }
             }
         const double bokeh = std::max(double(lens.character.y), 0.01);
         const double unit = lens.aperture.x / bokeh;
         reach = std::min(unit, unit * std::max(double(lens.character.w), 1.0) * support) * std::max(bokeh, 1.0);
+        // as lens_bokeh.comp's profileRadiance scales the in-focus spot
+        spot = (lens.character.z > 0 ? double(lens.character.z) : unit) * inFocus * squeeze;
     } else {
         reach *= 1 + std::max(0.0001, 0.25 * double(lens.profile.z));
     }
     reach *= squeeze;
+    // How far a point's blur reaches, for lens_near.comp and lens_behind.comp.
+    // A profile's blur is not in proportion to the defocus near the focus:
+    // its aberrations add to it, half more at most and the in-focus spot.
+    // The Custom Lens's disc is in proportion, but for its soft rim.
+    LensBlock reaching = lens;
     reaching.aperture.x = float(reach);
-    reaching.aperture.y = float(std::max(reach, double(lens.aperture.x) * squeeze));
-    // A profile's blur is not in proportion to the defocus near the focus
-    // (its aberrations add to it): half more and a few pixels. The Custom
-    // Lens's disc is, but for its soft rim.
-    const bool profile = s.atlas && lens.effects.y > 0;
     reaching.aperture.z = profile ? 1.5f : 1.1f;
-    reaching.aperture.w = profile ? 4.0f : 1.0f;
+    reaching.aperture.w = profile ? float(std::max(4.0, spot + 2)) : 1.0f;
+    reaching.aperture.y = float(std::max(reach, double(lens.aperture.x) * squeeze)) + reaching.aperture.w;
+
+    // The slices' ranges of defocus. The one at the focus holds both sides
+    // up to a blur of 6 pixels; from there each side's reach half as far
+    // again as the one before, so the blurs within a slice differ little.
+    // More than 12 a side are spread wider instead.
+    // Bokeh below 100 % draws a profile's blur at that share of the defocus.
+    const double perDefocus = reach * (profile ? std::clamp(double(lens.character.y), 0.01, 1.0) : 1.0);
+    std::vector<double> edge{0.0};
+    const double first = 6.0 / std::max(perDefocus, 1e-3);
+    if (first < 1.0) {
+        const double ratio = std::max(1.5, std::pow(1.0 / first, 1.0 / 12));
+        for (double e = first; e < 1.0; e *= ratio)
+            edge.push_back(e);
+    }
+    edge.push_back(1.01);
+    // The depths this box holds bound the slices that can hold anything: the
+    // defocus of the nearest and of the furthest point, as the shaders work
+    // it out (the focus shape only lessens it, field curvature adds a share).
+    const auto defocusOf = [&](uint16_t inverse) {
+        return std::clamp((inverse / 65535.0 / std::max(double(lens.depth.z), 1e-9) - 1) * lens.depth.y, -1.0, 1.0);
+    };
+    const double curved = 1 + std::abs(double(lens.field.z));
+    const double inFront = std::max(defocusOf(m_depthPlaneMost), 0.0) * curved + 1e-4;
+    const double behind = std::max(-defocusOf(m_depthPlaneLeast), 0.0) * curved + 1e-4;
+    struct Slice { double from, to, side; };
+    std::vector<Slice> order;
+    for (size_t i = edge.size() - 1; i-- > 1;)
+        if (edge[i] < inFront)
+            order.push_back({edge[i], edge[i + 1], 1});
+    order.push_back({0, edge[1], 0});
+    for (size_t i = 1; i + 1 < edge.size(); ++i)
+        if (edge[i] < behind)
+            order.push_back({edge[i], edge[i + 1], -1});
+
+    // What lies behind each blurred pixel: a slice holds that too, so the
+    // blurred outline of something nearer lets it show through.
+    QRhiTexture *hidden = texture(QRhiTexture::RGBA32F, size, true);
+    pass("lens_behind", {input(0, source), B::imageStore(1, kCompute, hidden, 0),
+                         B::uniformBuffer(2, kCompute, uniform(reaching)), depth(3)});
+
     // blocks of 8 pixels on the whole frame's grid, from the one this box starts in
     const QSize blocks((int(lens.frame.z) % 8 + size.width() + 7) / 8, (int(lens.frame.w) % 8 + size.height() + 7) / 8);
-    QRhiTexture *spread[3];
-    m_passSize = blocks;
-    for (int step = 0; step < 3; ++step) {
-        reaching.depth.x = float(4 + step);
-        spread[step] = texture(QRhiTexture::RGBA32F, blocks, true);
-        pass("lens_near", {B::sampledTexture(0, kCompute, step ? spread[step - 1] : depthMap, m_linear),
-                           B::imageStore(1, kCompute, spread[step], 0), B::uniformBuffer(2, kCompute, uniform(reaching)),
-                           B::sampledTexture(3, kCompute, depthMap, m_linear)});
+    QRhiTexture *nearest[4];
+    for (QRhiTexture *&t : nearest)
+        t = texture(QRhiTexture::RGBA32F, blocks, true);
+    levels[0] = scratch ? scratch : texture(QRhiTexture::RGBA32F, size, true);
+    // drawn into in turn: the slices so far, and in alpha how much of each pixel they cover
+    QRhiTexture *drawn = texture(QRhiTexture::RGBA32F, size, true), *next = destination;
+    bool any = false;
+    for (const Slice &slice : order) {
+        LensBlock block = lens;
+        block.depth.x = 7;
+        block.slice = {float(slice.from), float(slice.to), float(slice.side), any ? 1.0f : 2.0f};
+        // The blur each pixel takes of this slice: that of the slice's
+        // nearest point, as far as that point's blur reaches (lens_near.comp).
+        LensBlock finding = reaching;
+        finding.slice = block.slice;
+        m_passSize = blocks;
+        for (int step = 0; step < 4; ++step) {
+            finding.depth.x = float(4 + step);
+            pass("lens_near", {B::sampledTexture(0, kCompute, step ? nearest[step - 1] : depthMap, m_linear),
+                               B::imageStore(1, kCompute, nearest[step], 0), B::uniformBuffer(2, kCompute, uniform(finding)),
+                               depth(3), input(4, hidden)});
+        }
+        m_passSize = size;
+        pass("lens_slicelight", {input(0, source), B::imageStore(1, kCompute, levels[0], 0),
+                                 B::uniformBuffer(2, kCompute, uniform(block)), depth(3), input(4, hidden)});
+        reduce();
+        pass("lens_slice", {input(0, any ? drawn : source), B::imageStore(1, kCompute, next, 0),
+                            B::uniformBuffer(2, kCompute, uniform(block)), level(0), level(1), level(2),
+                            level(3), level(4), level(5), B::bufferLoad(9, kCompute, atlas), level(6), level(7),
+                            depth(12), B::sampledTexture(13, kCompute, nearest[3], m_linear)});
+        std::swap(drawn, next);
+        any = true;
     }
-    m_passSize = size;
-
-    LensBlock front = lens;
-    front.depth.x = 3;
-    layer(front, source, base, destination, nullptr, true, spread[2]);
-    return destination;
+    // the slices together, brought to the whole of each pixel
+    pass("lens_resolve", {input(0, drawn), B::imageStore(1, kCompute, next, 0), input(3, source)});
+    return next;
 }
 
 QRhiTexture *GpuGraph::lensDiffraction(const RenderSetup &s, const LensBlock &lens, QRhiTexture *source,

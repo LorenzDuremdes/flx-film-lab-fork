@@ -49,6 +49,8 @@ set(ENGINE_KERNELS
     engine/shaders/lens_reduce.comp
     engine/shaders/lens_bokeh.comp
     engine/shaders/lens_near.comp
+    engine/shaders/lens_behind.comp
+    engine/shaders/lens_resolve.comp
     engine/shaders/lens_diffraction.comp
     engine/shaders/lens_starsource.comp
     engine/shaders/lens_starscale.comp
@@ -149,21 +151,22 @@ function(flx_profiles target)
               engine/data/lens-profiles/09-sonnar.flxpsf)
 endfunction()
 
-# The lens's front layer (GpuGraph::lensBokeh) is lens_bokeh.comp compiled a
-# second time, with FRONT_LAYER, as the kernel lens_front. As one kernel
-# with both layers, fxc took over 30 s on it: past the limit qsb gives fxc,
+# The lens's depth slices (GpuGraph::lensBokeh) are lens_bokeh.comp and
+# lens_highlights.comp compiled a second time, with SLICE, as the kernels
+# lens_slice and lens_slicelight. As one kernel with the focus shape's own
+# gather, fxc took over 30 s on lens_bokeh: past the limit qsb gives fxc,
 # after which qsb stores the HLSL source and Direct3D compiles the kernel
 # when the first lens frame is drawn, half a minute at every start.
-function(flx_front_layer target)
-    qt_add_shaders(${target} "${target}_front_layer"
+function(flx_lens_slices target)
+    qt_add_shaders(${target} "${target}_lens_slices"
         NOGLSL
         HLSL 50
         ${FLX_PRECOMPILE}
         MSL 12
         PREFIX "/shaders"
-        DEFINES FRONT_LAYER
-        FILES engine/shaders/lens_bokeh.comp
-        OUTPUTS lens_front.comp.qsb
+        DEFINES SLICE
+        FILES engine/shaders/lens_bokeh.comp engine/shaders/lens_highlights.comp
+        OUTPUTS lens_slice.comp.qsb lens_slicelight.comp.qsb
     )
 endfunction()
 
@@ -183,7 +186,7 @@ function(flx_tool name main)
         PREFIX "/shaders"
         FILES ${ENGINE_KERNELS}
     )
-    flx_front_layer(${name})
+    flx_lens_slices(${name})
 endfunction()
 
 flx_tool(flxport-render tools/port-render/main.cpp)
@@ -371,7 +374,7 @@ qt_add_shaders(FLXFilmLab "FLXFilmLab_kernels"
     PREFIX "/shaders"
     FILES ${ENGINE_KERNELS} ${RAW_KERNELS}
 )
-flx_front_layer(FLXFilmLab)
+flx_lens_slices(FLXFilmLab)
 # The Mac app's tree, the release the port follows: mac/, the submodule, in
 # the port's own repository; the repository's root, beside windows/, in the
 # public one (as tools/mac-reference/mac-tree.sh finds it).

@@ -102,6 +102,7 @@ protected:
     QRhiTexture *m_depthPlane = nullptr;            // this layout's (depthPlane), with what it holds
     uint64_t m_depthPlaneMap = 0;
     QRect m_depthPlaneBox;
+    uint16_t m_depthPlaneLeast = 0, m_depthPlaneMost = 0;   // the furthest and the nearest value it holds
     std::vector<Pass> m_passes;
     std::vector<std::unique_ptr<QRhiResource>> m_kept; // the kernels, their layouts, the samplers
 

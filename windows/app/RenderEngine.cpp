@@ -125,7 +125,9 @@ std::shared_ptr<const DepthMap> readDepthMap(const QString &path)
     std::vector<uint16_t> inverse(size_t(image.width()) * image.height());
     for (int y = 0; y < image.height(); ++y)
         std::memcpy(inverse.data() + size_t(y) * image.width(), image.constScanLine(y), size_t(image.width()) * 2);
-    auto map = std::make_shared<DepthMap>(image.width(), image.height(), std::move(inverse));
+    // a map from elsewhere, or one made before the steps were laid crisp, draws them out over a few pixels
+    auto map = std::make_shared<DepthMap>(image.width(), image.height(),
+                                          crispDepthEdges(std::move(inverse), image.width(), image.height()));
     if (metres && nearest > 0 && std::isfinite(nearest))
         map->nearestMetres = nearest;
     flxlog::line("depth: %s, %d x %d, nearest at %.3f m", qPrintable(path), image.width(), image.height(),
@@ -1040,14 +1042,17 @@ Reach reachOf(const RenderSetup &s)
             level = std::clamp(int(std::ceil(std::log2(std::max(4 * extent, 1.0)))), 0, 7);
         }
         int blur = int(std::ceil(extent)) + 2 * (1 << level);
-        // With a depth map beside a focus shape the blur is drawn in two
-        // layers (GpuGraph::lensBokeh): the front one reads the layer behind
-        // as far around as its own blur reaches, to fill in what a blurred
-        // foreground covers, and finds the foreground that reaches a pixel
-        // from the depth a blur's radius and three blocks of 8 pixels away.
+        // With a depth map beside a focus shape the blur is drawn in depth
+        // slices (GpuGraph::lensBokeh). A pixel's blur in a slice is that of
+        // the slice's nearest point, found as far away as a blur reaches and
+        // evened out over half of that; the points a slice holds include
+        // what lies behind a nearer one, found a blur's reach around it
+        // (lens_behind.comp), and blocks of 8 pixels carry both.
         const float mode = s.lens.mask.z;
-        if (s.depth && s.lens.depth.x > 0.5f && (mode <= 1.5f || (mode > 2.5f && mode < 4.5f)))
-            blur = std::max(blur + std::max(int(std::ceil(extent)), 6), int(std::ceil(extent)) + 32);
+        if (s.depth && s.lens.depth.x > 0.5f && (mode <= 1.5f || (mode > 2.5f && mode < 4.5f))) {
+            const double around = s.atlas ? 1.5 * extent + std::max(4.0, extent + 2) : 1.1 * extent + 1;
+            blur += int(std::ceil(2.5 * around)) + 40;
+        }
         reach.film += blur;
     }
     if (s.lensDiffractionActive)

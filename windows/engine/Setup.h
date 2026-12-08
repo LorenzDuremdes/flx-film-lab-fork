@@ -38,6 +38,7 @@ struct LensBlock {
     Vec4 character;   // x: off-axis gain (scales the field position the PSF is read at), y: Bokeh gain, z: in-focus PSF px per support unit (format-independent), w: the lens's blur unit over aperture.x's where Maximum radius limits it (1 or more)
     Vec4 outer;       // the fall-off's outer boundary: rotation in radians, aspect, mode (0 elliptical, 1 linear), 1 when it has its own shape
     Vec4 depth;       // x: 1 when RenderSetup::depth sets each pixel's defocus outside the focus shape, y: Depth range (scales the defocus), z: the inverse depth in focus (0..1), w: Focus depth, the defocus within which nothing blurs
+    Vec4 slice;       // one depth slice of the blur (GpuGraph::lensBokeh sets it): the defocus it holds from x up to y, z: -1 behind the focus, 1 in front, 0 both sides (the slice at the focus), w: 1 for a slice, 2 for the first one drawn; all 0 elsewhere
 };
 // Lens only (lens_only.comp): the picture after the lens rendered as
 // Original shows the file, in place of the film and the paper.

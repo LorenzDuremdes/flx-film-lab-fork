@@ -1,0 +1,113 @@
+#version 440
+layout(local_size_x=16, local_size_y=16) in;
+// What lies behind each pixel, for the depth slices of lens_bokeh.comp. A
+// point out of focus spreads over what lies behind it and lets it show
+// through along its outline, and one picture does not hold what it covers.
+// So that is taken from the pixels around that lie clearly further away:
+// ring by ring outward, each ring giving what the nearer ones left open, no
+// further than the pixel's own blur reaches. rgb is that light and alpha its
+// defocus, negative behind the focus; alpha -2 where nothing was found or
+// the pixel's own blur is too small to show anything behind it.
+layout(binding=0) uniform sampler2D src;
+layout(binding=1, rgba32f) uniform writeonly image2D dst;
+layout(std140, binding=2) uniform Optics {
+    vec4 frame, focus, mask, aperture, profile, field, light, effects, shading, character, outer, depth, slice;
+} u;
+layout(binding=3) uniform sampler2D depthMap;
+
+vec2 turn(vec2 p, float angle) {
+    float c = cos(angle), s = sin(angle);
+    return vec2(c*p.x-s*p.y, s*p.x+c*p.y);
+}
+// The focus shape and the depth's defocus, as in lens_bokeh.comp; keep them in step.
+float shapeDistance(vec2 rel, float angle, float aspect, float linear) {
+    vec2 d = turn(rel, -angle);
+    float axis = min(u.frame.x,u.frame.y) * u.focus.z;
+    vec2 axes = axis * vec2(sqrt(aspect), inversesqrt(aspect));
+    return linear > 0.5 ? abs(d.y / axes.y) : length(d / axes);
+}
+float fallOff(vec2 pixel, float shape) {
+    vec2 rel = pixel - u.frame.xy * u.focus.xy;
+    float inner = shapeDistance(rel, u.mask.x, u.focus.w, shape);
+    if (u.outer.w < 0.5) return smoothstep(1.0, 1.0 + u.mask.y, inner);
+    if (inner <= 1.0) return 0.0;
+    float outer = shapeDistance(rel, u.outer.x, u.outer.y, u.outer.z) / (1.0 + u.mask.y);
+    float span = 1.0 / max(outer, 0.000001) - 1.0 / inner;
+    if (span <= 0.000001) return 1.0;
+    return smoothstep(0.0, 1.0, (1.0 - 1.0 / inner) / span);
+}
+float inverseDepth(vec2 pixel) {
+    vec2 uv = (pixel - u.frame.zw) / vec2(textureSize(depthMap, 0));
+    return textureLod(depthMap, uv, 0.0).r;
+}
+// The defocus of a point this deep at `pixel`, negative behind the focus.
+float signedDefocus(vec2 pixel, float inverse) {
+    float s = clamp((inverse / u.depth.z - 1.0) * u.depth.y, -1.0, 1.0);
+    if (u.depth.w > 0.0) s *= smoothstep(u.depth.w, 2.0 * u.depth.w, abs(s));
+    float shape = u.mask.z > 2.5 ? u.mask.z - 3.0 : u.mask.z;
+    float f = fallOff(pixel, shape);
+    if (u.mask.w > 0.5) f = 1.0 - f;
+    f *= abs(s);
+    vec2 offAxis = (pixel - 0.5 * u.frame.xy) / (0.5 * length(u.frame.xy));
+    f = clamp(f + u.field.z * min(length(offAxis), 1.0) * f * (1.0-f), 0.0, 1.0);
+    return s < 0.0 ? -f : f;
+}
+// Clearly further away: an eighth less inverse depth, which a surface that
+// only slopes away does not reach within a blur's width.
+const float clearlyBehind = 0.875;
+
+void main() {
+    ivec2 p = ivec2(gl_GlobalInvocationID.xy);
+    if (any(greaterThanEqual(p, imageSize(dst)))) return;
+    ivec2 hi = textureSize(src, 0) - 1;
+    vec2 pixel = vec2(p) + 0.5 + u.frame.zw;
+    float here = inverseDepth(pixel);
+    // aperture.x: the blur's radius at full defocus; aperture.z and .w as lens_near.comp's reach
+    float furthest = min(u.aperture.z * abs(signedDefocus(pixel, here)) * u.aperture.x + u.aperture.w, u.aperture.y);
+    if (furthest < 2.0) { imageStore(dst, p, vec4(0.0, 0.0, 0.0, -2.0)); return; }
+    // A depth map's edge lies a few pixels beside the thing's own outline
+    // and climbs over a few pixels: what lies behind is read that much
+    // further out.
+    float beyond = max(4.0, 0.0016 * max(u.frame.x, u.frame.y));
+    vec4 sum = vec4(0.0);
+    float open = 1.0, r = 1.5;
+    for (int ring = 0; ring < 9 && open > 0.01; ++ring) {
+        r = min(r, furthest);
+        // Each direction that reaches something behind is read `beyond`
+        // further out, off the map's ramp between the two things, and at a
+        // pixel's centre, so no depth between the two is taken for a surface.
+        vec2 at[16];
+        float depth[16];
+        float nearest = 0.0;
+        for (int k = 0; k < 16; ++k) {
+            float a = (float(k) + 0.5 * float(ring & 1)) * 0.39269908;
+            vec2 d = vec2(cos(a), sin(a));
+            at[k] = floor(r * d + 0.5);
+            depth[k] = inverseDepth(pixel + at[k]);
+            if (depth[k] >= here * clearlyBehind) continue;
+            vec2 further = floor((r + beyond) * d + 0.5);
+            float there = inverseDepth(pixel + further);
+            if (there < here * clearlyBehind) { at[k] = further; depth[k] = min(depth[k], there); }
+            nearest = max(nearest, depth[k]);
+        }
+        // of what lies behind, the surface nearest this pixel's own
+        vec4 ringSum = vec4(0.0);
+        float count = 0.0;
+        for (int k = 0; k < 16; ++k) {
+            if (depth[k] >= here * clearlyBehind || depth[k] < nearest * clearlyBehind) continue;
+            ringSum += vec4(texelFetch(src, clamp(p + ivec2(at[k]), ivec2(0), hi), 0).rgb,
+                            signedDefocus(pixel + at[k], depth[k]));
+            count += 1.0;
+        }
+        if (count > 0.0) {
+            // a quarter of a ring behind is enough to take all of it
+            float take = open * clamp(count / 4.0, 0.0, 1.0);
+            sum += take * ringSum / count;
+            open -= take;
+        }
+        if (r >= furthest) break;
+        r *= 2.0;
+    }
+    if (open > 0.99) { imageStore(dst, p, vec4(0.0, 0.0, 0.0, -2.0)); return; }
+    imageStore(dst, p, sum / (1.0 - open));
+}

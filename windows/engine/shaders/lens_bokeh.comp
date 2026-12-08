@@ -3,7 +3,7 @@ layout(local_size_x=16, local_size_y=16) in;
 layout(binding=0) uniform sampler2D sharpImage;
 layout(binding=1, rgba32f) uniform writeonly image2D dst;
 layout(std140, binding=2) uniform Optics {
-    vec4 frame, focus, mask, aperture, profile, field, light, effects, shading, character, outer, depth;
+    vec4 frame, focus, mask, aperture, profile, field, light, effects, shading, character, outer, depth, slice;
 } u;
 layout(binding=3) uniform sampler2D level0;
 layout(binding=4) uniform sampler2D level1;
@@ -19,10 +19,11 @@ layout(binding=11) uniform sampler2D level7;
 // The scene's inverse depth at each pixel of this tile, 0 at infinity; a
 // single texel where the focus shape alone sets the defocus (depth.x 0).
 layout(binding=12) uniform sampler2D depthMap;
-// The layer in front of the focus (depth.x 3): how far out of focus the most
-// blurred point in front is whose blur reaches each pixel, at an eighth of
-// the size (lens_near.comp). A single texel otherwise.
-#ifdef FRONT_LAYER
+// A depth slice: the defocus each pixel draws it at, that of the slice's
+// nearest point whose blur reaches the pixel, at an eighth of the size
+// (lens_near.comp). r is that defocus, negative behind the focus, times a,
+// the share of the pixel that has one.
+#ifdef SLICE
 layout(binding=13) uniform sampler2D nearMap;
 #endif
 const float pi = 3.14159265359;
@@ -70,21 +71,14 @@ float depthDefocus(vec2 pixel) {
     float s = clamp((textureLod(depthMap, uv, 0.0).r / u.depth.z - 1.0) * u.depth.y, -1.0, 1.0);
     return u.depth.w > 0.0 ? s * smoothstep(u.depth.w, 2.0 * u.depth.w, abs(s)) : s;
 }
-// The scene is drawn in two layers, as a lens images it: first what lies
-// at and behind the focus (depth.x 2), then what lies in front of it
-// (depth.x 3), spread over the first by its own blur. Each layer counts only
-// its own side's defocus. depth.x 1 takes both sides at once, for the
-// kernels that only need to know how blurred a pixel is.
-// The two layers are this file compiled twice (CMakeLists.txt): as it is for
-// the layer behind and for the focus shape alone, and with FRONT_LAYER as
-// lens_front for the layer in front. In one kernel Direct3D's compiler took
-// over 30 s, past the limit Qt's shader tool gives it at build time, and the
-// kernel was then compiled when the first lens frame was drawn instead.
-#ifdef FRONT_LAYER
-bool frontLayer() { return true; }
-#else
-bool frontLayer() { return false; }
-#endif
+// With a depth map and a focus shape the scene is drawn in slices of its
+// depth, the nearest first, each gathered like the focus shape alone and
+// laid under what the nearer ones cover (main, SLICE; GpuGraph::lensBokeh).
+// That is this file compiled a second time, with SLICE, as the kernel
+// lens_slice (CMakeLists.txt): in one kernel with the focus shape's own
+// gather Direct3D's compiler took over 30 s, past the limit Qt's shader tool
+// gives it at build time, and the kernel was then compiled when the first
+// lens frame was drawn instead.
 float layerDefocus(vec2 pixel) {
     float s = depthDefocus(pixel);
     return u.depth.x > 2.5 ? max(s, 0.0) : u.depth.x > 1.5 ? max(-s, 0.0) : abs(s);
@@ -139,17 +133,6 @@ float defocus(vec2 pixel, float fieldRadius) {
 // defocus must cover the tap's normalized pupil radius times ours. Without
 // both, the gather pulled the sharp subject into the blurred surroundings
 // and drew a halo along the focus mask.
-// The front layer is gathered at the defocus of the most blurred point in
-// reach (frontGather), which can be more than a tap's own. A point's light
-// is spread over its own, smaller disc, so where it does reach it counts for
-// more, by the discs' areas. Without that a slightly blurred foreground
-// beside a strongly blurred one turned transparent.
-float frontGather = 0.0;
-// The front layer's own vignetting; the layer behind already carries its own.
-float frontLight = 1.0;
-// Bokeh below 100% draws an optical profile's spot at that share of the
-// defocus (profileRadiance); the front layer's reach test follows it.
-float frontBokeh = 1.0;
 // How far the pixel being drawn is out of focus, 0 sharp to 1 where its blur
 // counts in full (fullBlurAt): whether its taps take the pyramid's
 // out-of-focus weights.
@@ -164,6 +147,8 @@ float spotAberration2 = 0.0, spotDefocus2 = 1.0, spotFocus = 0.0, spotReach = 1.
 // point with a smaller spot than this pixel's, 0 to 1. Behind the focus that
 // is a point nearer the focus, and so in front of this pixel's own.
 float tapNearer = 0.0;
+// A slice's share of the pixel's spot, set by profileRadiance (SLICE).
+float sliceCover = 0.0;
 float ownDefocus(vec2 at) {
     vec2 offAxis = (at - 0.5 * u.frame.xy) / (0.5 * length(u.frame.xy));
     return defocus(at, min(length(offAxis), 1.0));
@@ -172,20 +157,6 @@ float ownDefocus(vec2 at) {
 float coverage(vec2 at, float reach, float lod) {
     if (u.mask.z > 1.5 && u.mask.z < 2.5) return 1.0; // global
     float own = ownDefocus(at);
-#ifdef FRONT_LAYER
-    // A tap from a coarse level also holds the light of a thin object beside
-    // its centre (a twig), which a test at the centre alone would refuse:
-    // the preview, which reads coarser levels, drew a blurred twig fainter
-    // than the export. Where the centre is not in front at all, what the tap
-    // holds of the layer (its alpha) counts as the point that reaches here.
-    if (own <= 0.0 && lod > 0.5) own = frontGather;
-    // The edge of a point's disc is soft by a tenth of its own size to
-    // either side. A fixed softness counted points with a small blur far
-    // beyond their disc, and with the areas' factor many times over.
-    float covered = 1.0 - smoothstep(0.9, 1.1, reach / max(own * frontBokeh, 0.0001));
-    float ratio = frontGather / max(own, 0.001);
-    return covered * clamp(ratio * ratio, 1.0, 16.0);
-#else
     if (u.depth.x < 0.5) return smoothstep(-0.08, 0.0, own - reach);
     // With a depth map a tap counts where its own point's spot reaches this
     // pixel. That spot is the lens's aberration blur, which every point has,
@@ -218,7 +189,6 @@ float coverage(vec2 at, float reach, float lod) {
     float wide = inner + 0.5 * soft;
     tapNearer = 1.0 - smoothstep(0.8, 1.0, size);
     return (1.0 - smoothstep(inner, inner + soft, away)) * clamp(1.0 / (wide * wide), 1.0, 16.0);
-#endif
 }
 
 // Coordinates refer to texel centres in the original tile. Using 2^level
@@ -237,9 +207,8 @@ vec4 bilinear(sampler2D tex, vec2 globalPixel, float stepSize) {
     // Only a plain focus mask premultiplies the pyramid. With the whole image
     // blurred, or with the sharp area drawn through the in-focus PSF, the
     // sharp area's light is needed, and the tap coverage alone guards it.
-    // The front layer's pyramid is always premultiplied, by how far in front
-    // of the focus each pixel lies: the rest of the picture is not in it.
-#ifdef FRONT_LAYER
+    // A slice's pyramid holds only the slice: the rest of the picture is not in it.
+#ifdef SLICE
     return t;
 #else
     // With a depth map the pyramid is premultiplied in Entire image too
@@ -255,9 +224,7 @@ vec4 bilinear(sampler2D tex, vec2 globalPixel, float stepSize) {
 // For Custom Lens and the diffusion skirt; an optical profile splits each tap
 // into its two shares instead (profileRadiance).
 vec4 weighed(vec4 tap) {
-#ifndef FRONT_LAYER
     if (u.mask.z > 1.5 && u.depth.x > 1.5) return mix(vec4(tap.rgb / max(tap.a, 0.000001), 1.0), tap, ownBlur);
-#endif
     return tap;
 }
 vec4 sampleLevel(int level, vec2 globalPixel) {
@@ -317,7 +284,6 @@ vec3 profileRadiance(vec2 pixel,vec2 radial,float fieldRadius,float focusWeight,
     // of strong blur around a sharp background.
     float bokeh=max(u.character.y,0.01);
     float lookFocus=focusWeight*min(bokeh,1.0);
-    frontBokeh=min(bokeh,1.0);
     vec3 d=bracket(1+header.x,header.y,lookFocus*side);
     ivec4 cells=ivec4(int(f.x)*header.y+int(d.x),int(f.x)*header.y+int(d.y),
                       int(f.y)*header.y+int(d.x),int(f.y)*header.y+int(d.y));
@@ -431,8 +397,12 @@ vec3 profileRadiance(vec2 pixel,vec2 radial,float fieldRadius,float focusWeight,
             tapLod=clamp(tapLod+clamp((tapLod+fullShift-3.0)*0.75,0.0,1.5),0.0,7.0);
             vec2 at=pixel-radius*delta;
             vec4 tap=readLod(tapLod,at);
+#ifdef SLICE
+            float k=1.0;
+#else
             float k=coverage(at,min(length(delta)*reachScale,lookFocus),tapLod);
-#ifndef FRONT_LAYER
+#endif
+#ifndef SLICE
             float nearer=k*tapNearer;
             if (split) {
                 float away=(radius*length(delta)+margin*exp2(tapLod))/max(aberrationPx,0.0001);
@@ -451,13 +421,18 @@ vec3 profileRadiance(vec2 pixel,vec2 radial,float fieldRadius,float focusWeight,
         }
     }
     // Fall back to the sharp pixel where nothing out of focus is in reach.
+#ifdef SLICE
+    sliceCover=(seen.r+seen.g+seen.b)/max(mass.r+mass.g+mass.b,0.000001);
+    vec3 optical=sum/max(mass,vec3(0.000001));
+#else
     vec3 floorWeight=0.0001*mass;
     vec3 optical=(sum+floorWeight*sharp)/max(seen+floorWeight,vec3(0.000001));
-#ifndef FRONT_LAYER
+#endif
+#ifndef SLICE
     // Behind the focus a point with a smaller spot lies in front of this
     // pixel's own: its light covers the share of this pixel's spot that it
-    // reaches, and the rest of the spot shows what lies further back, as the
-    // front layer lies over the layer behind. Dividing all of it by what was
+    // reaches, and the rest of the spot shows what lies further back.
+    // Dividing all of it by what was
     // counted gave a nearer object a different share on either side of its
     // outline wherever the outline is not straight, a step along it.
     if (u.depth.x > 0.5) {
@@ -466,12 +441,7 @@ vec3 profileRadiance(vec2 pixel,vec2 radial,float fieldRadius,float focusWeight,
         optical=nearSum/over+(1.0-nearSeen/over)*further;
     }
 #endif
-    // The front layer lies over what is behind it (`sharp` here): the share
-    // of the spot that lands on the layer covers it, the rest shows through.
-    vec3 whole=max(max(seen,mass),vec3(0.000001));
-    vec3 cover=seen/whole;
-    if (frontLayer()) optical=sum/whole;
-    if (u.effects.w<=0.0) return frontLayer() ? sharp*(1.0-cover)+optical*frontLight : optical;
+    if (u.effects.w<=0.0) return optical;
     // Pupil shading: the light the lens passes at this field position and
     // defocus, from the whole cell (PsfAtlas stores each cell's
     // transmission in .w). Summing only the rays the preview reads made it
@@ -494,46 +464,9 @@ vec3 profileRadiance(vec2 pixel,vec2 radial,float fieldRadius,float focusWeight,
         reference=exp2(min(u.shading.x,1.0)*log2(max(a,0.0001)));
     }
     optical*=mix(1.0,clamp(passed/max(reference,0.0001),0.0,1.0),u.effects.w);
-    return frontLayer() ? sharp*(1.0-cover)+optical*frontLight : optical;
+    return optical;
 }
 
-#ifdef FRONT_LAYER
-// What lies behind a pixel of the front layer. The picture does not show
-// it, so it is taken from the pixels around that are not in front: ring by
-// ring outward, each ring giving what the nearer ones left open. A thin
-// twig in front takes the colours on both its sides; deep inside a wide
-// object the answer matters little, the object covers it.
-vec3 behindFront(ivec2 id, vec2 pixel, vec3 fallback, float reachPx) {
-    ivec2 hi = textureSize(sharpImage, 0) - 1;
-    vec3 sum = vec3(0);
-    float open = 1.0, r = 1.5;
-    // no further than the blur reaches: a part of a tiled export has that much around it
-    float furthest = max(reachPx, 6.0);
-    for (int ring = 0; ring < 9 && open > 0.01; ++ring) {
-        r = min(r, furthest);
-        vec3 ringSum = vec3(0);
-        float ringWeight = 0.0;
-        for (int k = 0; k < 8; ++k) {
-            float a = (float(k) + 0.5 * float(ring & 1)) * 0.78539816;
-            vec2 o = r * vec2(cos(a), sin(a));
-            vec2 at = pixel + o;
-            vec2 offAxis = (at - 0.5 * u.frame.xy) / (0.5 * length(u.frame.xy));
-            float w = 1.0 - blurShare(defocus(at, min(length(offAxis), 1.0)));
-            ringSum += w * texelFetch(sharpImage, clamp(id + ivec2(round(o)), ivec2(0), hi), 0).rgb;
-            ringWeight += w;
-        }
-        if (ringWeight > 0.0) {
-            // half a ring behind is enough to take all of it
-            float take = open * clamp(ringWeight / 4.0, 0.0, 1.0);
-            sum += take * ringSum / ringWeight;
-            open -= take;
-        }
-        if (r >= furthest) break;
-        r *= 2.0;
-    }
-    return sum + open * fallback;
-}
-#endif
 
 // Relative illumination at the focus plane for this field position, raised to
 // the vignetting exponent. PsfAtlas stores the curve in each cell's .y.
@@ -556,6 +489,80 @@ float vignette(vec2 radial,float fieldRadius) {
     return exp2(u.shading.x*log2(max(mix(a,b,t),0.0001)));
 }
 
+#ifdef SLICE
+// The Custom Lens's aperture over one depth slice, as main() gathers it for
+// the focus shape alone (keep the two in step), every tap counting alike:
+// what the slice holds of this pixel's disc, premultiplied, and in
+// sliceCover the share of the disc that lands on the slice.
+vec3 discRadiance(vec2 pixel, vec2 radial, float fieldRadius, float f) {
+    float radius = f * u.aperture.x;
+    vec2 tangent = vec2(-radial.y,radial.x);
+    float squeeze = sqrt(u.profile.w);
+    float feather = max(0.0001, 0.25*u.profile.z);
+    float footprint = max(squeeze,1.0/squeeze) * radius * (1.0+feather);
+    bool finalQuality = u.shading.y > 0.5;
+    int taps = finalQuality ? 1536 : 192;
+    float lod = clamp(log2(max(footprint / (finalQuality ? 16.0 : 4.0), 1.0)), 0.0, 5.0);
+    int lo = int(floor(lod)), hi = min(lo+1, 5);
+    float blend = fract(lod);
+    vec3 sum = vec3(0);
+    float total = 0.0, seen = 0.0;
+    for (int i=0; i<taps; ++i) {
+        float r = sqrt((float(i)+0.5) / float(taps));
+        float angle = float(i) * 2.39996323;
+        float limit = 1.0;
+        if (u.aperture.y > 2.0) {
+            float halfSector = pi / u.aperture.y;
+            limit = mix(cos(halfSector) / cos(mod(angle + halfSector,2.0*halfSector)-halfSector),
+                        1.0, u.aperture.z);
+        }
+        vec2 aperturePoint = turn(r * limit * vec2(cos(angle),sin(angle)), u.aperture.w);
+        vec2 pupil = aperturePoint * (1.0+feather);
+        float rim = smoothstep(0.75,1.0,r);
+        float core = (1.0-r*r);
+        float opticalWeight = (1.0 + u.profile.x * rim*rim + u.profile.y * core*core)
+                            * exp2(2.0*u.field.w*(2.0*r*r-1.0));
+        opticalWeight *= 1.0 - smoothstep(1.0-feather,1.0+feather,r*(1.0+feather));
+        float weight = limit*limit * opticalWeight;
+        vec2 offset = pupil * vec2(squeeze,1.0/squeeze);
+        float radialPos = dot(offset,radial);
+        float tangentialPos = dot(offset,tangent);
+        if (u.field.x > 0.0)
+            weight *= 1.0 - smoothstep(1.0,1.04,length(aperturePoint + radial*(0.8*u.field.x*fieldRadius)));
+        offset = radial*radialPos*(1.0-0.8*u.field.y*fieldRadius)
+                 + tangent*tangentialPos;
+        vec2 at = pixel + radius*offset;
+        vec4 tap = sampleLevel(lo, at);
+        if (blend > 0.0001) tap = mix(tap,sampleLevel(hi,at),blend);
+        sum += weight*tap.rgb;
+        seen += weight*tap.a;
+        total += weight;
+    }
+    vec3 optical = sum / max(total, 0.000001);
+    sliceCover = seen / max(total, 0.000001);
+    if (u.effects.x > 0.0) {
+        // the scattering skirt around the aperture image, as in main()
+        float skirtLod = clamp(log2(max(2.0*radius / 2.5, 1.0)), 0.0, 5.0);
+        int skirtLo = int(floor(skirtLod)), skirtHi = min(skirtLo+1, 5);
+        vec3 skirt = vec3(0);
+        float mass = 0.0, skirtTotal = 0.0;
+        for (int i=0; i<24; ++i) {
+            float t = (float(i)+0.5)/24.0;
+            float a = float(i)*2.39996323;
+            vec2 at = pixel + 2.0*radius*sqrt(t)*vec2(cos(a),sin(a));
+            float w = exp(-2.0*t);
+            vec4 tap = mix(sampleLevel(skirtLo,at),sampleLevel(skirtHi,at),fract(skirtLod));
+            skirt += w*tap.rgb;
+            mass += w*tap.a;
+            skirtTotal += w;
+        }
+        optical = mix(optical, skirt / skirtTotal, 0.65*u.effects.x);
+        sliceCover = mix(sliceCover, mass / skirtTotal, 0.65*u.effects.x);
+    }
+    return optical;
+}
+#endif
+
 void main() {
     ivec2 id = ivec2(gl_GlobalInvocationID.xy);
     if (any(greaterThanEqual(id, imageSize(dst)))) return;
@@ -564,44 +571,54 @@ void main() {
     vec2 pixel = local + u.frame.zw;
     vec2 offAxis = (pixel - 0.5 * u.frame.xy) / (0.5 * length(u.frame.xy));
     float fieldRadius = min(length(offAxis), 1.0);
-    float f = defocus(pixel, fieldRadius);
-    // The front layer is gathered wherever a point in front spreads to, not
-    // only where the pixel itself lies in front: at the defocus of the most
-    // blurred such point (nearMap), over the layer behind in sharpImage.
-    float own = f;
-#ifdef FRONT_LAYER
+#ifdef SLICE
     {
-        // its blocks of 8 pixels lie on the whole frame's grid
+        // sharpImage: what the nearer slices have drawn, and in alpha how
+        // much of this pixel they cover; nothing yet for the first (slice.w 2)
+        vec4 drawn = u.slice.w > 1.5 ? vec4(0.0) : sharp;
+        if (drawn.a >= 0.9999) { imageStore(dst, id, drawn); return; }
         vec2 spreadUv = (pixel - floor(u.frame.zw / 8.0) * 8.0) / (8.0 * vec2(textureSize(nearMap, 0)));
-        f = max(f, textureLod(nearMap, spreadUv, 0.0).r);
-        frontGather = f;
+        vec4 nearest = textureLod(nearMap, spreadUv, 0.0);
+        if (nearest.a <= 0.0) { imageStore(dst, id, drawn); return; }
+        float signedReach = nearest.r / nearest.a;
+        float reach = abs(signedReach);
+        vec2 away = fieldRadius > 0.00001 ? normalize(offAxis) : vec2(1,0);
+        float dim = vignette(away, fieldRadius);
+        if (u.mask.z < 1.5) dim = mix(1.0, dim, smoothstep(0.0, 0.12, reach));
+        vec3 colour = vec3(0.0);
+        float cover = 0.0;
+        // What the blur does not count for yet stays as it is in the picture,
+        // unless the lens draws the sharp area through its own spot.
+        bool profile = u.effects.y > 0;
+        float blurred = inFocusCharacter() && profile ? 1.0
+                      : blurShare(reach) * smoothstep(0.0, 0.75, profile ? u.aperture.x : reach * u.aperture.x);
+        if (blurred > 0.0) {
+            colour = profile ? profileRadiance(pixel, away, fieldRadius, reach, signedReach < 0.0 ? -1.0 : 1.0, vec3(0))
+                             : discRadiance(pixel, away, fieldRadius, reach);
+            cover = sliceCover;
+        }
+        if (blurred < 1.0) {
+            vec4 own = texelFetch(level0, id, 0);
+            colour = mix(own.rgb, colour, blurred);
+            cover = mix(own.a, cover, blurred);
+        }
+        float take = min(cover, 1.0 - drawn.a);
+        imageStore(dst, id, vec4(drawn.rgb + colour * dim * (take / max(cover, 0.000001)), drawn.a + take));
+        return;
     }
 #endif
+    float f = defocus(pixel, fieldRadius);
     ownBlur = blurShare(f);
     float radius = f * u.aperture.x;
     // The in-focus PSF is traced at the profile's full support, so the sharp
-    // area is drawn too when Entire image asks for the lens's character. The
-    // layer behind has drawn it already.
-    bool character = inFocusCharacter() && u.effects.y > 0 && !frontLayer();
+    // area is drawn too when Entire image asks for the lens's character.
+    bool character = inFocusCharacter() && u.effects.y > 0;
     vec2 radial = fieldRadius > 0.00001 ? normalize(offAxis) : vec2(1,0);
     // Vignetting dims the image plane, sharp and blurred light alike. Bokeh
     // only leaves the sharp area as photographed, so there it dims only what
     // lies outside the focus area, fading in with the blur.
     float light = vignette(radial, fieldRadius);
     if (u.mask.z < 1.5) light = mix(1.0, light, smoothstep(0.0, 0.12, f));
-#ifdef FRONT_LAYER
-    {
-        // nothing in front reaches this pixel: the layer behind stands
-        if (radius < 0.001) { imageStore(dst, id, sharp); return; }
-        // Where the pixel itself lies in front, the layer behind holds the
-        // front's own picture there: put what lies behind it in its place.
-        // Too small a blur to draw (below) leaves the picture as it is.
-        float covering = blurShare(own) * smoothstep(0.0, 0.75, u.effects.y > 0 ? u.aperture.x : radius);
-        if (covering > 0.0) sharp.rgb = mix(sharp.rgb, behindFront(id, pixel, sharp.rgb, radius), covering);
-        frontLight = light;
-        light = 1.0;
-    }
-#endif
     if (radius < 0.001 && !character) { imageStore(dst, id, vec4(sharp.rgb*light, sharp.a)); return; }
 
     if (u.effects.y > 0) {
@@ -615,8 +632,7 @@ void main() {
         // The in-focus PSF does not depend on the Bokeh, which aperture.x
         // carries: near 0 % Bokeh it faded the sharp area back to the
         // original, and the lens's in-focus rendering with it.
-        // The front layer fades in with its own coverage of what is behind.
-        float blend=character ? 1.0 : (frontLayer() ? 1.0 : blurShare(f))*smoothstep(0.0,0.75,u.aperture.x);
+        float blend=character ? 1.0 : blurShare(f)*smoothstep(0.0,0.75,u.aperture.x);
         imageStore(dst,id,vec4(mix(sharp.rgb,result,blend)*light,sharp.a));
         return;
     }
@@ -679,18 +695,12 @@ void main() {
     }
     // Fall back to the sharp pixel where nothing out of focus is in reach.
     vec3 optical = (sum + 0.0001*total*sharp.rgb)/max(seen + 0.0001*total,0.000001);
-#ifndef FRONT_LAYER
     // a nearer point's light lies over what is further back (profileRadiance)
     if (u.depth.x > 0.5) {
         float over = max(max(nearSeen, total), 0.000001);
         vec3 further = (sum - nearSum + 0.0001*total*sharp.rgb)/max(seen - nearSeen + 0.0001*total,0.000001);
         optical = nearSum/over + (1.0 - nearSeen/over)*further;
     }
-#endif
-    // The front layer lies over what is behind it: the share of the disc
-    // that lands on the layer covers it, the rest shows through.
-    float cover = seen / max(max(seen, total), 0.000001);
-    if (frontLayer()) optical = sum / max(max(seen, total), 0.000001);
     if (u.effects.x > 0.0) {
         // A bounded isotropic scattering skirt around the aperture image.
         // Equal-area taps integrate a truncated Gaussian. Its energy share
@@ -709,18 +719,8 @@ void main() {
             mass += w*tap.a;
             skirtTotal += exp(-2.0*t);
         }
-        if (frontLayer()) {
-            skirt /= max(max(mass, skirtTotal), 0.000001);
-            cover = mix(cover, mass / max(max(mass, skirtTotal), 0.000001), 0.65*u.effects.x);
-        } else {
-            skirt = (skirt + 0.0001*skirtTotal*optical)/max(mass + 0.0001*skirtTotal,0.000001);
-        }
+        skirt = (skirt + 0.0001*skirtTotal*optical)/max(mass + 0.0001*skirtTotal,0.000001);
         optical = mix(optical,skirt,0.65*u.effects.x);
-    }
-    if (frontLayer()) {
-        vec3 over = sharp.rgb * (1.0 - cover) + optical * frontLight;
-        imageStore(dst, id, vec4(mix(sharp.rgb, over, smoothstep(0.0,0.75,radius)), sharp.a));
-        return;
     }
     float strength = blurShare(f) * smoothstep(0.0,0.75,radius);
     imageStore(dst, id, vec4(mix(sharp.rgb, optical, strength), sharp.a));

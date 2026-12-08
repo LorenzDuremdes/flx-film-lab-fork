@@ -1087,11 +1087,28 @@ static void lensGuideChecks()
               "a depth map's box of a frame of its own size is its pixels");
         check(depth.plane(4, 2, -1, 1, 2, 1) == Plane{60000, 60000} && depth.plane(4, 2, 3, 0, 2, 1) == Plane{6000, 6000},
               "beyond the frame a depth map's edge repeats");
-        check(depth.plane(2, 1, 0, 0, 2, 1) == Plane{60000, 6000} && depth.plane(1, 1, 0, 0, 1, 1) == Plane{33000},
+        // one surface that slopes away
+        const DepthMap slope(4, 1, {40000, 42000, 44000, 46000});
+        check(depth.plane(2, 1, 0, 0, 2, 1) == Plane{60000, 6000} && slope.plane(2, 1, 0, 0, 2, 1) == Plane{41000, 45000},
               "a smaller frame takes the mean of the depth map's pixels under each of its own");
-        const Plane wide = depth.plane(8, 4, 0, 0, 8, 1);
-        check(wide.front() == 60000 && wide.back() == 6000 && wide[3] > wide[4] && wide[3] < 60000 && wide[4] > 6000,
+        check(slope.plane(8, 1, 0, 0, 8, 1) == Plane{40000, 40500, 41500, 42500, 43500, 44500, 45500, 46000},
               "a larger frame reads between the depth map's pixels");
+        check(depth.plane(1, 1, 0, 0, 1, 1) == Plane{60000} &&
+                  depth.plane(8, 4, 0, 0, 8, 1) == Plane{60000, 60000, 60000, 60000, 6000, 6000, 6000, 6000},
+              "at any size a step in depth stays a step: a pixel over it takes one side, not a depth between the two");
+        {
+            // a step the map draws out over three pixels; a surface that slopes up to a step
+            const int w = 3000;
+            Plane soft(w), sloped(w);
+            for (int x = 0; x < w; ++x) {
+                soft[x] = x < 1499 ? 60000 : x == 1499 ? 48000 : x == 1500 ? 30000 : x == 1501 ? 14000 : 6000;
+                sloped[x] = x < 1500 ? uint16_t(30000 + 8 * x) : 6000;
+            }
+            const Plane crisp = crispDepthEdges(soft, w, 1);
+            check(crisp[1498] == 60000 && crisp[1499] == 60000 && crisp[1500] == 6000 && crisp[1501] == 6000 &&
+                      crispDepthEdges(crisp, w, 1) == crisp && crispDepthEdges(sloped, w, 1) == sloped,
+                  "a depth map's drawn-out step is made a single pixel wide when it is read, a slope is left alone");
+        }
         check(std::abs(depth.focus(0.2, 0.5) - 60000 / 65535.0f) < 1e-6f &&
                   std::abs(depth.focus(0.9, 0.5) - 6000 / 65535.0f) < 1e-6f,
               "the depth in focus is the median around the focus point");
@@ -1167,8 +1184,10 @@ static void lensGuideChecks()
         ModelOutput model{w, h, std::vector<float>(size_t(w) * h), std::vector<float>(size_t(w) * h, 1.0f), 2.0f};
         for (int y = 0; y < h; ++y)
             for (int x = 0; x < w; ++x) {
-                model.z[size_t(y) * w + x] = x < 35 ? 1.0f : 4.0f;     // times the scale of 2: 2 m and 8 m
-                if (y < 8) model.mask[size_t(y) * w + x] = 0;
+                // times the scale of 2: 2 m and 8 m. The model's steps lie
+                // a pixel of its own, five of the picture's, beside the picture's edges.
+                model.z[size_t(y) * w + x] = x < 36 ? 1.0f : 4.0f;
+                if (y < 9) model.mask[size_t(y) * w + x] = 0;
             }
         std::vector<uint8_t> picture(size_t(width) * height * 3);
         for (int y = 0; y < height; ++y)
@@ -1182,8 +1201,10 @@ static void lensGuideChecks()
         check(at(100, 10) == 0 && at(100, 80) > 0, "the sky lies at infinity in the depth map");
         int ramp = 0;
         for (int x = 0; x < width; ++x)
-            if (at(x, 120) < 0.5 - 0.02 && at(x, 120) > 0.125 + 0.02) ++ramp;
-        check(ramp <= 4, "a step in depth is a few pixels wide in the depth map, not the model's blur");
+            if (at(x, 120) < 0.5 - 0.02 && at(x, 120) > 0.125 + 0.03) ++ramp;
+        check(ramp == 0, "a step in depth is a single pixel wide in the depth map, not the model's blur");
+        check(at(174, 120) > 0.45 && at(175, 120) < 0.16 && at(100, 39) == 0 && at(100, 40) > 0.45,
+              "a step in depth lies on the picture's edge beside it, not where the model put it");
         // the parts of it
         std::vector<float> spike(21 * 21, 0.0f);
         spike[10 * 21 + 10] = 1;

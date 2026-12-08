@@ -14,7 +14,8 @@
 // laid on the picture's. The steps and their numbers are those of the trial
 // the method was chosen in (CHANGELOG-FORK.md, 2.2.0.7): MoGe-2's depth
 // brought up through a guided filter with the picture as its guide, then
-// each pixel beside a step in depth moved to the step's nearer side.
+// each pixel beside a step in depth moved to the step's nearer side, and the
+// step itself onto the picture's edge beside it (alignEdges).
 namespace depthmap {
 
 // `work(first, last)` over the rows 0..height, on as many threads as the machine has.
@@ -311,46 +312,154 @@ inline std::vector<float> extreme(const std::vector<float> &plane, int width, in
     return made;
 }
 
-// A Gaussian blur of `sigma` pixels, the edge mirrored about the edge pixel. In place.
-inline void gaussian(std::vector<float> &plane, int width, int height, double sigma)
+// A step in depth laid on the picture's own edge. The model's steps lie a
+// few pixels of the frame beside the things' outlines. The lens stage draws
+// each pixel at its depth: the rim of a thing out of focus that the map
+// gives to the sharp thing beside it stays sharp, a line along the outline.
+// Where the depth steps (as in toMap: by more than 12 % within reach), each
+// pixel is compared with the picture well inside either side of the step:
+// the best match in colour among the pixels at least `reach` from any step,
+// which a misplaced step cannot have put on the wrong side; for a thing too
+// thin to have such, among those two pixels from it. Where a pixel clearly
+// looks like the other side, the step moves over it, one pixel a round from
+// the step outward, `reach` rounds: no island forms, and a thing whose
+// colours tell nothing keeps the model's step.
+// `picture`: 3 values a pixel, 0..1 as encoded (sRGB). `v` in place.
+inline void alignEdges(std::vector<float> &v, std::vector<float> picture, int width, int height, int reach)
 {
-    const int radius = std::max(1, int(std::lround(sigma * 4)));
-    std::vector<float> kernel(2 * radius + 1);
-    double total = 0;
-    for (int i = -radius; i <= radius; ++i)
-        total += kernel[i + radius] = float(std::exp(-0.5 * i * i / (sigma * sigma)));
-    for (float &k : kernel) k = float(k / total);
-    const auto mirrored = [](int i, int size) {
-        if (size == 1) return 0;
-        while (i < 0 || i >= size)
-            i = i < 0 ? -i : 2 * size - 2 - i;
-        return i;
+    const size_t n = size_t(width) * height;
+    const int around = 2 * reach + 1, shallow = 2;
+    // 1 on a step's nearer side, 2 on its further side, 0 away from any step
+    std::vector<uint8_t> side(n, 0);
+    {
+        const std::vector<float> most = extreme(v, width, height, around, true), least = extreme(v, width, height, around, false);
+        for (size_t i = 0; i < n; ++i)
+            if (most[i] - least[i] > 0.12f * std::max(most[i], 1e-6f))
+                side[i] = v[i] - least[i] > most[i] - v[i] ? 1 : 2;
+    }
+    // What a pixel is compared with is a little smoothed, so one pixel's
+    // noise is not taken for a match; the pixel itself is not, or the one on
+    // an edge would look like neither side.
+    std::vector<float> colour[3];
+    for (int c = 0; c < 3; ++c) {
+        colour[c].resize(n);
+        for (size_t i = 0; i < n; ++i) colour[c][i] = picture[3 * i + c];
+        boxMean(colour[c], width, height, 1);
+    }
+    // Inside a side: every pixel of the square of `radius` around lies on
+    // it. Rows first, then columns, each by counting along it.
+    const auto inside = [&](uint8_t which, int radius) {
+        std::vector<uint8_t> along(n), made(n);
+        rows(height, [&](int first, int last) {
+            std::vector<int> count(width + 1);
+            for (int y = first; y < last; ++y) {
+                const uint8_t *in = &side[size_t(y) * width];
+                count[0] = 0;
+                for (int x = 0; x < width; ++x) count[x + 1] = count[x] + (in[x] == which);
+                for (int x = 0; x < width; ++x) {
+                    const int from = std::max(x - radius, 0), to = std::min(x + radius, width - 1);
+                    along[size_t(y) * width + x] = count[to + 1] - count[from] == to - from + 1;
+                }
+            }
+        });
+        rows(height, [&](int first, int last) {
+            for (int y = first; y < last; ++y)
+                for (int x = 0; x < width; ++x) {
+                    bool all = true;
+                    for (int sy = std::max(y - radius, 0); all && sy <= std::min(y + radius, height - 1); ++sy)
+                        all = along[size_t(sy) * width + x];
+                    made[size_t(y) * width + x] = all;
+                }
+        });
+        return made;
     };
-    std::vector<float> wide(plane.size());
+    // a side's number where a pixel lies inside it, with 4 added where it lies deep inside
+    std::vector<uint8_t> certain(n, 0);
+    for (uint8_t which = 1; which <= 2; ++which) {
+        const std::vector<uint8_t> within = inside(which, shallow), deep = inside(which, reach);
+        for (size_t i = 0; i < n; ++i)
+            if (within[i]) certain[i] = which | (deep[i] ? 4 : 0);
+    }
+    // the side each pixel clearly looks like, where that is not its own, and that side's depth there
+    std::vector<uint8_t> looks(n, 0), found(n, 0);
+    std::vector<float> other(n, 0.0f);
     rows(height, [&](int first, int last) {
-        for (int y = first; y < last; ++y) {
-            const float *in = &plane[size_t(y) * width];
-            float *out = &wide[size_t(y) * width];
+        const float none = std::numeric_limits<float>::infinity();
+        for (int y = first; y < last; ++y)
             for (int x = 0; x < width; ++x) {
-                float sum = 0;
-                for (int i = -radius; i <= radius; ++i)
-                    sum += kernel[i + radius] * in[mirrored(x + i, width)];
-                out[x] = sum;
+                const size_t i = size_t(y) * width + x;
+                if (!side[i]) continue;
+                // by side and by how deep inside it: [side | 4 when deep]
+                float best[8], depth[8] = {};
+                std::fill(best, best + 8, none);
+                const float *own = &picture[3 * i];
+                for (int dy = -around; dy <= around; ++dy) {
+                    const int sy = y + dy;
+                    if (sy < 0 || sy >= height) continue;
+                    const int span = int(std::sqrt(double(around * around - dy * dy)));
+                    for (int sx = std::max(x - span, 0); sx <= std::min(x + span, width - 1); ++sx) {
+                        const size_t j = size_t(sy) * width + sx;
+                        const uint8_t s = certain[j];
+                        if (!s) continue;
+                        const float d0 = own[0] - colour[0][j], d1 = own[1] - colour[1][j], d2 = own[2] - colour[2][j];
+                        // of two equal matches the nearer one
+                        const float e = d0 * d0 + d1 * d1 + d2 * d2 + 1e-5f * float(dy * dy + (sx - x) * (sx - x));
+                        if (e < best[s]) { best[s] = e; depth[s] = v[j]; }
+                    }
+                }
+                const uint8_t from = side[i], to = from == 1 ? 2 : 1;
+                const uint8_t fromKind = best[from | 4] < none ? from | 4 : from, toKind = best[to | 4] < none ? to | 4 : to;
+                if (best[fromKind] == none || best[toKind] == none) continue;
+                other[i] = depth[toKind];
+                found[i] = 1;
+                // clearly: twice as close a match as its own side's, and a close one (0.05 a colour)
+                if (best[toKind] < 0.5f * best[fromKind] && best[toKind] < 0.0075f)
+                    looks[i] = to;
             }
-        }
     });
-    rows(height, [&](int first, int last) {
-        for (int y = first; y < last; ++y) {
-            float *out = &plane[size_t(y) * width];
-            std::fill(out, out + width, 0.0f);
-            for (int i = -radius; i <= radius; ++i) {
-                const float *in = &wide[size_t(mirrored(y + i, height)) * width];
-                const float k = kernel[i + radius];
-                for (int x = 0; x < width; ++x)
-                    out[x] += k * in[x];
-            }
-        }
-    });
+    for (auto &c : colour) c = {};
+    picture = {};
+    certain = {};
+    // the step moves over such pixels, one pixel a round
+    std::vector<uint8_t> now = side, next;
+    for (int round = 0; round < reach; ++round) {
+        next = now;
+        rows(height, [&](int first, int last) {
+            for (int y = first; y < last; ++y)
+                for (int x = 0; x < width; ++x) {
+                    const size_t i = size_t(y) * width + x;
+                    if (!looks[i] || now[i] == looks[i]) continue;
+                    const uint8_t to = looks[i];
+                    if ((x > 0 && now[i - 1] == to) || (x + 1 < width && now[i + 1] == to)
+                        || (y > 0 && now[i - width] == to) || (y + 1 < height && now[i + width] == to))
+                        next[i] = to;
+                }
+        });
+        now.swap(next);
+    }
+    // A pixel alone on its side among its eight neighbours joins them: a
+    // textured thing leaves the moved step ragged, which shows as specks
+    // along a sharp outline.
+    for (int round = 0; round < 2; ++round) {
+        next = now;
+        rows(height, [&](int first, int last) {
+            for (int y = std::max(first, 1); y < std::min(last, height - 1); ++y)
+                for (int x = 1; x + 1 < width; ++x) {
+                    const size_t i = size_t(y) * width + x;
+                    if (!found[i]) continue;
+                    const uint8_t to = now[i] == 1 ? 2 : 1;
+                    int count = 0;
+                    for (int dy = -1; dy <= 1; ++dy)
+                        for (int dx = -1; dx <= 1; ++dx)
+                            count += now[i + dy * width + dx] == to;
+                    if (count >= 6) next[i] = to;
+                }
+        });
+        now.swap(next);
+    }
+    for (size_t i = 0; i < n; ++i)
+        if (now[i] != side[i])
+            v[i] = other[i];
 }
 
 // What the model gave for a picture it saw at width x height.
@@ -406,7 +515,12 @@ inline Map toMap(const ModelOutput &model, const std::vector<uint8_t> &rgb, int 
     for (size_t i = 0; i < 3 * n; ++i) guide[i] = rgb[i] / 255.0f;
     std::vector<float> v = guidedFilter(guide, resize(inverse, model.width, model.height, 1, width, height, cubicTaps),
                                         width, height, std::max(1, int(std::lround(2 * scale))), 2e-4f);
-    guide = {};
+    // where the model found no surface lies infinity: a step like any other
+    {
+        const std::vector<float> noSurface = resize(sky, model.width, model.height, 1, width, height, linearTaps);
+        for (size_t i = 0; i < n; ++i)
+            if (noSurface[i] > 0.5f) v[i] = 0.0f;
+    }
     // Beside a step in depth (the values within reach differ by more than
     // 12 % of the nearest one) a pixel takes the step's nearer side: the
     // model's edges are several pixels of the frame wide.
@@ -417,11 +531,15 @@ inline Map toMap(const ModelOutput &model, const std::vector<uint8_t> &rgb, int 
             if (most[i] - least[i] > 0.12f * std::max(most[i], 1e-6f))
                 v[i] = v[i] - least[i] < most[i] - v[i] ? least[i] : most[i];
     }
-    gaussian(v, width, height, std::max(0.5, scale / 5));
-    const std::vector<float> noSurface = resize(sky, model.width, model.height, 1, width, height, linearTaps);
+    // The step then lies about a pixel of the model beside the thing's
+    // outline: it is moved onto the picture's edge. It stays a step, a
+    // single pixel wide: the lens stage draws the scene in slices of depth
+    // (lens_bokeh.comp), and a pixel between two depths would be drawn as a
+    // thing of its own along the outline.
+    alignEdges(v, std::move(guide), width, height, std::max(2, int(std::lround(1.1 * scale))));
     Map map{width, height, std::move(v)};
     for (size_t i = 0; i < n; ++i)
-        map.inverse[i] = noSurface[i] > 0.5f ? 0.0f : float(std::max(map.inverse[i], 0.0f) * reference);
+        map.inverse[i] = float(std::max(map.inverse[i], 0.0f) * reference);
     return map;
 }
 
