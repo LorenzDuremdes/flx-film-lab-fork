@@ -152,6 +152,12 @@ struct FocusMask {
     FocusObject rangeArea;
     std::string rangeFor;
     bool ranged() const { return rangeColour || rangeLuminance; }
+    // Adaptive blur: at 100 % the mask blurs as much as the focus shape
+    // blurs its surroundings, the most blurred point within `searchRadius`
+    // pixels (of the full-size photo) outside its outline, instead of the
+    // most blurred point of the whole frame (FocusField.h).
+    bool adaptive = false;
+    double searchRadius = 100;
     bool operator==(const FocusMask &) const = default;
 };
 

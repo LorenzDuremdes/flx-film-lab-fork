@@ -24,7 +24,59 @@ maskraster::Size fieldSize(int frameWidth, int frameHeight)
 
 } // namespace
 
-std::shared_ptr<const FocusField> FocusField::make(const std::vector<FocusMask> &masks, int frameWidth, int frameHeight)
+FocusSurround FocusSurround::of(const LensSimulation &lens, double longEdge)
+{
+    FocusSurround s;
+    LensSimulation &l = s.shape;
+    l.cx = lens.cx; l.cy = lens.cy; l.size = lens.size; l.falloff = lens.falloff; l.aspect = lens.aspect;
+    l.angle = lens.angle; l.mode = lens.mode; l.inverted = lens.inverted; l.falloffLocked = lens.falloffLocked;
+    l.falloffAspect = lens.falloffAspect; l.falloffAngle = lens.falloffAngle; l.falloffMode = lens.falloffMode;
+    s.longEdge = longEdge;
+    return s;
+}
+
+namespace {
+
+// The most blurred point the focus shape gives outside the coverage's
+// outline (coverage under a half) and within `radius` map pixels of it, by
+// a chamfer distance (3-4) to the nearest point inside. -1 where there is
+// no such point.
+double surroundingShare(const std::vector<float> &coverage, int w, int h, double radius, const FocusMap &shape)
+{
+    constexpr int far = 1 << 28;
+    std::vector<int> d(coverage.size());
+    for (size_t i = 0; i < coverage.size(); ++i)
+        d[i] = coverage[i] >= 0.5f ? 0 : far;
+    const auto relax = [&](int x, int y, int dx, int dy, int cost) {
+        const int nx = x + dx, ny = y + dy;
+        if (nx < 0 || ny < 0 || nx >= w || ny >= h)
+            return;
+        int &here = d[size_t(y) * w + x];
+        here = std::min(here, d[size_t(ny) * w + nx] + cost);
+    };
+    for (int y = 0; y < h; ++y)
+        for (int x = 0; x < w; ++x) {
+            relax(x, y, -1, 0, 3); relax(x, y, 0, -1, 3); relax(x, y, -1, -1, 4); relax(x, y, 1, -1, 4);
+        }
+    for (int y = h - 1; y >= 0; --y)
+        for (int x = w - 1; x >= 0; --x) {
+            relax(x, y, 1, 0, 3); relax(x, y, 0, 1, 3); relax(x, y, 1, 1, 4); relax(x, y, -1, 1, 4);
+        }
+    const int reach = int(std::ceil(radius * 3));
+    double most = -1;
+    for (int y = 0; y < h; ++y)
+        for (int x = 0; x < w; ++x) {
+            const int at = d[size_t(y) * w + x];
+            if (at > 0 && at <= reach)
+                most = std::max(most, shape.shapeShare((x + 0.5) / w, (y + 0.5) / h));
+        }
+    return most;
+}
+
+} // namespace
+
+std::shared_ptr<const FocusField> FocusField::make(const std::vector<FocusMask> &masks, int frameWidth, int frameHeight,
+                                                   const FocusSurround &surround)
 {
     if (std::none_of(masks.begin(), masks.end(), [](const FocusMask &m) { return m.enabled; }))
         return nullptr;
@@ -35,7 +87,12 @@ std::shared_ptr<const FocusField> FocusField::make(const std::vector<FocusMask> 
     field->gain.assign(size_t(size.width) * size.height, 1.0f);
     field->offset.assign(size_t(size.width) * size.height, 0.0f);
     field->outside.assign(size_t(size.width) * size.height, 0.0f);
+    field->cap.assign(size_t(size.width) * size.height, 1.0f);
     field->id = nextId++;
+    // what adaptive masks measure their surroundings against: the frame's most blurred point
+    const FocusMap shape(surround.shape, frameWidth, frameHeight, 0);
+    const double largest = surround.active() ? shape.largestShare() : 1;
+    const double largestRoot = std::pow(largest, 1 / focusMaskCurve);
     for (const FocusMask &mask : masks) {
         if (!mask.enabled)
             continue;
@@ -51,6 +108,14 @@ std::shared_ptr<const FocusField> FocusField::make(const std::vector<FocusMask> 
         // thousandth count as none and all, so that a mask changes nothing
         // at all where it does not reach.
         constexpr float none = 1.0f / 1024;
+        // Adaptive blur: the mask's full blur, as a fraction of the frame's on the root scale
+        float reach = 1;
+        if (amount > 0 && mask.adaptive && surround.active() && largestRoot > 0) {
+            const double radius = mask.searchRadius * std::max(size.width, size.height) / surround.longEdge;
+            const double around = surroundingShare(coverage, size.width, size.height, std::max(radius, 1.0), shape);
+            if (around >= 0)
+                reach = float(std::clamp(std::pow(around, 1 / focusMaskCurve) / largestRoot, 0.0, 1.0));
+        }
         for (size_t i = 0; i < coverage.size(); ++i) {
             const float m = std::clamp((coverage[i] - none) / (1 - 2 * none), 0.0f, 1.0f);
             const float ma = m * a;
@@ -61,8 +126,10 @@ std::shared_ptr<const FocusField> FocusField::make(const std::vector<FocusMask> 
             const bool blurs = amount > 0;
             const float scale = blurs ? 1 - ma + ma * focus * falloff * float(focusMaskSteeper) : 1 - ma;
             field->gain[i] *= scale;
-            field->offset[i] = field->offset[i] * scale + (blurs ? ma * (1 - focus) : 0.0f);
-            field->outside[i] = field->outside[i] * scale + (blurs ? ma * focus * (1 - falloff) : 0.0f);
+            field->offset[i] = field->offset[i] * scale + (blurs ? ma * (1 - focus) * reach : 0.0f);
+            field->outside[i] = field->outside[i] * scale + (blurs ? ma * focus * (1 - falloff) * reach : 0.0f);
+            if (blurs)
+                field->cap[i] = field->cap[i] * (1 - ma) + reach * ma;
         }
     }
     return field;
@@ -231,14 +298,19 @@ void FocusField::shown(const FocusWarp &warp, double frameWidth, double frameHei
 }
 
 std::shared_ptr<const FocusField> FocusField::of(const std::vector<FocusMask> &masks, int frameWidth, int frameHeight,
-                                                 const FocusWarp &warp)
+                                                 const FocusWarp &warp, const FocusSurround &surroundOf)
 {
+    // only adaptive blurring masks read the focus shape: without them one field serves every shape
+    const bool adapts = std::any_of(masks.begin(), masks.end(),
+                                    [](const FocusMask &m) { return m.enabled && m.adaptive && m.amount > 0; });
+    const FocusSurround surround = adapts ? surroundOf : FocusSurround{};
     if (std::none_of(masks.begin(), masks.end(), [](const FocusMask &m) { return m.enabled; }))
         return nullptr;
     struct Kept {
         std::vector<FocusMask> masks;
         maskraster::Size size;
         FocusWarp warp;
+        FocusSurround surround;
         std::shared_ptr<const FocusField> field;
     };
     static std::mutex lock;
@@ -249,7 +321,8 @@ std::shared_ptr<const FocusField> FocusField::of(const std::vector<FocusMask> &m
     const std::lock_guard guard(lock);
     const auto find = [&](const FocusWarp &w) -> std::shared_ptr<const FocusField> {
         for (const Kept &k : kept)
-            if (k.size.width == size.width && k.size.height == size.height && k.masks == masks && k.warp == w)
+            if (k.size.width == size.width && k.size.height == size.height && k.masks == masks && k.warp == w &&
+                k.surround == surround)
                 return k.field;
         return nullptr;
     };
@@ -258,14 +331,14 @@ std::shared_ptr<const FocusField> FocusField::of(const std::vector<FocusMask> &m
     const auto keep = [&](const FocusWarp &w, std::shared_ptr<const FocusField> field) {
         if (kept.size() >= 8)
             kept.erase(kept.begin());
-        kept.push_back({masks, size, w, field});
+        kept.push_back({masks, size, w, surround, field});
         return field;
     };
     if (const auto found = find(bend))
         return found;
     std::shared_ptr<const FocusField> plain = find(none);
     if (!plain)
-        plain = keep(none, make(masks, frameWidth, frameHeight));
+        plain = keep(none, make(masks, frameWidth, frameHeight, surround));
     if (!bend.active())
         return plain;
     // Through the lens: each pixel of the map takes the masks' values from
@@ -277,6 +350,7 @@ std::shared_ptr<const FocusField> FocusField::of(const std::vector<FocusMask> &m
     field->gain.resize(plain->gain.size());
     field->offset.resize(plain->offset.size());
     field->outside.resize(plain->outside.size());
+    field->cap.resize(plain->cap.size());
     field->id = nextId++;
     constexpr int step = 4;
     const int gridWidth = (size.width + step - 1) / step + 1, gridHeight = (size.height + step - 1) / step + 1;
@@ -300,11 +374,12 @@ std::shared_ptr<const FocusField> FocusField::of(const std::vector<FocusMask> &m
                 return (grid[at] * (1 - tx) + grid[at + 1] * tx) * (1 - ty) +
                        (grid[at + gridWidth] * (1 - tx) + grid[at + gridWidth + 1] * tx) * ty;
             };
-            double g = 1, o = 0, e = 0;
-            plain->sample(mix(gridX), mix(gridY), g, o, e);
+            double g = 1, o = 0, e = 0, c = 1;
+            plain->sample(mix(gridX), mix(gridY), g, o, e, c);
             field->gain[size_t(y) * size.width + x] = float(g);
             field->offset[size_t(y) * size.width + x] = float(o);
             field->outside[size_t(y) * size.width + x] = float(e);
+            field->cap[size_t(y) * size.width + x] = float(c);
         }
     }
     return keep(bend, field);
@@ -312,7 +387,7 @@ std::shared_ptr<const FocusField> FocusField::of(const std::vector<FocusMask> &m
 
 // Linear between the map's pixels, whose centres lie at (i + 0.5) / width;
 // beyond the outermost centres the edge repeats.
-void FocusField::sample(double fx, double fy, double &gainOut, double &offsetOut, double &outsideOut) const
+void FocusField::sample(double fx, double fy, double &gainOut, double &offsetOut, double &outsideOut, double &capOut) const
 {
     const double x = std::clamp(fx * width - 0.5, 0.0, double(width - 1));
     const double y = std::clamp(fy * height - 0.5, 0.0, double(height - 1));
@@ -326,6 +401,7 @@ void FocusField::sample(double fx, double fy, double &gainOut, double &offsetOut
     gainOut = mix(gain);
     offsetOut = mix(offset);
     outsideOut = mix(outside);
+    capOut = mix(cap);
 }
 
 void FocusField::fieldSizeOf(int frameWidth, int frameHeight, int &width, int &height)
@@ -479,14 +555,14 @@ double FocusField::outsideFocusArea(double root)
 
 double FocusField::apply(double k, double fx, double fy, double ceiling) const
 {
-    double g = 1, o = 0, e = 0;
-    sample(fx, fy, g, o, e);
+    double g = 1, o = 0, e = 0, c = 1;
+    sample(fx, fy, g, o, e, c);
     // under no mask the share as it was, to the bit
     if (g == 1 && o == 0 && e == 0)
         return k;
     const double root = std::pow(std::clamp(k, 0.0, 1.0), 1 / focusMaskCurve);
     const double top = std::pow(std::clamp(ceiling, 0.0, 1.0), 1 / focusMaskCurve);
-    return std::pow(std::clamp(g * root + (o + e * outsideFocusArea(root)) * top, 0.0, std::max(top, root)),
+    return std::pow(std::clamp(g * root + (o + e * outsideFocusArea(root)) * top, 0.0, std::max(top * c, root)),
                     focusMaskCurve);
 }
 
@@ -495,13 +571,13 @@ void FocusField::plane(int frameWidth, int frameHeight, int x, int y, int w, int
     for (int py = 0; py < h; ++py) {
         const double fy = (y + py + 0.5) / std::max(frameHeight, 1);
         for (int px = 0; px < w; ++px) {
-            double g = 1, o = 0, e = 0;
-            sample((x + px + 0.5) / std::max(frameWidth, 1), fy, g, o, e);
+            double g = 1, o = 0, e = 0, c = 1;
+            sample((x + px + 0.5) / std::max(frameWidth, 1), fy, g, o, e, c);
             float *at = out + (size_t(py) * w + px) * stride;
             at[1] = float(std::clamp(g, 0.0, focusMaskSteeper));
             at[2] = float(std::clamp(o, 0.0, focusMaskSteeper));
             if (stride > 3)
-                at[3] = float(std::clamp(e, 0.0, 1.0));
+                at[3] = float(std::round(std::clamp(e, 0.0, 1.0) * 1023) + (1 - std::clamp(c, 0.0, 1.0)) * 0.999);
         }
     }
 }

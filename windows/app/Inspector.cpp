@@ -2619,15 +2619,16 @@ void Inspector::buildFocusMasks(QVBoxLayout *body)
                 };
                 connect(enabled, &QCheckBox::toggled, this, [change](bool on) { change([&](FocusMask &x) { x.enabled = on; }); });
                 connect(remove, &QToolButton::clicked, this, [this, id] { m_doc.removeFocusMask(id); });
-                ParamSlider *blur = nullptr, *feather = nullptr, *respectFocus = nullptr, *respectFalloff = nullptr;
-                QCheckBox *invert = nullptr;
+                ParamSlider *blur = nullptr, *feather = nullptr, *respectFocus = nullptr, *respectFalloff = nullptr,
+                            *searchRadius = nullptr;
+                QCheckBox *invert = nullptr, *adaptive = nullptr;
                 if (selected) {
                     blur = new ParamSlider(QStringLiteral("Deblur / blur"), -100, 100, 0, 0, QStringLiteral("%"));
                     blur->setOrigin(0);
                     blur->setHelp(QStringLiteral(
                         "What the mask does to the blur of what it covers. The middle (0%) changes nothing. Left: "
                         "less blur, sharp at -100%. Right: more blur, at 100% as much as the lens settings blur the "
-                        "most blurred point of the frame, never more, as far as Respect focus area allows. With a depth map it acts on the blur the depth gives each point."));
+                        "most blurred point of the frame (or, with Adaptive blur, of the mask's surroundings), never more, as far as Respect focus area allows. With a depth map it acts on the blur the depth gives each point."));
                     connect(blur, &ParamSlider::valueChanged, this, [this, change](double v) {
                         change([&](FocusMask &x) { x.amount = v; });
                         m_doc.pulseFocusMaskTint();
@@ -2660,6 +2661,29 @@ void Inspector::buildFocusMasks(QVBoxLayout *body)
                                        "less; at 0% everything past the sharp area gets the same added blur. Has no "
                                        "effect at Respect focus area 0%."),
                         &FocusMask::respectFalloff);
+                    adaptive = new QCheckBox(QStringLiteral("Adaptive blur"));
+                    adaptive->setFont(theme::panelSmall());
+                    adaptive->setToolTip(QStringLiteral(
+                        "For blur (right of the middle). On: at 100% the mask blurs as much as its surroundings, the "
+                        "most blurred point the focus shape gives within Search radius outside its outline, so a "
+                        "mask near the sharp area blurs less. Off: at 100% as much as the most blurred point of the "
+                        "whole frame."));
+                    connect(adaptive, &QCheckBox::toggled, this, [this, change](bool on) {
+                        change([&](FocusMask &x) { x.adaptive = on; });
+                        m_doc.pulseFocusMaskTint();
+                    });
+                    row->layout()->addWidget(adaptive);
+                    searchRadius = new ParamSlider(QStringLiteral("Search radius"), 1, 1000, 100, 0, QStringLiteral(" px"));
+                    searchRadius->setSubItem(true);
+                    searchRadius->setExponent(2);
+                    searchRadius->setHelp(QStringLiteral(
+                        "With Adaptive blur: how far outside the mask's outline, in pixels of the full-size photo, "
+                        "it looks for the blur it takes on. Higher: it reaches further out, often to more blurred "
+                        "parts, so it blurs more. Lower: only what lies right beside the mask counts."));
+                    connect(searchRadius, &ParamSlider::valueChanged, this,
+                            [change](double v) { change([&](FocusMask &x) { x.searchRadius = v; }); });
+                    connect(searchRadius, &ParamSlider::pressedChanged, this, [doc = &m_doc](bool on) { doc->holdFocusMaskTint(on); });
+                    row->layout()->addWidget(searchRadius);
                     if (m.shape != int(MaskShape::Gradient)) {
                         feather = new ParamSlider(QStringLiteral("Feather"), 0, 0.25, 0.04, 3);
                         feather->setHelp(QStringLiteral(
@@ -2683,7 +2707,8 @@ void Inspector::buildFocusMasks(QVBoxLayout *body)
                 rowsLayout->addWidget(row);
                 // shown now: one added while its section is on screen was not
                 row->show();
-                rowRefreshers->push_back([this, id, enabled, blur, respectFocus, respectFalloff, feather, invert] {
+                rowRefreshers->push_back([this, id, enabled, blur, respectFocus, respectFalloff, adaptive, searchRadius, feather,
+                                          invert] {
                     for (const FocusMask &x : m_doc.recipe().lens.masks) {
                         if (x.id != id)
                             continue;
@@ -2696,6 +2721,13 @@ void Inspector::buildFocusMasks(QVBoxLayout *body)
                             // they act only on the blur side
                             respectFocus->setEnabled(x.amount > 0);
                             respectFalloff->setEnabled(x.amount > 0 && x.respectFocus > 0);
+                            {
+                                const QSignalBlocker blockAdaptive(adaptive);
+                                adaptive->setChecked(x.adaptive);
+                            }
+                            adaptive->setEnabled(x.amount > 0);
+                            searchRadius->setValue(x.searchRadius);
+                            searchRadius->setEnabled(x.amount > 0 && x.adaptive);
                             if (feather)
                                 feather->setValue(x.feather);
                             const QSignalBlocker blockInvert(invert);

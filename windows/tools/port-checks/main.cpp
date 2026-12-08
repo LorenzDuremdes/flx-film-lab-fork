@@ -1231,6 +1231,26 @@ static void lensGuideChecks()
             check(std::abs(toAll.at(0.875, 0.5, 0) + most) < 1e-6 && toAlong.at(0.875, 0.5, 0) >= -most - 1e-9 &&
                       toAlong.at(0.875, 0.5, 0) < open.at(0.875, 0.5, 0),
                   "a mask at Blur 100 % blurs as much as the frame's most blurred point, never more");
+            // Adaptive blur: as much as the most blurred point within its search radius outside it
+            FocusMask near = oval;
+            near.points = {{0.65, 0.5}, {0.69, 0.5}, {0.65, 0.56}};   // just outside the focus shape, early in the fall-off
+            near.amount = 100;
+            near.respectFocus = 0;
+            near.adaptive = true;
+            near.searchRadius = 30;                                  // of a 600 px wide photo
+            const FocusSurround around = FocusSurround::of(wide, 600);
+            const auto adapted = FocusField::of({near}, 600, 400, {}, around);
+            const FocusMap toNear(wide, 600, 400, 0, adapted.get());
+            double ring = 0;
+            for (double a = 0; a < 6.2832; a += 0.01)   // the search reaches 54 px from the centre, 57 to be safe
+                ring = std::max(ring, open.shapeShare(0.65 + std::cos(a) * 0.095, 0.5 + std::sin(a) * 0.095 * 1.5));
+            const double got = -toNear.at(0.65, 0.5, 0);
+            check(got > open.shapeShare(0.65, 0.5) && got < most * 0.9 && got <= ring + 1e-6 && got > ring * 0.7,
+                  "an adaptive mask at Blur 100 % blurs as its surroundings do, less than the frame's most blurred point");
+            near.adaptive = false;
+            const auto plainNear = FocusField::of({near}, 600, 400, {}, around);
+            check(std::abs(FocusMap(wide, 600, 400, 0, plainNear.get()).at(0.65, 0.5, 0) + most) < 1e-6,
+                  "without Adaptive blur the same mask goes to the frame's most blurred point");
         }
         // a feathered mask changes nothing at all beyond its feather, and all of it well inside
         {

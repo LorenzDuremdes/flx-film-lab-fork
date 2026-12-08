@@ -29,6 +29,14 @@ struct FocusMap {
             ceiling = largestShare();
     }
 
+    // The focus shape's own share of the blur at (fx, fy), fractions of the
+    // frame: its fall-off, inverted or not (no masks, no depth).
+    double shapeShare(double fx, double fy) const
+    {
+        const double f = fallOff(fx * width - cx, fy * height - cy);
+        return inverted ? 1 - f : f;
+    }
+
     // The largest share of the blur the focus shape and its fall-off give
     // anywhere in the frame (inverted or not; no masks, no depth): what a
     // blurring focus mask at +100 % goes to (FocusField::apply, the kernels'

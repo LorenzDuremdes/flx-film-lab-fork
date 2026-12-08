@@ -572,7 +572,8 @@ BuiltSetup RenderEngine::setupFor(const Recipe &resolved, int width, int height,
                     warp.shape.masks.clear();
                 }
             }
-            if (const auto field = FocusField::of(resolved.lens.masks, width, height, warp)) {
+            if (const auto field = FocusField::of(resolved.lens.masks, width, height, warp,
+                                                    FocusSurround::of(resolved.lens, std::max(m_fullLongEdge, double(std::max(width, height)))))) {
                 built.setup.focusField = field;
                 // a blurring mask goes as far as the focus shape blurs the frame, no further
                 const double ceiling = FocusMap(resolved.lens, width, height, 0).largestShare();
