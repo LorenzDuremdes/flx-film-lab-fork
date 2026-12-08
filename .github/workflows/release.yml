@@ -22,7 +22,10 @@ permissions:
 
 jobs:
   mac:
-    if: github.event_name != 'pull_request' && github.ref_name != 'windows-pureraw-dng'
+    # The fork is Windows-only: the Mac disk image is built only when the
+    # workflow is run by hand, so an unavailable macOS runner no longer fails
+    # pushes, tags or pull requests.
+    if: github.event_name == 'workflow_dispatch' && github.ref_name != 'windows-pureraw-dng'
     # macOS 26 and its Xcode 26, the SDK the app is developed and tested
     # with: SwiftUI behaves as the SDK an app is built with, and 1.1.0, built
     # on macOS 15 with its SDK, lost the sliders' double-click reset. Named,
@@ -201,7 +204,8 @@ jobs:
             windows/dist/*Setup.exe.sha256
 
   release:
-    if: startsWith(github.ref, 'refs/tags/v')
+    # drafted without the Mac's files when its job was skipped
+    if: ${{ !cancelled() && startsWith(github.ref, 'refs/tags/v') && needs.windows.result == 'success' }}
     permissions:
       contents: write
     needs: [mac, windows]
@@ -209,6 +213,7 @@ jobs:
     steps:
       # the Mac's and Windows' files, not FFmpeg's, which the installer carries
       - uses: actions/download-artifact@v4
+        if: needs.mac.result == 'success'
         with:
           name: mac
           path: assets
