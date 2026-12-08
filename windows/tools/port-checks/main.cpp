@@ -30,6 +30,7 @@
 #include "Provenance.h"
 #include "RawDetail.h"
 #include "PsfAtlas.h"
+#include "Presets.h"
 #include "Recipe.h"
 #include "Resampler.h"
 #include "SetupBuilder.h"
@@ -1012,6 +1013,101 @@ void decoderDetailChecks()
     check(worst > -1e-6f, line);
 }
 
+// A preset's crop (FrameGeometry::takeCrop, PresetStore): the same share of
+// the frame and centre, turned with the picture or kept as saved.
+void presetCropChecks()
+{
+    std::printf("a preset's crop\n");
+    const PointD landscape{6000, 4000}, upright{4000, 6000}, wide{6000, 3375};
+    auto near = [](double a, double b) { return std::abs(a - b) < 1e-3; };
+    // 5:4, drawn left of centre on a landscape frame
+    FrameGeometry saved;
+    saved.setAspect(CropAspect::FiveFour, landscape);
+    saved.setCrop({600, 400, 4000, 3200}, landscape);
+    const RectD drawn = saved.cropRect(landscape);
+
+    FrameGeometry g;
+    g.takeCrop(saved, landscape, true, landscape);
+    const RectD same = g.cropRect(landscape);
+    check(near(same.x, drawn.x) && near(same.y, drawn.y) && near(same.w, drawn.w) && near(same.h, drawn.h),
+          "on a frame like its own it comes back as drawn");
+
+    g = {};
+    g.takeCrop(saved, landscape, true, upright);
+    RectD r = g.cropRect(upright);
+    check(near(r.w / r.h, 4.0 / 5.0) && g.isPortrait(upright)
+              && cropAspectLabel(g.aspect, g.isPortrait(upright)) == "4:5",
+          "following the orientation, it stands as 4:5 on an upright frame");
+    check(near(r.w * r.h, drawn.w * drawn.h) && near(r.midX() / upright.x, drawn.midY() / landscape.y)
+              && near(r.midY() / upright.y, drawn.midX() / landscape.x),
+          "with its share of the frame, the centre mirrored about the diagonal");
+
+    g = {};
+    g.takeCrop(saved, landscape, false, upright);
+    r = g.cropRect(upright);
+    check(near(r.w / r.h, 5.0 / 4.0) && !g.isPortrait(upright) && g.portrait == false,
+          "kept as saved, it stays 5:4 on an upright frame");
+    check(r.w <= upright.x + 1e-6 && g.contains(r, upright), "and fits inside it, smaller");
+
+    // an untouched 3:2 (the largest centred) follows or stays
+    FrameGeometry plain;
+    plain.setAspect(CropAspect::ThreeTwo, landscape);
+    g = {};
+    g.takeCrop(plain, landscape, true, upright);
+    check(!g.crop && near(*g.ratio(upright), 2.0 / 3.0), "a 3:2 never drawn stands as 2:3 when following");
+    g = {};
+    g.takeCrop(plain, landscape, false, upright);
+    check(!g.crop && near(*g.ratio(upright), 3.0 / 2.0), "and stays 3:2 kept as saved");
+
+    // Original and Free keep the shape they were saved with when kept
+    FrameGeometry original;
+    g = {};
+    original.setCrop({1000, 500, 3000, 2000}, landscape);
+    g.takeCrop(original, landscape, false, upright);
+    r = g.cropRect(upright);
+    check(r.w > r.h, "an Original crop kept as saved stays landscape on an upright frame");
+    FrameGeometry free;
+    free.setAspect(CropAspect::Free, landscape);
+    free.setCrop({0, 0, 6000, 2000}, landscape);
+    g = {};
+    g.takeCrop(free, landscape, true, upright);
+    r = g.cropRect(upright);
+    check(near(r.h / r.w, 3.0), "a free 3:1 crop stands as 1:3 when following");
+    g = {};
+    g.takeCrop(free, landscape, false, wide);
+    r = g.cropRect(wide);
+    check(near(r.w / r.h, 3.0) && g.contains(r, wide), "and stays 3:1 on a 16:9 frame kept as saved");
+
+    // the picture's own turns and levelling stay
+    g = {};
+    g.quarterTurns = 1;
+    g.straighten = 3;
+    g.takeCrop(saved, landscape, true, upright);
+    check(g.quarterTurns == 1 && g.straighten == 3 && g.contains(g.cropRect(upright), upright),
+          "the picture's turn and levelling stay, the crop inside the levelled frame");
+
+    // on disk: kept beside the Mac's keys, read back as saved
+    QTemporaryDir dir;
+    PresetStore store(dir.path());
+    Preset p;
+    p.name = QStringLiteral("Square-ish");
+    p.crop = saved.cropOnly();
+    p.cropFrame = landscape;
+    p.cropFollowsOrientation = false;
+    store.save(p);
+    Preset none;
+    none.name = QStringLiteral("No crop");
+    store.save(none);
+    const std::vector<Preset> back = store.load();
+    const auto named = [&](const QString &n) {
+        return *std::find_if(back.begin(), back.end(), [&](const Preset &q) { return q.name == n; });
+    };
+    const Preset kept = named(QStringLiteral("Square-ish"));
+    check(kept.crop && *kept.crop == saved.cropOnly() && kept.cropFrame == landscape && !kept.cropFollowsOrientation,
+          "a saved crop reads back with its frame and orientation rule");
+    check(!named(QStringLiteral("No crop")).crop, "a preset saved without one has none");
+}
+
 static void lensGuideChecks()
 {
     using lensguides::Part;
@@ -1491,6 +1587,7 @@ int main(int argc, char **argv)
         nameChecks();
         compressionChecks();
         undoChecks();
+        presetCropChecks();
         libraryChecks();
         resamplerChecks();
         exportRecoveryChecks();

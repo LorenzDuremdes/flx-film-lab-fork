@@ -697,7 +697,7 @@ void Document::pasteSettings()
 // Copied or saved settings onto the image on screen: film, paper, print or
 // light table, camera filter, every slider and auto, and white balance.
 // Masks, gradients and the crop belong to the frame they were made for.
-void Document::put(const Look &look)
+void Document::put(const Look &look, const std::optional<FrameGeometry> &geometry)
 {
     edited();
     Look pasted = look;
@@ -707,6 +707,10 @@ void Document::put(const Look &look)
     pasted.recipe.geometry = m_edits.recipe.geometry;
     pasted.recipe.shaped = m_edits.recipe.shaped;
     withDefaultOutputSpace(pasted.recipe, *m_packs);
+    if (geometry) {
+        pasted.recipe.geometry = *geometry;
+        pasted.recipe.shaped = !geometry->isIdentity();
+    }
 
     m_applyingEdits = true;
     m_edits = pasted;
@@ -735,13 +739,21 @@ void Document::reloadPresets()
     emit changed();
 }
 
-void Document::savePreset(const QString &name, bool keepsAperture)
+void Document::savePreset(const QString &name, bool keepsAperture, bool keepsCrop, bool cropFollowsOrientation)
 {
     const QString trimmed = name.trimmed();
     if (!canCopySettings() || trimmed.isEmpty())
         return;
+    Preset preset{trimmed, m_edits, keepsAperture};
+    if (keepsCrop) {
+        if (const auto frame = turnedFrame()) {
+            preset.crop = m_edits.recipe.geometry.cropOnly();
+            preset.cropFrame = *frame;
+            preset.cropFollowsOrientation = cropFollowsOrientation;
+        }
+    }
     try {
-        m_presetStore.save({trimmed, m_edits, keepsAperture});
+        m_presetStore.save(preset);
     } catch (const std::exception &e) {
         m_error = QStringLiteral("Could not save the preset %1: %2").arg(trimmed, QString::fromUtf8(e.what()));
     }
@@ -781,7 +793,15 @@ void Document::applyPreset(const Preset &preset)
                                                       p.apertureMin, std::max(limit, p.apertureMin));
             }
     }
-    m_history->named("Apply Preset", [&] { put(look); });
+    // A preset's crop, put on this picture's turned frame; its turns, mirror
+    // and levelling stay.
+    std::optional<FrameGeometry> geometry;
+    if (preset.crop)
+        if (const auto frame = turnedFrame()) {
+            geometry = m_edits.recipe.geometry;
+            geometry->takeCrop(*preset.crop, preset.cropFrame, preset.cropFollowsOrientation, *frame);
+        }
+    m_history->named("Apply Preset", [&] { put(look, geometry); });
 }
 
 void Document::deletePreset(const QString &name)
