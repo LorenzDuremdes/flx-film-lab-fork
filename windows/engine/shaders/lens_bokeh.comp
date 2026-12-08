@@ -327,6 +327,27 @@ float cellSupport(ivec4 k,vec4 weights) {
 float cellTransmission(ivec4 k,vec4 weights) {
     return dot(weights,vec4(atlas.node[k.x].w,atlas.node[k.y].w,atlas.node[k.z].w,atlas.node[k.w].w));
 }
+// The spot's support at one defocus node of the atlas, at a field position
+// and azimuth bracketed as in profileRadiance.
+float nodeSupport(int bounds,vec3 f,vec3 az,int angles,ivec4 header,int node) {
+    int first=bounds+int(az.x)*header.x*header.y+node;
+    float s=mix(atlas.node[first+int(f.x)*header.y].x,atlas.node[first+int(f.y)*header.y].x,f.z);
+    if (angles<=1) return s;
+    int next=bounds+int(az.y)*header.x*header.y+node;
+    return mix(s,mix(atlas.node[next+int(f.x)*header.y].x,atlas.node[next+int(f.y)*header.y].x,f.z),az.z);
+}
+// The support a unit of defocus adds at this field position, from the two
+// ends of the traced range: the smaller of the two, so that neither a curved
+// field nor spherical aberration, which widen one side, count as defocus.
+float plainDefocus(int bounds,vec3 f,vec3 az,int angles,ivec4 header) {
+    float least=1000000.0;
+    for (int end=0;end<2;++end) {
+        int node=end*(header.y-1);
+        float at=abs(atlas.node[1+header.x+node].x);
+        if (at>0.000001) least=min(least,nodeSupport(bounds,f,az,angles,header,node)/at);
+    }
+    return least<999999.0 ? least : 0.0;
+}
 vec3 profileRadiance(vec2 pixel,vec2 radial,float fieldRadius,float focusWeight,float side,vec3 sharp) {
     ivec4 header=ivec4(atlas.node[0]);
     // Off-axis aberrations scales where in the field the PSF is read.
@@ -381,6 +402,28 @@ vec3 profileRadiance(vec2 pixel,vec2 radial,float fieldRadius,float focusWeight,
     float defocusExtent=defocusScale*defocusPart;
     if (u.character.w>1.0) defocusExtent=min(defocusExtent*u.character.w,defocusScale);
     float extent=length(vec2(sharpScale*aberration,defocusExtent));
+    // The split above takes the spot in focus for the aberrations. Off the
+    // axis that spot can be the larger one: a curved field focuses the
+    // corners at another distance, and coma throws single rays far out (the
+    // Sonnar wide open at 0.9 m: at the corner 0.35 in focus, 0.20 at a
+    // defocus of -0.5). No defocus part was left there, and a lens whose
+    // defocus blur is drawn larger than its aberrations (a longer focal
+    // length, a larger format, Maximum radius limiting the rest of the frame)
+    // kept the corners nearly sharp in a strongly blurred picture. Defocus
+    // moves the image plane, which widens the plain disc in proportion: at
+    // least that of the weaker end of the traced range at this field
+    // position. Where the blur is drawn larger than the lens's own, the spot
+    // is its own with that disc at the scale of the blur instead of its own.
+    float plain=abs(lookFocus*side)*plainDefocus(bounds,f,az,angles,header);
+    float plainExtent=defocusScale*plain;
+    if (u.character.w>1.0) plainExtent=min(plainExtent*u.character.w,defocusScale);
+    if (plainExtent>1.0001*sharpScale*plain) {
+        float wider=sharpScale*sharpScale*(support*support-plain*plain)+plainExtent*plainExtent;
+        if (wider>extent*extent) {
+            extent=sqrt(wider);
+            defocusExtent=sqrt(max(wider-sharpScale*sharpScale*aberration*aberration,0.0));
+        }
+    }
     float radius=support>0.000001 ? extent/support : defocusScale;
     // Export and the 100% loupe read every traced ray. The preview reads
     // every second (or fourth, of 128) pair of antipodal rays: the pairs run

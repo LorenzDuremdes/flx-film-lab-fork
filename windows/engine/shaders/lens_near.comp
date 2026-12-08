@@ -101,8 +101,8 @@ bool inSlice(vec2 pixel, out float signedDefocus, out float nearer) {
                                     : signedDefocus * u.slice.z > 0.0 && f >= u.slice.x / beside && f < beside * u.slice.y);
 }
 // How far a point this far out of focus spreads, in blocks: aperture.x is
-// the blur's radius in pixels at full defocus and aperture.y the largest
-// drawn. A blur does not grow quite in proportion to the defocus: the disc's
+// the radius in pixels a unit of defocus adds and aperture.y the largest
+// drawn (less than aperture.x where Maximum radius limits the blur). A blur does not grow quite in proportion to the defocus: the disc's
 // soft rim, and an optical profile's aberrations near the focus, add to it.
 // aperture.z is how many times the proportional radius it can be and
 // aperture.w how many pixels more. A block and a half more covers the
@@ -153,7 +153,7 @@ void main() {
             // in the picture, and lens_bokeh.comp shares the pixel out over
             // what they leave to be seen. Counted by block over the spot,
             // a little wider than it is; past 12 blocks every other one.
-            float spot = (1.1 * evened * u.aperture.x + 4.0) / block;
+            float spot = (1.1 * min(evened * u.aperture.x, u.aperture.y) + 4.0) / block;
             int far = int(ceil(spot)) + 1;
             int stride = max((far + 11) / 12, 1);
             vec2 hidden = vec2(0.0);

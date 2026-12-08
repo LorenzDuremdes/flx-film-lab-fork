@@ -61,7 +61,7 @@ SliceReach sliceReach(const RenderSetup &s, const LensBlock &lens)
     r.frame = std::max({double(lens.frame.x), double(lens.frame.y), 1.0});
     // The blur's radius at full defocus, and the widest spot a point in
     // focus has through an optical profile (its aberrations), in pixels.
-    double reach = lens.aperture.x, spot = 0;
+    double reach = lens.aperture.x, spot = 0, slope = 0;
     double squeeze = std::sqrt(std::max(double(lens.profile.w), 1e-6));
     squeeze = std::max(squeeze, 1 / squeeze);
     const bool profile = s.atlas && lens.effects.y > 0;
@@ -89,7 +89,11 @@ SliceReach sliceReach(const RenderSetup &s, const LensBlock &lens)
             }
         const double bokeh = std::max(double(lens.character.y), 0.01);
         const double unit = lens.aperture.x / bokeh;
-        reach = std::min(unit, unit * std::max(double(lens.character.w), 1.0) * support) * std::max(bokeh, 1.0);
+        // as lens_bokeh.comp's profileRadiance limits the blur: it grows with
+        // the lens's own unit, character.w times aperture.x's, up to that
+        const double over = std::max(double(lens.character.w), 1.0);
+        reach = std::min(unit, unit * over * support) * std::max(bokeh, 1.0);
+        slope = over > 1 ? unit * over * support * std::max(bokeh, 1.0) : reach;
         // as lens_bokeh.comp's profileRadiance scales the in-focus spot
         spot = (lens.character.z > 0 ? double(lens.character.z) : unit) * inFocus * squeeze;
     } else {
@@ -97,6 +101,7 @@ SliceReach sliceReach(const RenderSetup &s, const LensBlock &lens)
     }
     reach *= squeeze;
     r.reach = reach;
+    r.slope = std::max(slope * squeeze, reach);
     r.spot = spot;
     r.squeeze = squeeze;
     r.widest = std::max(reach, double(lens.aperture.x) * squeeze) + (profile ? std::max(4.0, spot + 2) : 1.0);
@@ -115,7 +120,10 @@ SliceReach sliceReach(const RenderSetup &s, const LensBlock &lens)
 int SliceReach::margin(int gather) const
 {
     const double block = 8;
-    const double counted = std::max(std::ceil((1.1 * reach + 4) / block) + 1, std::ceil(0.5 * (widest + 12) / block));
+    // lens_near.comp counts over 1.1 times the blur found: the blur at full
+    // defocus, or the widest drawn where it stops growing before that
+    const double spotted = slope > reach ? widest : reach;
+    const double counted = std::max(std::ceil((1.1 * spotted + 4) / block) + 1, std::ceil(0.5 * (widest + 12) / block));
     const double found = block * (2 + counted + std::ceil((widest + 12) / block));
     const double beyond = std::max(4.0, 0.0016 * frame);
     return int(std::ceil(std::max(found, double(gather)) + widest + beyond)) + 8;
@@ -192,8 +200,13 @@ QRhiTexture *GpuGraph::lensBokeh(const RenderSetup &s, const LensBlock &lens, QR
     // A profile's blur is not in proportion to the defocus near the focus:
     // its aberrations add to it, half more at most and the in-focus spot.
     // The Custom Lens's disc is in proportion, but for its soft rim.
+    // Where Maximum radius limits a profile's blur it grows by the lens's own
+    // unit per defocus and stops at the maximum (aperture.y): taken as
+    // growing by the maximum per defocus, the blur found for a point stopped
+    // well short of the blur drawn, which cut a blurred thing off along the
+    // blocks, and the slices were cut where the blur no longer changes.
     LensBlock reaching = lens;
-    reaching.aperture.x = float(reach);
+    reaching.aperture.x = float(spread.slope);
     reaching.aperture.z = profile ? 1.5f : 1.1f;
     reaching.aperture.w = profile ? float(std::max(4.0, spot + 2)) : 1.0f;
     reaching.aperture.y = float(std::max(reach, double(lens.aperture.x) * squeeze)) + reaching.aperture.w;
@@ -203,12 +216,15 @@ QRhiTexture *GpuGraph::lensBokeh(const RenderSetup &s, const LensBlock &lens, QR
     // again as the one before, so the blurs within a slice differ little.
     // More than 12 a side are spread wider instead.
     // Bokeh below 100 % draws a profile's blur at that share of the defocus.
-    const double perDefocus = reach * (profile ? std::clamp(double(lens.character.y), 0.01, 1.0) : 1.0);
+    // Past the defocus at which the blur has reached Maximum radius it is
+    // the same everywhere: one slice holds all of that.
+    const double perDefocus = spread.slope * (profile ? std::clamp(double(lens.character.y), 0.01, 1.0) : 1.0);
     std::vector<double> edge{0.0};
     const double first = 6.0 / std::max(perDefocus, 1e-3);
-    if (first < 1.0) {
-        const double ratio = std::max(1.5, std::pow(1.0 / first, 1.0 / 12));
-        for (double e = first; e < 1.0; e *= ratio)
+    const double full = std::min(1.0, reach / std::max(perDefocus, 1e-3));
+    if (first < full) {
+        const double ratio = std::max(1.5, std::pow(full / first, 1.0 / 12));
+        for (double e = first; e < full; e *= ratio)
             edge.push_back(e);
     }
     edge.push_back(1.01);

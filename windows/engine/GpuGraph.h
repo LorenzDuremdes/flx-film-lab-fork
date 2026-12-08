@@ -39,6 +39,8 @@ struct SliceReach {
     bool slices = false;    // a depth map beside a focus shape: the blur is drawn in depth slices
     bool profile = false;   // through an optical profile, else the Custom Lens's disc
     double reach = 0;       // the blur's radius at full defocus, in pixels
+    double slope = 0;       // the radius a unit of defocus adds near the focus: more than reach where
+                            // Maximum radius stops an optical profile's blur before full defocus
     double spot = 0;        // the widest spot a point in focus has through a profile
     double squeeze = 1;     // the longer of an anamorphic blur's axes, in radii
     double widest = 0;      // the largest blur drawn: lens_near.comp's aperture.y
