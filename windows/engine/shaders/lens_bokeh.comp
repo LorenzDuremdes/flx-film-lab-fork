@@ -411,6 +411,37 @@ vec3 profileRadiance(vec2 pixel,vec2 radial,float fieldRadius,float focusWeight,
     extent=min(extent,length(vec2(sharpScale*aberration,defocusScale)));
     float defocusExtent=sqrt(max(extent*extent-sharpScale*sharpScale*aberration*aberration,0.0));
     float radius=support>0.000001 ? extent/support : defocusScale;
+    // The spot is sized by its spread, not its outermost ray: rays mixed
+    // between two defocus nodes can cross (a curved field, spherical
+    // aberration: the nodes lie on either side of a focus) and the mixed
+    // spot then shrank to a point between two large ones, so a smaller
+    // aperture could draw the larger blur. The target is the spread of the
+    // two nodes mixed, at the in-focus scale; the outermost ray still stops
+    // at Maximum radius.
+    if (support>0.000001) {
+        int sigmaBase=header.z+header.x*header.y*max(angles,1)*3*header.w;
+        float sigma=dot(weights,vec4(atlas.node[sigmaBase+firstCells.x].x,atlas.node[sigmaBase+firstCells.y].x,
+                                     atlas.node[sigmaBase+firstCells.z].x,atlas.node[sigmaBase+firstCells.w].x));
+        if (angles>1) sigma=mix(sigma,dot(weights,vec4(atlas.node[sigmaBase+nextCells.x].x,atlas.node[sigmaBase+nextCells.y].x,
+                                                       atlas.node[sigmaBase+nextCells.z].x,atlas.node[sigmaBase+nextCells.w].x)),az.z);
+        float m=0.0; vec2 c=vec2(0); float q2=0.0;
+        ivec4 greens=ivec4(header.z)+firstCells*(3*header.w)+header.w;
+        ivec4 nextGreens=ivec4(header.z)+nextCells*(3*header.w)+header.w;
+        for (int i=0;i<header.w;++i) {
+            vec4 ray=mixRays(greens+i,weights);
+            if (angles>1) ray=mix(ray,mixRays(nextGreens+i,weights),az.z);
+            if (ray.z<=0.0) continue;
+            vec2 q=ray.xy/ray.z;
+            m+=ray.z; c+=ray.z*q; q2+=ray.z*dot(q,q);
+        }
+        float own=m>0.0 ? sqrt(max(q2/m-dot(c,c)/(m*m),0.0)) : 0.0;
+        if (own>0.000001 && sigma>0.000001) {
+            float most=length(vec2(sharpScale*aberration,defocusScale));
+            radius=min(sharpScale*sigma*beyond/own,most/support);
+            extent=radius*support;
+            defocusExtent=sqrt(max(extent*extent-sharpScale*sharpScale*aberration*aberration,0.0));
+        }
+    }
     // Export and the 100% loupe read every traced ray. The preview reads
     // every second (or fourth, of 128) pair of antipodal rays: the pairs run
     // outward over equal areas of the pupil, so a stride still covers it

@@ -318,6 +318,27 @@ std::shared_ptr<const PsfSlice> sample(const Profile &p,double fno,double metres
             }
         }
     }
+    // Each cell's spread in green after the step above (the RMS distance of
+    // its rays from their centroid, support units), one Vec4 per cell after
+    // the rays. The shader sizes a spot by it: rays mixed between two
+    // defocus nodes can cross, where a curved field or spherical aberration
+    // puts the nodes on either side of a focus, and the mixed spot then
+    // collapses far below both nodes.
+    {
+        const size_t rays0=bounds+na*nf*nd, cellSize=size_t(3*p.taps);
+        std::vector<Vec4> spreads(na*nf*nd);
+        for (size_t cell=0;cell<na*nf*nd;++cell) {
+            const Vec4 *r=data.data()+rays0+cell*cellSize+size_t(p.taps);
+            double m=0,x=0,y=0,q=0;
+            for (int i=0;i<p.taps;++i) {
+                if (r[i].z<=0) continue;
+                const double px=r[i].x/r[i].z, py=r[i].y/r[i].z;
+                m+=r[i].z; x+=r[i].z*px; y+=r[i].z*py; q+=r[i].z*(px*px+py*py);
+            }
+            spreads[cell].x=m>0 ? float(std::sqrt(std::max(q/m-(x*x+y*y)/(m*m),0.0))) : 0.0f;
+        }
+        data.insert(data.end(),spreads.begin(),spreads.end());
+    }
     // Each cell's transmission, the mean over the colours of its rays' mass,
     // in .w: Pupil shading reads it whole, also where the preview reads only
     // some of the rays.
