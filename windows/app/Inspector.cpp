@@ -183,23 +183,23 @@ Inspector::Inspector(Document &document, QWidget *parent)
     viewport()->setPalette(p);
 
     // each section as it is built, to show its count of changed settings
-    const auto build = [this](Panel panel, void (Inspector::*builder)()) {
+    const auto build = [this](InspectorPanel panel, void (Inspector::*builder)()) {
         (this->*builder)();
         const auto sections = m_content->findChildren<Section *>(Qt::FindDirectChildrenOnly);
         m_panels[size_t(panel)] = sections.isEmpty() ? nullptr : sections.last();
     };
-    build(Panel::Crop, &Inspector::buildCrop);
-    build(Panel::Lens, &Inspector::buildLens);
-    build(Panel::FilmAndPaper, &Inspector::buildStocks);
-    build(Panel::Exposure, &Inspector::buildExposure);
-    build(Panel::Gradients, &Inspector::buildGradients);
-    build(Panel::Print, &Inspector::buildPrint);
-    build(Panel::ShadowsHighlights, &Inspector::buildShadowsHighlights);
-    build(Panel::Colour, &Inspector::buildColour);
-    build(Panel::DodgeAndBurn, &Inspector::buildMasks);
-    build(Panel::BloomAndGlow, &Inspector::buildEffects);
-    build(Panel::FilmCharacter, &Inspector::buildFilmCharacter);
-    build(Panel::Output, &Inspector::buildOutput);
+    build(InspectorPanel::Crop, &Inspector::buildCrop);
+    build(InspectorPanel::Lens, &Inspector::buildLens);
+    build(InspectorPanel::FilmAndPaper, &Inspector::buildStocks);
+    build(InspectorPanel::Exposure, &Inspector::buildExposure);
+    build(InspectorPanel::Gradients, &Inspector::buildGradients);
+    build(InspectorPanel::Print, &Inspector::buildPrint);
+    build(InspectorPanel::ShadowsHighlights, &Inspector::buildShadowsHighlights);
+    build(InspectorPanel::Colour, &Inspector::buildColour);
+    build(InspectorPanel::DodgeAndBurn, &Inspector::buildMasks);
+    build(InspectorPanel::BloomAndGlow, &Inspector::buildEffects);
+    build(InspectorPanel::FilmCharacter, &Inspector::buildFilmCharacter);
+    build(InspectorPanel::Output, &Inspector::buildOutput);
     layout->addStretch(1);
     keepOneSectionOpen(this);
     if (onePanelAtATime())

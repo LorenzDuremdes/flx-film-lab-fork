@@ -86,7 +86,7 @@ private:
     QWidget *m_content;
     std::vector<SpecBinding> m_specs;
     std::vector<std::function<void()>> m_refreshers;    // each control's own
-    std::array<Section *, kPanelCount> m_panels{};      // in Panel's order
+    std::array<Section *, kPanelCount> m_panels{};      // in InspectorPanel's order
     // The lens the chosen optical profile opens with (buildLens).
     std::function<LensSimulation(const Recipe &)> m_lensStart;
 };

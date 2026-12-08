@@ -126,19 +126,19 @@ std::array<int, kPanelCount> changedSettings(const Look &now, const PanelReferen
 {
     const Recipe &r = now.recipe, &s = reference.look.recipe;
     std::array<int, kPanelCount> n{};
-    n[int(Panel::Crop)] = crop(r.geometry);
-    n[int(Panel::Lens)] = lens(r, reference);
-    n[int(Panel::FilmAndPaper)] = filmAndPaper(r, reference);
-    n[int(Panel::Exposure)] = exposure(now, reference.look);
+    n[int(InspectorPanel::Crop)] = crop(r.geometry);
+    n[int(InspectorPanel::Lens)] = lens(r, reference);
+    n[int(InspectorPanel::FilmAndPaper)] = filmAndPaper(r, reference);
+    n[int(InspectorPanel::Exposure)] = exposure(now, reference.look);
     for (const ExposureGradient &g : r.gradients)
-        n[int(Panel::Gradients)] += differs(g.enabled);
-    n[int(Panel::Print)] = print(r, s);
-    n[int(Panel::ShadowsHighlights)] = shadowsHighlights(r, s);
-    n[int(Panel::Colour)] = colour(r, s);
+        n[int(InspectorPanel::Gradients)] += differs(g.enabled);
+    n[int(InspectorPanel::Print)] = print(r, s);
+    n[int(InspectorPanel::ShadowsHighlights)] = shadowsHighlights(r, s);
+    n[int(InspectorPanel::Colour)] = colour(r, s);
     for (const LocalMask &m : r.masks)
-        n[int(Panel::DodgeAndBurn)] += differs(m.enabled);
-    n[int(Panel::BloomAndGlow)] = bloomAndGlow(r);
-    n[int(Panel::FilmCharacter)] = filmCharacter(r, s);
-    n[int(Panel::Output)] = differs(r.outputColorSpace != s.outputColorSpace) + differs(r.gamutCompress != s.gamutCompress);
+        n[int(InspectorPanel::DodgeAndBurn)] += differs(m.enabled);
+    n[int(InspectorPanel::BloomAndGlow)] = bloomAndGlow(r);
+    n[int(InspectorPanel::FilmCharacter)] = filmCharacter(r, s);
+    n[int(InspectorPanel::Output)] = differs(r.outputColorSpace != s.outputColorSpace) + differs(r.gamutCompress != s.gamutCompress);
     return n;
 }

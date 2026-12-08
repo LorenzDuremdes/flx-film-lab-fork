@@ -6,7 +6,7 @@
 #include <string>
 
 // The Stills inspector's sections, in the order Inspector builds them.
-enum class Panel {
+enum class InspectorPanel {
     Crop,
     Lens,
     FilmAndPaper,
@@ -20,7 +20,7 @@ enum class Panel {
     FilmCharacter,
     Output,
 };
-inline constexpr int kPanelCount = int(Panel::Output) + 1;
+inline constexpr int kPanelCount = int(InspectorPanel::Output) + 1;
 
 // What a picture's settings are compared with to count its changes.
 struct PanelReference {
