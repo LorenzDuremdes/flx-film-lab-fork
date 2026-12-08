@@ -636,11 +636,11 @@ void Inspector::buildLens()
             // What sets the sharp area, offered for a picture that has a depth map or can be given one.
             auto *from = new Choice(QStringLiteral("Sharp area from"));
             from->addItem(QStringLiteral("Focus shape"), 0);
-            from->addItem(QStringLiteral("Focus shape and depth map"), 1);
+            from->addItem(QStringLiteral("Focus shape and depth map (experimental)"), 1);
             from->setHelp(QStringLiteral(
                 "What decides which parts of the picture stay sharp. Focus shape: the ellipse or band drawn on the "
                 "picture, with Focus radius and Focus fall-off; everything outside it blurs by the same amount, "
-                "set by Background / foreground. Focus shape and depth map: inside the focus shape the picture "
+                "set by Background / foreground. Focus shape and depth map (experimental): inside the focus shape the picture "
                 "stays sharp as before; outside it the picture's depth map sets the blur. What lies at the distance "
                 "of the focus point (the shape's centre dot) stays sharp there too, and everything else blurs by how "
                 "far in front of or behind that distance it lies. Over Focus fall-off the blur grows from none to "
@@ -651,8 +651,18 @@ void Inspector::buildLens()
                 "Profile focus distance is not shown. The map is made the first time a picture asks for it, by a "
                 "depth model on the graphics card in a few seconds, and kept; a picture taken through a long lens "
                 "(from 200 mm in 35 mm terms) gets a map without metres, because the model misjudges those "
-                "distances."));
+                "distances. Experimental: the map is the model's estimate from this one picture. It is often off "
+                "at outlines and at thin or fine things (twigs, hair, fences, glass), where the blur can then show "
+                "hard or stepped edges and bands, and the picture renders more slowly. The focus shape alone is the "
+                "dependable way."));
             body->addWidget(from);
+            // Said in the panel too while the depth map sets the blur: the
+            // choice's own text is cut short at the panel's width.
+            auto *trialNote = ::note(QStringLiteral(
+                "Experimental. The depth is a model's estimate from this one picture: outlines, thin things and "
+                "fine detail are often placed wrong, which shows as hard or stepped edges in the blur, and the "
+                "picture renders more slowly. Show focus map shows what the map makes of the picture."));
+            body->addWidget(trialNote);
             connect(from, &Choice::chosen, this, [this](const QVariant &v) {
                 edit([&](Recipe &r) {
                     r.lens.sharpFrom = v.toInt();
@@ -687,7 +697,7 @@ void Inspector::buildLens()
                         : QStringLiteral("Downloading the depth model.");
                 else
                     text = (download.error().isEmpty() ? QString() : download.error() + QStringLiteral(". "))
-                           + QStringLiteral("With the depth model the blur can follow the scene's depth: what lies "
+                           + QStringLiteral("Experimental: with the depth model the blur can follow the scene's depth. What lies "
                                             "at the focus point's distance stays sharp and the rest blurs by how far "
                                             "in front of or behind it lies. The model (MoGe-2, 1.3 GB) is downloaded "
                                             "once from its authors' repository on huggingface.co and runs on this "
@@ -705,13 +715,14 @@ void Inspector::buildLens()
             auto *depthAgain = new LinkButton(QStringLiteral("Try the depth map again"));
             body->addWidget(depthAgain);
             connect(depthAgain, &QPushButton::clicked, this, [this] { m_doc.makeDepthMap(); });
-            m_refreshers.push_back([this, from, depthNote, depthAgain] {
+            m_refreshers.push_back([this, from, trialNote, depthNote, depthAgain] {
                 const auto &l = m_doc.recipe().lens;
                 const bool has = !depthMapFile(m_doc.filePath()).isEmpty();
                 const bool offered = l.usesFocusMask() && m_doc.hasImage() && (has || depthMapsCanBeMade());
                 from->setVisible(offered);
                 from->setCurrent(l.sharpFrom);
                 const bool wanted = offered && l.sharpFrom == 1;
+                trialNote->setVisible(wanted);
                 const bool asked = wanted && !has;
                 // a map the app made itself can be made again, after a newer
                 // build or model; one from FLX_DEPTH_DIR is not the app's
