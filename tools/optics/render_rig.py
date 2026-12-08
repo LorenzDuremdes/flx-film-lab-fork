@@ -266,6 +266,9 @@ def main():
                 fails = [f for f in fails if f not in axis]
                 lens_results[label] = dict(numbers, fails=fails, axis=axis)
                 tiles.append((label, out, fails, axis))
+                if case['bokeh'] == 1:
+                    tiles.append((label+' preview', preview, [f for f in fails if f.startswith('preview')],
+                                  [f for f in axis if f.startswith('preview')]))
                 failed += bool(fails)
                 print(f"{lens:28s} {label:28s} {'ok' if not fails else 'FAIL: '+'; '.join(fails)}"
                       + (f"  [axis: {'; '.join(axis)}]" if axis else ''), flush=True)

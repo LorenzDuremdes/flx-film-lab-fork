@@ -347,6 +347,27 @@ float cellSupport(ivec4 k,vec4 weights) {
 float cellTransmission(ivec4 k,vec4 weights) {
     return dot(weights,vec4(atlas.node[k.x].w,atlas.node[k.y].w,atlas.node[k.z].w,atlas.node[k.w].w));
 }
+// The preview reads one pair of antipodal rays out of every `stride`.
+// The atlas orders its pairs on a golden-angle spiral, outward over equal
+// areas; every fourth pair of it turns by 190 degrees from the last (10 for
+// the pair's line), so a fixed choice drew the disc as a pinwheel of four
+// arms, the export's many. From each group of `stride` neighbouring pairs
+// (about the same radius) it takes the one whose line lies nearest that of
+// a golden-angle spiral of the groups, so the rays read stay spread evenly
+// around the pupil, within 26 degrees (of 128 rays) or 69 (of 64).
+int previewPair(int group,int stride) {
+    const float golden=137.50776405;
+    float target=mod(float(group)*golden*float(1-stride),180.0);
+    int best=0;
+    float nearest=1000.0;
+    for (int k=0;k<stride;++k) {
+        float d=mod(float(k)*golden-target,180.0);
+        d=min(d,180.0-d);
+        if (d<nearest) { nearest=d; best=k; }
+    }
+    return best;
+}
+
 vec3 profileRadiance(vec2 pixel,vec2 radial,float fieldRadius,float focusWeight,float side,vec3 sharp) {
     ivec4 header=ivec4(atlas.node[0]);
     // Off-axis aberrations scales where in the field the PSF is read.
@@ -443,9 +464,8 @@ vec3 profileRadiance(vec2 pixel,vec2 radial,float fieldRadius,float focusWeight,
         }
     }
     // Export and the 100% loupe read every traced ray. The preview reads
-    // every second (or fourth, of 128) pair of antipodal rays: the pairs run
-    // outward over equal areas of the pupil, so a stride still covers it
-    // evenly. Fewer rays sit further apart, so they read a coarser mip level.
+    // one in two (or four, of 128) pairs of antipodal rays, chosen to cover
+    // the pupil evenly (previewPair). Fewer rays sit further apart, so they read a coarser mip level.
     int stride=u.shading.y > 0.5 ? 1 : (header.w >= 128 ? 4 : (header.w >= 64 ? 2 : 1));
     // The preview is a reduced copy of the frame (shading.z = full size /
     // render size, 1 for export and loupe). Both decisions below are taken in
@@ -459,9 +479,12 @@ vec3 profileRadiance(vec2 pixel,vec2 radial,float fieldRadius,float focusWeight,
     // where it lands (the atlas stores every ray's nearest-neighbour
     // distance): an aberrated PSF packs many rays into a bright core, which
     // stays sharp, and spreads the rest into a halo, which is smoothed. The
-    // preview's stride spreads the rays it reads by about sqrt(stride).
+    // preview's rays lie about sqrt(stride) further apart; it widens the
+    // prefilter by the square root of that only: by sqrt(stride) it drew a
+    // small aberrated spot (the Nikkor's corner at f/1.1) a third larger
+    // than the export, and its evenly spread rays need no more to merge.
     // 1.25: a nearest neighbour lies about 0.8 of the mean spacing away.
-    float spread=1.25*radius*max(stretch,1.0/stretch)*sqrt(float(stride));
+    float spread=1.25*radius*max(stretch,1.0/stretch)*sqrt(sqrt(float(stride)));
     // A profile has a fixed set of rays (64 to 128 per colour). In a very
     // large disc they lie tens of pixels apart, and a prefilter only as wide
     // as their spacing still showed the sampling pattern as a pinwheel.
@@ -493,13 +516,29 @@ vec3 profileRadiance(vec2 pixel,vec2 radial,float fieldRadius,float focusWeight,
     vec3 sum=vec3(0),mass=vec3(0),seen=vec3(0),nearSum=vec3(0),nearSeen=vec3(0);
     float reachScale=lookFocus/max(support*max(stretch,1.0/stretch),0.000001);
     // A cylindrical pupil is fixed to the sensor even as field azimuth changes.
-    vec2 basis=atlas.node[1].z > 0.5 ? vec2(1,0) : radial;
-    vec2 tangent=vec2(-basis.y,basis.x);
+    // Any other spot is turned to point away from the optical axis. Near
+    // the axis that turn changes fast from pixel to pixel: the pixels around
+    // a point within a spot's reach of the centre each read it with the spot
+    // turned their own way, and only the rays that lie along their own
+    // direction reach it, so the point lost or gained light (the preview,
+    // with a quarter of the rays, kept as little as 15 % of a mirror lens's
+    // ring). Near the axis the spot is therefore also drawn unturned, as it
+    // nearly is there (it turns only with its small field asymmetry): fully
+    // within one spot radius, blended to turned at five. An unturned gather
+    // keeps every point's light; a blend over three radii still lost 10 %.
+    bool fixedPupil=atlas.node[1].z > 0.5;
+    float axisDistance=fieldRadius*0.5*length(u.frame.xy);
+    float turned=fixedPupil ? 0.0 : smoothstep(1.0,5.0,axisDistance/max(extent*max(stretch,1.0/stretch),0.0001));
+    int passes=turned > 0.0 && turned < 1.0 ? 2 : 1;
     ivec4 bases=ivec4(header.z)+firstCells*(3*header.w);
     ivec4 nextBases=ivec4(header.z)+nextCells*(3*header.w);
+    for (int way=0;way<passes;++way) {
+    vec2 basis=way == 0 && turned > 0.0 ? radial : vec2(1,0);
+    vec2 tangent=vec2(-basis.y,basis.x);
+    float rayShare=float(stride)*(passes == 1 ? 1.0 : way == 0 ? turned : 1.0-turned);
     for (int channel=0;channel<3;++channel) {
         for (int i=0;i<header.w;++i) {
-            if (((i>>1)%stride)!=0) continue;
+            if (stride>1 && ((i>>1)%stride)!=previewPair((i>>1)/stride,stride)) continue;
             int offset=channel*header.w+i;
             vec4 ray=mixRays(bases+offset,weights);
             if (angles>1) ray=mix(ray,mixRays(nextBases+offset,weights),az.z);
@@ -524,15 +563,16 @@ vec3 profileRadiance(vec2 pixel,vec2 radial,float fieldRadius,float focusWeight,
                 k+=inFocus;
                 nearer+=inFocus;
             }
-            nearer*=float(stride)*ray.z;
+            nearer*=rayShare*ray.z;
             nearSum[channel]+=nearer*tap[channel];
             nearSeen[channel]+=nearer*tap.a;
 #endif
-            float w=float(stride)*ray.z*k;
+            float w=rayShare*ray.z*k;
             sum[channel]+=w*tap[channel];
             seen[channel]+=w*tap.a;
-            mass[channel]+=float(stride)*ray.z;
+            mass[channel]+=rayShare*ray.z;
         }
+    }
     }
     // Fall back to the sharp pixel where nothing out of focus is in reach.
 #ifdef SLICE

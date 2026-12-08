@@ -19,6 +19,7 @@ Lens blur that can follow the scene's depth (experimental), and an optical profi
 - **With a depth map:** no halo around sharp objects, no second image with *Distortion*, slight defocus drawn as blur, the blur drawn in depth slices, also where *Maximum radius* limits it, maps at the picture's full size with their steps on the picture's edges.
 - **Focus masks.** Ovals, gradients and outlines in the Lens panel that keep a part sharp or blur it, laid over the focus shape.
 - **Checks for every lens.** Each traced lens is now checked automatically for faults like the Sonnar's (less blur at a wider aperture, lost rays, steps across the frame) and drawn on a test chart, so new lenses can be added without testing each by hand. A lens that cannot be traced says so in the Lens panel.
+- **The preview draws the lens as the export does.** A bright point near the centre of the frame no longer loses its light (in the preview a mirror lens kept 15 % of it), a medium-sized disc is no longer a four-armed pinwheel, and a small spot is no longer a third larger than in the export.
 
 ### Details
 
@@ -36,6 +37,7 @@ Lens blur that can follow the scene's depth (experimental), and an optical profi
 - **A prescription that misses its stated f-number is refused** by both tracers, unless the design records the f-number it reaches. The Sonnar's patent example reaches about f/1.78 on the axis and the Nikkor-N's about f/1.2, checked against the patent scans: at wider settings the Lens panel says the lens draws as at that f-number.
 - **Only the base lenses are traced after an install**; the others when first chosen. A lens that cannot be traced or read shows why in the Lens panel instead of falling back silently.
 - **Traced atlases are no longer committed.** `tools/optics/atlas-manifest.json` keeps their SHA-256, which `generate.py --check` and `flxlens-trace --check` require.
+- **The preview draws the lens as the export does.** Each pixel turns the lens's spot towards its own direction from the centre; near the centre that turn changes fast and a point lost or gained light (export within about 20 %, preview down to 15 % for the Zuiko Reflex's ring). Within one spot radius of the centre the spot is now drawn unturned, blended to turned at five radii. The preview reads a quarter of the rays; it took every fourth pair of the pupil's golden-angle spiral, which drew medium discs as a four-armed pinwheel, and now takes evenly spread ones. Its wider smoothing of each ray drew a small aberrated spot up to a third larger than the export (the Nikkor's corner at f/1.1); now within 10 % on every lens.
 
 #### Lens panel
 
