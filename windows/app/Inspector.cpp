@@ -601,8 +601,8 @@ void Inspector::buildLens()
                              "<br>" + p->assumptions.toHtmlEscaped() : QString());
     });
     // The controls in the order a photographer sets up a real lens: the
-    // format and aperture first, with the diffraction stars the aperture's
-    // blades draw right under it; then where the picture stays sharp (the
+    // format and aperture first, with the aperture's rotation and aspect
+    // ratio and the diffraction stars its blades draw right under it; then where the picture stays sharp (the
     // focus distance with it, above the depth map's own sliders: the distance
     // is set first, and Depth range only adjusts what it gives); then the
     // lens's character, from what changes the picture most to what changes
@@ -611,14 +611,14 @@ void Inspector::buildLens()
     // lensControls, at the end.
     using LS = LensSimulation;
     static constexpr double LensSimulation::*panelOrder[] = {
-        &LS::apertureF, &LS::starGain, &LS::starThreshold,
+        &LS::apertureF, &LS::rotation, &LS::squeeze, &LS::starGain, &LS::starThreshold,
         &LS::size, &LS::falloff, &LS::signedDefocus, &LS::focusMetres, &LS::depthField, &LS::depthRange,
         &LS::aspect, &LS::angle, &LS::falloffAspect, &LS::falloffAngle,
         &LS::lensAmount, &LS::bokehGain, &LS::focusGain, &LS::offAxisGain, &LS::vignetting, &LS::pupilShading,
         &LS::distortionGain, &LS::chromaticGain, &LS::glareGain, &LS::diffractionGain, &LS::castGain, &LS::softFocus,
         &LS::amount, &LS::radius,
         &LS::highlightBoost, &LS::highlightThreshold, &LS::boost, &LS::threshold, &LS::knee, &LS::saturation,
-        &LS::blades, &LS::curve, &LS::rotation, &LS::edge, &LS::center, &LS::soft, &LS::squeeze, &LS::cat,
+        &LS::blades, &LS::curve, &LS::edge, &LS::center, &LS::soft, &LS::cat,
         &LS::swirl, &LS::field, &LS::aberration, &LS::diffusion,
     };
     std::vector<const LensControl *> ordered;
@@ -1040,6 +1040,10 @@ void Inspector::buildLens()
                             (!simpleLight || !l.advancedHighlights) && (!blurControl || !profile || l.advancedBlur) &&
                             (!starControl || l.stars) &&
                             (!depthControl || byDepth) && (!shapeControl || !byDepth) && !sceneDistance);
+            // With an optical profile they shape the aperture set by Profile
+            // aperture, so they sit under it; the Custom Lens has no such
+            // slider and shows them at the top of the panel's sliders.
+            if (member == &LensSimulation::rotation || member == &LensSimulation::squeeze) row->setSubItem(profile != nullptr);
             if (profile && (member == &LensSimulation::apertureF || member == &LensSimulation::focusMetres)) {
                 const bool f = member == &LensSimulation::apertureF;
                 const double lo = f ? profile->apertureMin : profile->focusMin;
