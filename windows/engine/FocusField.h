@@ -37,6 +37,30 @@
 // four thousandths of the frame's long edge, which keeps the blur's size
 // from jumping, and the map's pixels from showing as steps, along an outline
 // drawn by hand.
+// The lens's distortion, for a field the lens stage reads. A mask is drawn on
+// the picture as the lens shows it, but the blur is made before the lens's
+// character moves the picture (lens_character.comp): a point shown at q was
+// taken from W(q) of the blurred picture. Read at the same place in both,
+// what a mask keeps sharp would stand beside its outline by the warp's shift
+// there (85 pixels for an oval a third of the width off the centre, Nikkor-N
+// 50 at Distortion 200 %). So the blur's field holds for each of its pixels
+// the mask's value where the lens will show that pixel.
+struct FocusWarp {
+    struct Node {
+        double field = 0, distortion = 0;   // fraction of the half diagonal; of the ideal image height
+        bool operator==(const Node &) const = default;
+    };
+    std::vector<Node> nodes;    // LensCharacterBlock::nodes
+    double gain = 0;            // LensCharacterBlock::gains.x
+    double fill = 1;            // LensCharacterBlock::geometry.y
+    // Outside the focus area: the warp fades in with the focus shape's share
+    // of the blur, worked out from `shape` (its masks and depth left out).
+    bool fades = false;
+    LensSimulation shape;
+    bool active() const { return gain != 0 && !nodes.empty(); }
+    bool operator==(const FocusWarp &) const = default;
+};
+
 struct FocusField {
     int width = 0, height = 0;
     std::vector<float> gain, offset;    // width * height each
@@ -50,7 +74,15 @@ struct FocusField {
     // The same, kept from the last times it was asked for: the preview, the
     // loupe, the export and the viewer's focus map ask for one list's field
     // at every frame, and get one field with one id.
-    static std::shared_ptr<const FocusField> of(const std::vector<FocusMask> &masks, int frameWidth, int frameHeight);
+    // `warp`: the lens's distortion, for the field the lens stage reads; left
+    // out for one in the picture's own place (the viewer's focus map).
+    static std::shared_ptr<const FocusField> of(const std::vector<FocusMask> &masks, int frameWidth, int frameHeight,
+                                                const FocusWarp &warp = {});
+    // Where the lens shows the point (x, y) of the picture it is given, in
+    // pixels of a frame of this size: the inverse of the warp
+    // lens_character.comp draws. `source` gives the warp itself.
+    static void shown(const FocusWarp &warp, double frameWidth, double frameHeight, double &x, double &y);
+    static void source(const FocusWarp &warp, double frameWidth, double frameHeight, double &x, double &y);
 
     // The share after the masks at (fx, fy), fractions of the frame, of a
     // point the focus shape gives the share k.

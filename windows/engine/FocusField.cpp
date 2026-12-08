@@ -1,4 +1,5 @@
 #include "FocusField.h"
+#include "FocusMap.h"
 #include "MaskRasterizer.h"
 
 #include <algorithm>
@@ -62,27 +63,155 @@ std::shared_ptr<const FocusField> FocusField::make(const std::vector<FocusMask> 
     return field;
 }
 
-std::shared_ptr<const FocusField> FocusField::of(const std::vector<FocusMask> &masks, int frameWidth, int frameHeight)
+// The warp as lens_character.comp draws it (keep the two in step): the
+// output pixel at (x, y) reads the picture at the returned place. Green's
+// image; red and blue lie their lateral shift beside it.
+void FocusField::source(const FocusWarp &warp, double frameWidth, double frameHeight, double &x, double &y)
+{
+    const double cx = 0.5 * frameWidth, cy = 0.5 * frameHeight;
+    const double half = 0.5 * std::hypot(frameWidth, frameHeight);
+    const double dx = x - cx, dy = y - cy, length = std::hypot(dx, dy);
+    if (length <= 1e-4 || !warp.active())
+        return;
+    const double r = length / half, at = std::min(r, 1.0);
+    double distortion = warp.nodes.back().distortion;
+    if (at <= warp.nodes.front().field) {
+        distortion = warp.nodes.front().distortion;
+    } else {
+        for (size_t i = 1; i < warp.nodes.size(); ++i) {
+            if (at <= warp.nodes[i].field) {
+                const double t = (at - warp.nodes[i - 1].field) / std::max(warp.nodes[i].field - warp.nodes[i - 1].field, 1e-6);
+                distortion = warp.nodes[i - 1].distortion + (warp.nodes[i].distortion - warp.nodes[i - 1].distortion) * t;
+                break;
+            }
+        }
+    }
+    const double radius = r / (1 + warp.gain * distortion) * warp.fill * half;
+    double bent = 1;
+    if (warp.fades) {
+        const FocusMap shape(warp.shape, frameWidth, frameHeight, 0);
+        const double t = std::clamp(std::abs(shape.at(x / frameWidth, y / frameHeight, 0)) / 0.12, 0.0, 1.0);
+        bent = t * t * (3 - 2 * t);
+    }
+    x += (cx + dx / length * radius - x) * bent;
+    y += (cy + dy / length * radius - y) * bent;
+}
+
+// The warp moves a point by a few hundredths of the frame and changes slowly
+// across it, so stepping back by what it moved the last guess closes in fast.
+void FocusField::shown(const FocusWarp &warp, double frameWidth, double frameHeight, double &x, double &y)
+{
+    if (!warp.active())
+        return;
+    const double px = x, py = y;
+    double missed = 0;
+    for (int i = 0; i < 5; ++i) {
+        double sx = x, sy = y;
+        source(warp, frameWidth, frameHeight, sx, sy);
+        missed = std::hypot(sx - px, sy - py);
+        x -= sx - px;
+        y -= sy - py;
+    }
+    if (missed < 0.01)
+        return;
+    // Where the warp fades in steeply, just outside the focus shape, the
+    // steps overshoot. The warp moves a point along its line through the
+    // frame's centre, so the place is found on that line by halving.
+    const double cx = 0.5 * frameWidth, cy = 0.5 * frameHeight;
+    const double length = std::hypot(px - cx, py - cy);
+    if (length <= 1e-4)
+        return;
+    const double ux = (px - cx) / length, uy = (py - cy) / length;
+    double low = 0, high = 3 * length + 1;
+    for (int i = 0; i < 40; ++i) {
+        const double middle = 0.5 * (low + high);
+        double sx = cx + ux * middle, sy = cy + uy * middle;
+        source(warp, frameWidth, frameHeight, sx, sy);
+        if ((sx - cx) * ux + (sy - cy) * uy < length)
+            low = middle;
+        else
+            high = middle;
+    }
+    x = cx + ux * 0.5 * (low + high);
+    y = cy + uy * 0.5 * (low + high);
+}
+
+std::shared_ptr<const FocusField> FocusField::of(const std::vector<FocusMask> &masks, int frameWidth, int frameHeight,
+                                                 const FocusWarp &warp)
 {
     if (std::none_of(masks.begin(), masks.end(), [](const FocusMask &m) { return m.enabled; }))
         return nullptr;
     struct Kept {
         std::vector<FocusMask> masks;
         maskraster::Size size;
+        FocusWarp warp;
         std::shared_ptr<const FocusField> field;
     };
     static std::mutex lock;
     static std::vector<Kept> kept;
     const maskraster::Size size = fieldSize(frameWidth, frameHeight);
+    const FocusWarp none;
+    const FocusWarp &bend = warp.active() ? warp : none;
     const std::lock_guard guard(lock);
-    for (const Kept &k : kept)
-        if (k.size.width == size.width && k.size.height == size.height && k.masks == masks)
-            return k.field;
-    // the list as it is now and as it was a moment ago, at the preview's and the export's proportions
-    if (kept.size() >= 4)
-        kept.erase(kept.begin());
-    kept.push_back({masks, size, make(masks, frameWidth, frameHeight)});
-    return kept.back().field;
+    const auto find = [&](const FocusWarp &w) -> std::shared_ptr<const FocusField> {
+        for (const Kept &k : kept)
+            if (k.size.width == size.width && k.size.height == size.height && k.masks == masks && k.warp == w)
+                return k.field;
+        return nullptr;
+    };
+    // the list as it is now and as it was a moment ago, in the picture's own
+    // place and through the lens, at the preview's and the export's proportions
+    const auto keep = [&](const FocusWarp &w, std::shared_ptr<const FocusField> field) {
+        if (kept.size() >= 8)
+            kept.erase(kept.begin());
+        kept.push_back({masks, size, w, field});
+        return field;
+    };
+    if (const auto found = find(bend))
+        return found;
+    std::shared_ptr<const FocusField> plain = find(none);
+    if (!plain)
+        plain = keep(none, make(masks, frameWidth, frameHeight));
+    if (!bend.active())
+        return plain;
+    // Through the lens: each pixel of the map takes the masks' values from
+    // where the lens shows it. That place is worked out at every fourth
+    // pixel and read linearly between them: it changes slowly.
+    auto field = std::make_shared<FocusField>();
+    field->width = size.width;
+    field->height = size.height;
+    field->gain.resize(plain->gain.size());
+    field->offset.resize(plain->offset.size());
+    field->id = nextId++;
+    constexpr int step = 4;
+    const int gridWidth = (size.width + step - 1) / step + 1, gridHeight = (size.height + step - 1) / step + 1;
+    std::vector<double> gridX(size_t(gridWidth) * gridHeight), gridY(gridX.size());
+    for (int gy = 0; gy < gridHeight; ++gy) {
+        for (int gx = 0; gx < gridWidth; ++gx) {
+            double x = (gx * step + 0.5) / size.width * frameWidth, y = (gy * step + 0.5) / size.height * frameHeight;
+            shown(bend, frameWidth, frameHeight, x, y);
+            gridX[size_t(gy) * gridWidth + gx] = x / frameWidth;
+            gridY[size_t(gy) * gridWidth + gx] = y / frameHeight;
+        }
+    }
+    for (int y = 0; y < size.height; ++y) {
+        const int gy = y / step;
+        const double ty = double(y % step) / step;
+        for (int x = 0; x < size.width; ++x) {
+            const int gx = x / step;
+            const double tx = double(x % step) / step;
+            const auto mix = [&](const std::vector<double> &grid) {
+                const size_t at = size_t(gy) * gridWidth + gx;
+                return (grid[at] * (1 - tx) + grid[at + 1] * tx) * (1 - ty) +
+                       (grid[at + gridWidth] * (1 - tx) + grid[at + gridWidth + 1] * tx) * ty;
+            };
+            double g = 1, o = 0;
+            plain->sample(mix(gridX), mix(gridY), g, o);
+            field->gain[size_t(y) * size.width + x] = float(g);
+            field->offset[size_t(y) * size.width + x] = float(o);
+        }
+    }
+    return keep(bend, field);
 }
 
 // Linear between the map's pixels, whose centres lie at (i + 0.5) / width;

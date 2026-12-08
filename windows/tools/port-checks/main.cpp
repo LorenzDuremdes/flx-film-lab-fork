@@ -1263,6 +1263,50 @@ static void lensGuideChecks()
             over = std::max(over, double(doubled->gain[i] + doubled->offset[i]));
         check(over <= 1 + 1e-6 && doubled->apply(1, 0.5, 0.5) == 1,
               "two masks adding blur over each other stop at the scene's full blur");
+        // A mask is drawn on the picture the lens shows; the blur is made before the lens's
+        // distortion moves the picture. The field the blur reads holds each mask where the
+        // lens will show it (FocusWarp): a barrel of 4.3 % at Distortion 200 %.
+        {
+            FocusWarp warp;
+            for (int i = 0; i <= 8; ++i)
+                warp.nodes.push_back({i / 8.0, -0.043 * (i / 8.0) * (i / 8.0)});
+            warp.gain = 2;
+            warp.fill = 1 - 2 * 0.043;
+            FocusMask soft = oval;
+            soft.blur = 0;
+            soft.feather = 0.01;
+            soft.points = {{0.2, 0.3}, {0.32, 0.3}, {0.2, 0.48}};
+            const auto drawn = FocusField::of({soft}, 4928, 3264);
+            check(FocusField::of({soft}, 4928, 3264, FocusWarp{}) == drawn, "without distortion the blur reads the field as drawn");
+            for (const bool fades : {false, true}) {
+                // Fading in outside the focus shape, a warp of twice the lens's own folds the
+                // picture over at the shape's edge (two places show one point); at the lens's
+                // own distortion every point is shown once.
+                warp.fades = fades;
+                warp.gain = fades ? 1 : 2;
+                warp.fill = 1 - warp.gain * 0.043;
+                warp.shape = shaped;
+                warp.shape.depthRange = 0;
+                const auto read = FocusField::of({soft}, 4928, 3264, warp);
+                double back = 0, apart = 0, moved = 0;
+                for (double fy = 0.06; fy < 1; fy += 0.11) {
+                    for (double fx = 0.04; fx < 1; fx += 0.07) {
+                        // the lens shows at (fx, fy) what the blurred picture holds at (x, y)
+                        double x = fx * 4928, y = fy * 3264;
+                        FocusField::source(warp, 4928, 3264, x, y);
+                        moved = std::max(moved, std::hypot(x - fx * 4928, y - fy * 3264));
+                        double sx = x, sy = y;
+                        FocusField::shown(warp, 4928, 3264, sx, sy);
+                        back = std::max(back, std::hypot(sx - fx * 4928, sy - fy * 3264));
+                        apart = std::max(apart, std::abs(read->apply(1, x / 4928, y / 3264) - drawn->apply(1, fx, fy)));
+                    }
+                }
+                check(moved > (fades ? 30 : 60) && back < 0.05, fades ? "the fading warp is undone to a twentieth of a pixel"
+                                                        : "the warp is undone to a twentieth of a pixel");
+                check(read != drawn && apart < 0.02, fades ? "with a fading warp a mask acts where it was drawn"
+                                                             : "through the lens's distortion a mask acts where it was drawn");
+            }
+        }
         // a later mask wins over an earlier one where both cover fully
         more.points = less.points = {{0.5, 0.5}, {0.7, 0.5}, {0.5, 0.7}};
         more.feather = less.feather = 0;

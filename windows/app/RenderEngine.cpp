@@ -555,7 +555,23 @@ BuiltSetup RenderEngine::setupFor(const Recipe &resolved, int width, int height,
     if (resolved.lens.active()) {
         const float mode = built.setup.lens.mask.z;
         if (!(mode > 1.5f && mode < 2.5f) && mode < 4.5f) {
-            if (const auto field = FocusField::of(resolved.lens.masks, width, height)) {
+            // The masks lie where they were drawn on the picture the lens
+            // shows; its distortion moves the picture after the blur.
+            FocusWarp warp;
+            const LensCharacterBlock &character = built.setup.lensCharacter;
+            if (built.setup.lensCharacterActive && character.gains.x != 0 && character.geometry.z > 0 &&
+                !resolved.lens.masks.empty()) {
+                for (int i = 0; i < int(character.geometry.z) && i < 16; ++i)
+                    warp.nodes.push_back({character.nodes[i].x, character.nodes[i].y});
+                warp.gain = character.gains.x;
+                warp.fill = character.geometry.y;
+                warp.fades = mode < 1.5f;
+                if (warp.fades) {
+                    warp.shape = resolved.lens;
+                    warp.shape.masks.clear();
+                }
+            }
+            if (const auto field = FocusField::of(resolved.lens.masks, width, height, warp)) {
                 built.setup.focusField = field;
                 built.setup.lens.masks = {1, 0, 0, 0};
             }
