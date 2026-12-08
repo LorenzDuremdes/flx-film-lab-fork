@@ -2248,6 +2248,76 @@ void Inspector::buildColour()
 // The list under the sharp area's controls: areas with their own share of the
 // lens's blur (FocusField.h), added, chosen and deleted as Dodge & Burn's
 // masks are, and drawn on the picture with the same handles.
+// The brush of the selected brush mask: painting on or off, its size, Find
+// object, and what the object model is doing.
+std::function<void()> Inspector::brushControls(QLayout *layout, const std::string &id)
+{
+    auto *paint = new QCheckBox(QStringLiteral("Paint on the picture"));
+    paint->setFont(theme::panelSmall());
+    paint->setToolTip(QStringLiteral(
+        "On: a drag on the picture paints a stroke into this mask, Alt while dragging takes away. Off: the picture "
+        "can be clicked and dragged as usual."));
+    connect(paint, &QCheckBox::toggled, this, [this](bool on) { m_doc.setBrushing(on); });
+    layout->addWidget(paint);
+    auto *size = new ParamSlider(QStringLiteral("Brush size"), 0.2, 30, 3, 1, QStringLiteral("%"));
+    size->setSubItem(true);
+    size->setExponent(2);
+    size->setHelp(QStringLiteral(
+        "The brush's radius, in % of the frame's short side. A stroke keeps the size it was painted with."));
+    connect(size, &ParamSlider::valueChanged, this, [this](double v) { m_doc.setBrushSize(v / 100); });
+    layout->addWidget(size);
+    auto *find = new QCheckBox(QStringLiteral("Find object"));
+    find->setFont(theme::panelSmall());
+    find->setToolTip(QStringLiteral(
+        "On: each stroke covers the thing it was drawn over, as the object model (SAM 2.1) finds it, with the "
+        "thing's own edge; paint roughly over the whole thing. Off: a stroke covers what the brush went over, "
+        "freehand. Strokes keep how they were painted."));
+    connect(find, &QCheckBox::toggled, this, [this](bool on) { m_doc.setBrushFindsObject(on); });
+    layout->addWidget(find);
+    auto *status = note(QString());
+    status->setWordWrap(true);
+    layout->addWidget(status);
+    auto *clear = new QPushButton(QStringLiteral("Clear strokes"));
+    clear->setFont(theme::panelSmall());
+    clear->setToolTip(QStringLiteral("Takes every stroke out of this mask; the mask stays."));
+    connect(clear, &QPushButton::clicked, this, [this, id] {
+        Recipe r = m_doc.recipe();
+        for (FocusMask &x : r.lens.masks)
+            if (x.id == id)
+                x.strokes.clear();
+        m_doc.setRecipe(r);
+    });
+    layout->addWidget(clear);
+    return [this, paint, size, find, status, clear, id] {
+        bool there = false;
+        size_t strokes = 0;
+        for (const FocusMask &x : m_doc.recipe().lens.masks)
+            if (x.id == id) {
+                there = true;
+                strokes = x.strokes.size();
+            }
+        if (!there)
+            return;
+        {
+            const QSignalBlocker a(paint), b(find);
+            paint->setChecked(m_doc.brushing());
+            find->setChecked(m_doc.brushFindsObject());
+        }
+        size->setValue(m_doc.brushSize() * 100);
+        clear->setEnabled(strokes > 0);
+        QString text;
+        if (m_doc.objectBeingFound())
+            text = QStringLiteral("Finding the object…");
+        else if (!m_doc.objectError().isEmpty())
+            text = QStringLiteral("No object found: ") + m_doc.objectError() + QLatin1Char('.');
+        else if (m_doc.brushFindsObject() && !Document::objectsCanBeFound())
+            text = QStringLiteral("Find object needs the object model (SAM 2.1, Hiera large): encoder.onnx and "
+                                  "decoder.onnx in Models\\sam2.1-hiera-large in the app's data folder.");
+        status->setText(text);
+        status->setVisible(!text.isEmpty());
+    };
+}
+
 void Inspector::buildFocusMasks(QVBoxLayout *body)
 {
     auto *whole = new QWidget;
@@ -2286,6 +2356,15 @@ void Inspector::buildFocusMasks(QVBoxLayout *body)
         auto *b = addButton(label, icon);
         b->setToolTip(help);
         connect(b, &QPushButton::clicked, this, [this, shape] { m_doc.addFocusMask(shape); });
+        addsRow->addWidget(b);
+    }
+    {
+        auto *b = addButton(QStringLiteral("Brush"));
+        b->setToolTip(QStringLiteral(
+            "An area you paint on the picture. Freehand, it covers what the brush goes over. With Find object, the "
+            "object model finds the thing a stroke was drawn over and covers that, edge and all. Alt while painting "
+            "takes away."));
+        connect(b, &QPushButton::clicked, this, [this] { m_doc.addBrushMask(); });
         addsRow->addWidget(b);
     }
     addsRow->addStretch(1);
@@ -2394,6 +2473,8 @@ void Inspector::buildFocusMasks(QVBoxLayout *body)
                     invert->setToolTip(QStringLiteral("The mask acts outside its outline instead of inside it."));
                     connect(invert, &QCheckBox::toggled, this, [change](bool on) { change([&](FocusMask &x) { x.inverted = on; }); });
                     row->layout()->addWidget(invert);
+                    if (m.shape == 3)
+                        rowRefreshers->push_back(brushControls(row->layout(), id));
                 }
                 rowsLayout->addWidget(row);
                 // shown now: one added while its section is on screen was not

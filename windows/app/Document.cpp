@@ -149,6 +149,8 @@ Document::Document(const AppData &data, ImageLibrary &library, QObject *parent)
     if (std::find(sizes.begin(), sizes.end(), saved) != sizes.end())
         m_previewSize = saved;
     m_maskLinesHidden = appSettings().value("hideMaskLines", false).toBool();
+    m_brushSize = std::clamp(appSettings().value("focusBrushSize", 0.03).toDouble(), 0.002, 0.3);
+    m_brushFinds = appSettings().value("focusBrushFindsObject", true).toBool();
     m_loupeMagnification = loupe::chosen();
     m_presets = m_presetStore.load();
     m_history = std::make_unique<EditHistory<Look>>(
@@ -224,6 +226,12 @@ Document::~Document()
     QMetaObject::invokeMethod(m_engineContext, [this] { m_engine.reset(); }, Qt::BlockingQueuedConnection);
     m_thread.quit();
     m_thread.wait();
+    // the object model's program goes with the app, without being heard from again
+    if (m_finder) {
+        m_finder->disconnect(this);
+        m_finder->kill();
+        m_finder->waitForFinished(2000);
+    }
     // A depth map still being made when the app quits is given up: its
     // program goes with the app, and the picture written for it would stay
     // in the temporary folder (72 MB for 24 megapixels).
@@ -890,6 +898,7 @@ void Document::scheduleRender()
     if (!m_loaded)
         return;
     considerDepthMap();
+    considerObjects();
     if (m_renderInFlight) {
         m_renderAgain = true;
         return;

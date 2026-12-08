@@ -116,6 +116,17 @@ struct FocusField {
     // The share after the masks at (fx, fy), fractions of the frame, of a
     // point the focus shape gives the share k.
     double apply(double k, double fx, double fy) const;
+    // A brush mask's area (shape 3), 0 to 1, on a map of width x height of
+    // the whole frame, before its feather and Invert: its strokes in order,
+    // each adding its area or (subtract) taking it off. A freehand stroke's
+    // area is what the brush went over, with an edge a map pixel soft; a
+    // Find object stroke's is what the object model found (empty, nothing,
+    // until it has answered).
+    static std::vector<float> brushCoverage(const FocusMask &mask, int width, int height);
+    // The map size of the field over a frame of these proportions (what a
+    // Find object stroke's `found` is made at).
+    static void fieldSizeOf(int frameWidth, int frameHeight, int &width, int &height);
+
     // s(q0): 0 in the focus shape's sharp area, 1 just past it, of a share's root
     static double outsideFocusArea(double root);
 

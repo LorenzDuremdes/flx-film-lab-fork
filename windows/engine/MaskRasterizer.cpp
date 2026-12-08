@@ -194,6 +194,12 @@ std::vector<float> coverage(const Geometry &mask, int w, int h)
     return alpha;
 }
 
+void feather(std::vector<float> &coverage, int width, int height, float sigma)
+{
+    if (coverage.size() == size_t(width) * height)
+        boxBlur(coverage, width, height, sigma);
+}
+
 std::vector<float> combine(const std::vector<std::pair<const LocalMask *, const std::vector<float> *>> &coverages,
                            int w, int h)
 {

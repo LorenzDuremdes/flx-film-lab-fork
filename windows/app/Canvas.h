@@ -2,6 +2,7 @@
 
 #include "FrameGeometry.h"
 #include "LensGuides.h"
+#include "LensSimulation.h"
 
 #include <QImage>
 #include <QPixmap>
@@ -12,7 +13,6 @@
 #include <vector>
 
 class Document;
-struct FocusMask;
 class QLabel;
 class QPushButton;
 
@@ -115,6 +115,19 @@ private:
     QImage m_loupeShrunk, m_loupePartShrunk;
     qint64 m_loupeShrunkKey = 0, m_loupePartShrunkKey = 0;
     QSize m_loupeShrunkSize, m_loupePartShrunkSize;
+    // MARK: the brush of a brush focus mask (Document::brushing)
+    bool brushShowing() const;                  // the brush paints where the pointer is
+    double brushRadiusInView() const;           // the brush's radius in screen pixels
+    void paintBrush(QPainter &p);
+    void leaveEvent(QEvent *) override;
+    std::vector<FocusMaskPoint> m_brushLine;    // the stroke being drawn, empty when none
+    bool m_brushSubtract = false;
+    std::optional<QPointF> m_brushAt;           // the pointer, while over the picture
+    // the selected brush mask's area, tinted, and what it was made from
+    QImage m_brushTint;
+    std::vector<FocusBrushStroke> m_brushTintStrokes;
+    int m_brushTintKind = 0;
+    bool m_brushTintInverted = false;
     int m_handle = -1;                          // the handle being dragged, -1 none
     std::vector<PointD> m_handleOrigin;         // the selected item's points as the drag began
     QPointF m_handleStart;

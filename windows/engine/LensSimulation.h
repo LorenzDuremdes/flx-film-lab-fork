@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <cstdint>
 #include <optional>
 #include <string>
 #include <vector>
@@ -74,11 +75,37 @@ struct FocusMaskPoint {
     double x = 0, y = 0;
     bool operator==(const FocusMaskPoint &) const = default;
 };
+// What the object model found for one stroke of an object mask: how much
+// each pixel of a small map of the whole frame (the focus field's size,
+// FocusField.h) belongs to the object, 0 to 255.
+struct FocusObject {
+    int width = 0, height = 0;
+    std::vector<uint8_t> values;
+    bool empty() const { return values.empty(); }
+    bool operator==(const FocusObject &) const = default;
+};
+// One stroke of an object mask's brush: the line the brush was drawn along
+// (fractions of the frame) and its radius (a fraction of the frame's short
+// side). Freehand, the stroke covers what the brush went over. With Find
+// object on, it covers the thing it was drawn over, as the object model
+// (SAM 2.1, tools/depth) found it: `found`. A stroke drawn with Alt takes
+// its area off the mask.
+struct FocusBrushStroke {
+    std::vector<FocusMaskPoint> points;
+    double radius = 0.03;
+    bool subtract = false;
+    bool smart = false;
+    FocusObject found;     // smart strokes only; empty until the model has answered
+    bool operator==(const FocusBrushStroke &) const = default;
+};
 struct FocusMask {
     std::string id;
     std::string name = "Mask";
-    int shape = 1;                 // 0 polygon, 1 oval, 2 gradient: MaskShape's order
+    int shape = 1;                 // 0 polygon, 1 oval, 2 gradient: MaskShape's order; 3 brush (strokes)
     std::vector<FocusMaskPoint> points;
+    // A brush mask's strokes, in the order drawn: each adds to the area or
+    // (subtract) takes from it.
+    std::vector<FocusBrushStroke> strokes;
     // Deblur / blur, -100 to 100 %: what the mask does to the share of the
     // blur each point it covers gets. 0 (the start) changes nothing. Left
     // draws the share toward 0, sharp, at -100 %; right draws it toward more

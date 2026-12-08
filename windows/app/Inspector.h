@@ -64,6 +64,7 @@ private:
     void buildCrop();
     void buildLens();
     void buildFocusMasks(QVBoxLayout *body);
+    std::function<void()> brushControls(QLayout *layout, const std::string &id);
     // A line under a lens slider: what it does to the chosen lens now, in
     // physical terms (empty where there is nothing to show). With no member:
     // the lens's sharpness in focus as verdict, value and detail lines,

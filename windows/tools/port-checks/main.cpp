@@ -1229,6 +1229,55 @@ static void lensGuideChecks()
             check(untouched && field->apply(1, 0.2, 0.3) == 0,
                   "a feathered mask is exactly none far outside its outline and exactly all at its middle");
         }
+        // a brush mask: freehand strokes add and take away, Find object strokes cover what was found
+        {
+            FocusMask brush;
+            brush.id = "b";
+            brush.shape = 3;
+            brush.amount = -100;
+            brush.feather = 0;
+            FocusBrushStroke line;
+            line.points = {{0.1, 0.2}, {0.4, 0.2}};
+            line.radius = 0.05;
+            brush.strokes = {line};
+            const std::vector<float> area = FocusField::brushCoverage(brush, 300, 200);
+            auto at = [&](const std::vector<float> &a, double fx, double fy) {
+                return a[size_t(fy * 200) * 300 + size_t(fx * 300)];
+            };
+            check(at(area, 0.25, 0.2) == 1 && at(area, 0.25, 0.3) == 0 && at(area, 0.45, 0.2) == 0,
+                  "a freehand stroke covers what the brush went over and nothing beyond its radius");
+            FocusBrushStroke away = line;
+            away.points = {{0.25, 0.2}};
+            away.subtract = true;
+            brush.strokes.push_back(away);
+            const std::vector<float> less = FocusField::brushCoverage(brush, 300, 200);
+            check(at(less, 0.25, 0.2) == 0 && at(less, 0.12, 0.2) == 1, "a stroke drawn with Alt takes its area away");
+            FocusBrushStroke object;
+            object.points = {{0.7, 0.7}};
+            object.smart = true;
+            brush.strokes = {object};
+            const std::vector<float> waiting = FocusField::brushCoverage(brush, 300, 200);
+            check(*std::max_element(waiting.begin(), waiting.end()) == 0,
+                  "a Find object stroke covers nothing until the object model has answered");
+            int fw = 0, fh = 0;
+            FocusField::fieldSizeOf(600, 400, fw, fh);
+            brush.strokes[0].found.width = fw;
+            brush.strokes[0].found.height = fh;
+            brush.strokes[0].found.values.assign(size_t(fw) * fh, 0);
+            for (int y = fh / 2; y < fh; ++y)
+                for (int x = fw / 2; x < fw; ++x)
+                    brush.strokes[0].found.values[size_t(y) * fw + x] = 255;
+            const auto field = FocusField::of({brush}, 600, 400);
+            check(field && field->apply(1, 0.8, 0.8) == 0 && field->apply(1, 0.2, 0.2) == 1,
+                  "a brush mask deblurs what its found object covers and leaves the rest");
+            Recipe kept;
+            kept.lens.enabled = true;
+            brush.strokes.push_back(line);
+            brush.strokes.push_back(away);
+            kept.lens.masks = {brush};
+            check(recipeFromJson(recipeToJson(kept)).lens.masks == kept.lens.masks,
+                  "a brush mask's strokes and found objects are remembered in sidecars");
+        }
         oval.points = {{0.5, 0.5}, {0.6, 0.5}, {0.5, 0.7}};     // over the focus shape's sharp middle
         auto root = [](double k) { return std::pow(k, 1 / focusMaskCurve); };
         auto share = [](double q) { return std::pow(std::clamp(q, 0.0, 1.0), focusMaskCurve); };

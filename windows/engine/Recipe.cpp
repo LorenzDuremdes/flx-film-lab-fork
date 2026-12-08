@@ -283,9 +283,31 @@ Recipe recipeFromJson(const QJsonObject &o)
         read(j, "name", m.name);
         std::string shape;
         read(j, "shape", shape);
-        m.shape = shape == "polygon" ? 0 : shape == "gradient" ? 2 : 1;
+        m.shape = shape == "polygon" ? 0 : shape == "gradient" ? 2 : shape == "brush" ? 3 : 1;
         for (const QJsonValue &p : j.value("points").toArray())
             m.points.push_back({p.toArray()[0].toDouble(), p.toArray()[1].toDouble()});
+        for (const QJsonValue &v : j.value("strokes").toArray()) {
+            const QJsonObject k = v.toObject();
+            FocusBrushStroke stroke;
+            for (const QJsonValue &p : k.value("points").toArray())
+                stroke.points.push_back({p.toArray()[0].toDouble(), p.toArray()[1].toDouble()});
+            read(k, "radius", stroke.radius);
+            stroke.radius = std::clamp(stroke.radius, 0.001, 0.5);
+            read(k, "subtract", stroke.subtract);
+            read(k, "findObject", stroke.smart);
+            // what the object model found: its bytes, zlib-packed (qCompress), in base 64
+            const QJsonObject found = k.value("found").toObject();
+            const int width = found.value("width").toInt(), height = found.value("height").toInt();
+            const QByteArray packed = QByteArray::fromBase64(found.value("values").toString().toLatin1());
+            const QByteArray values = packed.isEmpty() ? QByteArray() : qUncompress(packed);
+            if (width > 0 && height > 0 && width <= 4096 && height <= 4096 && values.size() == qsizetype(width) * height) {
+                stroke.found.width = width;
+                stroke.found.height = height;
+                stroke.found.values.assign(values.begin(), values.end());
+            }
+            if (!stroke.points.empty())
+                m.strokes.push_back(std::move(stroke));
+        }
         read(j, "feather", m.feather);
         read(j, "inverted", m.inverted);
         read(j, "enabled", m.enabled);
@@ -525,16 +547,35 @@ QJsonObject recipeToJson(const Recipe &r)
                 QJsonArray points;
                 for (const FocusMaskPoint &p : m.points)
                     points.append(QJsonArray{p.x, p.y});
-                focusMasks.append(QJsonObject{{"id", QString::fromStdString(m.id.empty() ? newIdentifier() : m.id)},
+                QJsonArray strokes;
+                for (const FocusBrushStroke &stroke : m.strokes) {
+                    QJsonArray line;
+                    for (const FocusMaskPoint &p : stroke.points)
+                        line.append(QJsonArray{p.x, p.y});
+                    QJsonObject k{{"points", line}, {"radius", stroke.radius}, {"subtract", stroke.subtract},
+                                  {"findObject", stroke.smart}};
+                    if (stroke.smart && !stroke.found.empty()) {
+                        const QByteArray values(reinterpret_cast<const char *>(stroke.found.values.data()),
+                                                qsizetype(stroke.found.values.size()));
+                        k.insert("found", QJsonObject{{"width", stroke.found.width},
+                                                      {"height", stroke.found.height},
+                                                      {"values", QString::fromLatin1(qCompress(values, 9).toBase64())}});
+                    }
+                    strokes.append(k);
+                }
+                QJsonObject mask{{"id", QString::fromStdString(m.id.empty() ? newIdentifier() : m.id)},
                                               {"name", QString::fromStdString(m.name)},
-                                              {"shape", m.shape == 0 ? "polygon" : m.shape == 2 ? "gradient" : "oval"},
+                                              {"shape", m.shape == 0 ? "polygon" : m.shape == 2 ? "gradient" : m.shape == 3 ? "brush" : "oval"},
                                               {"points", points},
                                               {"amount", m.amount},
                                               {"respectFocus", m.respectFocus},
                                               {"respectFalloff", m.respectFalloff},
                                               {"feather", m.feather},
                                               {"inverted", m.inverted},
-                                              {"enabled", m.enabled}});
+                                              {"enabled", m.enabled}};
+                if (!strokes.isEmpty())
+                    mask.insert("strokes", strokes);
+                focusMasks.append(mask);
             }
             lens.insert("focusMasks", focusMasks);
         }

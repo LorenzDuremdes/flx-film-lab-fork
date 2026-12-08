@@ -3,6 +3,7 @@
 #include "DepthSwitch.h"
 #include "DisplayColour.h"
 #include "FocusMap.h"
+#include "FocusField.h"
 
 #include "Document.h"
 #include "Loupe.h"
@@ -251,7 +252,8 @@ void Canvas::paintEvent(QPaintEvent *)
         } else {
             if (focusMapVisible()) paintFocusMap(p);
             paintMasks(p);
-            if (lensGuidesVisible()) paintLensGuides(p);
+            if (lensGuidesVisible() && !brushShowing()) paintLensGuides(p);
+            paintBrush(p);
         }
         if (m_doc.loupeOn() && !m_doc.isCropping() && !original)
             paintLoupe(p);
@@ -428,6 +430,15 @@ void Canvas::mousePressEvent(QMouseEvent *e)
         setCursor(Qt::ClosedHandCursor);
         return;
     }
+    // the brush paints a stroke into the selected brush mask; Alt takes away
+    if (brushShowing() && e->button() == Qt::LeftButton) {
+        const PointD at = fromView(e->position());
+        m_brushLine = {{at.x, at.y}};
+        m_brushSubtract = e->modifiers() & Qt::AltModifier;
+        m_brushAt = e->position();
+        update();
+        return;
+    }
     if (!m_doc.isCropping() && e->button() == Qt::LeftButton && !m_doc.displayImage().isNull()) {
         // A selected focus mask's handles come before the focus guides': both
         // lie in the sharp area, and the mask is what is being edited.
@@ -498,6 +509,23 @@ void Canvas::mousePressEvent(QMouseEvent *e)
 
 void Canvas::mouseMoveEvent(QMouseEvent *e)
 {
+    if (!m_brushLine.empty() || brushShowing()) {
+        m_brushAt = e->position();
+        if (!m_brushLine.empty()) {
+            // a point every two screen pixels or so is line enough
+            const FocusMaskPoint &last = m_brushLine.back();
+            const QPointF was = toView({last.x, last.y});
+            if (std::hypot(was.x() - e->position().x(), was.y() - e->position().y()) >= 2) {
+                const PointD at = fromView(e->position());
+                m_brushLine.push_back({at.x, at.y});
+            }
+        } else {
+            m_brushSubtract = e->modifiers() & Qt::AltModifier;
+        }
+        setCursor(Qt::BlankCursor);
+        update();
+        return;
+    }
     if (m_lensHandle != lensguides::Part::None) {
         dragLens(e->position(), e->modifiers());
         return;
@@ -697,6 +725,17 @@ void Canvas::mouseMoveEvent(QMouseEvent *e)
 
 void Canvas::mouseReleaseEvent(QMouseEvent *e)
 {
+    if (!m_brushLine.empty() && e->button() == Qt::LeftButton) {
+        FocusBrushStroke stroke;
+        stroke.points = std::move(m_brushLine);
+        m_brushLine.clear();
+        stroke.radius = m_doc.brushSize();
+        stroke.subtract = m_brushSubtract;
+        stroke.smart = m_doc.brushFindsObject();
+        m_doc.addBrushStroke(m_doc.selected(), std::move(stroke));
+        update();
+        return;
+    }
     if (m_lensHandle != lensguides::Part::None) {
         m_lensHandle = lensguides::Part::None;
         unsetCursor();
@@ -1622,3 +1661,114 @@ void Canvas::paintLoupe(QPainter &p)
     p.restore();
 }
 
+
+// MARK: the brush
+
+bool Canvas::brushShowing() const
+{
+    return m_doc.brushing() && !m_doc.isCropping() && !originalShowing() && !m_doc.displayImage().isNull()
+           && !m_doc.maskLinesHidden();
+}
+
+double Canvas::brushRadiusInView() const
+{
+    const QPointF o = toView({0, 0}), x = toView({1, 0}), y = toView({0, 1});
+    const double shortSide = std::min(std::hypot(x.x() - o.x(), x.y() - o.y()), std::hypot(y.x() - o.x(), y.y() - o.y()));
+    return std::max(m_doc.brushSize() * shortSide, 1.0);
+}
+
+void Canvas::leaveEvent(QEvent *e)
+{
+    if (m_brushAt) {
+        m_brushAt.reset();
+        update();
+    }
+    QWidget::leaveEvent(e);
+}
+
+// While brushing: the mask's area so far, tinted as the focus masks' are
+// (blue deblurs, orange blurs), the stroke being drawn in red (grey while
+// it takes away), and the brush's circle at the pointer, a minus in it with
+// Alt.
+void Canvas::paintBrush(QPainter &p)
+{
+    // painting, or the selected brush mask tinted as any focus mask is
+    const bool painting = brushShowing();
+    if (!painting && (!m_doc.focusMaskTinted() || m_doc.maskLinesHidden()))
+        return;
+    const FocusMask *mask = nullptr;
+    for (const FocusMask &m : m_doc.recipe().lens.masks)
+        if (m.id == m_doc.selected() && m.shape == 3 && (m.enabled || painting))
+            mask = &m;
+    if (!mask)
+        return;
+    const QRect picture = pictureRect();
+    p.save();
+    p.setClipRect(picture);
+    p.setRenderHint(QPainter::Antialiasing);
+    p.setRenderHint(QPainter::SmoothPixmapTransform);
+    // the frame's corners on the canvas place its map
+    const QPointF o = toView({0, 0}), x = toView({1, 0}), y = toView({0, 1});
+    const int kind = mask->amount < 0 ? 1 : mask->amount > 0 ? 2 : 0;
+    if (m_brushTint.isNull() || m_brushTintStrokes != mask->strokes || m_brushTintKind != kind
+        || m_brushTintInverted != mask->inverted) {
+        const double wide = std::hypot(x.x() - o.x(), x.y() - o.y()), high = std::hypot(y.x() - o.x(), y.y() - o.y());
+        const double scale = 512 / std::max({wide, high, 1.0});
+        const int w = std::max(int(std::lround(wide * scale)), 1), h = std::max(int(std::lround(high * scale)), 1);
+        std::vector<float> area = FocusField::brushCoverage(*mask, w, h);
+        const QColor tint = kind == 1 ? QColor(70, 140, 255) : kind == 2 ? QColor(255, 140, 40) : QColor(200, 200, 200);
+        QImage image(w, h, QImage::Format_ARGB32_Premultiplied);
+        for (int j = 0; j < h; ++j) {
+            QRgb *line = reinterpret_cast<QRgb *>(image.scanLine(j));
+            for (int i = 0; i < w; ++i) {
+                float a = area[size_t(j) * w + i];
+                if (mask->inverted)
+                    a = 1 - a;
+                const int alpha = int(std::lround(a * 110));
+                line[i] = qRgba(tint.red() * alpha / 255, tint.green() * alpha / 255, tint.blue() * alpha / 255, alpha);
+            }
+        }
+        m_brushTint = image;
+        m_brushTintStrokes = mask->strokes;
+        m_brushTintKind = kind;
+        m_brushTintInverted = mask->inverted;
+    }
+    const QTransform place((x.x() - o.x()) / m_brushTint.width(), (x.y() - o.y()) / m_brushTint.width(),
+                           (y.x() - o.x()) / m_brushTint.height(), (y.y() - o.y()) / m_brushTint.height(), o.x(), o.y());
+    p.save();
+    p.setTransform(place, true);
+    p.drawImage(0, 0, m_brushTint);
+    p.restore();
+    const double radius = brushRadiusInView();
+    if (!painting) {
+        p.restore();
+        return;
+    }
+    if (!m_brushLine.empty()) {
+        QPainterPath line;
+        for (size_t i = 0; i < m_brushLine.size(); ++i) {
+            const QPointF v = toView({m_brushLine[i].x, m_brushLine[i].y});
+            if (i == 0)
+                line.moveTo(v);
+            else
+                line.lineTo(v);
+        }
+        if (m_brushLine.size() == 1)
+            line.lineTo(line.currentPosition() + QPointF(0.01, 0));
+        QPen pen(m_brushSubtract ? QColor(160, 160, 160, 140) : QColor(230, 40, 40, 140), 2 * radius, Qt::SolidLine,
+                 Qt::RoundCap, Qt::RoundJoin);
+        p.strokePath(line, pen);
+    }
+    if (m_brushAt) {
+        const QPointF c = *m_brushAt;
+        for (const auto &[colour, width] : {std::pair{QColor(0, 0, 0, 150), 3.0}, std::pair{QColor(255, 255, 255, 220), 1.2}}) {
+            p.setPen(QPen(colour, width));
+            p.setBrush(Qt::NoBrush);
+            p.drawEllipse(c, radius, radius);
+            p.drawLine(c - QPointF(4, 0), c + QPointF(4, 0));
+            if (!m_brushSubtract)
+                p.drawLine(c - QPointF(0, 4), c + QPointF(0, 4));
+        }
+    }
+    p.restore();
+}

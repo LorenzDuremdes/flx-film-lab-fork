@@ -38,16 +38,26 @@ std::shared_ptr<const FocusField> FocusField::make(const std::vector<FocusMask> 
     for (const FocusMask &mask : masks) {
         if (!mask.enabled)
             continue;
-        maskraster::Geometry geometry;
-        geometry.shape = mask.shape == 0 ? MaskShape::Polygon : mask.shape == 2 ? MaskShape::Gradient : MaskShape::Oval;
-        for (const FocusMaskPoint &p : mask.points)
-            geometry.points.push_back({p.x, p.y});
         // An outline is filled pixel by pixel of this small map: without a
         // feather its edge would show in the picture as steps of the map's
         // pixels. One map pixel of feather at the least draws it smooth.
-        geometry.feather = std::max(mask.feather, 1.0 / std::min(size.width, size.height));
-        geometry.inverted = mask.inverted;
-        const std::vector<float> coverage = maskraster::coverage(geometry, size.width, size.height);
+        const double feather = std::max(mask.feather, 1.0 / std::min(size.width, size.height));
+        std::vector<float> coverage;
+        if (mask.shape == 3) {
+            coverage = brushCoverage(mask, size.width, size.height);
+            maskraster::feather(coverage, size.width, size.height, float(feather * std::min(size.width, size.height)));
+            if (mask.inverted)
+                for (float &c : coverage)
+                    c = 1 - c;
+        } else {
+            maskraster::Geometry geometry;
+            geometry.shape = mask.shape == 0 ? MaskShape::Polygon : mask.shape == 2 ? MaskShape::Gradient : MaskShape::Oval;
+            for (const FocusMaskPoint &p : mask.points)
+                geometry.points.push_back({p.x, p.y});
+            geometry.feather = feather;
+            geometry.inverted = mask.inverted;
+            coverage = maskraster::coverage(geometry, size.width, size.height);
+        }
         // Deblur / blur, on the progressive scale (the masks mix the shares' roots)
         const float amount = float(std::clamp(mask.amount, -100.0, 100.0) / 100);
         const float a = std::abs(amount);
@@ -245,6 +255,91 @@ void FocusField::sample(double fx, double fy, double &gainOut, double &offsetOut
     gainOut = mix(gain);
     offsetOut = mix(offset);
     outsideOut = mix(outside);
+}
+
+void FocusField::fieldSizeOf(int frameWidth, int frameHeight, int &width, int &height)
+{
+    const maskraster::Size size = fieldSize(frameWidth, frameHeight);
+    width = size.width;
+    height = size.height;
+}
+
+namespace {
+
+// What a freehand stroke went over: each pixel by its distance from the
+// brush's line, the edge a pixel soft.
+void paintStroke(std::vector<float> &area, int width, int height, const FocusBrushStroke &stroke)
+{
+    if (stroke.points.empty())
+        return;
+    const double radius = std::max(stroke.radius * std::min(width, height), 0.5);
+    std::vector<std::pair<double, double>> line;
+    for (const FocusMaskPoint &p : stroke.points)
+        line.push_back({p.x * width, p.y * height});
+    if (line.size() == 1)
+        line.push_back(line.front());
+    for (size_t s = 0; s + 1 < line.size(); ++s) {
+        const auto [ax, ay] = line[s];
+        const auto [bx, by] = line[s + 1];
+        const int x0 = std::max(int(std::floor(std::min(ax, bx) - radius - 1)), 0);
+        const int x1 = std::min(int(std::ceil(std::max(ax, bx) + radius + 1)), width - 1);
+        const int y0 = std::max(int(std::floor(std::min(ay, by) - radius - 1)), 0);
+        const int y1 = std::min(int(std::ceil(std::max(ay, by) + radius + 1)), height - 1);
+        const double dx = bx - ax, dy = by - ay, length2 = dx * dx + dy * dy;
+        for (int y = y0; y <= y1; ++y) {
+            for (int x = x0; x <= x1; ++x) {
+                const double px = x + 0.5 - ax, py = y + 0.5 - ay;
+                const double t = length2 > 0 ? std::clamp((px * dx + py * dy) / length2, 0.0, 1.0) : 0.0;
+                const double distance = std::hypot(px - t * dx, py - t * dy);
+                const float c = float(std::clamp(radius - distance + 0.5, 0.0, 1.0));
+                float &at = area[size_t(y) * width + x];
+                at = std::max(at, c);
+            }
+        }
+    }
+}
+
+// What the object model found, at this map's size (linear between its pixels).
+std::vector<float> foundArea(const FocusObject &found, int width, int height)
+{
+    std::vector<float> area(size_t(width) * height, 0.0f);
+    if (found.width < 1 || found.height < 1 || found.values.size() != size_t(found.width) * found.height)
+        return area;
+    for (int y = 0; y < height; ++y) {
+        const double sy = std::clamp((y + 0.5) / height * found.height - 0.5, 0.0, double(found.height - 1));
+        const int y0 = int(sy), y1 = std::min(y0 + 1, found.height - 1);
+        const double ty = sy - y0;
+        for (int x = 0; x < width; ++x) {
+            const double sx = std::clamp((x + 0.5) / width * found.width - 0.5, 0.0, double(found.width - 1));
+            const int x0 = int(sx), x1 = std::min(x0 + 1, found.width - 1);
+            const double tx = sx - x0;
+            const auto v = [&](int xx, int yy) { return found.values[size_t(yy) * found.width + xx] / 255.0; };
+            area[size_t(y) * width + x] =
+                float((v(x0, y0) * (1 - tx) + v(x1, y0) * tx) * (1 - ty) + (v(x0, y1) * (1 - tx) + v(x1, y1) * tx) * ty);
+        }
+    }
+    return area;
+}
+
+} // namespace
+
+std::vector<float> FocusField::brushCoverage(const FocusMask &mask, int width, int height)
+{
+    std::vector<float> area(size_t(std::max(width, 0)) * std::max(height, 0), 0.0f);
+    if (area.empty())
+        return area;
+    for (const FocusBrushStroke &stroke : mask.strokes) {
+        std::vector<float> own;
+        if (stroke.smart) {
+            own = foundArea(stroke.found, width, height);
+        } else {
+            own.assign(area.size(), 0.0f);
+            paintStroke(own, width, height, stroke);
+        }
+        for (size_t i = 0; i < area.size(); ++i)
+            area[i] = stroke.subtract ? std::min(area[i], 1 - own[i]) : std::max(area[i], own[i]);
+    }
+    return area;
 }
 
 double FocusField::outsideFocusArea(double root)

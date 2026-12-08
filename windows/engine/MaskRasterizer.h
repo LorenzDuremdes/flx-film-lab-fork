@@ -49,6 +49,9 @@ std::vector<float> coverage(const LocalMask &mask, int width, int height);
 // with a darkroom mask.
 std::vector<float> coverage(const Geometry &geometry, int width, int height);
 
+// A feather of `sigma` map pixels (three box blurs, as the outlines' own), in place.
+void feather(std::vector<float> &coverage, int width, int height, float sigma);
+
 // The coverages summed into the map, each by its mask's stops and grade:
 // RGBA, stops and grade in the first two, for the print kernel's texture.
 std::vector<float> combine(const std::vector<std::pair<const LocalMask *, const std::vector<float> *>> &coverages,

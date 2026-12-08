@@ -16,6 +16,7 @@
 #include <QObject>
 #include <QPointer>
 #include <QThread>
+#include <QProcess>
 #include <QTimer>
 
 #include <atomic>
@@ -233,6 +234,29 @@ public:
     // lens's blur, drawn and dragged on the picture as a darkroom mask is.
     void addFocusMask(MaskShape shape);
     void removeFocusMask(const std::string &id);
+    // MARK: brush masks and the object model (DocumentObjects.cpp)
+    // A focus mask painted with a brush (FocusMask shape 3). While brushing
+    // is on and a brush mask is selected, a drag on the picture paints a
+    // stroke into it (Canvas) instead of moving anything. The brush's size
+    // (a fraction of the frame's short side) and Find object are the tool's,
+    // kept between sessions, not the mask's.
+    void addBrushMask();
+    bool brushing() const;
+    void setBrushing(bool on);
+    double brushSize() const { return m_brushSize; }
+    void setBrushSize(double size);
+    bool brushFindsObject() const { return m_brushFinds; }
+    void setBrushFindsObject(bool on);
+    // One stroke more in the brush mask `id`, as one step to undo. A Find
+    // object stroke has the object model (flx-depth --find-objects, SAM 2.1)
+    // find the thing it was drawn over; until it answers the stroke covers
+    // nothing, and objectBeingFound() says so.
+    void addBrushStroke(const std::string &id, FocusBrushStroke stroke);
+    bool objectBeingFound() const { return !m_objectJobs.empty(); }
+    // why the last object could not be found; empty when it was
+    QString objectError() const { return m_objectError; }
+    // whether the object model and its program are there
+    static bool objectsCanBeFound();
     // points given as fractions of the print on screen, in the frame's own
     // normalised coordinates, as masks and gradients keep them: a new one
     // starts on what the crop keeps, the way up the print stands
@@ -381,6 +405,13 @@ private:
     void scheduleRender();
     // the lens asks for a depth map the picture on screen does not have yet: make it
     void considerDepthMap();
+    // Find object strokes without what they cover yet: filled from what was
+    // found before, else asked of the object model, one at a time.
+    void considerObjects();
+    void pumpObjects();
+    void readObjectFrame(const QString &picture);
+    void finderSaid(const QString &line);
+    void objectFailed(const QString &why);
     void runDepthModel(const QString &picture, const QString &frame, double focal35, const QString &error);
     void finishDepthMap(const QString &picture, const QString &frame, const QString &map, const QString &said,
                         double focal35, const QString &error);
@@ -532,6 +563,26 @@ private:
     bool m_focusMapShown = false;
     // the picture whose depth map is being made, the one whose map failed last, and why
     QString m_depthMaking, m_depthFailed, m_depthError;
+    // the brush (DocumentObjects.cpp)
+    bool m_brushing = false;
+    double m_brushSize = 0.03;
+    bool m_brushFinds = true;
+    // The object model's program, kept running for the picture it has read.
+    struct ObjectJob {
+        QString picture, key;      // key: the picture and the stroke's line (objectKey)
+        FocusBrushStroke stroke;
+        int width = 0, height = 0; // the focus field's map of the frame
+    };
+    QProcess *m_finder = nullptr;
+    QByteArray m_finderOut;
+    enum class FinderState { Off, Starting, Idle, Reading, Finding } m_finderState = FinderState::Off;
+    QString m_finderPicture;                    // the picture the program has read
+    QString m_finderFrame;                      // the file the frame was written to
+    QSize m_finderFrameSize;
+    std::vector<ObjectJob> m_objectJobs;        // the one being found first
+    std::map<QString, FocusObject> m_objectsFound;
+    std::set<QString> m_objectsFailed;
+    QString m_objectError;
 
     ImageLibrary &m_library;
     FolderBrowser m_browser;

@@ -352,6 +352,7 @@ set(APP_SOURCES
     app/Canvas.cpp
     app/MainWindow.cpp
     app/Document.cpp
+    app/DocumentObjects.cpp
     app/EditNames.cpp
     app/Presets.cpp
     app/RenderEngine.cpp
