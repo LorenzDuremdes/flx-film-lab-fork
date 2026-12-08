@@ -634,6 +634,8 @@ void Inspector::buildLens()
                                                "depth beside it."));
             body->addWidget(heading);
             m_refreshers.push_back([this, heading] { heading->setVisible(m_doc.recipe().lens.usesFocusMask()); });
+            // the shape is chosen first, then sized and placed
+            choice("Focus mask shape", &LensSimulation::mode, {"Elliptical", "Linear"});
             // the focus shape's lines and points on the picture, with the shape's own settings
             toggleLens("Show radial mask guides", &LensSimulation::guides);
             // What sets the sharp area, offered for a picture that has a depth map or can be given one.
@@ -967,7 +969,6 @@ void Inspector::buildLens()
         note->setVisible(false);
         target->addWidget(note);
         if (p.member == &LensSimulation::angle) {
-            choice("Focus mask shape", &LensSimulation::mode, {"Elliptical", "Linear"});
             toggleLens("Invert focus mask", &LensSimulation::inverted);
             // a way of looking at the picture, not part of the edit
             auto *focusMap = new ToggleRow(QStringLiteral("Show focus map"));
