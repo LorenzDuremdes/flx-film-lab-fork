@@ -684,12 +684,12 @@ void Inspector::buildLens()
             body->addWidget(modelGet);
             auto *modelStop = new LinkButton(QStringLiteral("Stop the download"));
             body->addWidget(modelStop);
-            connect(modelGet, &QPushButton::clicked, this, [] { DepthModelDownload::model().start(); });
-            connect(modelStop, &QPushButton::clicked, this, [] { DepthModelDownload::model().cancel(); });
-            connect(&DepthModelDownload::model(), &DepthModelDownload::changed, this, &Inspector::refresh);
+            connect(modelGet, &QPushButton::clicked, this, [] { ModelDownload::model().start(); });
+            connect(modelStop, &QPushButton::clicked, this, [] { ModelDownload::model().cancel(); });
+            connect(&ModelDownload::model(), &ModelDownload::changed, this, &Inspector::refresh);
             m_refreshers.push_back([this, modelNote, modelGet, modelStop] {
                 const auto &l = m_doc.recipe().lens;
-                const DepthModelDownload &download = DepthModelDownload::model();
+                const ModelDownload &download = ModelDownload::model();
                 // no flx-depth beside the app: a build without it, which cannot use the model either
                 const bool missing = QFileInfo(depthRunnerFile()).isFile() && !QFileInfo(depthModelFile()).isFile();
                 const bool shown = l.usesFocusMask() && m_doc.hasImage() && missing
@@ -2261,6 +2261,15 @@ std::function<void()> Inspector::brushControls(QLayout *layout, const std::strin
     auto *status = note(QString());
     status->setWordWrap(true);
     layout->addWidget(status);
+    // Without the object model Find object has nothing to ask: its download
+    // is offered here (the installer's optional step fetches the same).
+    auto *modelGet = new LinkButton(QStringLiteral("Download the object model (805 MB)"));
+    layout->addWidget(modelGet);
+    auto *modelStop = new LinkButton(QStringLiteral("Stop the download"));
+    layout->addWidget(modelStop);
+    connect(modelGet, &QPushButton::clicked, this, [] { ModelDownload::objectModel().start(); });
+    connect(modelStop, &QPushButton::clicked, this, [] { ModelDownload::objectModel().cancel(); });
+    connect(&ModelDownload::objectModel(), &ModelDownload::changed, this, &Inspector::refresh, Qt::UniqueConnection);
     auto *clear = new QPushButton(QStringLiteral("Clear strokes"));
     clear->setFont(theme::panelSmall());
     clear->setToolTip(QStringLiteral("Takes every stroke out of this mask; the mask stays."));
@@ -2272,7 +2281,7 @@ std::function<void()> Inspector::brushControls(QLayout *layout, const std::strin
         m_doc.setRecipe(r);
     });
     layout->addWidget(clear);
-    return [this, paint, size, autoMask, find, status, clear, id] {
+    return [this, paint, size, autoMask, find, status, modelGet, modelStop, clear, id] {
         bool there = false;
         size_t strokes = 0;
         for (const FocusMask &x : m_doc.recipe().lens.masks)
@@ -2291,15 +2300,33 @@ std::function<void()> Inspector::brushControls(QLayout *layout, const std::strin
         size->setValue(m_doc.brushSize() * 100);
         clear->setEnabled(strokes > 0);
         QString text;
-        if (m_doc.objectBeingFound())
+        const ModelDownload &download = ModelDownload::objectModel();
+        // no flx-depth beside the app: a build without it, which cannot use the model either
+        const bool offer = m_doc.brushFindsObject() && QFileInfo(depthRunnerFile()).isFile()
+                           && !Document::objectsCanBeFound();
+        if (offer && download.unpacking())
+            text = QStringLiteral("Unpacking the object model…");
+        else if (offer && download.active())
+            text = download.fraction() >= 0
+                ? QStringLiteral("Downloading the object model: %1% of %2 MB. It is taken up where it stopped if it "
+                                 "is broken off.")
+                      .arg(qRound(download.fraction() * 100))
+                      .arg(qRound(double(download.totalBytes()) / (1024.0 * 1024)))
+                : QStringLiteral("Downloading the object model.");
+        else if (offer)
+            text = (download.error().isEmpty() ? QString() : download.error() + QStringLiteral(". "))
+                   + QStringLiteral("Find object needs the object model (SAM 2.1, Hiera large; Meta, Apache 2.0). It "
+                                    "is downloaded once (805 MB) from huggingface.co and runs on this computer's "
+                                    "graphics card; no picture leaves the computer. Until then a stroke covers what "
+                                    "the brush went over.");
+        else if (m_doc.objectBeingFound())
             text = QStringLiteral("Finding the object…");
         else if (!m_doc.objectError().isEmpty())
             text = QStringLiteral("No object found: ") + m_doc.objectError() + QLatin1Char('.');
-        else if (m_doc.brushFindsObject() && !Document::objectsCanBeFound())
-            text = QStringLiteral("Find object needs the object model (SAM 2.1, Hiera large): encoder.onnx and "
-                                  "decoder.onnx in Models\\sam2.1-hiera-large in the app's data folder.");
         status->setText(text);
         status->setVisible(!text.isEmpty());
+        modelGet->setVisible(offer && !download.active());
+        modelStop->setVisible(offer && download.active() && !download.unpacking());
     };
 }
 

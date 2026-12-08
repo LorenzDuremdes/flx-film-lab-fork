@@ -176,7 +176,14 @@ Document::Document(const AppData &data, ImageLibrary &library, QObject *parent)
     connect(&m_recordTimer, &QTimer::timeout, this, [this] { recordCurrent(); });
     // the print kept for the sidebar once the frames have stopped coming
     // the depth model has arrived: a picture whose lens asks for a depth map gets it now
-    connect(&DepthModelDownload::model(), &DepthModelDownload::finished, this, [this] {
+    connect(&ModelDownload::model(), &ModelDownload::finished, this, [this] {
+        emit changed();
+        scheduleRender();
+    });
+    // the object model has arrived: strokes it could not answer without it are asked again
+    connect(&ModelDownload::objectModel(), &ModelDownload::finished, this, [this] {
+        m_objectsFailed.clear();
+        m_objectError.clear();
         emit changed();
         scheduleRender();
     });

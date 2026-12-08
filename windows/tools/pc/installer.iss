@@ -45,6 +45,8 @@ WizardStyle=modern
 ChangesAssociations=no
 CloseApplications=yes
 RestartApplications=no
+; the object model comes as a zip (below)
+ArchiveExtraction=full
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
@@ -52,6 +54,10 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 ; Sharp area from a depth map uses it. The Lens panel offers the same
 ; download where the model is missing (app\DepthModel.cpp).
 Name: "depthmodel"; Description: "Download the depth model now (1.3 GB). Without it the Lens panel offers the download when a depth map is first wanted."; GroupDescription: "Depth maps for the lens blur:"; Flags: unchecked
+; The object model, for brush focus masks' Find object: 805 MB, so not in
+; the installer either; the brush's panel offers the same download
+; (app\DepthModel.cpp, ModelDownload::objectModel).
+Name: "objectmodel"; Description: "Download the object model now (805 MB). Without it the brush's panel offers the download when Find object is first wanted."; GroupDescription: "Find object for brush focus masks:"; Flags: unchecked
 
 [Files]
 Source: "dist\FLX Film Lab\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
@@ -62,6 +68,18 @@ Source: "https://huggingface.co/Ruicheng/moge-2-vitl-normal-onnx/resolve/1c02388
     DestDir: "{app}\models"; DestName: "moge-2-vitl-normal.onnx"; ExternalSize: 1324265014; \
     Hash: "afbc4ccc3450298f3afb35b90f015f4c4f552dea21dc6470d5f7b78b77e2d751"; \
     Tasks: depthmodel; Flags: external download ignoreversion
+; SAM 2.1 (Hiera large; Meta, Apache 2.0) as samexporter exports it, the zip
+; AnyLabeling publishes (encoder, decoder, config.yaml), at the revision and
+; with the SHA-256 app\DepthModel.cpp names, unpacked where the app looks
+; first (app\DocumentObjects.cpp). ExternalSize is what it unpacks to.
+Source: "https://huggingface.co/vietanhdev/segment-anything-2.1-onnx-models/resolve/6a3ac868340a3196a349050a6efae22a5acc0330/sam2.1_hiera_large_20260221.zip"; \
+    DestDir: "{app}\models\sam2.1-hiera-large"; DestName: "sam2.1_hiera_large_20260221.zip"; ExternalSize: 868970988; \
+    Hash: "07c8a5e445414529f0120f5d1c5699f3a70c38b217c249d699fa1308ef1645af"; \
+    Tasks: objectmodel; Flags: external download extractarchive ignoreversion
+
+[UninstallDelete]
+; what the object model's zip unpacked to
+Type: filesandordirs; Name: "{app}\models\sam2.1-hiera-large"
 
 [Icons]
 Name: "{autoprograms}\{#AppName}"; Filename: "{app}\{#AppExe}"

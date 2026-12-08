@@ -20,6 +20,7 @@
 #include <QCoreApplication>
 #include <QCryptographicHash>
 #include <QDir>
+#include <QDirIterator>
 #include <QFile>
 #include <QFileInfo>
 #include <QStandardPaths>
@@ -33,20 +34,53 @@ namespace {
 // little more than that is all it needs.
 constexpr int kObjectFrameLongEdge = 1536;
 
-// The folder of the object model: SAM 2.1 (Hiera large) as samexporter
-// exports it, encoder.onnx and decoder.onnx. Where the environment variable
-// FLX_OBJECT_MODEL says, else beside the app (models\sam2.1-hiera-large),
-// else in the app's data folder (Models\sam2.1-hiera-large).
-QString objectModelFolder()
+// The object model: SAM 2.1 (Hiera large) as samexporter exports it, an
+// encoder and a decoder. Where the environment variable FLX_OBJECT_MODEL
+// says, else beside the app (models\sam2.1-hiera-large, where the
+// installer's optional step unpacks it), else in the app's data folder
+// (Models\sam2.1-hiera-large, where the app's own download unpacks it).
+// The files are encoder.onnx and decoder.onnx, or as the published zip
+// names them (sam2.1_hiera_large.encoder.onnx, ...) in that folder or one
+// below it.
+struct ObjectModel
 {
-    static const QString elsewhere = qEnvironmentVariable("FLX_OBJECT_MODEL");
-    if (!elsewhere.isEmpty())
-        return elsewhere;
+    QString encoder, decoder;
+};
+
+ObjectModel objectModelIn(const QString &folder)
+{
+    ObjectModel found;
+    QDirIterator files(folder, {QStringLiteral("*encoder.onnx"), QStringLiteral("*decoder.onnx")}, QDir::Files,
+                       QDirIterator::Subdirectories);
+    while (files.hasNext()) {
+        const QString file = files.next();
+        // no deeper than one folder below
+        if (QDir(folder).relativeFilePath(file).count(QLatin1Char('/')) > 1)
+            continue;
+        QString &slot = file.endsWith(QStringLiteral("encoder.onnx")) ? found.encoder : found.decoder;
+        // encoder.onnx itself before a longer name
+        if (slot.isEmpty() || QFileInfo(file).fileName().size() < QFileInfo(slot).fileName().size())
+            slot = file;
+    }
+    return found;
+}
+
+ObjectModel objectModel()
+{
     const QString name = QStringLiteral("sam2.1-hiera-large");
-    const QString installed = QDir(QCoreApplication::applicationDirPath()).filePath(QStringLiteral("models/") + name);
-    if (QFileInfo(QDir(installed).filePath(QStringLiteral("encoder.onnx"))).isFile())
-        return installed;
-    return QDir(QStandardPaths::writableLocation(QStandardPaths::AppDataLocation)).filePath(QStringLiteral("Models/") + name);
+    const QString elsewhere = qEnvironmentVariable("FLX_OBJECT_MODEL");
+    QStringList folders;
+    if (!elsewhere.isEmpty())
+        folders << elsewhere;
+    else
+        folders << QDir(QCoreApplication::applicationDirPath()).filePath(QStringLiteral("models/") + name)
+                << QDir(QStandardPaths::writableLocation(QStandardPaths::AppDataLocation)).filePath(QStringLiteral("Models/") + name);
+    for (const QString &folder : folders) {
+        const ObjectModel m = objectModelIn(folder);
+        if (!m.encoder.isEmpty() && !m.decoder.isEmpty())
+            return m;
+    }
+    return {};
 }
 
 // A stroke's place in what was found: the picture and the line it was drawn
@@ -241,9 +275,7 @@ FocusObject autoMaskArea(const FocusBrushStroke &stroke, const std::vector<float
 
 bool Document::objectsCanBeFound()
 {
-    const QDir folder(objectModelFolder());
-    return QFileInfo(depthRunnerFile()).isFile() && QFileInfo(folder.filePath(QStringLiteral("encoder.onnx"))).isFile()
-           && QFileInfo(folder.filePath(QStringLiteral("decoder.onnx"))).isFile();
+    return QFileInfo(depthRunnerFile()).isFile() && !objectModel().encoder.isEmpty();
 }
 
 void Document::addBrushMask()
@@ -478,10 +510,9 @@ void Document::pumpObjects()
         m_finder = new QProcess(this);
         m_finder->setObjectName(QStringLiteral("flx-depth objects"));
         m_finder->setProgram(depthRunnerFile());
-        const QDir folder(objectModelFolder());
-        m_finder->setArguments({QStringLiteral("--find-objects"), QStringLiteral("--encoder"),
-                                folder.filePath(QStringLiteral("encoder.onnx")), QStringLiteral("--decoder"),
-                                folder.filePath(QStringLiteral("decoder.onnx"))});
+        const ObjectModel model = objectModel();
+        m_finder->setArguments({QStringLiteral("--find-objects"), QStringLiteral("--encoder"), model.encoder,
+                                QStringLiteral("--decoder"), model.decoder});
         m_finderOut.clear();
         m_finderPicture.clear();
         m_finderState = FinderState::Starting;
