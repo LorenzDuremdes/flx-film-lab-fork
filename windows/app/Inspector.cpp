@@ -2572,6 +2572,13 @@ void Inspector::buildFocusMasks(QVBoxLayout *body)
             "mask, use that mask's own Range instead."));
         connect(colour, &QPushButton::clicked, this, [this] { m_doc.addRangeMask(); });
         brushRow->addWidget(colour);
+        auto *lightness = addButton(QStringLiteral("Lightness"));
+        lightness->setToolTip(QStringLiteral(
+            "A mask of every part of the picture within a band of lightness, set with Lightness from, Lightness to "
+            "and Smoothness. Starts with the lighter half. To use lightness within another mask, use that mask's "
+            "own Range instead."));
+        connect(lightness, &QPushButton::clicked, this, [this] { m_doc.addRangeMask(true); });
+        brushRow->addWidget(lightness);
     }
     brushRow->addStretch(1);
     wholeLayout->addWidget(brushes);

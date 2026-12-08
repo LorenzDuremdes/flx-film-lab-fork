@@ -255,8 +255,9 @@ public:
     void addBrushMask();
     // A mask of the whole frame kept to a range alone (shape 4): every part
     // of the picture with the picked colours (Lightroom's colour range mask).
-    // Starts with Range Colour on and picking on.
-    void addRangeMask();
+    // Starts with Range Colour on and picking on; `lightness`: with Range
+    // Lightness on instead, the lighter half of the picture (L* 50 to 100).
+    void addRangeMask(bool lightness = false);
     bool brushing() const;
     void setBrushing(bool on);
     double brushSize() const { return m_brushSize; }

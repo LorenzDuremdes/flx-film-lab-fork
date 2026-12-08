@@ -384,16 +384,22 @@ void Document::addBrushMask()
     setRecipe(r);
 }
 
-void Document::addRangeMask()
+void Document::addRangeMask(bool lightness)
 {
     Recipe r = m_edits.recipe;
     FocusMask m;
     m.id = newIdentifier();
     m.shape = 4;
-    m.name = QStringLiteral("Colour %1").arg(r.lens.masks.size() + 1).toStdString();
+    m.name = QStringLiteral("%1 %2")
+                 .arg(lightness ? QStringLiteral("Lightness") : QStringLiteral("Colour"))
+                 .arg(r.lens.masks.size() + 1)
+                 .toStdString();
     m.feather = 0;
     m.amount = -100;
-    m.rangeColour = true;
+    m.rangeColour = !lightness;
+    m.rangeLuminance = lightness;
+    if (lightness)
+        m.rangeLow = 50;
     r.lens.masks.push_back(m);
     m_selected = m.id;
     m_brushing = false;
@@ -402,7 +408,9 @@ void Document::addRangeMask()
         appSettings().setValue("hideMaskLines", false);
     }
     setRecipe(r);
-    setRangePicking(true);
+    setRangePicking(!lightness);
+    if (lightness)
+        considerObjects();
 }
 
 bool Document::brushing() const
