@@ -1642,7 +1642,11 @@ int main(int argc, char **argv)
                 check(sliced && sliced->taps >= 64 && sliced->supportPerDiagonal > 0, "interpolated pupil atlas");
                 if (sliced) {
                     const auto h=sliced->data[0];
-                    for (int k=int(h.z);k<int(sliced->data.size());k+=sliced->taps) {
+                    // the rays end where each cell's spread follows them
+                    const int cells=int(h.x)*int(h.y)*std::max(int(sliced->data[1].y),1);
+                    const int raysEnd=int(h.z)+cells*3*sliced->taps;
+                    check(int(sliced->data.size())==raysEnd+cells,"each atlas cell has its spread after the rays");
+                    for (int k=int(h.z);k<raysEnd;k+=sliced->taps) {
                         float mass=0;
                         for (int i=0;i<sliced->taps;++i) mass+=sliced->data[k+i].z;
                         check(mass>0.25f && mass<1.002f,"sliced RGB pupil throughput");
