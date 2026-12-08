@@ -1180,6 +1180,10 @@ void Document::setCropping(bool on)
     if (on == m_isCropping || (on && !m_loaded))
         return;
     m_isCropping = on;
+    if (on) {
+        m_brushing = false;
+        m_rangePicking = false;
+    }
     m_shapeBeforeCropping = on ? std::optional<FrameGeometry>(m_edits.recipe.geometry) : std::nullopt;
     if (!on)
         QTimer::singleShot(0, this, [this] { requestLoupe(); });
@@ -1809,6 +1813,11 @@ void Document::setLoupeOn(bool on)
         return;
     m_loupeOn = on;
     flxlog::line("loupe %s", on ? "on" : "off");
+    // the loupe takes the pointer: a brush or a range colour picker is put down
+    if (on) {
+        m_brushing = false;
+        m_rangePicking = false;
+    }
     if (on)
         syncLoupe();
     else
