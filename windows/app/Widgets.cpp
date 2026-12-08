@@ -2,6 +2,7 @@
 #include "Icons.h"
 
 #include "Theme.h"
+#include "Tooltips.h"
 
 #include <QButtonGroup>
 #include <QEvent>
@@ -317,8 +318,8 @@ void ParamSlider::setValue(double value)
 
 void ParamSlider::setHelp(const QString &help)
 {
-    const QString reset = QStringLiteral("Double-click the slider to reset.");
-    setToolTip(help.isEmpty() ? reset : help + QStringLiteral("\n\n") + reset);
+    // how to reset it in the full text only (Alt), not in the short one
+    setToolTip(tips::withDetail(help, QStringLiteral("Double-click the slider to reset.")));
 }
 
 void ParamSlider::refresh()
@@ -531,6 +532,11 @@ void Section::setTitle(const QString &title)
 QString Section::title() const
 {
     return m_header->text();
+}
+
+void Section::setSubtitleHelp(const QString &help)
+{
+    m_subtitle->setToolTip(help);
 }
 
 void Section::setSubtitle(const QString &subtitle)

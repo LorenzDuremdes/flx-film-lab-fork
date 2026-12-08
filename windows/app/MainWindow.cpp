@@ -14,6 +14,7 @@
 #include "MotionInspector.h"
 #include "SettingsDialog.h"
 #include "Theme.h"
+#include "Tooltips.h"
 #include "TransportBar.h"
 #include "Widgets.h"
 
@@ -344,10 +345,12 @@ MainWindow::MainWindow(Document &document, MotionDocument &motion, QWidget *pare
                         [this] { m_doc.pasteSettings(); });
     m_resetAll = menuAction(edit, QStringLiteral("Reset &All Settings"), QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_R),
                             this, [this] { m_doc.resetAll(); });
-    m_resetAll->setToolTip(QStringLiteral(
+    m_resetAll->setToolTip(tips::text(
+        QStringLiteral("Every setting of this picture back to how a new picture opens. Undo brings them back."),
+        QStringLiteral(
         "Every setting of this picture back to how a new picture opens with the default film and paper (Settings, "
         "Film & Paper): film, paper, every slider, lens, white balance, crop, masks and gradients. Undo brings them "
-        "back."));
+        "back.")));
     edit->addSeparator();
     m_crop = menuAction(edit, QStringLiteral("C&rop"), QKeySequence(Qt::CTRL | Qt::Key_R), this,
                         [this] { m_doc.setCropping(!m_doc.isCropping()); });
@@ -355,7 +358,9 @@ MainWindow::MainWindow(Document &document, MotionDocument &motion, QWidget *pare
     m_loupe = menuAction(edit, QStringLiteral("&Loupe"), QKeySequence(Qt::CTRL | Qt::Key_L), this,
                          [this] { m_doc.setLoupeOn(!m_doc.loupeOn()); });
     m_loupe->setCheckable(true);
-    m_loupe->setToolTip(QStringLiteral(
+    m_loupe->setToolTip(tips::text(QStringLiteral(
+        "Loupe (Ctrl+L): a round magnifier over the print. Scroll over it, or use the arrow beside this button, to "
+        "change its magnification."), QStringLiteral(
         "Loupe (Ctrl+L): a round magnifier over the print. Drag it over the print; scroll over it, or use the "
         "arrow beside this button, to change its magnification.\n\n"
         "8x shows the print 8 times as large as the window shows it, as a loupe on a print. The Photographic "
@@ -365,7 +370,7 @@ MainWindow::MainWindow(Document &document, MotionDocument &motion, QWidget *pare
         "higher %. 100% shows the export pixel for pixel.\n\n"
         "Where the loupe needs at most 1024 x 1024 pixels of the export, they are printed at full size as the "
         "export prints them; at lower zooms it enlarges the preview. While it is open the picture is held at full "
-        "size."));
+        "size.")));
     m_loupeMenu = new QMenu(QStringLiteral("Loupe &Magnification"), this);
     connect(m_loupeMenu, &QMenu::aboutToShow, this, [this] { listLoupeMagnifications(); });
     edit->addMenu(m_loupeMenu);
@@ -889,9 +894,11 @@ void MainWindow::savePresetDialog()
     const LensSimulation &lens = m_doc.recipe().lens;
     auto *aperture = new QCheckBox(QStringLiteral("Save Profile aperture (f/%1)").arg(lens.apertureF, 0, 'g', 3));
     aperture->setChecked(true);
-    aperture->setToolTip(QStringLiteral(
+    aperture->setToolTip(tips::text(
+        QStringLiteral("On: the preset opens the lens at this f-number. Off: at the aperture matching the photograph."),
+        QStringLiteral(
         "On, the preset always opens the lens at this f-number. Off, it opens at the place in the lens's range "
-        "that matches the photograph's own aperture, as choosing the lens does."));
+        "that matches the photograph's own aperture, as choosing the lens does.")));
     aperture->setVisible(lens.enabled && !lens.profileId.empty());
     layout->addWidget(aperture);
     auto *warning = new QLabel(QStringLiteral(" "));

@@ -1,6 +1,7 @@
 #include "Vocabulary.h"
 
 #include "Packs.h"
+#include "Tooltips.h"
 
 QString vocabularyName(Vocabulary v)
 {
@@ -10,9 +11,11 @@ QString vocabularyName(Vocabulary v)
 QString ControlSpec::help(Vocabulary v, double physical) const
 {
     const bool photographic = v == Vocabulary::Photographic;
-    return QStringLiteral("%1\n\n%2 name: %3 (currently %4).")
-        .arg(explanation, photographic ? QStringLiteral("Darkroom") : QStringLiteral("Photographic"),
-             photographic ? darkroomName : photographicName, QString::number(physical, 'f', 2));
+    // the other name and the physical value in the full text (Alt)
+    return tips::withDetail(
+        explanation, QStringLiteral("%1 name: %2 (currently %3).")
+                         .arg(photographic ? QStringLiteral("Darkroom") : QStringLiteral("Photographic"),
+                              photographic ? darkroomName : photographicName, QString::number(physical, 'f', 2)));
 }
 
 namespace {

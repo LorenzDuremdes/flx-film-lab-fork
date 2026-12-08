@@ -161,6 +161,8 @@ public:
     void setTitle(const QString &title);
     QString title() const;
     void setSubtitle(const QString &subtitle);
+    // a tooltip on the subtitle, for what a one-line subtitle leaves out
+    void setSubtitleHelp(const QString &help);
     void setExpanded(bool expanded);
     bool isExpanded() const { return m_expanded; }
 

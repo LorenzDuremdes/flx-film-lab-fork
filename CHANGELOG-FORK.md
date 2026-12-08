@@ -1,5 +1,15 @@
 # Windows DNG fork changelog
 
+## Unreleased
+
+- **Shorter tooltips, full text with Alt.**
+
+### Details
+
+- **Tooltips in two lengths.** Hovering a control shows a short tooltip: what it does and what higher and lower values do. Pressing Alt while it shows switches to the full text, and back; holding Alt when it appears shows the full text straight away. A short tooltip that has more says *Press Alt for details* under it.
+- **The fork's own texts rewritten short.** The Lens panel's sliders and switches, Apply lens to, Lens only, the sharpness readout, Lamp light and its Threshold, Render in tiles, Reset all settings, the Loupe, the crop's proportions and the preset's Save Profile aperture each got a short text; their old text is the full one. The Lens section's subtitle is one line, the rest on hover. In Settings, the explanations under Preview on hover, Output colour space and Render in tiles are short, the full text on hover.
+- **The original texts unchanged.** A long tooltip from the original app (over about two lines, more than one sentence) shows its first sentence on hover and the whole text, word for word, with Alt. A slider's *Double-click the slider to reset* and its other vocabulary's name are in the full text only.
+
 ## 2.2.0.6 (2026-12-07)
 
 Faster full-size exports with a lens, and the source's stars in the exported file.

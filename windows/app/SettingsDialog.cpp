@@ -48,6 +48,14 @@ QLabel *explanation(const QString &text)
     return label;
 }
 
+// A short explanation under a setting, its full text on hover.
+QLabel *explanation(const QString &text, const QString &full)
+{
+    QLabel *label = explanation(text);
+    label->setToolTip(full);
+    return label;
+}
+
 QComboBox *combo()
 {
     auto *c = new QComboBox;
@@ -234,6 +242,8 @@ QWidget *SettingsDialog::buildGeneral()
     connect(m_hoverPreview, &QAbstractButton::clicked, this, [](bool on) { setPreviewsStockOnHover(on); });
     preview->addRow(QStringLiteral("Preview films, papers and lenses on hover"), m_hoverPreview);
     preview->addUnder(explanation(QStringLiteral(
+        "Shows the film or paper under the pointer on the picture while its menu is open. Turn off if hovering "
+        "feels slow."), QStringLiteral(
         "While the Film or Paper menu is open, the film or paper under the pointer is shown on the picture; it is "
         "applied only when you click it, and the picture returns to the current one when the menu closes. Each "
         "one hovered is rendered, so turn this off if hovering feels slow on this computer.")));
@@ -274,6 +284,8 @@ QWidget *SettingsDialog::buildExport()
     });
     stills->addRow(QStringLiteral("Output colour space"), m_outputSpace);
     stills->addUnder(explanation(QStringLiteral(
+        "Put on a picture whenever settings come to it: a new picture, a preset, pasted settings and Reset All. "
+        "Each picture's own keeps the one it has."), QStringLiteral(
         "The colour space a picture is printed and exported in, put on it whenever settings come to it: a picture "
         "opening with no settings of its own, a preset, pasted settings and Reset All. It overrides the one a "
         "preset or copied picture brings. The Output section still changes it for the picture on screen. Each "
@@ -282,6 +294,7 @@ QWidget *SettingsDialog::buildExport()
     connect(m_tiles, &QAbstractButton::clicked, this, [this](bool on) { chooseRenderInTiles(on); });
     stills->addRow(QStringLiteral("Render in tiles"), m_tiles);
     stills->addUnder(explanation(QStringLiteral(
+        "Less GPU memory, so a large print still exports, but slower. The print is the same."), QStringLiteral(
         "Export and Export Selected render a still in tiles: less GPU memory, so a large print exports where a "
         "whole one would run out of it, and slower. The print is the same either way. The same setting as in the "
         "Output section: kept for every picture, and no preset or pasted settings change it.")));

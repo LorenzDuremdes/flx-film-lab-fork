@@ -288,6 +288,8 @@ set(APP_SOURCES
     app/Vocabulary.cpp
     app/Loupe.cpp
     app/Widgets.cpp
+    app/Tooltips.cpp
+    app/LensHelp.cpp
     app/Icons.cpp
     app/CurvesView.cpp
     app/Inspector.cpp
