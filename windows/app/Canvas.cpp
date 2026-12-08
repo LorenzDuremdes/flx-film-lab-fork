@@ -1360,7 +1360,7 @@ void Canvas::contextMenuEvent(QContextMenuEvent *e)
 }
 
 // The selected focus mask's area, faintly tinted, so that it shows where the
-// mask acts without reading its lines: blue where it deblurs, orange where it
+// mask acts without reading its lines: white where it deblurs, red where it
 // blurs, grey while it is at the neutral middle. A gradient's tint runs from
 // its full-effect line (and all behind it) to nothing at its other line; an
 // outline's fills its inside, or its outside when inverted. The feather is
@@ -1369,7 +1369,7 @@ void Canvas::tintFocusMask(QPainter &p, const FocusMask &m, const std::vector<QP
                            double reach)
 {
     const double a = std::clamp(std::abs(m.amount) / 100, 0.0, 1.0);
-    QColor tint = m.amount < 0 ? QColor(70, 140, 255) : m.amount > 0 ? QColor(255, 140, 40) : QColor(200, 200, 200);
+    QColor tint = m.amount < 0 ? QColor(255, 255, 255) : m.amount > 0 ? QColor(230, 40, 40) : QColor(200, 200, 200);
     tint.setAlpha(int(std::lround(28 + 42 * a)));
     p.save();
     p.setPen(Qt::NoPen);
@@ -1700,7 +1700,7 @@ void Canvas::leaveEvent(QEvent *e)
 }
 
 // While brushing: the mask's area so far, tinted as the focus masks' are
-// (blue deblurs, orange blurs), the stroke being drawn in red (grey while
+// (white deblurs, red blurs), the stroke being drawn in red (grey while
 // it takes away), and the brush's circle at the pointer, a minus in it with
 // Alt.
 void Canvas::paintBrush(QPainter &p)
@@ -1729,7 +1729,7 @@ void Canvas::paintBrush(QPainter &p)
         const double scale = 512 / std::max({wide, high, 1.0});
         const int w = std::max(int(std::lround(wide * scale)), 1), h = std::max(int(std::lround(high * scale)), 1);
         std::vector<float> area = FocusField::brushCoverage(*mask, w, h);
-        const QColor tint = kind == 1 ? QColor(70, 140, 255) : kind == 2 ? QColor(255, 140, 40) : QColor(200, 200, 200);
+        const QColor tint = kind == 1 ? QColor(255, 255, 255) : kind == 2 ? QColor(230, 40, 40) : QColor(200, 200, 200);
         QImage image(w, h, QImage::Format_ARGB32_Premultiplied);
         for (int j = 0; j < h; ++j) {
             QRgb *line = reinterpret_cast<QRgb *>(image.scanLine(j));

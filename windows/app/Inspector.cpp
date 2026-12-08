@@ -2314,7 +2314,7 @@ void Inspector::buildFocusMasks(QVBoxLayout *body)
         "Areas that make the blur the focus shape gives less (deblur) or more (blur), one after another in the order "
         "of the list. Masks that overlap never count twice: two that keep a place sharp leave it sharp, two that blur "
         "it stop at the scene's own blur. The lens draws one blur from the result. The selected mask's area is tinted "
-        "on the picture: blue where it deblurs, orange where it blurs. Show focus map (F) shows what stays sharp."));
+        "on the picture: white where it deblurs, red where it blurs. Show focus map (F) shows what stays sharp."));
     wholeLayout->addWidget(heading);
     auto *empty = note(QStringLiteral("Add a mask to keep a part sharp that the focus shape does not reach, or to "
                                       "blur a part more than it does. Drag its points on the picture to place it."));
@@ -2327,8 +2327,8 @@ void Inspector::buildFocusMasks(QVBoxLayout *body)
     auto *tint = new QCheckBox(QStringLiteral("Tint masks while editing"));
     tint->setFont(theme::panelSmall());
     tint->setToolTip(QStringLiteral(
-        "On: while a mask's slider, line or point is held with the mouse, its area is tinted on the picture, blue "
-        "where it deblurs and orange where it blurs. Off: never tinted. For all focus masks, kept between sessions."));
+        "On: while a mask's slider, line or point is held with the mouse, its area is tinted on the picture, white "
+        "where it deblurs and red where it blurs. Off: never tinted. For all focus masks, kept between sessions."));
     connect(tint, &QCheckBox::toggled, this, [this](bool on) { m_doc.setFocusMaskTintShown(on); });
     // right under the heading, above the list: it is for all the masks
     wholeLayout->insertWidget(wholeLayout->indexOf(heading) + 1, tint);
