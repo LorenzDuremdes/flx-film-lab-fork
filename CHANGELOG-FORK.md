@@ -13,7 +13,7 @@ Lens blur that can follow the scene's depth (experimental), and an optical profi
 - **Profile focus distance reaches 1000 m.**
 - **The corners blur with the rest** where a lens on a larger format, or a blur limited by *Maximum radius*, left them nearly sharp (the Sonnar with the background behind the focus).
 - **A wide blur at full size takes fewer tiles**, for the Loupe and a tiled export, and the Loupe waits for it without an error in red.
-- **The sharp area's controls come first** in the Lens panel, with *Profile focus distance* among them.
+- **The Lens panel in the order a lens is set up:** the lens, *Lens format*, *Profile aperture* with *Aperture rotation*, *Aperture aspect ratio* and *Diffraction stars* under it, then the sharp area (*Focus radius* to *Focus rotation*, with *Profile focus distance*), then the lens's character from largest to smallest effect (Bokeh, Softness in focus, Off-axis aberrations, Vignetting, Pupil shading, Distortion, Lateral colour, Lens bloom, Diffraction, Colour cast), then the blur limits, Highlight boost and the Custom Lens's aperture.
 - **The Loupe shows the full-size print again** after a part did not fit the graphics card.
 - **With a depth map:** no halo around sharp objects, no second image with *Distortion*, slight defocus drawn as blur, the blur drawn in depth slices, also where *Maximum radius* limits it, maps at the picture's full size with their steps on the picture's edges.
 - **Focus masks.** Ovals, gradients and outlines in the Lens panel that make a part sharper or more blurred, laid over the focus shape.
