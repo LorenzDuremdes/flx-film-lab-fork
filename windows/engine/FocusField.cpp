@@ -33,6 +33,7 @@ std::shared_ptr<const FocusField> FocusField::make(const std::vector<FocusMask> 
     field->height = size.height;
     field->gain.assign(size_t(size.width) * size.height, 1.0f);
     field->offset.assign(size_t(size.width) * size.height, 0.0f);
+    field->outside.assign(size_t(size.width) * size.height, 0.0f);
     field->id = nextId++;
     for (const FocusMask &mask : masks) {
         if (!mask.enabled)
@@ -47,8 +48,9 @@ std::shared_ptr<const FocusField> FocusField::make(const std::vector<FocusMask> 
         geometry.feather = std::max(mask.feather, 1.0 / std::min(size.width, size.height));
         geometry.inverted = mask.inverted;
         const std::vector<float> coverage = maskraster::coverage(geometry, size.width, size.height);
-        // Blur is a share of the radius drawn; the masks mix on the progressive scale
-        const float blur = float(std::pow(std::clamp(mask.blur, 0.0, 100.0) / 100, 1 / focusMaskCurve));
+        // Deblur / blur, on the progressive scale (the masks mix the shares' roots)
+        const float amount = float(std::clamp(mask.amount, -100.0, 100.0) / 100);
+        const float a = std::abs(amount), respect = float(std::clamp(mask.respect, 0.0, 100.0) / 100);
         // The feather is three box blurs over running sums, whose rounding
         // leaves a millionth of coverage on the rows and columns past the
         // outline and takes as much off its inside. The first and last
@@ -57,11 +59,16 @@ std::shared_ptr<const FocusField> FocusField::make(const std::vector<FocusMask> 
         constexpr float none = 1.0f / 1024;
         for (size_t i = 0; i < coverage.size(); ++i) {
             const float m = std::clamp((coverage[i] - none) / (1 - 2 * none), 0.0f, 1.0f);
-            // Under the mask the share becomes its Blur: of the focus
-            // shape's own share (a gain: the shape's sharp area stays
-            // sharp), or by itself (an offset: also inside the shape).
-            field->gain[i] = field->gain[i] * (1 - m) + (mask.keepFocusArea ? blur * m : 0.0f);
-            field->offset[i] = field->offset[i] * (1 - m) + (mask.keepFocusArea ? 0.0f : blur * m);
+            const float ma = m * a;
+            if (ma == 0)
+                continue;
+            // Deblur: the share toward 0 by the amount. Blur: toward a target
+            // of (1 - respect) outside the focus area plus respect times
+            // focusMaskSteeper the share itself (see FocusField.h).
+            const float scale = amount < 0 ? 1 - ma : 1 - ma + ma * respect * float(focusMaskSteeper);
+            field->gain[i] *= scale;
+            field->offset[i] *= scale;
+            field->outside[i] = field->outside[i] * scale + (amount > 0 ? ma * (1 - respect) : 0.0f);
         }
     }
     return field;
@@ -186,6 +193,7 @@ std::shared_ptr<const FocusField> FocusField::of(const std::vector<FocusMask> &m
     field->height = size.height;
     field->gain.resize(plain->gain.size());
     field->offset.resize(plain->offset.size());
+    field->outside.resize(plain->outside.size());
     field->id = nextId++;
     constexpr int step = 4;
     const int gridWidth = (size.width + step - 1) / step + 1, gridHeight = (size.height + step - 1) / step + 1;
@@ -209,10 +217,11 @@ std::shared_ptr<const FocusField> FocusField::of(const std::vector<FocusMask> &m
                 return (grid[at] * (1 - tx) + grid[at + 1] * tx) * (1 - ty) +
                        (grid[at + gridWidth] * (1 - tx) + grid[at + gridWidth + 1] * tx) * ty;
             };
-            double g = 1, o = 0;
-            plain->sample(mix(gridX), mix(gridY), g, o);
+            double g = 1, o = 0, e = 0;
+            plain->sample(mix(gridX), mix(gridY), g, o, e);
             field->gain[size_t(y) * size.width + x] = float(g);
             field->offset[size_t(y) * size.width + x] = float(o);
+            field->outside[size_t(y) * size.width + x] = float(e);
         }
     }
     return keep(bend, field);
@@ -220,7 +229,7 @@ std::shared_ptr<const FocusField> FocusField::of(const std::vector<FocusMask> &m
 
 // Linear between the map's pixels, whose centres lie at (i + 0.5) / width;
 // beyond the outermost centres the edge repeats.
-void FocusField::sample(double fx, double fy, double &gainOut, double &offsetOut) const
+void FocusField::sample(double fx, double fy, double &gainOut, double &offsetOut, double &outsideOut) const
 {
     const double x = std::clamp(fx * width - 0.5, 0.0, double(width - 1));
     const double y = std::clamp(fy * height - 0.5, 0.0, double(height - 1));
@@ -233,16 +242,24 @@ void FocusField::sample(double fx, double fy, double &gainOut, double &offsetOut
     };
     gainOut = mix(gain);
     offsetOut = mix(offset);
+    outsideOut = mix(outside);
+}
+
+double FocusField::outsideFocusArea(double root)
+{
+    const double t = std::clamp(root / focusAreaEdge, 0.0, 1.0);
+    return t * t * (3 - 2 * t);
 }
 
 double FocusField::apply(double k, double fx, double fy) const
 {
-    double g = 1, o = 0;
-    sample(fx, fy, g, o);
+    double g = 1, o = 0, e = 0;
+    sample(fx, fy, g, o, e);
     // under no mask the share as it was, to the bit
-    if (g == 1 && o == 0)
+    if (g == 1 && o == 0 && e == 0)
         return k;
-    return std::pow(std::clamp(g * std::pow(std::clamp(k, 0.0, 1.0), 1 / focusMaskCurve) + o, 0.0, 1.0), focusMaskCurve);
+    const double root = std::pow(std::clamp(k, 0.0, 1.0), 1 / focusMaskCurve);
+    return std::pow(std::clamp(g * root + o + e * outsideFocusArea(root), 0.0, 1.0), focusMaskCurve);
 }
 
 void FocusField::plane(int frameWidth, int frameHeight, int x, int y, int w, int h, float *out, int stride) const
@@ -250,11 +267,13 @@ void FocusField::plane(int frameWidth, int frameHeight, int x, int y, int w, int
     for (int py = 0; py < h; ++py) {
         const double fy = (y + py + 0.5) / std::max(frameHeight, 1);
         for (int px = 0; px < w; ++px) {
-            double g = 1, o = 0;
-            sample((x + px + 0.5) / std::max(frameWidth, 1), fy, g, o);
+            double g = 1, o = 0, e = 0;
+            sample((x + px + 0.5) / std::max(frameWidth, 1), fy, g, o, e);
             float *at = out + (size_t(py) * w + px) * stride;
-            at[1] = float(std::clamp(g, 0.0, 1.0));
-            at[2] = float(std::clamp(o, 0.0, 1.0));
+            at[1] = float(std::clamp(g, 0.0, focusMaskSteeper));
+            at[2] = float(std::clamp(o, 0.0, focusMaskSteeper));
+            if (stride > 3)
+                at[3] = float(std::clamp(e, 0.0, 1.0));
         }
     }
 }

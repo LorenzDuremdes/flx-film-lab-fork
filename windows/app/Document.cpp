@@ -1576,8 +1576,8 @@ void Document::removeMask(const std::string &id)
     setRecipe(r);
 }
 
-// A focus mask starts where a darkroom mask of its shape does, keeping what
-// it covers sharp (Blur 0 %): the case the focus shape alone cannot draw.
+// A focus mask starts where a darkroom mask of its shape does, at the middle
+// of Deblur / blur, where it changes nothing until it is moved.
 void Document::addFocusMask(MaskShape shape)
 {
     Recipe r = m_edits.recipe;

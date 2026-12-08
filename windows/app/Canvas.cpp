@@ -1204,7 +1204,6 @@ void Canvas::contextMenuEvent(QContextMenuEvent *e)
     };
     QAction *enabled = check(QStringLiteral("Enabled"), mask.enabled);
     QAction *invert = check(QStringLiteral("Invert"), mask.inverted);
-    QAction *keep = check(QStringLiteral("Keep Focus Area Sharp"), mask.keepFocusArea);
     menu.addSeparator();
     QAction *remove = menu.addAction(QStringLiteral("Delete Focus Mask"));
     const QAction *chosen = menu.exec(e->globalPos());
@@ -1222,10 +1221,46 @@ void Canvas::contextMenuEvent(QContextMenuEvent *e)
             m.enabled = !m.enabled;
         else if (chosen == invert)
             m.inverted = !m.inverted;
-        else if (chosen == keep)
-            m.keepFocusArea = !m.keepFocusArea;
     }
     m_doc.setRecipe(r);
+}
+
+// The selected focus mask's area, faintly tinted, so that it shows where the
+// mask acts without reading its lines: blue where it deblurs, orange where it
+// blurs, grey while it is at the neutral middle. A gradient's tint runs from
+// its full-effect line (and all behind it) to nothing at its other line; an
+// outline's fills its inside, or its outside when inverted. The feather is
+// left out: the focus map (F) shows the result itself.
+void Canvas::tintFocusMask(QPainter &p, const FocusMask &m, const std::vector<QPointF> &pts, const QRect &picture,
+                           double reach)
+{
+    const double a = std::clamp(std::abs(m.amount) / 100, 0.0, 1.0);
+    QColor tint = m.amount < 0 ? QColor(70, 140, 255) : m.amount > 0 ? QColor(255, 140, 40) : QColor(200, 200, 200);
+    tint.setAlpha(int(std::lround(28 + 42 * a)));
+    p.save();
+    p.setPen(Qt::NoPen);
+    if (m.shape == int(MaskShape::Gradient) && pts.size() >= 2) {
+        const QPointF full = m.inverted ? pts[1] : pts[0], none = m.inverted ? pts[0] : pts[1];
+        QLinearGradient ramp(full, none);
+        QColor clear = tint;
+        clear.setAlpha(0);
+        ramp.setColorAt(0, tint);
+        ramp.setColorAt(1, clear);
+        ramp.setSpread(QGradient::PadSpread);
+        p.setBrush(ramp);
+        p.drawRect(picture);
+    } else if (pts.size() >= 3) {
+        QPainterPath inside = maskOutline(MaskShape(m.shape), pts, reach);
+        QPainterPath area = inside;
+        if (m.inverted) {
+            area = QPainterPath();
+            area.addRect(QRectF(picture));
+            area = area.subtracted(inside);
+        }
+        p.setBrush(tint);
+        p.drawPath(area);
+    }
+    p.restore();
 }
 
 void Canvas::paintMasks(QPainter &p)
@@ -1275,6 +1310,8 @@ void Canvas::paintMasks(QPainter &p)
             std::vector<QPointF> pts;
             for (const FocusMaskPoint &q : m.points)
                 pts.push_back(toView({q.x, q.y}));
+            if (m.id == selected)
+                tintFocusMask(p, m, pts, picture, reach);
             if (m.shape == int(MaskShape::Gradient) && pts.size() >= 2) {
                 // solid where the mask acts in full, dashed where it has faded out
                 const QPointF full = m.inverted ? pts[1] : pts[0], none = m.inverted ? pts[0] : pts[1];

@@ -12,6 +12,7 @@
 #include <vector>
 
 class Document;
+struct FocusMask;
 class QLabel;
 class QPushButton;
 
@@ -72,6 +73,8 @@ private:
     PointD fromView(QPointF v) const;           // and back, kept near the frame
     std::vector<PointD> selectedHandles(std::vector<int> *kinds = nullptr) const;
     void paintMasks(QPainter &p);
+    void tintFocusMask(QPainter &p, const FocusMask &mask, const std::vector<QPointF> &pts, const QRect &picture,
+                       double reach);
     std::string focusMaskAt(QPointF at) const; // the focus mask whose lines or area lie there, or none
     bool lensGuidesVisible() const;
     // the focus shape's unit circle in view pixels; outer: the fall-off's

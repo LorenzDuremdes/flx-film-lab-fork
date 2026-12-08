@@ -286,12 +286,28 @@ Recipe recipeFromJson(const QJsonObject &o)
         m.shape = shape == "polygon" ? 0 : shape == "gradient" ? 2 : 1;
         for (const QJsonValue &p : j.value("points").toArray())
             m.points.push_back({p.toArray()[0].toDouble(), p.toArray()[1].toDouble()});
-        read(j, "blur", m.blur);
-        m.blur = std::clamp(m.blur, 0.0, 100.0);
         read(j, "feather", m.feather);
         read(j, "inverted", m.inverted);
         read(j, "enabled", m.enabled);
-        read(j, "keepFocusArea", m.keepFocusArea);
+        if (j.contains("amount")) {
+            read(j, "amount", m.amount);
+            read(j, "respect", m.respect);
+        } else {
+            // Masks saved with Blur 0..100 % and Keep focus area sharp. Kept:
+            // Blur's share of the shape's own blur is the deblur side (exact).
+            // Not kept: Blur set by itself, which ran from sharp to the full
+            // blur; that is mapped across the whole slider, with the focus
+            // area no longer blurred.
+            double blur = 0;
+            bool kept = true;
+            read(j, "blur", blur);
+            read(j, "keepFocusArea", kept);
+            const double root = std::pow(std::clamp(blur, 0.0, 100.0) / 100, 1 / 2.5);
+            m.amount = kept ? -100 * (1 - root) : 200 * root - 100;
+            m.respect = kept ? 100 : 0;
+        }
+        m.amount = std::clamp(m.amount, -100.0, 100.0);
+        m.respect = std::clamp(m.respect, 0.0, 100.0);
         r.lens.masks.push_back(m);
     }
     // Edits from before the lens format keep their Blur strength, Maximum
@@ -508,11 +524,11 @@ QJsonObject recipeToJson(const Recipe &r)
                                               {"name", QString::fromStdString(m.name)},
                                               {"shape", m.shape == 0 ? "polygon" : m.shape == 2 ? "gradient" : "oval"},
                                               {"points", points},
-                                              {"blur", m.blur},
+                                              {"amount", m.amount},
+                                              {"respect", m.respect},
                                               {"feather", m.feather},
                                               {"inverted", m.inverted},
-                                              {"enabled", m.enabled},
-                                              {"keepFocusArea", m.keepFocusArea}});
+                                              {"enabled", m.enabled}});
             }
             lens.insert("focusMasks", focusMasks);
         }

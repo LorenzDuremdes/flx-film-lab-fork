@@ -2229,13 +2229,13 @@ void Inspector::buildFocusMasks(QVBoxLayout *body)
     auto *heading = new QLabel(QStringLiteral("Focus masks"));
     heading->setFont(theme::panelLabel());
     heading->setToolTip(QStringLiteral(
-        "Areas with their own share of the blur, laid over the focus shape. Each takes what it covers toward its own "
-        "Blur, one after another in the order of the list, so masks that overlap never count twice: two that keep a "
-        "place sharp leave it sharp, two that blur it stop at the scene's own blur. The lens draws one blur from the "
-        "result. Show focus map (F) shows what stays sharp."));
+        "Areas that make the blur the focus shape gives less (deblur) or more (blur), one after another in the order "
+        "of the list. Masks that overlap never count twice: two that keep a place sharp leave it sharp, two that blur "
+        "it stop at the scene's own blur. The lens draws one blur from the result. The selected mask's area is tinted "
+        "on the picture: blue where it deblurs, orange where it blurs. Show focus map (F) shows what stays sharp."));
     wholeLayout->addWidget(heading);
     auto *empty = note(QStringLiteral("Add a mask to keep a part sharp that the focus shape does not reach, or to "
-                                      "blur a part it keeps sharp. Drag its points on the picture to place it."));
+                                      "blur a part more than it does. Drag its points on the picture to place it."));
     wholeLayout->addWidget(empty);
     auto *rows = new QWidget;
     auto *rowsLayout = new QVBoxLayout(rows);
@@ -2308,22 +2308,28 @@ void Inspector::buildFocusMasks(QVBoxLayout *body)
                 };
                 connect(enabled, &QCheckBox::toggled, this, [change](bool on) { change([&](FocusMask &x) { x.enabled = on; }); });
                 connect(remove, &QToolButton::clicked, this, [this, id] { m_doc.removeFocusMask(id); });
-                ParamSlider *blur = nullptr, *feather = nullptr;
-                QCheckBox *invert = nullptr, *keep = nullptr;
+                ParamSlider *blur = nullptr, *feather = nullptr, *respect = nullptr;
+                QCheckBox *invert = nullptr;
                 if (selected) {
-                    blur = new ParamSlider(QStringLiteral("Blur"), 0, 100, 0, 0, QStringLiteral("%"));
+                    blur = new ParamSlider(QStringLiteral("Deblur / blur"), -100, 100, 0, 0, QStringLiteral("%"));
+                    blur->setOrigin(0);
                     blur->setHelp(QStringLiteral(
-                        "How much blur what the mask covers gets, as a share of the blur drawn beyond the focus "
-                        "fall-off: 0% keeps it sharp, 50% draws half that blur's radius, 100% the same blur as there. "
-                        "Lower: sharper inside the mask. Higher: more blur, never beyond the scene's own. The track "
-                        "gives most of its length to the low values, where a small change shows most. With Keep "
-                        "focus area sharp it is a share of what the focus shape gives at each point instead. With a "
-                        "depth map it is a share of the blur the depth gives each point."));
-                    // as Blur strength: the track gives most of its length to the small values
-                    blur->setExponent(2.5);
+                        "What the mask does to the blur of what it covers. The middle (0%) changes nothing. Left: "
+                        "less blur, sharp at -100%. Right: more blur, at 100% the scene's full blur as far as "
+                        "Respect focus area allows. With a depth map it acts on the blur the depth gives each point."));
                     connect(blur, &ParamSlider::valueChanged, this,
-                            [change](double v) { change([&](FocusMask &x) { x.blur = v; }); });
+                            [change](double v) { change([&](FocusMask &x) { x.amount = v; }); });
                     row->layout()->addWidget(blur);
+                    respect = new ParamSlider(QStringLiteral("Respect focus area"), 0, 100, 100, 0, QStringLiteral("%"));
+                    respect->setSubItem(true);
+                    respect->setHelp(QStringLiteral(
+                        "For blur (right of the middle): how much the added blur follows the focus shape. The focus "
+                        "shape's sharp area stays sharp at every value. Higher: the added blur grows with the focus "
+                        "fall-off, so the transition from sharp to blurred keeps its course. Lower: the fall-off "
+                        "counts less; at 0% everything past the sharp area gets the same added blur."));
+                    connect(respect, &ParamSlider::valueChanged, this,
+                            [change](double v) { change([&](FocusMask &x) { x.respect = v; }); });
+                    row->layout()->addWidget(respect);
                     if (m.shape != int(MaskShape::Gradient)) {
                         feather = new ParamSlider(QStringLiteral("Feather"), 0, 0.25, 0.04, 3);
                         feather->setHelp(QStringLiteral(
@@ -2340,34 +2346,25 @@ void Inspector::buildFocusMasks(QVBoxLayout *body)
                     invert->setToolTip(QStringLiteral("The mask acts outside its outline instead of inside it."));
                     connect(invert, &QCheckBox::toggled, this, [change](bool on) { change([&](FocusMask &x) { x.inverted = on; }); });
                     row->layout()->addWidget(invert);
-                    keep = new QCheckBox(QStringLiteral("Keep focus area sharp"));
-                    keep->setFont(theme::panelSmall());
-                    keep->setToolTip(QStringLiteral(
-                        "On: the mask leaves what the focus shape keeps sharp as it is. Its Blur is a share of the "
-                        "focus shape's own blur at each point, so it sharpens or restores the surroundings without "
-                        "blurring the focus area, and 100% gives back what the focus shape alone draws. Off: the "
-                        "mask sets the blur by itself, inside the focus area as well: for blurring a part the focus "
-                        "shape keeps sharp, such as the background seen inside it. At Blur 0% both do the same."));
-                    connect(keep, &QCheckBox::toggled, this, [change](bool on) { change([&](FocusMask &x) { x.keepFocusArea = on; }); });
-                    row->layout()->addWidget(keep);
                 }
                 rowsLayout->addWidget(row);
                 // shown now: one added while its section is on screen was not
                 row->show();
-                rowRefreshers->push_back([this, id, enabled, blur, feather, invert, keep] {
+                rowRefreshers->push_back([this, id, enabled, blur, respect, feather, invert] {
                     for (const FocusMask &x : m_doc.recipe().lens.masks) {
                         if (x.id != id)
                             continue;
                         const QSignalBlocker block(enabled);
                         enabled->setChecked(x.enabled);
                         if (blur) {
-                            blur->setValue(x.blur);
+                            blur->setValue(x.amount);
+                            respect->setValue(x.respect);
+                            // it acts only on the blur side
+                            respect->setEnabled(x.amount > 0);
                             if (feather)
                                 feather->setValue(x.feather);
                             const QSignalBlocker blockInvert(invert);
                             invert->setChecked(x.inverted);
-                            const QSignalBlocker blockKeep(keep);
-                            keep->setChecked(x.keepFocusArea);
                         }
                     }
                 });

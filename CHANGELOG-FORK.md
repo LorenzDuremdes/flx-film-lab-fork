@@ -16,7 +16,7 @@ Lens blur that can follow the scene's depth (experimental), and an optical profi
 - **The sharp area's controls come first** in the Lens panel, with *Profile focus distance* among them.
 - **The Loupe shows the full-size print again** after a part did not fit the graphics card.
 - **With a depth map:** no halo around sharp objects, no second image with *Distortion*, slight defocus drawn as blur, the blur drawn in depth slices, also where *Maximum radius* limits it, maps at the picture's full size with their steps on the picture's edges.
-- **Focus masks.** Ovals, gradients and outlines in the Lens panel that keep a part sharp or blur it, laid over the focus shape.
+- **Focus masks.** Ovals, gradients and outlines in the Lens panel that make a part sharper or more blurred, laid over the focus shape.
 
 ### Details
 
@@ -57,11 +57,11 @@ Lens blur that can follow the scene's depth (experimental), and an optical profi
 
 #### Focus masks
 
-- **A list of focus masks under *Show focus map*.** *Polygon*, *Oval* and *Gradient*, the shapes of *Dodge & Burn*, each with *Blur* (0 to 100 %), *Feather* and *Invert*. A mask takes what it covers toward its own Blur, one after another in the order of the list. The lens then draws one blur from the result, so masks that overlap never count twice and nothing is blurred beyond the scene's own blur. Masks belong to their picture: presets and pasted settings leave them alone.
-- **Blur counts as blur drawn.** 50 % is half the radius drawn beyond the fall-off, 100 % the same blur as there, also with a lens whose blur is limited by *Maximum radius*. The slider's track gives most of its length to the low values, as *Blur strength* does, and a mask's feather fades on the same progressive scale, so the blur runs out over the whole feather. The blur a mask adds is drawn as that much blur, not as the sharp picture under a glow.
-- **Keep focus area sharp**, per mask, on by default. On: Blur is a share of what the focus shape gives at each point, so the mask never blurs what the shape keeps sharp. Off: the mask sets the blur by itself, inside the focus area as well.
-- **On the picture.** Ticks stand on the side where a mask acts; a gradient's line of full effect is solid, the one where it has faded out dashed. **Shift** keeps a gradient level or upright while dragging. A right click on a mask selects it and offers *Enabled*, *Invert*, *Keep Focus Area Sharp* and *Delete*.
-- **In the renderer.** The masks reach the lens kernels as a gain and an offset per pixel beside the depth map, read where the lens's distortion will show them. A picture with masks runs the kernels compiled a second time with `MASKS`; without masks it runs the kernels of before, unchanged to the letter, so it renders as before to the bit.
+- **A list of focus masks under *Show focus map*.** *Polygon*, *Oval* and *Gradient*, the shapes of *Dodge & Burn*, each with *Deblur / blur*, *Respect focus area*, *Feather* and *Invert*. A mask moves the blur of what it covers, one after another in the order of the list. The lens then draws one blur from the result, so masks that overlap never count twice and nothing is blurred beyond the scene's own blur. Masks belong to their picture: presets and pasted settings leave them alone.
+- **Deblur / blur**, from the middle. A new mask starts at 0 %, which changes nothing. Left takes blur away (sharp at -100 %), right adds it (the scene's full blur at 100 %). Both work on a progressive scale, as *Blur strength*, and a mask's feather fades on the same scale. The blur a mask adds is drawn as that much blur, not as the sharp picture under a glow, also with a lens whose blur is limited by *Maximum radius*.
+- **Respect focus area**, per mask, 100 % by default, for the blur side. The focus shape's sharp area stays sharp at every value. At 100 % the added blur grows with the focus fall-off (the transition keeps its course); lower, the fall-off counts less, and at 0 % everything past the sharp area gets the same added blur. It replaces the *Keep focus area sharp* switch: a mask can no longer blur the focus area itself. Masks saved before open with their Blur on the new scale.
+- **On the picture.** The selected mask's area is tinted faintly, blue where it deblurs, orange where it blurs, grey at 0 %; a gradient's tint runs from its line of full effect (and everything behind it) to nothing at the other line. Ticks stand on the side where a mask acts; a gradient's line of full effect is solid, the one where it has faded out dashed. **Shift** keeps a gradient level or upright while dragging. A right click on a mask selects it and offers *Enabled*, *Invert* and *Delete*.
+- **In the renderer.** The masks reach the lens kernels as three numbers per pixel beside the depth map, read where the lens's distortion will show them. A picture with masks runs the kernels compiled a second time with `MASKS`; without masks it runs the kernels of before, unchanged to the letter, so it renders as before to the bit.
 
 ## 2.2.0.6 (2026-12-07)
 

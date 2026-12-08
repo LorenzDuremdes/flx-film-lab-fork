@@ -12,24 +12,21 @@
 // The lens stage takes one defocus per pixel: the share k the focus shape's
 // fall-off gives it, 0 inside the shape to 1 beyond the fall-off, times the
 // scene's blur there (Background / foreground, or the depth map's). Each
-// mask, in the order of the list, draws that share toward its own Blur b by
-// its coverage M:
+// mask, in the order of the list, moves that share by its coverage M and its
+// Deblur / blur: toward sharp on the left, toward more blur on the right,
+// not at all in the middle (focusMaskSteeper below has the steps). The
+// shares are clamped to 0..1, so overlapping masks never blur a point beyond
+// the scene's blur, and a mask whose coverage is 0 changes nothing. The lens
+// then draws its one blur from the result, so no picture is blurred twice or
+// blended with another.
 //
-//     k = k + M (b - k)
-//
-// Every step is a weighted mean of two shares, so k stays between 0 and 1
-// whatever overlaps: two masks that keep an area sharp leave it sharp, not
-// sharper; two that blur it leave it at the scene's blur, not twice that;
-// and a mask whose coverage is 0 changes nothing. The lens then draws its
-// one blur from the result, so no picture is blurred twice or blended with
-// another.
-//
-// Each step is also linear in k, so all of them together are too: k' =
-// gain * k + offset, with a gain and an offset per pixel that do not depend
-// on the focus shape. That is what the map holds. The kernels keep working
-// out the focus shape's own fall-off at each pixel, exactly as without masks,
-// and read only the two numbers; with no mask in the list there is no map
-// and nothing changes.
+// Each step is affine in the share (on the progressive scale) and in one
+// fixed function of the focus shape's own share, so all of them together
+// are too: three numbers per pixel that do not depend on the focus shape.
+// That is what the map holds. The kernels keep working out the focus shape's
+// own fall-off at each pixel, exactly as without masks, and read only the
+// three numbers; with no mask in the list there is no map and nothing
+// changes.
 //
 // The map is at most 1024 pixels long (as Dodge & burn's, MaskRasterizer.h)
 // and read linearly between its pixels, and every outline gets at least one
@@ -71,11 +68,28 @@ struct FocusWarp {
 // gives its length to the small values.
 inline constexpr double focusMaskCurve = 2.5;
 
+// Blurring masks (Deblur / blur right of the middle) draw the share's root q
+// toward a target by amount x coverage:
+//
+//     q = q + M a (T - q),   T = (1 - respect) s(q0) + respect * steeper * q
+//
+// s(q0) is 0 in the focus shape's sharp area and 1 from just past it (its
+// root focusAreaEdge, about 2 % of the share): at Respect focus area 0 % the
+// whole frame past the sharp area goes to the full blur alike. At 100 % the
+// target is the share made steeper, so the added blur follows the fall-off
+// and the sharp area stays sharp. Deblur draws q toward 0: q = q (1 - M a).
+// Every step stays affine in q and s(q0), so the list reduces to three
+// numbers per pixel: q' = gain q + offset + outside s(q0).
+inline constexpr double focusMaskSteeper = 3.0;
+inline constexpr double focusAreaEdge = 0.2;
+
 struct FocusField {
     int width = 0, height = 0;
     // width * height each, on the progressive scale: of the focus shape's
     // share k the masks make (gain k^(1/curve) + offset)^curve
     std::vector<float> gain, offset;
+    // the coefficient of s(q0), the focus shape's outside (focusAreaEdge)
+    std::vector<float> outside;
     // Differs between fields: what a setup's keys take in the field's place.
     uint64_t id = 0;
 
@@ -99,13 +113,15 @@ struct FocusField {
     // The share after the masks at (fx, fy), fractions of the frame, of a
     // point the focus shape gives the share k.
     double apply(double k, double fx, double fy) const;
+    // s(q0): 0 in the focus shape's sharp area, 1 just past it, of a share's root
+    static double outsideFocusArea(double root);
 
     // The box (x, y, w, h) of the frame as it is rendered at frameWidth by
     // frameHeight, for the texture the kernels read beside the depth map:
-    // gain and offset, written to out[1] and out[2] of every `stride` values
+    // gain, offset and outside, written to out[1], out[2] and out[3] of every `stride` values
     // (the depth map's value lies in out[0]).
     void plane(int frameWidth, int frameHeight, int x, int y, int w, int h, float *out, int stride) const;
 
 private:
-    void sample(double fx, double fy, double &gainOut, double &offsetOut) const;
+    void sample(double fx, double fy, double &gainOut, double &offsetOut, double &outsideOut) const;
 };

@@ -1,5 +1,7 @@
 #pragma once
 
+#include <optional>
+
 #include "Packs.h"
 
 #include <QAbstractButton>
@@ -42,6 +44,9 @@ public:
     // the low end gets more of the track, for fine control of small values.
     // The arrow keys then move a hundredth of the track (Shift: a tenth).
     void setExponent(double exponent);
+    // The groove fills from this value to the thumb, not from the left end:
+    // for a slider whose middle is its neutral value.
+    void setOrigin(double origin);
     // Its size: the panels' text size when it was made (Theme), or `scale`
     // where it is not in a panel.
     void setScale(double scale);
@@ -74,6 +79,7 @@ private:
     double m_low = 0, m_high = 1, m_value = 0;
     bool m_logarithmic = false;
     double m_exponent = 1;
+    std::optional<double> m_origin;
     double m_scale;
     QColor m_tint;
     bool m_dragging = false;
@@ -92,6 +98,7 @@ public:
     void setDefault(double value);
     void setLogarithmic(bool logarithmic);  // ValueSlider::setLogarithmic
     void setExponent(double exponent);      // ValueSlider::setExponent
+    void setOrigin(double origin);          // ValueSlider::setOrigin
     void setValue(double value);    // no signal
     double value() const { return m_slider->value(); }
     void setHelp(const QString &help);

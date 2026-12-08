@@ -66,8 +66,8 @@ inline std::optional<LensSceneLight> measureLensSceneLight(const float *values, 
 // The masks do not blur or sharpen anything themselves. They change the
 // share of the scene's blur each point gets, 0 in focus to 1 at the full
 // blur, before the lens draws it (FocusField.h): the focus shape's fall-off
-// first, then each mask in the order of the list draws that share toward its
-// own Blur by its coverage. One blur is drawn from the result, so two masks
+// first, then each mask in the order of the list moves that share by its
+// coverage and its Deblur / blur. One blur is drawn from the result, so two masks
 // that overlap never blur a point twice, and none can blur it beyond what
 // the scene has.
 struct FocusMaskPoint {
@@ -79,14 +79,19 @@ struct FocusMask {
     std::string name = "Mask";
     int shape = 1;                 // 0 polygon, 1 oval, 2 gradient: MaskShape's order
     std::vector<FocusMaskPoint> points;
-    double blur = 0;               // % of the scene's blur inside the mask: 0 in focus, 100 the full blur
+    // Deblur / blur, -100 to 100 %: what the mask does to the share of the
+    // blur each point it covers gets. 0 (the start) changes nothing. Left
+    // draws the share toward 0, sharp, at -100 %; right draws it toward more
+    // blur, at 100 % as far as Respect focus area lets it (FocusField.h).
+    double amount = 0;
     double feather = 0.04;         // sigma as a fraction of the short side; a gradient's own length is its softness
     bool inverted = false;
     bool enabled = true;
-    // On: Blur is a share of what the focus shape gives there, so what the
-    // shape keeps sharp stays sharp under the mask. Off: the mask sets the
-    // share by itself, inside the focus shape as well.
-    bool keepFocusArea = true;
+    // Respect focus area, 0 to 100 %, for the blur side: at 100 % the blur a
+    // mask adds grows with the focus shape's own fall-off, so the sharp area
+    // stays sharp and the transition keeps its course; at 0 % only the sharp
+    // area itself is kept, and everything past it gets the added blur alike.
+    double respect = 100;
     bool operator==(const FocusMask &) const = default;
 };
 
