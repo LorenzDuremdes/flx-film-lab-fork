@@ -87,11 +87,14 @@ struct FocusMask {
     double feather = 0.04;         // sigma as a fraction of the short side; a gradient's own length is its softness
     bool inverted = false;
     bool enabled = true;
-    // Respect focus area, 0 to 100 %, for the blur side: at 100 % the blur a
-    // mask adds grows with the focus shape's own fall-off, so the sharp area
-    // stays sharp and the transition keeps its course; at 0 % only the sharp
-    // area itself is kept, and everything past it gets the added blur alike.
-    double respect = 100;
+    // For the blur side, 0 to 100 % each (FocusField.h):
+    // Respect focus area: at 100 % the focus shape's sharp area stays sharp
+    // under the mask; at 0 % the mask blurs it as much as anything else.
+    // Respect fall-off: at 100 % the blur a mask adds grows with the focus
+    // shape's fall-off, so the transition keeps its course; at 0 % everything
+    // past the sharp area gets the added blur alike.
+    double respectFocus = 100;
+    double respectFalloff = 100;
     bool operator==(const FocusMask &) const = default;
 };
 

@@ -291,23 +291,28 @@ Recipe recipeFromJson(const QJsonObject &o)
         read(j, "enabled", m.enabled);
         if (j.contains("amount")) {
             read(j, "amount", m.amount);
-            read(j, "respect", m.respect);
+            read(j, "respectFocus", m.respectFocus);
+            // "respect" was Respect fall-off's key before Respect focus area was split from it
+            if (!j.contains("respectFalloff"))
+                read(j, "respect", m.respectFalloff);
+            read(j, "respectFalloff", m.respectFalloff);
         } else {
             // Masks saved with Blur 0..100 % and Keep focus area sharp. Kept:
             // Blur's share of the shape's own blur is the deblur side (exact).
-            // Not kept: Blur set by itself, which ran from sharp to the full
-            // blur; that is mapped across the whole slider, with the focus
-            // area no longer blurred.
+            // Not kept: Blur set by itself, inside the focus area as well,
+            // which ran from sharp to the full blur: mapped across the whole
+            // slider, respecting neither the focus area nor the fall-off.
             double blur = 0;
             bool kept = true;
             read(j, "blur", blur);
             read(j, "keepFocusArea", kept);
             const double root = std::pow(std::clamp(blur, 0.0, 100.0) / 100, 1 / 2.5);
             m.amount = kept ? -100 * (1 - root) : 200 * root - 100;
-            m.respect = kept ? 100 : 0;
+            m.respectFocus = m.respectFalloff = kept ? 100 : 0;
         }
         m.amount = std::clamp(m.amount, -100.0, 100.0);
-        m.respect = std::clamp(m.respect, 0.0, 100.0);
+        m.respectFocus = std::clamp(m.respectFocus, 0.0, 100.0);
+        m.respectFalloff = std::clamp(m.respectFalloff, 0.0, 100.0);
         r.lens.masks.push_back(m);
     }
     // Edits from before the lens format keep their Blur strength, Maximum
@@ -525,7 +530,8 @@ QJsonObject recipeToJson(const Recipe &r)
                                               {"shape", m.shape == 0 ? "polygon" : m.shape == 2 ? "gradient" : "oval"},
                                               {"points", points},
                                               {"amount", m.amount},
-                                              {"respect", m.respect},
+                                              {"respectFocus", m.respectFocus},
+                                              {"respectFalloff", m.respectFalloff},
                                               {"feather", m.feather},
                                               {"inverted", m.inverted},
                                               {"enabled", m.enabled}});

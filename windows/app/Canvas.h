@@ -75,6 +75,7 @@ private:
     void paintMasks(QPainter &p);
     void tintFocusMask(QPainter &p, const FocusMask &mask, const std::vector<QPointF> &pts, const QRect &picture,
                        double reach);
+    bool onTurningLine(QPointF at, std::vector<PointD> &origin) const;
     std::string focusMaskAt(QPointF at) const; // the focus mask whose lines or area lie there, or none
     bool lensGuidesVisible() const;
     // the focus shape's unit circle in view pixels; outer: the fall-off's

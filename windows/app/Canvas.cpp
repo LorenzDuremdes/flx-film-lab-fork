@@ -28,8 +28,6 @@ namespace {
 
 constexpr int kPadding = 28;
 constexpr double kPi = 3.14159265358979323846;
-// how far from a gradient focus mask's point its turning handle lies, in the screen's points
-constexpr double kTurnLever = 120;
 
 QColor surroundColour(Surround s)
 {
@@ -438,6 +436,9 @@ void Canvas::mousePressEvent(QMouseEvent *e)
         const bool maskFirst = !chosen.empty() && std::any_of(focusMasks.begin(), focusMasks.end(),
                                                               [&](const FocusMask &m) { return m.id == chosen; });
         auto overHandle = [&] {
+            std::vector<PointD> unused;
+            if (onTurningLine(e->position(), unused))
+                return true;
             for (const PointD &h : selectedHandles()) {
                 const QPointF v = toView(h);
                 if (std::hypot(v.x() - e->position().x(), v.y() - e->position().y()) < 13.5)
@@ -476,8 +477,13 @@ void Canvas::mousePressEvent(QMouseEvent *e)
             }
         }
         if (m_handle >= 0) {
-            m_handleStart = e->position();
             m_handleOrigin = handles;
+        } else if (std::vector<PointD> turning; onTurningLine(e->position(), turning)) {
+            m_handle = 2;
+            m_handleOrigin = turning;
+        }
+        if (m_handle >= 0) {
+            m_handleStart = e->position();
             setCursor(Qt::ClosedHandCursor);
         }
         return;
@@ -554,16 +560,19 @@ void Canvas::mouseMoveEvent(QMouseEvent *e)
         for (FocusMask &m : r.lens.masks) {
             if (m.id != id)
                 continue;
-            if (m.shape == int(MaskShape::Gradient) && m.points.size() == 2 && m_handleOrigin.size() == 3) {
-                // A gradient's two lines move only across, so a drag never
-                // turns it however close together they lie; the third handle,
-                // on the line of full effect, turns both about their middle,
-                // with Shift in steps of 15 degrees.
+            if (m.shape == int(MaskShape::Gradient) && m.points.size() == 2 && m_handleOrigin.size() >= 2 &&
+                (m_handle < 2 || m_handleOrigin.size() == 3)) {
+                // A gradient's two points move only across its lines, so a
+                // drag never turns it however close together they lie; a drag
+                // on its line of full effect (handle 2, the grabbed place)
+                // turns both about that line's point, with Shift in steps of 15
+                // degrees. The farther out it is grabbed, the finer it turns.
                 QPointF a = toView(m_handleOrigin[0]), b = toView(m_handleOrigin[1]);
                 const QPointF d = b - a;
                 const double length = std::hypot(d.x(), d.y());
                 if (m_handle == 2) {
-                    const QPointF c = (a + b) / 2, from = toView(m_handleOrigin[2]) - c, to = from + shift;
+                    // about the line's own point, which stays where it was put
+                    const QPointF c = m.inverted ? b : a, from = toView(m_handleOrigin[2]) - c, to = from + shift;
                     double turn = std::atan2(to.y(), to.x()) - std::atan2(from.y(), from.x());
                     if (square && length > 1e-6) {
                         const double step = kPi / 12, along = std::atan2(d.y(), d.x()) + turn;
@@ -649,6 +658,11 @@ void Canvas::mouseMoveEvent(QMouseEvent *e)
         for (const PointD &h : selectedHandles()) {
             const QPointF v = toView(h);
             over = over || std::hypot(v.x() - e->position().x(), v.y() - e->position().y()) < 13.5;
+        }
+        std::vector<PointD> turning;
+        if (!over && onTurningLine(e->position(), turning)) {
+            setCursor(Qt::CrossCursor);
+            return;
         }
         if (over)
             setCursor(Qt::OpenHandCursor);
@@ -1087,24 +1101,6 @@ std::vector<PointD> Canvas::selectedHandles(std::vector<int> *kinds) const
                     if (kinds)
                         kinds->push_back(m.shape == int(MaskShape::Oval) && i == 0 ? 1 : 0);
                 }
-                // a gradient's handle for turning it: on its line of full
-                // effect, a lever's length from its point, toward the picture's middle
-                if (m.shape == int(MaskShape::Gradient) && points.size() == 2) {
-                    const QPointF a = toView(points[0]), b = toView(points[1]), d = b - a;
-                    const double length = std::hypot(d.x(), d.y());
-                    if (length > 1e-6) {
-                        const QPointF t(-d.y() / length, d.x() / length), full = m.inverted ? b : a;
-                        const QPointF middle = QRectF(pictureRect()).center();
-                        const QPointF one = full + t * kTurnLever, other = full - t * kTurnLever;
-                        const QPointF lever = std::hypot(one.x() - middle.x(), one.y() - middle.y()) <=
-                                                      std::hypot(other.x() - middle.x(), other.y() - middle.y())
-                                                  ? one
-                                                  : other;
-                        points.push_back(fromView(lever));
-                        if (kinds)
-                            kinds->push_back(2);
-                    }
-                }
                 return points;
             }
         }
@@ -1213,6 +1209,33 @@ QPainterPath maskTicks(const FocusMask &m, const std::vector<QPointF> &pts, doub
 }
 
 } // namespace
+
+// Whether `at` lies on the selected focus gradient's line of full effect,
+// away from its point: a drag there turns the gradient about that point.
+// `origin` gets its two points and the grabbed place, as a drag's handles.
+bool Canvas::onTurningLine(QPointF at, std::vector<PointD> &origin) const
+{
+    const LensSimulation &lens = m_doc.recipe().lens;
+    if (!lens.enabled || !lens.usesFocusMask() || m_doc.maskLinesHidden())
+        return false;
+    for (const FocusMask &m : lens.masks) {
+        if (m.id != m_doc.selected() || !m.enabled || m.shape != int(MaskShape::Gradient) || m.points.size() != 2)
+            continue;
+        const QPointF a = toView({m.points[0].x, m.points[0].y}), b = toView({m.points[1].x, m.points[1].y});
+        const QPointF d = b - a, full = m.inverted ? b : a, v = at - full;
+        const double length = std::hypot(d.x(), d.y());
+        if (length < 1e-6)
+            return false;
+        // across the gradient, from its full line; and along that line
+        const double off = std::abs(v.x() * d.x() + v.y() * d.y()) / length;
+        const double along = std::abs(v.x() * d.y() - v.y() * d.x()) / length;
+        if (off > 6 || along < 13.5 || !QRectF(pictureRect()).contains(at))
+            return false;
+        origin = {{m.points[0].x, m.points[0].y}, {m.points[1].x, m.points[1].y}, fromView(at)};
+        return true;
+    }
+    return false;
+}
 
 // The focus mask under a point of the canvas: the selected one if it lies
 // there, else the last in the list, which acts over the others.
@@ -1431,15 +1454,6 @@ void Canvas::paintMasks(QPainter &p)
     std::vector<int> kinds;
     const std::vector<PointD> handles = selectedHandles(&kinds);
     for (size_t i = 0; i < handles.size(); ++i) {
-        if (kinds[i] == 2) {
-            // the turning handle: a ring
-            p.setPen(QPen(theme::accent(), 1.6));
-            p.setBrush(QColor(255, 255, 255, 200));
-            p.drawEllipse(toView(handles[i]), 5.0, 5.0);
-            p.setBrush(Qt::NoBrush);
-            p.drawEllipse(toView(handles[i]), 2.0, 2.0);
-            continue;
-        }
         const bool whole = kinds[i] == 1;
         const double radius = whole ? 5.5 : 4.5;
         p.setPen(QPen(whole ? theme::accent() : Qt::white, 1.4));

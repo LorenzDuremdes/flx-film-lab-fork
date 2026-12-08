@@ -50,7 +50,9 @@ std::shared_ptr<const FocusField> FocusField::make(const std::vector<FocusMask> 
         const std::vector<float> coverage = maskraster::coverage(geometry, size.width, size.height);
         // Deblur / blur, on the progressive scale (the masks mix the shares' roots)
         const float amount = float(std::clamp(mask.amount, -100.0, 100.0) / 100);
-        const float a = std::abs(amount), respect = float(std::clamp(mask.respect, 0.0, 100.0) / 100);
+        const float a = std::abs(amount);
+        const float focus = float(std::clamp(mask.respectFocus, 0.0, 100.0) / 100);
+        const float falloff = float(std::clamp(mask.respectFalloff, 0.0, 100.0) / 100);
         // The feather is three box blurs over running sums, whose rounding
         // leaves a millionth of coverage on the rows and columns past the
         // outline and takes as much off its inside. The first and last
@@ -62,13 +64,13 @@ std::shared_ptr<const FocusField> FocusField::make(const std::vector<FocusMask> 
             const float ma = m * a;
             if (ma == 0)
                 continue;
-            // Deblur: the share toward 0 by the amount. Blur: toward a target
-            // of (1 - respect) outside the focus area plus respect times
-            // focusMaskSteeper the share itself (see FocusField.h).
-            const float scale = amount < 0 ? 1 - ma : 1 - ma + ma * respect * float(focusMaskSteeper);
+            // Deblur: the share toward 0 by the amount. Blur: toward the
+            // target of FocusField.h, by the two respects.
+            const bool blurs = amount > 0;
+            const float scale = blurs ? 1 - ma + ma * focus * falloff * float(focusMaskSteeper) : 1 - ma;
             field->gain[i] *= scale;
-            field->offset[i] *= scale;
-            field->outside[i] = field->outside[i] * scale + (amount > 0 ? ma * (1 - respect) : 0.0f);
+            field->offset[i] = field->offset[i] * scale + (blurs ? ma * (1 - focus) : 0.0f);
+            field->outside[i] = field->outside[i] * scale + (blurs ? ma * focus * (1 - falloff) : 0.0f);
         }
     }
     return field;

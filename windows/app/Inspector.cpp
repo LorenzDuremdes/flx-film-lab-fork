@@ -2337,7 +2337,7 @@ void Inspector::buildFocusMasks(QVBoxLayout *body)
                 };
                 connect(enabled, &QCheckBox::toggled, this, [change](bool on) { change([&](FocusMask &x) { x.enabled = on; }); });
                 connect(remove, &QToolButton::clicked, this, [this, id] { m_doc.removeFocusMask(id); });
-                ParamSlider *blur = nullptr, *feather = nullptr, *respect = nullptr;
+                ParamSlider *blur = nullptr, *feather = nullptr, *respectFocus = nullptr, *respectFalloff = nullptr;
                 QCheckBox *invert = nullptr;
                 if (selected) {
                     blur = new ParamSlider(QStringLiteral("Deblur / blur"), -100, 100, 0, 0, QStringLiteral("%"));
@@ -2352,19 +2352,32 @@ void Inspector::buildFocusMasks(QVBoxLayout *body)
                     });
                     new HoverWatch(blur, [doc = &m_doc](bool on) { doc->holdFocusMaskTint(on); });
                     row->layout()->addWidget(blur);
-                    respect = new ParamSlider(QStringLiteral("Respect focus area"), 0, 100, 100, 0, QStringLiteral("%"));
-                    respect->setSubItem(true);
-                    respect->setHelp(QStringLiteral(
-                        "For blur (right of the middle): how much the added blur follows the focus shape. The focus "
-                        "shape's sharp area stays sharp at every value. Higher: the added blur grows with the focus "
-                        "fall-off, so the transition from sharp to blurred keeps its course. Lower: the fall-off "
-                        "counts less; at 0% everything past the sharp area gets the same added blur."));
-                    connect(respect, &ParamSlider::valueChanged, this, [this, change](double v) {
-                        change([&](FocusMask &x) { x.respect = v; });
-                        m_doc.pulseFocusMaskTint();
-                    });
-                    new HoverWatch(respect, [doc = &m_doc](bool on) { doc->holdFocusMaskTint(on); });
-                    row->layout()->addWidget(respect);
+                    auto respectSlider = [&](const QString &title, const QString &help, double FocusMask::*member) {
+                        auto *s = new ParamSlider(title, 0, 100, 100, 0, QStringLiteral("%"));
+                        s->setSubItem(true);
+                        s->setHelp(help);
+                        connect(s, &ParamSlider::valueChanged, this, [this, change, member](double v) {
+                            change([&](FocusMask &x) { x.*member = v; });
+                            m_doc.pulseFocusMaskTint();
+                        });
+                        new HoverWatch(s, [doc = &m_doc](bool on) { doc->holdFocusMaskTint(on); });
+                        row->layout()->addWidget(s);
+                        return s;
+                    };
+                    respectFocus = respectSlider(
+                        QStringLiteral("Respect focus area"),
+                        QStringLiteral("For blur (right of the middle): how much the focus shape's sharp area is kept "
+                                       "sharp under the mask. Higher: the sharp area stays sharp, 100% wholly. Lower: "
+                                       "the mask blurs it too; at 0% as much as anything else it covers."),
+                        &FocusMask::respectFocus);
+                    respectFalloff = respectSlider(
+                        QStringLiteral("Respect fall-off"),
+                        QStringLiteral("For blur (right of the middle), past the sharp area: how much the added blur "
+                                       "follows the focus fall-off. Higher: it grows with the fall-off, so the "
+                                       "transition from sharp to blurred keeps its course. Lower: the fall-off counts "
+                                       "less; at 0% everything past the sharp area gets the same added blur. Has no "
+                                       "effect at Respect focus area 0%."),
+                        &FocusMask::respectFalloff);
                     if (m.shape != int(MaskShape::Gradient)) {
                         feather = new ParamSlider(QStringLiteral("Feather"), 0, 0.25, 0.04, 3);
                         feather->setHelp(QStringLiteral(
@@ -2385,7 +2398,7 @@ void Inspector::buildFocusMasks(QVBoxLayout *body)
                 rowsLayout->addWidget(row);
                 // shown now: one added while its section is on screen was not
                 row->show();
-                rowRefreshers->push_back([this, id, enabled, blur, respect, feather, invert] {
+                rowRefreshers->push_back([this, id, enabled, blur, respectFocus, respectFalloff, feather, invert] {
                     for (const FocusMask &x : m_doc.recipe().lens.masks) {
                         if (x.id != id)
                             continue;
@@ -2393,9 +2406,11 @@ void Inspector::buildFocusMasks(QVBoxLayout *body)
                         enabled->setChecked(x.enabled);
                         if (blur) {
                             blur->setValue(x.amount);
-                            respect->setValue(x.respect);
-                            // it acts only on the blur side
-                            respect->setEnabled(x.amount > 0);
+                            respectFocus->setValue(x.respectFocus);
+                            respectFalloff->setValue(x.respectFalloff);
+                            // they act only on the blur side
+                            respectFocus->setEnabled(x.amount > 0);
+                            respectFalloff->setEnabled(x.amount > 0 && x.respectFocus > 0);
                             if (feather)
                                 feather->setValue(x.feather);
                             const QSignalBlocker blockInvert(invert);

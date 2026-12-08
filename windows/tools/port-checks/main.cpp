@@ -1195,7 +1195,8 @@ static void lensGuideChecks()
         oval.shape = 1;
         oval.points = {{0.875, 0.5}, {0.95, 0.5}, {0.875, 0.7}};   // centre and two axis ends: at the right, outside the focus shape
         oval.feather = 0;
-        check(oval.amount == 0 && oval.respect == 100, "a new focus mask starts neutral and respects the focus area");
+        check(oval.amount == 0 && oval.respectFocus == 100 && oval.respectFalloff == 100,
+              "a new focus mask starts neutral and respects the focus area and its fall-off");
         check(!FocusField::of({oval}, 600, 400) || FocusField::of({oval}, 600, 400)->apply(0.3, 0.875, 0.5) == 0.3,
               "a neutral focus mask changes nothing");
         oval.amount = -100;
@@ -1237,34 +1238,43 @@ static void lensGuideChecks()
         check(part->apply(0, 0.5, 0.5) == 0 && std::abs(part->apply(1, 0.5, 0.5) - share(0.6)) < 1e-6 &&
                   std::abs(part->apply(0.3, 0.5, 0.5) - share(0.6 * root(0.3))) < 1e-6,
               "a deblurring mask takes its amount off the share, on the progressive scale");
-        // Blur, Respect focus area 0 %: everything past the sharp area toward the full blur alike
+        // Blur, Respect fall-off 0 %: everything past the sharp area toward the full blur alike
         {
             FocusMask blur = oval;
             blur.amount = 100;
-            blur.respect = 0;
+            blur.respectFalloff = 0;
             const auto even = FocusField::of({blur}, 600, 400);
             const FocusMap added(shaped, 600, 400, 0, even.get());
             check(plain.at(0.5, 0.5, 0) == 0 && added.at(0.5, 0.5, 0) == 0 && even->apply(0, 0.5, 0.5) == 0,
                   "a blurring mask keeps the focus shape's sharp area sharp");
             check(std::abs(even->apply(0.02, 0.5, 0.5) - 1) < 1e-6 && std::abs(even->apply(0.3, 0.5, 0.5) - 1) < 1e-6,
-                  "at Respect focus area 0 % all past the sharp area gets the full blur");
+                  "at Respect fall-off 0 % all past the sharp area gets the full blur");
             blur.amount = 50;
             const auto half = FocusField::of({blur}, 600, 400);
             check(std::abs(half->apply(0.3, 0.5, 0.5) - share(0.5 * root(0.3) + 0.5)) < 1e-6,
                   "at Blur 50 % halfway toward it");
-            // Respect 100 %: the share made steeper, so the added blur follows the fall-off
+            // Respect fall-off 100 %: the share made steeper, so the added blur follows the fall-off
             blur.amount = 100;
-            blur.respect = 100;
+            blur.respectFalloff = 100;
             const auto steep = FocusField::of({blur}, 600, 400);
             check(steep->apply(0, 0.5, 0.5) == 0 &&
                       std::abs(steep->apply(0.01, 0.5, 0.5) - share(focusMaskSteeper * root(0.01))) < 1e-6 &&
                       steep->apply(0.01, 0.5, 0.5) > 0.01 && steep->apply(0.3, 0.5, 0.5) == 1,
-                  "at Respect focus area 100 % the added blur grows with the focus fall-off");
-            blur.respect = 50;
+                  "at Respect fall-off 100 % the added blur grows with the focus fall-off");
+            blur.respectFalloff = 50;
             const auto between = FocusField::of({blur}, 600, 400);
             const double q = root(0.01), edge = FocusField::outsideFocusArea(q);
             check(std::abs(between->apply(0.01, 0.5, 0.5) - share(0.5 * focusMaskSteeper * q + 0.5 * edge)) < 1e-6,
                   "between the two the target is their mix");
+            // Respect focus area 0 %: the sharp area is blurred too, whatever the fall-off
+            blur.respectFocus = 0;
+            const auto into = FocusField::of({blur}, 600, 400);
+            blur.amount = 50;
+            const auto halfInto = FocusField::of({blur}, 600, 400);
+            check(into->apply(0, 0.5, 0.5) == 1 && into->apply(0.3, 0.5, 0.5) == 1 &&
+                      std::abs(halfInto->apply(0, 0.5, 0.5) - share(0.5)) < 1e-6,
+                  "at Respect focus area 0 % a blurring mask blurs the sharp area as well");
+            blur.respectFocus = 100;
             // a neutral mask over a deblurring one leaves it as it was
             FocusMask neutral = oval;
             neutral.id = "n";
@@ -1301,7 +1311,7 @@ static void lensGuideChecks()
               "overlapping masks never count twice: the share stays between none and all of the blur");
         FocusMask more = left, less = right;
         more.amount = less.amount = 100;
-        more.respect = less.respect = 0;
+        more.respectFalloff = less.respectFalloff = 0;
         const auto doubled = FocusField::of({more, less}, 600, 400);
         double over = 0;
         for (int i = 0; i < doubled->width * doubled->height; ++i)
@@ -1389,7 +1399,8 @@ static void lensGuideChecks()
         saved.lens.masks = {left, right, more};
         saved.lens.masks[1].inverted = true;
         saved.lens.masks[1].amount = 25;
-        saved.lens.masks[1].respect = 40;
+        saved.lens.masks[1].respectFocus = 70;
+        saved.lens.masks[1].respectFalloff = 40;
         saved.lens.masks[2].enabled = false;
         saved.lens.masks[2].shape = 2;
         saved.lens.masks[2].name = "Foreground";
@@ -1402,7 +1413,8 @@ static void lensGuideChecks()
             QJsonObject kept = list[0].toObject(), set = list[1].toObject();
             for (QJsonObject *o : {&kept, &set}) {
                 o->remove("amount");
-                o->remove("respect");
+                o->remove("respectFocus");
+                o->remove("respectFalloff");
                 o->insert("blur", 40);
             }
             kept.insert("keepFocusArea", true);
@@ -1413,8 +1425,9 @@ static void lensGuideChecks()
             json.insert("lensSimulation", lens);
             const Recipe old = recipeFromJson(json);
             const double r40 = std::pow(0.4, 1 / 2.5);
-            check(std::abs(old.lens.masks[0].amount + 100 * (1 - r40)) < 1e-9 && old.lens.masks[0].respect == 100 &&
-                      std::abs(old.lens.masks[1].amount - (200 * r40 - 100)) < 1e-9 && old.lens.masks[1].respect == 0,
+            check(std::abs(old.lens.masks[0].amount + 100 * (1 - r40)) < 1e-9 && old.lens.masks[0].respectFocus == 100 &&
+                      old.lens.masks[0].respectFalloff == 100 && std::abs(old.lens.masks[1].amount - (200 * r40 - 100)) < 1e-9 &&
+                      old.lens.masks[1].respectFocus == 0 && old.lens.masks[1].respectFalloff == 0,
                   "older focus masks open with their Blur on the Deblur / blur scale");
         }
         check(recipeFromJson(recipeToJson(Recipe{})).lens.masks.empty() &&
