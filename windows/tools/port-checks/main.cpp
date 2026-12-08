@@ -1014,7 +1014,7 @@ void decoderDetailChecks()
 }
 
 // A preset's crop (FrameGeometry::takeCrop, PresetStore): the same share of
-// the frame and centre, turned with the picture or kept as saved.
+// the frame from the middle, turned with the picture or kept as saved.
 void presetCropChecks()
 {
     std::printf("a preset's crop\n");
@@ -1029,8 +1029,9 @@ void presetCropChecks()
     FrameGeometry g;
     g.takeCrop(saved, landscape, true, landscape);
     const RectD same = g.cropRect(landscape);
-    check(near(same.x, drawn.x) && near(same.y, drawn.y) && near(same.w, drawn.w) && near(same.h, drawn.h),
-          "on a frame like its own it comes back as drawn");
+    check(near(same.w, drawn.w) && near(same.h, drawn.h) && near(same.midX(), landscape.x / 2)
+              && near(same.midY(), landscape.y / 2),
+          "on a frame like its own it comes back as large as drawn, from the middle");
 
     g = {};
     g.takeCrop(saved, landscape, true, upright);
@@ -1038,9 +1039,8 @@ void presetCropChecks()
     check(near(r.w / r.h, 4.0 / 5.0) && g.isPortrait(upright)
               && cropAspectLabel(g.aspect, g.isPortrait(upright)) == "4:5",
           "following the orientation, it stands as 4:5 on an upright frame");
-    check(near(r.w * r.h, drawn.w * drawn.h) && near(r.midX() / upright.x, drawn.midY() / landscape.y)
-              && near(r.midY() / upright.y, drawn.midX() / landscape.x),
-          "with its share of the frame, the centre mirrored about the diagonal");
+    check(near(r.w * r.h, drawn.w * drawn.h) && near(r.midX(), upright.x / 2) && near(r.midY(), upright.y / 2),
+          "with its share of the frame, from the middle");
 
     g = {};
     g.takeCrop(saved, landscape, false, upright);

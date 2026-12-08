@@ -905,7 +905,7 @@ void MainWindow::savePresetDialog()
     crop->setChecked(false);
     crop->setToolTip(QStringLiteral(
         "On, the preset puts this crop on the picture it is applied to: the same proportions, the same share of "
-        "the frame and the same centre, shrunk where it does not fit. Off, each picture keeps its own crop. "
+        "the frame, from the middle, shrunk where it does not fit. Off, each picture keeps its own crop. "
         "Turns, mirroring and levelling always stay with the picture."));
     crop->setVisible(frame && !shape.cropOnly().isIdentity());
     layout->addWidget(crop);

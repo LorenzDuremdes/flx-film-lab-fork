@@ -6,8 +6,8 @@
 
 ### Details
 
-- **Save crop** keeps the crop's proportions (3:2, 5:4, Original, Custom or Free), its orientation and, for a drawn crop, its share of the frame and its centre. Applied to another picture the crop is put on that picture's frame with the same share and centre, made smaller where it does not fit; the picture's own turns, mirroring and levelling stay. A preset without it leaves each picture's crop as it was.
-- **Crop follows the picture's orientation.** On: on a picture standing the other way than the one it was saved on, the crop stands the other way too (3:2 becomes 2:3, the centre mirrored about the diagonal), as a crop follows a turned picture now. Off: the crop keeps the orientation it was saved with, so a landscape 3:2 stays landscape (and smaller) on an upright picture.
+- **Save crop** keeps the crop's proportions (3:2, 5:4, Original, Custom or Free), its orientation and, for a drawn crop, its share of the frame. Applied to another picture the crop is put on that picture's frame from the middle with the same share, made smaller where it does not fit; the picture's own turns, mirroring and levelling stay. A preset without it leaves each picture's crop as it was.
+- **Crop follows the picture's orientation.** On: on a picture standing the other way than the one it was saved on, the crop stands the other way too (3:2 becomes 2:3), as a crop follows a turned picture now. Off: the crop keeps the orientation it was saved with, so a landscape 3:2 stays landscape (and smaller) on an upright picture.
 - The crop is stored in the preset's JSON file as `crop`, `cropFrame` and `cropFollowsOrientation`, beside the keys the Mac app reads; the Mac app ignores them.
 
 ## 2.2.0.6 (2026-12-07)

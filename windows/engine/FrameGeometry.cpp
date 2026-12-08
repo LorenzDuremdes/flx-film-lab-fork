@@ -342,8 +342,8 @@ void FrameGeometry::takeCrop(const FrameGeometry &saved, PointD savedFrame, bool
         const double drawn = c.w * savedFrame.x / (c.h * savedFrame.y);
         r = turned ? 1 / drawn : drawn;
     }
-    const PointD centre = turned ? PointD{c.midY() * frame.x, c.midX() * frame.y}
-                                 : PointD{c.midX() * frame.x, c.midY() * frame.y};
+    // always from the middle: only the size and proportions come along
+    const PointD centre{frame.x / 2, frame.y / 2};
     const double area = c.w * c.h * frame.x * frame.y;
     const double width = std::sqrt(area * *r), height = std::sqrt(area / *r);
     RectD rect{centre.x - width / 2, centre.y - height / 2, width, height};

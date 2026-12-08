@@ -91,12 +91,12 @@ struct FrameGeometry {
     // no turns, mirror or levelling (what a preset keeps).
     FrameGeometry cropOnly() const;
     // The crop of `saved`, drawn on a turned frame of `savedFrame` pixels,
-    // put on this geometry's turned frame of `frame` pixels. This geometry's
-    // turns, mirror and levelling stay. A drawn crop keeps its share of the
-    // frame and its centre. With `followOrientation`, on a frame standing the
-    // other way than `savedFrame` the crop stands the other way too (3:2
-    // becomes 2:3, the centre mirrored about the diagonal); without, it keeps
-    // the orientation it was saved with.
+    // put on this geometry's turned frame of `frame` pixels, centred. This
+    // geometry's turns, mirror and levelling stay. A drawn crop keeps its
+    // share of the frame, not where it was. With `followOrientation`, on a
+    // frame standing the other way than `savedFrame` the crop stands the
+    // other way too (3:2 becomes 2:3); without, it keeps the orientation it
+    // was saved with.
     void takeCrop(const FrameGeometry &saved, PointD savedFrame, bool followOrientation, PointD frame);
 };
 
