@@ -28,8 +28,8 @@
 //                                              -> found <score> <seconds> | error <what>
 //   quit
 // A find's points are fractions of the frame (labels as in ObjectFinder.h);
-// its answer is an 8-bit PGM (P5) of width x height, 255 where the pixel is
-// the object. The paths come last on their line and may hold blanks.
+// its answer is an 8-bit PGM (P5) of width x height: how likely each pixel
+// is the object, 0 to 255 (soft at the edges). The paths come last on their line and may hold blanks.
 //
 // The model is MoGe-2 (Wang et al., MIT licence) as its authors exported it
 // to ONNX: inputs `image` (1 x 3 x height x width, RGB 0..1, each side a
@@ -286,6 +286,9 @@ int findObjects(const Options &options)
     objectfinder::Reading reading;
     std::string line;
     while (std::getline(std::cin, line)) {
+        // a byte order mark before the first line (PowerShell's pipe writes one)
+        if (line.rfind("\xEF\xBB\xBF", 0) == 0)
+            line.erase(0, 3);
         std::istringstream words(line);
         std::string command;
         words >> command;
