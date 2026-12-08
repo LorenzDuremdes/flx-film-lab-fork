@@ -40,7 +40,10 @@ std::shared_ptr<const FocusField> FocusField::make(const std::vector<FocusMask> 
         geometry.shape = mask.shape == 0 ? MaskShape::Polygon : mask.shape == 2 ? MaskShape::Gradient : MaskShape::Oval;
         for (const FocusMaskPoint &p : mask.points)
             geometry.points.push_back({p.x, p.y});
-        geometry.feather = mask.feather;
+        // An outline is filled pixel by pixel of this small map: without a
+        // feather its edge would show in the picture as steps of the map's
+        // pixels. One map pixel of feather at the least draws it smooth.
+        geometry.feather = std::max(mask.feather, 1.0 / std::min(size.width, size.height));
         geometry.inverted = mask.inverted;
         const std::vector<float> coverage = maskraster::coverage(geometry, size.width, size.height);
         const float blur = float(std::clamp(mask.blur, 0.0, 100.0) / 100);

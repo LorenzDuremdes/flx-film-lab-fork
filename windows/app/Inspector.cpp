@@ -2313,8 +2313,9 @@ void Inspector::buildFocusMasks(QVBoxLayout *body)
                         feather = new ParamSlider(QStringLiteral("Feather"), 0, 0.25, 0.04, 3);
                         feather->setHelp(QStringLiteral(
                             "How wide the mask's edge fades, as a fraction of the frame's short side. Lower: a harder "
-                            "edge, which can show as a line where sharp meets blurred. Higher: a wider transition, "
-                            "which also reaches further inside and outside the outline."));
+                            "edge, which can show as a line where sharp meets blurred; at 0 the edge is still about "
+                            "four thousandths of the frame's long side wide. Higher: a wider transition, which also "
+                            "reaches further inside and outside the outline."));
                         connect(feather, &ParamSlider::valueChanged, this,
                                 [change](double v) { change([&](FocusMask &x) { x.feather = v; }); });
                         row->layout()->addWidget(feather);

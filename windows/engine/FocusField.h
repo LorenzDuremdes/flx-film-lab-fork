@@ -32,9 +32,11 @@
 // and nothing changes.
 //
 // The map is at most 1024 pixels long (as Dodge & burn's, MaskRasterizer.h)
-// and read linearly between its pixels. A mask's edge is therefore never
-// harder than about a thousandth of the frame's long edge, which keeps the
-// blur's size from jumping along an outline drawn by hand.
+// and read linearly between its pixels, and every outline gets at least one
+// map pixel of feather. A mask's edge is therefore never harder than about
+// four thousandths of the frame's long edge, which keeps the blur's size
+// from jumping, and the map's pixels from showing as steps, along an outline
+// drawn by hand.
 struct FocusField {
     int width = 0, height = 0;
     std::vector<float> gain, offset;    // width * height each
