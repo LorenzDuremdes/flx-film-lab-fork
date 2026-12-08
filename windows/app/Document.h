@@ -205,8 +205,9 @@ public:
     bool focusMapShown() const { return m_focusMapShown; }
     void setFocusMapShown(bool shown);
     // The selected focus mask's area tinted on the canvas (Canvas::tintFocusMask):
-    // while the pointer is over its sliders in the Lens panel, and for a moment
-    // after it is changed there or dragged on the picture. Not kept.
+    // while a mouse button is held on one of its sliders or on its lines and
+    // points (or its menu is open), and for a moment after a change made
+    // otherwise (the keys, a reset). Gone as the button is let go. Not kept.
     bool focusMaskTinted() const { return m_tintHeld || m_tintPulse.isActive(); }
     void holdFocusMaskTint(bool on);
     void pulseFocusMaskTint();

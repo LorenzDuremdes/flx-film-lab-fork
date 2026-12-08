@@ -3,7 +3,6 @@
 #include "DepthSwitch.h"
 #include "PsfAtlas.h"
 #include <QApplication>
-#include <QEvent>
 #include <QFileDialog>
 #include <QPointer>
 #include <QProgressBar>
@@ -40,33 +39,6 @@
 
 namespace {
 
-// Calls `hover` with true while the pointer is over the widget it watches,
-// and with false when it leaves or the widget goes.
-class HoverWatch : public QObject
-{
-public:
-    HoverWatch(QWidget *watched, std::function<void(bool)> hover) : QObject(watched), m_hover(std::move(hover))
-    {
-        watched->installEventFilter(this);
-    }
-    ~HoverWatch() override
-    {
-        if (m_over)
-            m_hover(false);
-    }
-    bool eventFilter(QObject *, QEvent *e) override
-    {
-        if (e->type() == QEvent::Enter || e->type() == QEvent::Leave) {
-            m_over = e->type() == QEvent::Enter;
-            m_hover(m_over);
-        }
-        return false;
-    }
-
-private:
-    std::function<void(bool)> m_hover;
-    bool m_over = false;
-};
 
 // A gradient's or a mask's row: its switch, its name, a delete button, and
 // under them, while it is selected, its controls. A click on the row selects it.
@@ -2350,7 +2322,7 @@ void Inspector::buildFocusMasks(QVBoxLayout *body)
                         change([&](FocusMask &x) { x.amount = v; });
                         m_doc.pulseFocusMaskTint();
                     });
-                    new HoverWatch(blur, [doc = &m_doc](bool on) { doc->holdFocusMaskTint(on); });
+                    connect(blur, &ParamSlider::pressedChanged, this, [doc = &m_doc](bool on) { doc->holdFocusMaskTint(on); });
                     row->layout()->addWidget(blur);
                     auto respectSlider = [&](const QString &title, const QString &help, double FocusMask::*member) {
                         auto *s = new ParamSlider(title, 0, 100, 100, 0, QStringLiteral("%"));
@@ -2360,7 +2332,7 @@ void Inspector::buildFocusMasks(QVBoxLayout *body)
                             change([&](FocusMask &x) { x.*member = v; });
                             m_doc.pulseFocusMaskTint();
                         });
-                        new HoverWatch(s, [doc = &m_doc](bool on) { doc->holdFocusMaskTint(on); });
+                        connect(s, &ParamSlider::pressedChanged, this, [doc = &m_doc](bool on) { doc->holdFocusMaskTint(on); });
                         row->layout()->addWidget(s);
                         return s;
                     };

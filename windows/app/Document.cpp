@@ -1288,9 +1288,8 @@ void Document::holdFocusMaskTint(bool on)
     if (on == m_tintHeld)
         return;
     m_tintHeld = on;
-    // let go: the tint stays a moment, then goes
-    if (!on)
-        pulseFocusMaskTint();
+    // let go: the tint goes at once
+    m_tintPulse.stop();
     emit tintChanged();
 }
 
@@ -1300,6 +1299,9 @@ void Document::pulseFocusMaskTint()
         m_tintPulse.setSingleShot(true);
         connect(&m_tintPulse, &QTimer::timeout, this, &Document::tintChanged);
     }
+    // held, it stays until let go: a pulse would only make it flicker
+    if (m_tintHeld)
+        return;
     const bool was = focusMaskTinted();
     m_tintPulse.start(600);
     if (!was)
