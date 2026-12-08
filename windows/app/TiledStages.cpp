@@ -124,9 +124,11 @@ public:
         m_limit = rhi->resourceLimit(QRhi::TextureSizeMax);
         m_halo = haloFor(stage, s);
         m_align = stage == Stage::Finish ? 1 : 128;
-        for (int y = 0; y < size.height(); y += tileEdge)
-            for (int x = 0; x < size.width(); x += tileEdge)
-                m_tiles.emplace_back(x, y, std::min(tileEdge, size.width() - x), std::min(tileEdge, size.height() - y));
+        const QSize tile = tileFor(size, tileEdge);
+        for (int y = 0; y < size.height(); y += tile.height())
+            for (int x = 0; x < size.width(); x += tile.width())
+                m_tiles.emplace_back(x, y, std::min(tile.width(), size.width() - x),
+                                     std::min(tile.height(), size.height() - y));
     }
 
     bool done() const { return m_next >= m_tiles.size(); }
@@ -146,6 +148,45 @@ public:
     }
 
 private:
+    // The grid's tile. A tile is made from a box that reaches the halo around
+    // it, so with a halo wider than half a tile most of every box is halo:
+    // a blur of 927 px drawn in depth slices has a halo of 2951 px, and each
+    // 1536 px tile of a 40 MP frame was made from nearly the whole frame,
+    // 47 times over (86 s where the frame at once takes about 2 s). The tile
+    // is then the one whose boxes come to the fewest pixels in all, among
+    // those whose box the budget holds: larger, and as wide or as high as the
+    // frame where the halo passes its edges anyway. A smaller halo keeps the
+    // tile asked for, and with it short steps between which other work runs.
+    QSize tileFor(QSize frame, int tileEdge) const
+    {
+        const QSize asked(tileEdge, tileEdge);
+        if (2 * m_halo <= tileEdge)
+            return asked;
+        const auto edges = [](int whole) {
+            std::vector<int> e;
+            for (int v = 128; v < whole; v += 128)
+                e.push_back(v);
+            e.push_back(whole);
+            return e;
+        };
+        const auto box = [this](int tile, int whole) { return std::min(tile + 2 * m_halo + m_align, whole); };
+        QSize best = asked;
+        double least = -1;
+        for (int h : edges(frame.height()))
+            for (int w : edges(frame.width())) {
+                const qint64 bw = box(w, frame.width()), bh = box(h, frame.height());
+                if (bw * bh > m_pixels || bw > m_limit || bh > m_limit)
+                    continue;
+                const double tiles = std::ceil(double(frame.width()) / w) * std::ceil(double(frame.height()) / h);
+                const double all = tiles * double(bw) * double(bh);
+                if (least < 0 || all < least) {
+                    least = all;
+                    best = QSize(w, h);
+                }
+            }
+        return best;
+    }
+
     void draw(const QRect &tile)
     {
         const QRect frame(QPoint(), m_size);
