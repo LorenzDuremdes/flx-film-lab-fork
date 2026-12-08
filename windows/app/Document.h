@@ -11,6 +11,7 @@
 #include <QElapsedTimer>
 #include <QTimer>
 #include <QImage>
+#include <QColor>
 #include <QPointF>
 #include <QSize>
 #include <QObject>
@@ -214,6 +215,12 @@ public:
     // preference, kept between sessions, for all focus masks.
     bool focusMaskTintShown() const { return m_tintShown; }
     void setFocusMaskTintShown(bool shown);
+    // The colour of a deblurring mask's tint: 0 automatic (white, black over a
+    // mostly light area), 1 white, 2 black, 3 a colour of one's own. Kept
+    // between sessions.
+    int deblurTint() const { return m_deblurTint; }
+    QColor deblurTintColour() const { return m_deblurTintColour; }
+    void setDeblurTint(int mode, const QColor &colour);
     void holdFocusMaskTint(bool on);
     void pulseFocusMaskTint();
     // MARK: the depth map
@@ -579,6 +586,8 @@ private:
     double m_brushSize = 0.03;
     bool m_brushFinds = true;
     bool m_brushAutoMask = false;
+    int m_deblurTint = 0;
+    QColor m_deblurTintColour = QColor(0, 200, 255);
     // the picture on screen at the focus field's size, in CIELAB, for Auto Mask
     struct AutoFrame {
         QString picture;

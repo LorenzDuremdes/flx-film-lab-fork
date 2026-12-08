@@ -1398,7 +1398,10 @@ void Canvas::tintFocusMask(QPainter &p, const FocusMask &m, const std::vector<QP
 {
     const double a = std::clamp(std::abs(m.amount) / 100, 0.0, 1.0);
     QColor tint = m.amount < 0 ? QColor(255, 255, 255) : m.amount > 0 ? QColor(230, 40, 40) : QColor(200, 200, 200);
-    if (m.amount < 0) {
+    if (m.amount < 0 && m_doc.deblurTint() != 0) {
+        tint = m_doc.deblurTint() == 2 ? QColor(0, 0, 0) : m_doc.deblurTint() == 3 ? m_doc.deblurTintColour()
+                                                                                   : QColor(255, 255, 255);
+    } else if (m.amount < 0) {
         bool light = false;
         if (m.shape == int(MaskShape::Gradient) && pts.size() >= 2) {
             // the side where it acts in full, up to the middle between its lines
@@ -1769,13 +1772,17 @@ void Canvas::paintBrush(QPainter &p)
     const QPointF o = toView({0, 0}), x = toView({1, 0}), y = toView({0, 1});
     const int kind = mask->amount < 0 ? 1 : mask->amount > 0 ? 2 : 0;
     if (m_brushTint.isNull() || m_brushTintStrokes != mask->strokes || m_brushTintKind != kind
-        || m_brushTintInverted != mask->inverted || m_brushTintPrint != m_doc.displayImage().cacheKey()) {
+        || m_brushTintInverted != mask->inverted || m_brushTintPrint != m_doc.displayImage().cacheKey()
+        || m_brushTintColour != (m_doc.deblurTint() << 24 | (m_doc.deblurTintColour().rgb() & 0xffffff))) {
         const double wide = std::hypot(x.x() - o.x(), x.y() - o.y()), high = std::hypot(y.x() - o.x(), y.y() - o.y());
         const double scale = 512 / std::max({wide, high, 1.0});
         const int w = std::max(int(std::lround(wide * scale)), 1), h = std::max(int(std::lround(high * scale)), 1);
         std::vector<float> area = FocusField::brushCoverage(*mask, w, h);
         QColor tint = kind == 1 ? QColor(255, 255, 255) : kind == 2 ? QColor(230, 40, 40) : QColor(200, 200, 200);
-        if (kind == 1) {
+        if (kind == 1 && m_doc.deblurTint() != 0) {
+            tint = m_doc.deblurTint() == 2 ? QColor(0, 0, 0) : m_doc.deblurTint() == 3 ? m_doc.deblurTintColour()
+                                                                                       : QColor(255, 255, 255);
+        } else if (kind == 1) {
             // deblurring over a mostly light area: black, as the outlines' tint
             const QTransform toMap = QTransform((x.x() - o.x()) / w, (x.y() - o.y()) / w, (y.x() - o.x()) / h,
                                                 (y.y() - o.y()) / h, o.x(), o.y()).inverted();
@@ -1803,6 +1810,7 @@ void Canvas::paintBrush(QPainter &p)
         }
         m_brushTint = image;
         m_brushTintPrint = m_doc.displayImage().cacheKey();
+        m_brushTintColour = m_doc.deblurTint() << 24 | (m_doc.deblurTintColour().rgb() & 0xffffff);
         m_brushTintStrokes = mask->strokes;
         m_brushTintKind = kind;
         m_brushTintInverted = mask->inverted;

@@ -308,6 +308,20 @@ void Document::setBrushFindsObject(bool on)
     emit changed();
 }
 
+void Document::setDeblurTint(int mode, const QColor &colour)
+{
+    mode = std::clamp(mode, 0, 3);
+    if (mode == m_deblurTint && (!colour.isValid() || colour == m_deblurTintColour))
+        return;
+    m_deblurTint = mode;
+    appSettings().setValue("deblurTint", mode);
+    if (colour.isValid()) {
+        m_deblurTintColour = colour;
+        appSettings().setValue("deblurTintColour", colour.name());
+    }
+    emit changed();
+}
+
 void Document::setBrushAutoMask(bool on)
 {
     if (on == m_brushAutoMask)

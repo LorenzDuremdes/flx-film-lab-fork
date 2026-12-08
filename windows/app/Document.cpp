@@ -152,6 +152,9 @@ Document::Document(const AppData &data, ImageLibrary &library, QObject *parent)
     m_brushSize = std::clamp(appSettings().value("focusBrushSize", 0.03).toDouble(), 0.002, 0.3);
     m_brushFinds = appSettings().value("focusBrushFindsObject", true).toBool();
     m_brushAutoMask = !m_brushFinds && appSettings().value("focusBrushAutoMask", false).toBool();
+    m_deblurTint = std::clamp(appSettings().value("deblurTint", 0).toInt(), 0, 3);
+    if (const QColor own(appSettings().value("deblurTintColour").toString()); own.isValid())
+        m_deblurTintColour = own;
     m_tintShown = appSettings().value("tintFocusMasks", true).toBool();
     m_loupeMagnification = loupe::chosen();
     m_presets = m_presetStore.load();
@@ -1331,9 +1334,20 @@ void Document::pulseFocusMaskTint()
 
 void Document::setSelected(const std::string &id)
 {
-    if (id == m_selected)
+    if (id == m_selected) {
+        // a click on the brush mask already chosen takes its brush up again
+        for (const FocusMask &m : m_edits.recipe.lens.masks)
+            if (m.id == id && m.shape == 3 && !m_brushing) {
+                m_brushing = true;
+                emit changed();
+            }
         return;
+    }
     m_selected = id;
+    // a brush mask chosen is painted into: the brush is taken up again
+    for (const FocusMask &m : m_edits.recipe.lens.masks)
+        if (m.id == id && m.shape == 3)
+            m_brushing = true;
     if (!id.empty() && m_maskLinesHidden) {
         m_maskLinesHidden = false;
         appSettings().setValue("hideMaskLines", false);

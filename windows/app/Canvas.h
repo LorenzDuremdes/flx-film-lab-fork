@@ -130,6 +130,7 @@ private:
     int m_brushTintKind = 0;
     bool m_brushTintInverted = false;
     qint64 m_brushTintPrint = 0;
+    uint m_brushTintColour = 0;
     bool lightUnder(const std::function<bool(QPointF)> &inside) const;
     int m_handle = -1;                          // the handle being dragged, -1 none
     std::vector<PointD> m_handleOrigin;         // the selected item's points as the drag began

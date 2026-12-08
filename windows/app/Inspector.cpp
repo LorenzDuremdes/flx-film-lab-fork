@@ -2,6 +2,8 @@
 #include "DepthModel.h"
 #include "DepthSwitch.h"
 #include "PsfAtlas.h"
+#include <QColorDialog>
+#include <QComboBox>
 #include <QApplication>
 #include <QFileDialog>
 #include <QPointer>
@@ -2331,7 +2333,32 @@ void Inspector::buildFocusMasks(QVBoxLayout *body)
         "where it deblurs and red where it blurs. Off: never tinted. For all focus masks, kept between sessions."));
     connect(tint, &QCheckBox::toggled, this, [this](bool on) { m_doc.setFocusMaskTintShown(on); });
     // right under the heading, above the list: it is for all the masks
-    wholeLayout->insertWidget(wholeLayout->indexOf(heading) + 1, tint);
+    auto *tintLine = new QWidget;
+    auto *tintRow = new QHBoxLayout(tintLine);
+    tintRow->setContentsMargins(0, 0, 0, 0);
+    tintRow->setSpacing(theme::px(6));
+    tintRow->addWidget(tint);
+    tintRow->addStretch(1);
+    auto *deblurColour = new QComboBox;
+    deblurColour->setFont(theme::panelSmall());
+    deblurColour->addItems({QStringLiteral("Deblur: auto"), QStringLiteral("Deblur: white"),
+                            QStringLiteral("Deblur: black"), QStringLiteral("Deblur: colour…")});
+    deblurColour->setToolTip(QStringLiteral(
+        "The colour of a deblurring mask's tint. Auto: white, black where the area is mostly light. White, black, or "
+        "a colour you choose. Blurring masks are tinted red. Kept between sessions."));
+    connect(deblurColour, &QComboBox::activated, this, [this](int index) {
+        QColor colour;
+        if (index == 3) {
+            colour = QColorDialog::getColor(m_doc.deblurTintColour(), this, QStringLiteral("Deblur tint"));
+            if (!colour.isValid()) {
+                emit m_doc.changed();   // back to the choice before
+                return;
+            }
+        }
+        m_doc.setDeblurTint(index, colour);
+    });
+    tintRow->addWidget(deblurColour);
+    wholeLayout->insertWidget(wholeLayout->indexOf(heading) + 1, tintLine);
     auto *adds = new QWidget;
     auto *addsRow = new QHBoxLayout(adds);
     addsRow->setContentsMargins(0, theme::px(4), 0, 0);
@@ -2377,7 +2404,12 @@ void Inspector::buildFocusMasks(QVBoxLayout *body)
         whole->setVisible(l.usesFocusMask());
         empty->setVisible(l.masks.empty());
         maskLines->setVisible(!l.masks.empty());
-        tint->setVisible(!l.masks.empty());
+        tintLine->setVisible(!l.masks.empty());
+        {
+            const QSignalBlocker block(deblurColour);
+            deblurColour->setCurrentIndex(m_doc.deblurTint());
+            deblurColour->setEnabled(m_doc.focusMaskTintShown());
+        }
         {
             const QSignalBlocker block(tint);
             tint->setChecked(m_doc.focusMaskTintShown());
