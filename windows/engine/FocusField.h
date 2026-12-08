@@ -89,8 +89,27 @@ inline constexpr double focusMaskCurve = 2.5;
 // sharp area stays sharp. Deblur draws q toward 0: q = q (1 - M a).
 // Every step stays affine in q and s(q0), so the list reduces to three
 // numbers per pixel: q' = gain q + offset + outside s(q0).
+//
+// Adaptive blur (FocusMask::adaptive): the mask's full blur is instead the
+// most blurred point the focus shape gives within its search radius outside
+// its outline (c_m), so a mask near the focus area blurs as little as what
+// surrounds it. Its target's terms are scaled by c_m's root, and the field
+// keeps a ceiling per pixel (cap, a fraction of c's root) that the result
+// is clamped to, so the steeper term cannot pass it either.
 inline constexpr double focusMaskSteeper = 3.0;
 inline constexpr double focusAreaEdge = 0.05;
+
+// What adaptive masks need of the picture to find their surroundings' blur:
+// the focus shape alone (FocusSurround::of keeps only what FocusMap reads of
+// it) and the full-size photo's long edge, which their search radius is
+// measured in.
+struct FocusSurround {
+    LensSimulation shape;
+    double longEdge = 0;
+    bool active() const { return longEdge > 0; }
+    bool operator==(const FocusSurround &) const = default;
+    static FocusSurround of(const LensSimulation &lens, double longEdge);
+};
 
 struct FocusField {
     int width = 0, height = 0;
@@ -99,20 +118,24 @@ struct FocusField {
     std::vector<float> gain, offset;
     // the coefficient of s(q0), the focus shape's outside (focusAreaEdge)
     std::vector<float> outside;
+    // the ceiling the result is clamped to, as a fraction of the root of the
+    // frame's largest share: 1 but under adaptive masks
+    std::vector<float> cap;
     // Differs between fields: what a setup's keys take in the field's place.
     uint64_t id = 0;
 
     // The field of these masks over a frame of this shape (any size of it:
     // only the proportions count). Null where no mask is on, so that a
     // picture without masks renders as it did before there were any.
-    static std::shared_ptr<const FocusField> make(const std::vector<FocusMask> &masks, int frameWidth, int frameHeight);
+    static std::shared_ptr<const FocusField> make(const std::vector<FocusMask> &masks, int frameWidth, int frameHeight,
+                                                  const FocusSurround &surround = {});
     // The same, kept from the last times it was asked for: the preview, the
     // loupe, the export and the viewer's focus map ask for one list's field
     // at every frame, and get one field with one id.
     // `warp`: the lens's distortion, for the field the lens stage reads; left
     // out for one in the picture's own place (the viewer's focus map).
     static std::shared_ptr<const FocusField> of(const std::vector<FocusMask> &masks, int frameWidth, int frameHeight,
-                                                const FocusWarp &warp = {});
+                                                const FocusWarp &warp = {}, const FocusSurround &surround = {});
     // Where the lens shows the point (x, y) of the picture it is given, in
     // pixels of a frame of this size: the inverse of the warp
     // lens_character.comp draws. `source` gives the warp itself.
@@ -131,9 +154,11 @@ struct FocusField {
     // The box (x, y, w, h) of the frame as it is rendered at frameWidth by
     // frameHeight, for the texture the kernels read beside the depth map:
     // gain, offset and outside, written to out[1], out[2] and out[3] of every `stride` values
-    // (the depth map's value lies in out[0]).
+    // (the depth map's value lies in out[0]). out[3] holds two numbers: the
+    // outside coefficient in 1023ths as its whole part, and 1 - cap (times
+    // 0.999) as its fraction, so that no mask still reads 0.
     void plane(int frameWidth, int frameHeight, int x, int y, int w, int h, float *out, int stride) const;
 
 private:
-    void sample(double fx, double fy, double &gainOut, double &offsetOut, double &outsideOut) const;
+    void sample(double fx, double fy, double &gainOut, double &offsetOut, double &outsideOut, double &capOut) const;
 };

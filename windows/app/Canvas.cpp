@@ -924,7 +924,8 @@ void Canvas::paintFocusMap(QPainter &p)
         depth = depthMapOf(m_doc.filePath());
     const quint64 depthId = depth ? depth->id : 0;
     // the picture's focus masks, as the lens stage takes them (RenderEngine::setupFor)
-    const std::shared_ptr<const FocusField> masks = FocusField::of(l.masks, int(std::lround(w)), int(std::lround(h)));
+    const std::shared_ptr<const FocusField> masks = FocusField::of(l.masks, int(std::lround(w)), int(std::lround(h)), {},
+                                                                    FocusSurround::of(l, std::max(w, h)));
     const quint64 masksId = masks ? masks->id : 0;
     const std::vector<double> key{w, h, l.cx, l.cy, l.size, l.falloff, l.aspect, l.angle, double(l.mode),
                                   double(l.inverted), double(l.falloffLocked), l.falloffAspect, l.falloffAngle,

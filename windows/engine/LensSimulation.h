@@ -95,6 +95,12 @@ struct FocusMask {
     // past the sharp area gets the added blur alike.
     double respectFocus = 100;
     double respectFalloff = 100;
+    // Adaptive blur: at 100 % the mask blurs as much as the focus shape
+    // blurs its surroundings, the most blurred point within `searchRadius`
+    // pixels (of the full-size photo) outside its outline, instead of the
+    // most blurred point of the whole frame (FocusField.h).
+    bool adaptive = false;
+    double searchRadius = 100;
     bool operator==(const FocusMask &) const = default;
 };
 
