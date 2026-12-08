@@ -3,7 +3,6 @@
 #include "DepthSwitch.h"
 #include "PsfAtlas.h"
 #include <QApplication>
-#include <QEvent>
 #include <QFileDialog>
 #include <QPointer>
 #include <QProgressBar>
@@ -40,33 +39,6 @@
 
 namespace {
 
-// Calls `hover` with true while the pointer is over the widget it watches,
-// and with false when it leaves or the widget goes.
-class HoverWatch : public QObject
-{
-public:
-    HoverWatch(QWidget *watched, std::function<void(bool)> hover) : QObject(watched), m_hover(std::move(hover))
-    {
-        watched->installEventFilter(this);
-    }
-    ~HoverWatch() override
-    {
-        if (m_over)
-            m_hover(false);
-    }
-    bool eventFilter(QObject *, QEvent *e) override
-    {
-        if (e->type() == QEvent::Enter || e->type() == QEvent::Leave) {
-            m_over = e->type() == QEvent::Enter;
-            m_hover(m_over);
-        }
-        return false;
-    }
-
-private:
-    std::function<void(bool)> m_hover;
-    bool m_over = false;
-};
 
 // A gradient's or a mask's row: its switch, its name, a delete button, and
 // under them, while it is selected, its controls. A click on the row selects it.
@@ -662,6 +634,10 @@ void Inspector::buildLens()
                                                "depth beside it."));
             body->addWidget(heading);
             m_refreshers.push_back([this, heading] { heading->setVisible(m_doc.recipe().lens.usesFocusMask()); });
+            // the shape is chosen first, then sized and placed
+            choice("Focus mask shape", &LensSimulation::mode, {"Elliptical", "Linear"});
+            // the focus shape's lines and points on the picture, with the shape's own settings
+            toggleLens("Show radial mask guides", &LensSimulation::guides);
             // What sets the sharp area, offered for a picture that has a depth map or can be given one.
             auto *from = new Choice(QStringLiteral("Sharp area from"));
             from->addItem(QStringLiteral("Focus shape"), 0);
@@ -993,9 +969,7 @@ void Inspector::buildLens()
         note->setVisible(false);
         target->addWidget(note);
         if (p.member == &LensSimulation::angle) {
-            choice("Focus mask shape", &LensSimulation::mode, {"Elliptical", "Linear"});
             toggleLens("Invert focus mask", &LensSimulation::inverted);
-            toggleLens("Show focus mask guides", &LensSimulation::guides);
             // a way of looking at the picture, not part of the edit
             auto *focusMap = new ToggleRow(QStringLiteral("Show focus map"));
             focusMap->setHelp(QStringLiteral(
@@ -2341,6 +2315,13 @@ void Inspector::buildFocusMasks(QVBoxLayout *body)
     rowsLayout->setContentsMargins(0, 0, 0, 0);
     rowsLayout->setSpacing(theme::px(2));
     wholeLayout->addWidget(rows);
+    auto *tint = new QCheckBox(QStringLiteral("Tint masks while editing"));
+    tint->setFont(theme::panelSmall());
+    tint->setToolTip(QStringLiteral(
+        "On: while a mask's slider, line or point is held with the mouse, its area is tinted on the picture, blue "
+        "where it deblurs and orange where it blurs. Off: never tinted. For all focus masks, kept between sessions."));
+    connect(tint, &QCheckBox::toggled, this, [this](bool on) { m_doc.setFocusMaskTintShown(on); });
+    wholeLayout->addWidget(tint);
     auto *adds = new QWidget;
     auto *addsRow = new QHBoxLayout(adds);
     addsRow->setContentsMargins(0, theme::px(4), 0, 0);
@@ -2379,6 +2360,11 @@ void Inspector::buildFocusMasks(QVBoxLayout *body)
         whole->setVisible(l.usesFocusMask());
         empty->setVisible(l.masks.empty());
         maskLines->setVisible(!l.masks.empty());
+        tint->setVisible(!l.masks.empty());
+        {
+            const QSignalBlocker block(tint);
+            tint->setChecked(m_doc.focusMaskTintShown());
+        }
         QString signature = QString::fromStdString(m_doc.selected());
         for (const FocusMask &m : l.masks)
             signature += QLatin1Char('|') + QString::fromStdString(m.id);
@@ -2429,7 +2415,7 @@ void Inspector::buildFocusMasks(QVBoxLayout *body)
                         change([&](FocusMask &x) { x.amount = v; });
                         m_doc.pulseFocusMaskTint();
                     });
-                    new HoverWatch(blur, [doc = &m_doc](bool on) { doc->holdFocusMaskTint(on); });
+                    connect(blur, &ParamSlider::pressedChanged, this, [doc = &m_doc](bool on) { doc->holdFocusMaskTint(on); });
                     row->layout()->addWidget(blur);
                     auto respectSlider = [&](const QString &title, const QString &help, double FocusMask::*member) {
                         auto *s = new ParamSlider(title, 0, 100, 100, 0, QStringLiteral("%"));
@@ -2439,7 +2425,7 @@ void Inspector::buildFocusMasks(QVBoxLayout *body)
                             change([&](FocusMask &x) { x.*member = v; });
                             m_doc.pulseFocusMaskTint();
                         });
-                        new HoverWatch(s, [doc = &m_doc](bool on) { doc->holdFocusMaskTint(on); });
+                        connect(s, &ParamSlider::pressedChanged, this, [doc = &m_doc](bool on) { doc->holdFocusMaskTint(on); });
                         row->layout()->addWidget(s);
                         return s;
                     };

@@ -496,6 +496,10 @@ void Canvas::mousePressEvent(QMouseEvent *e)
         if (m_handle >= 0) {
             m_handleStart = e->position();
             setCursor(Qt::ClosedHandCursor);
+            // a focus mask's area shows while it is held
+            const auto &masks = m_doc.recipe().lens.masks;
+            if (std::any_of(masks.begin(), masks.end(), [&](const FocusMask &m) { return m.id == m_doc.selected(); }))
+                m_doc.holdFocusMaskTint(true);
         }
         return;
     }
@@ -673,8 +677,6 @@ void Canvas::mouseMoveEvent(QMouseEvent *e)
             g.by = b.y;
         }
         m_doc.setRecipe(r);
-        if (std::any_of(r.lens.masks.begin(), r.lens.masks.end(), [&](const FocusMask &m) { return m.id == id; }))
-            m_doc.pulseFocusMaskTint();
         return;
     }
     if (!m_doc.isCropping()) {
@@ -750,6 +752,7 @@ void Canvas::mouseReleaseEvent(QMouseEvent *e)
     if (m_handle >= 0) {
         m_handle = -1;
         m_handleOrigin.clear();
+        m_doc.holdFocusMaskTint(false);
         setCursor(Qt::OpenHandCursor);
         return;
     }
@@ -1334,7 +1337,9 @@ void Canvas::contextMenuEvent(QContextMenuEvent *e)
     QAction *invert = check(QStringLiteral("Invert"), mask.inverted);
     menu.addSeparator();
     QAction *remove = menu.addAction(QStringLiteral("Delete Focus Mask"));
+    m_doc.holdFocusMaskTint(true);
     const QAction *chosen = menu.exec(e->globalPos());
+    m_doc.holdFocusMaskTint(false);
     if (!chosen)
         return;
     if (chosen == remove) {

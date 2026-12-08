@@ -151,6 +151,7 @@ Document::Document(const AppData &data, ImageLibrary &library, QObject *parent)
     m_maskLinesHidden = appSettings().value("hideMaskLines", false).toBool();
     m_brushSize = std::clamp(appSettings().value("focusBrushSize", 0.03).toDouble(), 0.002, 0.3);
     m_brushFinds = appSettings().value("focusBrushFindsObject", true).toBool();
+    m_tintShown = appSettings().value("tintFocusMasks", true).toBool();
     m_loupeMagnification = loupe::chosen();
     m_presets = m_presetStore.load();
     m_history = std::make_unique<EditHistory<Look>>(
@@ -1297,10 +1298,19 @@ void Document::holdFocusMaskTint(bool on)
     if (on == m_tintHeld)
         return;
     m_tintHeld = on;
-    // let go: the tint stays a moment, then goes
-    if (!on)
-        pulseFocusMaskTint();
+    // let go: the tint goes at once
+    m_tintPulse.stop();
     emit tintChanged();
+}
+
+void Document::setFocusMaskTintShown(bool shown)
+{
+    if (shown == m_tintShown)
+        return;
+    m_tintShown = shown;
+    appSettings().setValue("tintFocusMasks", shown);
+    emit tintChanged();
+    emit changed();
 }
 
 void Document::pulseFocusMaskTint()
@@ -1309,6 +1319,9 @@ void Document::pulseFocusMaskTint()
         m_tintPulse.setSingleShot(true);
         connect(&m_tintPulse, &QTimer::timeout, this, &Document::tintChanged);
     }
+    // held, it stays until let go: a pulse would only make it flicker
+    if (m_tintHeld)
+        return;
     const bool was = focusMaskTinted();
     m_tintPulse.start(600);
     if (!was)

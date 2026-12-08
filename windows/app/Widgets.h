@@ -58,6 +58,8 @@ signals:
     void resetRequested();
     // Dragged with Alt held, or no longer (a mask view while dragging)
     void altDragChanged(bool on);
+    // The mouse button held on it, or let go
+    void pressedChanged(bool on);
 
 protected:
     void paintEvent(QPaintEvent *) override;
@@ -110,6 +112,8 @@ signals:
     void valueChanged(double value);
     // Its slider dragged with Alt held, or no longer (ValueSlider::altDragChanged)
     void altDragChanged(bool on);
+    // The mouse button held on its slider, or let go (ValueSlider::pressedChanged)
+    void pressedChanged(bool on);
 
 private:
     void refresh();
