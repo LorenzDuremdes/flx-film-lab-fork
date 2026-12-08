@@ -56,8 +56,11 @@ std::shared_ptr<const FocusField> FocusField::make(const std::vector<FocusMask> 
         constexpr float none = 1.0f / 1024;
         for (size_t i = 0; i < coverage.size(); ++i) {
             const float m = std::clamp((coverage[i] - none) / (1 - 2 * none), 0.0f, 1.0f);
-            field->gain[i] *= 1 - m;
-            field->offset[i] = field->offset[i] * (1 - m) + blur * m;
+            // Under the mask the share becomes its Blur: of the focus
+            // shape's own share (a gain: the shape's sharp area stays
+            // sharp), or by itself (an offset: also inside the shape).
+            field->gain[i] = field->gain[i] * (1 - m) + (mask.keepFocusArea ? blur * m : 0.0f);
+            field->offset[i] = field->offset[i] * (1 - m) + (mask.keepFocusArea ? 0.0f : blur * m);
         }
     }
     return field;

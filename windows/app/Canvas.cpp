@@ -12,6 +12,8 @@
 
 #include <QHBoxLayout>
 #include <QLabel>
+#include <QContextMenuEvent>
+#include <QMenu>
 #include <QMouseEvent>
 #include <QWheelEvent>
 #include <QFontMetricsF>
@@ -499,6 +501,29 @@ void Canvas::mouseMoveEvent(QMouseEvent *e)
         // the handle moves by the drag, not to the cursor
         const QPointF shift = e->position() - m_handleStart;
         auto dragged = [&](PointD p) { return fromView(toView(p) + shift); };
+        // With Shift a gradient stays level or upright on the screen, and an
+        // oval's axis too: the dragged point keeps to the nearer of the two
+        // lines through the point it is measured from.
+        const bool square = e->modifiers() & Qt::ShiftModifier;
+        auto squared = [&](PointD p, PointD from) {
+            QPointF v = toView(p) + shift;
+            const QPointF o = toView(from);
+            if (std::abs(v.x() - o.x()) >= std::abs(v.y() - o.y()))
+                v.setY(o.y());
+            else
+                v.setX(o.x());
+            return fromView(v);
+        };
+        // the point a handle is measured from: a gradient's other end, an oval's centre
+        auto anchor = [&](MaskShape shape) -> int {
+            if (!square)
+                return -1;
+            if (shape == MaskShape::Gradient && m_handleOrigin.size() == 2)
+                return 1 - m_handle;
+            if (shape == MaskShape::Oval && m_handle > 0)
+                return 0;
+            return -1;
+        };
         Recipe r = m_doc.recipe();
         const std::string &id = m_doc.selected();
         for (LocalMask &m : r.masks) {
@@ -511,7 +536,9 @@ void Canvas::mouseMoveEvent(QMouseEvent *e)
                     m.points[j] = {m_handleOrigin[j].x + moved.x - m_handleOrigin[0].x,
                                    m_handleOrigin[j].y + moved.y - m_handleOrigin[0].y};
             } else {
-                m.points[size_t(m_handle)] = dragged(m_handleOrigin[size_t(m_handle)]);
+                const int from = anchor(m.shape);
+                m.points[size_t(m_handle)] = from >= 0 ? squared(m_handleOrigin[size_t(m_handle)], m_handleOrigin[size_t(from)])
+                                                       : dragged(m_handleOrigin[size_t(m_handle)]);
             }
         }
         for (FocusMask &m : r.lens.masks) {
@@ -523,7 +550,9 @@ void Canvas::mouseMoveEvent(QMouseEvent *e)
                     m.points[j] = {m_handleOrigin[j].x + moved.x - m_handleOrigin[0].x,
                                    m_handleOrigin[j].y + moved.y - m_handleOrigin[0].y};
             } else {
-                const PointD moved = dragged(m_handleOrigin[size_t(m_handle)]);
+                const int from = anchor(MaskShape(m.shape));
+                const PointD moved = from >= 0 ? squared(m_handleOrigin[size_t(m_handle)], m_handleOrigin[size_t(from)])
+                                               : dragged(m_handleOrigin[size_t(m_handle)]);
                 m.points[size_t(m_handle)] = {moved.x, moved.y};
             }
         }
@@ -1030,6 +1059,175 @@ std::vector<PointD> Canvas::selectedHandles(std::vector<int> *kinds) const
     return {};
 }
 
+namespace {
+
+// A gradient's card edge through `at`, perpendicular to its handles, right across.
+QPainterPath acrossLine(QPointF a, QPointF b, QPointF at, double reach)
+{
+    const QPointF d = b - a;
+    const double length = std::max(std::hypot(d.x(), d.y()), 1.0);
+    const QPointF n(-d.y() / length, d.x() / length);
+    QPainterPath path;
+    path.moveTo(at - n * reach);
+    path.lineTo(at + n * reach);
+    return path;
+}
+
+// A mask's outline from its points on the canvas: a darkroom mask's and a
+// focus mask's alike.
+QPainterPath maskOutline(MaskShape shape, const std::vector<QPointF> &pts, double reach)
+{
+    QPainterPath path;
+    if (shape == MaskShape::Polygon && pts.size() >= 3) {
+        path.moveTo(pts[0]);
+        for (size_t i = 1; i < pts.size(); ++i)
+            path.lineTo(pts[i]);
+        path.closeSubpath();
+    } else if (shape == MaskShape::Oval && pts.size() >= 3) {
+        const QPointF c = pts[0], u = pts[1] - c, v = pts[2] - c;
+        for (int i = 0; i <= 64; ++i) {
+            const double t = 2 * kPi * i / 64;
+            const QPointF q = c + u * std::cos(t) + v * std::sin(t);
+            if (i == 0)
+                path.moveTo(q);
+            else
+                path.lineTo(q);
+        }
+    } else if (shape == MaskShape::Gradient && pts.size() >= 2) {
+        path.addPath(acrossLine(pts[0], pts[1], pts[0], reach));
+        path.addPath(acrossLine(pts[0], pts[1], pts[1], reach));
+        path.moveTo(pts[0]);
+        path.lineTo(pts[1]);
+    }
+    return path;
+}
+
+// Short ticks on a focus mask's line, on the side where the mask acts: a
+// gradient's side of full effect, an outline's inside, or its outside when
+// the mask is inverted.
+QPainterPath maskTicks(const FocusMask &m, const std::vector<QPointF> &pts, double reach, const QRectF &within)
+{
+    QPainterPath path;
+    auto tick = [&](QPointF at, QPointF toward) {
+        const double length = std::hypot(toward.x(), toward.y());
+        if (length < 1e-6 || !within.contains(at))
+            return;
+        path.moveTo(at + toward / length * 2.5);
+        path.lineTo(at + toward / length * 7);
+    };
+    if (m.shape == int(MaskShape::Gradient) && pts.size() >= 2) {
+        const QPointF full = m.inverted ? pts[1] : pts[0], none = m.inverted ? pts[0] : pts[1];
+        const QPointF d = full - none;
+        const double length = std::max(std::hypot(d.x(), d.y()), 1.0);
+        const QPointF n(-d.y() / length, d.x() / length);
+        for (double along = 14; along <= reach; along += 28) {
+            tick(full + n * along, d);
+            tick(full - n * along, d);
+        }
+    } else if (m.shape == int(MaskShape::Oval) && pts.size() >= 3) {
+        const QPointF c = pts[0], u = pts[1] - c, v = pts[2] - c;
+        for (int i = 0; i < 16; ++i) {
+            const double t = 2 * kPi * (i + 0.5) / 16;
+            const QPointF q = c + u * std::cos(t) + v * std::sin(t);
+            tick(q, m.inverted ? q - c : c - q);
+        }
+    } else if (m.shape == int(MaskShape::Polygon) && pts.size() >= 3) {
+        double area = 0;
+        for (size_t i = 0; i < pts.size(); ++i) {
+            const QPointF a = pts[i], b = pts[(i + 1) % pts.size()];
+            area += a.x() * b.y() - b.x() * a.y();
+        }
+        const double side = (area >= 0) == !m.inverted ? 1 : -1;
+        for (size_t i = 0; i < pts.size(); ++i) {
+            const QPointF a = pts[i], b = pts[(i + 1) % pts.size()], e = b - a;
+            tick((a + b) / 2, QPointF(-e.y(), e.x()) * side);
+        }
+    }
+    return path;
+}
+
+} // namespace
+
+// The focus mask under a point of the canvas: the selected one if it lies
+// there, else the last in the list, which acts over the others.
+std::string Canvas::focusMaskAt(QPointF at) const
+{
+    const LensSimulation &lens = m_doc.recipe().lens;
+    if (!lens.enabled || !lens.usesFocusMask() || m_doc.maskLinesHidden() || m_doc.displayImage().isNull())
+        return {};
+    const QRect picture = pictureRect();
+    const double reach = std::max(picture.width(), picture.height()) * 2;
+    std::string found;
+    for (const FocusMask &m : lens.masks) {
+        if (!m.enabled || m.points.empty())
+            continue;
+        std::vector<QPointF> pts;
+        for (const FocusMaskPoint &q : m.points)
+            pts.push_back(toView({q.x, q.y}));
+        const QPainterPath outline = maskOutline(MaskShape(m.shape), pts, reach);
+        QPainterPathStroker near;
+        near.setWidth(18);
+        bool hit = near.createStroke(outline).contains(at) ||
+                   (m.shape != int(MaskShape::Gradient) && outline.contains(at));
+        for (const QPointF &q : pts)
+            hit = hit || std::hypot(q.x() - at.x(), q.y() - at.y()) < 13.5;
+        if (!hit)
+            continue;
+        if (m.id == m_doc.selected())
+            return m.id;
+        found = m.id;
+    }
+    return found;
+}
+
+// A right click on a focus mask: the mask is selected, so that its lines
+// show which one the menu is about, and the menu holds what its row in the
+// Lens panel does.
+void Canvas::contextMenuEvent(QContextMenuEvent *e)
+{
+    if (originalShowing() || m_doc.isCropping())
+        return QWidget::contextMenuEvent(e);
+    const std::string id = focusMaskAt(e->pos());
+    if (id.empty())
+        return QWidget::contextMenuEvent(e);
+    m_doc.setSelected(id);
+    FocusMask mask;
+    for (const FocusMask &m : m_doc.recipe().lens.masks)
+        if (m.id == id)
+            mask = m;
+    QMenu menu(this);
+    auto check = [&](const QString &text, bool on) {
+        QAction *action = menu.addAction(text);
+        action->setCheckable(true);
+        action->setChecked(on);
+        return action;
+    };
+    QAction *enabled = check(QStringLiteral("Enabled"), mask.enabled);
+    QAction *invert = check(QStringLiteral("Invert"), mask.inverted);
+    QAction *keep = check(QStringLiteral("Keep Focus Area Sharp"), mask.keepFocusArea);
+    menu.addSeparator();
+    QAction *remove = menu.addAction(QStringLiteral("Delete Focus Mask"));
+    const QAction *chosen = menu.exec(e->globalPos());
+    if (!chosen)
+        return;
+    if (chosen == remove) {
+        m_doc.removeFocusMask(id);
+        return;
+    }
+    Recipe r = m_doc.recipe();
+    for (FocusMask &m : r.lens.masks) {
+        if (m.id != id)
+            continue;
+        if (chosen == enabled)
+            m.enabled = !m.enabled;
+        else if (chosen == invert)
+            m.inverted = !m.inverted;
+        else if (chosen == keep)
+            m.keepFocusArea = !m.keepFocusArea;
+    }
+    m_doc.setRecipe(r);
+}
+
 void Canvas::paintMasks(QPainter &p)
 {
     const Recipe &r = m_doc.recipe();
@@ -1056,44 +1254,11 @@ void Canvas::paintMasks(QPainter &p)
         p.strokePath(path, pen);
     };
     // the two card edges of a gradient, perpendicular to its handles, right across
-    auto across = [&](QPointF a, QPointF b, QPointF at) {
-        const QPointF d = b - a;
-        const double length = std::max(std::hypot(d.x(), d.y()), 1.0);
-        const QPointF n(-d.y() / length, d.x() / length);
-        QPainterPath path;
-        path.moveTo(at - n * reach);
-        path.lineTo(at + n * reach);
-        return path;
-    };
+    auto across = [&](QPointF a, QPointF b, QPointF at) { return acrossLine(a, b, at, reach); };
     p.save();
     p.setClipRect(picture);
     p.setRenderHint(QPainter::Antialiasing);
-    // a mask's outline from its points: a darkroom mask's and a focus mask's alike
-    auto outline = [&](MaskShape shape, const std::vector<QPointF> &pts) {
-        QPainterPath path;
-        if (shape == MaskShape::Polygon && pts.size() >= 3) {
-            path.moveTo(pts[0]);
-            for (size_t i = 1; i < pts.size(); ++i)
-                path.lineTo(pts[i]);
-            path.closeSubpath();
-        } else if (shape == MaskShape::Oval && pts.size() >= 3) {
-            const QPointF c = pts[0], u = pts[1] - c, v = pts[2] - c;
-            for (int i = 0; i <= 64; ++i) {
-                const double t = 2 * kPi * i / 64;
-                const QPointF q = c + u * std::cos(t) + v * std::sin(t);
-                if (i == 0)
-                    path.moveTo(q);
-                else
-                    path.lineTo(q);
-            }
-        } else if (shape == MaskShape::Gradient && pts.size() >= 2) {
-            path.addPath(across(pts[0], pts[1], pts[0]));
-            path.addPath(across(pts[0], pts[1], pts[1]));
-            path.moveTo(pts[0]);
-            path.lineTo(pts[1]);
-        }
-        return path;
-    };
+    auto outline = [&](MaskShape shape, const std::vector<QPointF> &pts) { return maskOutline(shape, pts, reach); };
     for (const LocalMask &m : r.masks) {
         if (!m.enabled || m.points.empty())
             continue;
@@ -1110,8 +1275,19 @@ void Canvas::paintMasks(QPainter &p)
             std::vector<QPointF> pts;
             for (const FocusMaskPoint &q : m.points)
                 pts.push_back(toView({q.x, q.y}));
-            // one that keeps its area sharp solid, one that blurs it dashed
-            stroke(outline(MaskShape(m.shape), pts), m.id == selected, m.blur >= 50);
+            if (m.shape == int(MaskShape::Gradient) && pts.size() >= 2) {
+                // solid where the mask acts in full, dashed where it has faded out
+                const QPointF full = m.inverted ? pts[1] : pts[0], none = m.inverted ? pts[0] : pts[1];
+                QPainterPath solid = across(pts[0], pts[1], full);
+                solid.moveTo(pts[0]);
+                solid.lineTo(pts[1]);
+                stroke(solid, m.id == selected, false);
+                stroke(across(pts[0], pts[1], none), m.id == selected, true);
+            } else {
+                stroke(outline(MaskShape(m.shape), pts), m.id == selected, false);
+            }
+            // the ticks stand on the side where the mask acts
+            stroke(maskTicks(m, pts, reach, QRectF(picture)), m.id == selected, false);
         }
     }
     for (const ExposureGradient &g : r.gradients) {

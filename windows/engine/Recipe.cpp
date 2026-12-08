@@ -291,6 +291,7 @@ Recipe recipeFromJson(const QJsonObject &o)
         read(j, "feather", m.feather);
         read(j, "inverted", m.inverted);
         read(j, "enabled", m.enabled);
+        read(j, "keepFocusArea", m.keepFocusArea);
         r.lens.masks.push_back(m);
     }
     // Edits from before the lens format keep their Blur strength, Maximum
@@ -510,7 +511,8 @@ QJsonObject recipeToJson(const Recipe &r)
                                               {"blur", m.blur},
                                               {"feather", m.feather},
                                               {"inverted", m.inverted},
-                                              {"enabled", m.enabled}});
+                                              {"enabled", m.enabled},
+                                              {"keepFocusArea", m.keepFocusArea}});
             }
             lens.insert("focusMasks", focusMasks);
         }

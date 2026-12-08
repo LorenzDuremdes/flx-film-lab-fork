@@ -2298,14 +2298,15 @@ void Inspector::buildFocusMasks(QVBoxLayout *body)
                 connect(enabled, &QCheckBox::toggled, this, [change](bool on) { change([&](FocusMask &x) { x.enabled = on; }); });
                 connect(remove, &QToolButton::clicked, this, [this, id] { m_doc.removeFocusMask(id); });
                 ParamSlider *blur = nullptr, *feather = nullptr;
-                QCheckBox *invert = nullptr;
+                QCheckBox *invert = nullptr, *keep = nullptr;
                 if (selected) {
                     blur = new ParamSlider(QStringLiteral("Blur"), 0, 100, 0, 0, QStringLiteral("%"));
                     blur->setHelp(QStringLiteral(
-                        "How much of the scene's blur what the mask covers gets. 0% keeps it sharp, 100% blurs it as far "
-                        "as the picture beyond the focus fall-off. Lower: sharper inside the mask. Higher: more blur, up "
-                        "to the scene's own and never beyond it. With a depth map this is the share of the blur the "
-                        "depth gives each point."));
+                        "How much blur what the mask covers gets, as a share of the blur drawn beyond the focus "
+                        "fall-off: 0% keeps it sharp, 50% draws half that blur's radius, 100% the same blur as there. "
+                        "Lower: sharper inside the mask. Higher: more blur, never beyond the scene's own. With Keep "
+                        "focus area sharp it is a share of what the focus shape gives at each point instead. With a "
+                        "depth map it is a share of the blur the depth gives each point."));
                     connect(blur, &ParamSlider::valueChanged, this,
                             [change](double v) { change([&](FocusMask &x) { x.blur = v; }); });
                     row->layout()->addWidget(blur);
@@ -2325,11 +2326,21 @@ void Inspector::buildFocusMasks(QVBoxLayout *body)
                     invert->setToolTip(QStringLiteral("The mask acts outside its outline instead of inside it."));
                     connect(invert, &QCheckBox::toggled, this, [change](bool on) { change([&](FocusMask &x) { x.inverted = on; }); });
                     row->layout()->addWidget(invert);
+                    keep = new QCheckBox(QStringLiteral("Keep focus area sharp"));
+                    keep->setFont(theme::panelSmall());
+                    keep->setToolTip(QStringLiteral(
+                        "On: the mask leaves what the focus shape keeps sharp as it is. Its Blur is a share of the "
+                        "focus shape's own blur at each point, so it sharpens or restores the surroundings without "
+                        "blurring the focus area, and 100% gives back what the focus shape alone draws. Off: the "
+                        "mask sets the blur by itself, inside the focus area as well: for blurring a part the focus "
+                        "shape keeps sharp, such as the background seen inside it. At Blur 0% both do the same."));
+                    connect(keep, &QCheckBox::toggled, this, [change](bool on) { change([&](FocusMask &x) { x.keepFocusArea = on; }); });
+                    row->layout()->addWidget(keep);
                 }
                 rowsLayout->addWidget(row);
                 // shown now: one added while its section is on screen was not
                 row->show();
-                rowRefreshers->push_back([this, id, enabled, blur, feather, invert] {
+                rowRefreshers->push_back([this, id, enabled, blur, feather, invert, keep] {
                     for (const FocusMask &x : m_doc.recipe().lens.masks) {
                         if (x.id != id)
                             continue;
@@ -2341,6 +2352,8 @@ void Inspector::buildFocusMasks(QVBoxLayout *body)
                                 feather->setValue(x.feather);
                             const QSignalBlocker blockInvert(invert);
                             invert->setChecked(x.inverted);
+                            const QSignalBlocker blockKeep(keep);
+                            keep->setChecked(x.keepFocusArea);
                         }
                     }
                 });

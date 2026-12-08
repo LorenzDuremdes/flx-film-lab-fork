@@ -83,6 +83,10 @@ struct FocusMask {
     double feather = 0.04;         // sigma as a fraction of the short side; a gradient's own length is its softness
     bool inverted = false;
     bool enabled = true;
+    // On: Blur is a share of what the focus shape gives there, so what the
+    // shape keeps sharp stays sharp under the mask. Off: the mask sets the
+    // share by itself, inside the focus shape as well.
+    bool keepFocusArea = true;
     bool operator==(const FocusMask &) const = default;
 };
 

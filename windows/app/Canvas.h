@@ -42,6 +42,7 @@ protected:
     void mousePressEvent(QMouseEvent *) override;
     void mouseMoveEvent(QMouseEvent *) override;
     void mouseReleaseEvent(QMouseEvent *) override;
+    void contextMenuEvent(QContextMenuEvent *) override;
     void wheelEvent(QWheelEvent *) override;
 
 private:
@@ -71,6 +72,7 @@ private:
     PointD fromView(QPointF v) const;           // and back, kept near the frame
     std::vector<PointD> selectedHandles(std::vector<int> *kinds = nullptr) const;
     void paintMasks(QPainter &p);
+    std::string focusMaskAt(QPointF at) const; // the focus mask whose lines or area lie there, or none
     bool lensGuidesVisible() const;
     // the focus shape's unit circle in view pixels; outer: the fall-off's
     // outer boundary's

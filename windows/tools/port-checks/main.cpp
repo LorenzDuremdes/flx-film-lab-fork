@@ -1196,6 +1196,8 @@ static void lensGuideChecks()
         oval.points = {{0.875, 0.5}, {0.95, 0.5}, {0.875, 0.7}};   // centre and two axis ends: at the right, outside the focus shape
         oval.feather = 0;
         oval.blur = 0;
+        check(oval.keepFocusArea, "a new focus mask keeps the focus area sharp");
+        oval.keepFocusArea = false;   // first the mask that sets the share by itself
         oval.enabled = false;
         check(!FocusField::of({oval}, 600, 400), "a focus mask switched off leaves no field");
         oval.enabled = true;
@@ -1233,6 +1235,29 @@ static void lensGuideChecks()
         const auto part = FocusField::of({oval}, 600, 400);
         check(std::abs(part->apply(0, 0.5, 0.5) - 0.4) < 1e-6 && std::abs(part->apply(1, 0.5, 0.5) - 0.4) < 1e-6,
               "inside a mask the blur's share is the mask's own, whatever the focus shape says");
+        // Keep focus area sharp: the mask's Blur is a share of what the focus shape gives
+        {
+            FocusMask kept = oval;
+            kept.keepFocusArea = true;
+            const auto share = FocusField::of({kept}, 600, 400);
+            check(share != part && share->apply(0, 0.5, 0.5) == 0 && std::abs(share->apply(1, 0.5, 0.5) - 0.4) < 1e-6 &&
+                  std::abs(share->apply(0.5, 0.5, 0.5) - 0.2) < 1e-6,
+                  "a mask that keeps the focus area sharp gives its Blur's share of the focus shape's own blur");
+            const FocusMap keeping(shaped, 600, 400, 0, share.get());
+            check(keeping.at(0.5, 0.5, 0) == 0, "and leaves the focus shape's sharp middle sharp");
+            FocusMask whole = kept, none = kept, over = oval;
+            whole.blur = over.blur = 100;
+            none.blur = 0;
+            const auto restored = FocusField::of({over, whole}, 600, 400);
+            check(restored->apply(0, 0.5, 0.5) == 0 && restored->apply(1, 0.5, 0.5) == 1 &&
+                  std::abs(restored->apply(0.3, 0.5, 0.5) - 0.3) < 1e-6,
+                  "at Blur 100 % it gives back the focus shape's own blur, also over a mask that blurred it");
+            oval.blur = 0;
+            const auto plainNone = FocusField::of({oval}, 600, 400), keptNone = FocusField::of({none}, 600, 400);
+            check(plainNone->gain == keptNone->gain && plainNone->offset == keptNone->offset,
+                  "at Blur 0 % a mask is sharp inside with either choice");
+            oval.blur = 40;
+        }
         // two feathered masks over each other: where each covers half, a
         // quarter of the blur stays, and nothing ever exceeds the scene's blur
         FocusMask left = oval, right = oval;
@@ -1337,6 +1362,7 @@ static void lensGuideChecks()
         saved.lens.enabled = true;
         saved.lens.masks = {left, right, more};
         saved.lens.masks[1].inverted = true;
+        saved.lens.masks[1].keepFocusArea = true;
         saved.lens.masks[2].enabled = false;
         saved.lens.masks[2].shape = 2;
         saved.lens.masks[2].name = "Foreground";

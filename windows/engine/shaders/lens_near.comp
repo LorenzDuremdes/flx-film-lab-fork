@@ -43,18 +43,19 @@ float fallOff(vec2 pixel, float shape) {
     if (span <= 0.000001) return 1.0;
     return smoothstep(0.0, 1.0, (1.0 - 1.0 / inner) / span);
 }
-// Focus masks (FocusField.h): areas with their own share of the blur. With
-// u.masks.x 1 the depth map's texture also holds, beside each pixel's depth,
-// what the masks make of the focus shape's share there: a gain and an
-// offset. The share stays between 0 and 1, so no mask blurs a point beyond
-// the scene's blur or below none.
-float maskedShare(vec2 pixel, float f) {
+// Focus masks, as in lens_bokeh.comp.
+float maskedShare(vec2 pixel, float f, float full) {
     if (u.masks.x < 0.5) return f;
     // the pixel's own value, not one mixed from its neighbours: a tile and
     // the whole frame then read the same numbers wherever the tile starts
     ivec2 at = clamp(ivec2(floor(pixel - u.frame.zw)), ivec2(0), textureSize(depthMap, 0) - 1);
     vec2 m = texelFetch(depthMap, at, 0).gb;
-    return clamp(m.x * f + m.y, 0.0, 1.0);
+    // under no mask: the share as it was, to the bit
+    if (m.x == 1.0 && m.y == 0.0) return f;
+    float most = u.effects.y > 0.0 ? 1.0 / max(u.character.w, 1.0) : 1.0;
+    float drawn = m.x * min(f, most) + m.y * min(full, most);
+    float plain = m.x * f + m.y * full;
+    return clamp(drawn + (plain - drawn) * smoothstep(0.9, 1.0, drawn / most), 0.0, 1.0);
 }
 float depthDefocus(vec2 pixel) {
     vec2 uv = (pixel - u.frame.zw) / vec2(textureSize(depthMap, 0));
@@ -79,9 +80,8 @@ bool inSlice(vec2 pixel, out float signedDefocus, out float nearer) {
     float shape = u.mask.z > 2.5 ? u.mask.z - 3.0 : u.mask.z;
     float f = fallOff(pixel, shape);
     if (u.mask.w > 0.5) f = 1.0 - f;
-    f = maskedShare(pixel, f);
     float s = depthDefocus(pixel);
-    f *= abs(s);
+    f = maskedShare(pixel, f * abs(s), abs(s));
     vec2 offAxis = (pixel - 0.5 * u.frame.xy) / (0.5 * length(u.frame.xy));
     f = clamp(f + u.field.z * min(length(offAxis), 1.0) * f * (1.0-f), 0.0, 1.0);
     signedDefocus = s < 0.0 ? -f : f;
