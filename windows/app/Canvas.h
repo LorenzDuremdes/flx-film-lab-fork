@@ -129,6 +129,7 @@ private:
     std::vector<FocusBrushStroke> m_brushTintStrokes;
     int m_brushTintKind = 0;
     bool m_brushTintInverted = false;
+    double m_brushTintFeather = -1;
     qint64 m_brushTintPrint = 0;
     uint m_brushTintColour = 0;
     bool lightUnder(const std::function<bool(QPointF)> &inside) const;

@@ -44,11 +44,7 @@ std::shared_ptr<const FocusField> FocusField::make(const std::vector<FocusMask> 
         const double feather = std::max(mask.feather, 1.0 / std::min(size.width, size.height));
         std::vector<float> coverage;
         if (mask.shape == 3) {
-            coverage = brushCoverage(mask, size.width, size.height);
-            maskraster::feather(coverage, size.width, size.height, float(feather * std::min(size.width, size.height)));
-            if (mask.inverted)
-                for (float &c : coverage)
-                    c = 1 - c;
+            coverage = brushArea(mask, size.width, size.height);
         } else {
             maskraster::Geometry geometry;
             geometry.shape = mask.shape == 0 ? MaskShape::Polygon : mask.shape == 2 ? MaskShape::Gradient : MaskShape::Oval;
@@ -338,6 +334,64 @@ std::vector<float> FocusField::brushCoverage(const FocusMask &mask, int width, i
         }
         for (size_t i = 0; i < area.size(); ++i)
             area[i] = stroke.subtract ? std::min(area[i], 1 - own[i]) : std::max(area[i], own[i]);
+    }
+    return area;
+}
+
+std::vector<float> FocusField::brushArea(const FocusMask &mask, int width, int height)
+{
+    std::vector<float> area = brushCoverage(mask, width, height);
+    if (area.empty())
+        return area;
+    // the edge's width in map pixels: at least one, so it is drawn smooth
+    const double edge = std::max(mask.feather * std::min(width, height), 1.0);
+    // Each pixel's distance to the nearest pixel on the other side of the
+    // outline (where the area crosses a half), by two chamfer passes
+    // (steps 1 and sqrt 2: within 8 % of the straight distance).
+    const size_t count = area.size();
+    constexpr float far = 1e9f;
+    std::vector<float> toOutside(count), toInside(count);
+    for (size_t i = 0; i < count; ++i) {
+        const bool in = area[i] >= 0.5f;
+        toOutside[i] = in ? far : 0;
+        toInside[i] = in ? 0 : far;
+    }
+    const auto chamfer = [&](std::vector<float> &d) {
+        constexpr float diagonal = 1.41421356f;
+        for (int y = 0; y < height; ++y)
+            for (int x = 0; x < width; ++x) {
+                float &v = d[size_t(y) * width + x];
+                if (x > 0) v = std::min(v, d[size_t(y) * width + x - 1] + 1);
+                if (y > 0) {
+                    v = std::min(v, d[size_t(y - 1) * width + x] + 1);
+                    if (x > 0) v = std::min(v, d[size_t(y - 1) * width + x - 1] + diagonal);
+                    if (x + 1 < width) v = std::min(v, d[size_t(y - 1) * width + x + 1] + diagonal);
+                }
+            }
+        for (int y = height - 1; y >= 0; --y)
+            for (int x = width - 1; x >= 0; --x) {
+                float &v = d[size_t(y) * width + x];
+                if (x + 1 < width) v = std::min(v, d[size_t(y) * width + x + 1] + 1);
+                if (y + 1 < height) {
+                    v = std::min(v, d[size_t(y + 1) * width + x] + 1);
+                    if (x + 1 < width) v = std::min(v, d[size_t(y + 1) * width + x + 1] + diagonal);
+                    if (x > 0) v = std::min(v, d[size_t(y + 1) * width + x - 1] + diagonal);
+                }
+            }
+    };
+    chamfer(toOutside);
+    chamfer(toInside);
+    for (size_t i = 0; i < count; ++i) {
+        // signed: positive inside, the outline half a pixel from both sides
+        const double d = area[i] >= 0.5f ? toOutside[i] - 0.5 : -(toInside[i] - 0.5);
+        if (toOutside[i] >= far || toInside[i] >= far) {
+            area[i] = area[i] >= 0.5f ? 1.0f : 0.0f;   // all inside, or none
+        } else {
+            const double t = std::clamp(d / edge + 0.5, 0.0, 1.0);
+            area[i] = float(t * t * (3 - 2 * t));
+        }
+        if (mask.inverted)
+            area[i] = 1 - area[i];
     }
     return area;
 }

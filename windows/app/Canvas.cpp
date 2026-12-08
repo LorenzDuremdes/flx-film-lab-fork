@@ -1772,12 +1772,14 @@ void Canvas::paintBrush(QPainter &p)
     const QPointF o = toView({0, 0}), x = toView({1, 0}), y = toView({0, 1});
     const int kind = mask->amount < 0 ? 1 : mask->amount > 0 ? 2 : 0;
     if (m_brushTint.isNull() || m_brushTintStrokes != mask->strokes || m_brushTintKind != kind
+        || m_brushTintFeather != mask->feather
         || m_brushTintInverted != mask->inverted || m_brushTintPrint != m_doc.displayImage().cacheKey()
         || m_brushTintColour != (m_doc.deblurTint() << 24 | (m_doc.deblurTintColour().rgb() & 0xffffff))) {
         const double wide = std::hypot(x.x() - o.x(), x.y() - o.y()), high = std::hypot(y.x() - o.x(), y.y() - o.y());
         const double scale = 512 / std::max({wide, high, 1.0});
         const int w = std::max(int(std::lround(wide * scale)), 1), h = std::max(int(std::lround(high * scale)), 1);
-        std::vector<float> area = FocusField::brushCoverage(*mask, w, h);
+        // with its feather and Invert, as the lens takes it
+        std::vector<float> area = FocusField::brushArea(*mask, w, h);
         QColor tint = kind == 1 ? QColor(255, 255, 255) : kind == 2 ? QColor(230, 40, 40) : QColor(200, 200, 200);
         if (kind == 1 && m_doc.deblurTint() != 0) {
             tint = m_doc.deblurTint() == 2 ? QColor(0, 0, 0) : m_doc.deblurTint() == 3 ? m_doc.deblurTintColour()
@@ -1792,7 +1794,7 @@ void Canvas::paintBrush(QPainter &p)
                 if (i < 0 || j < 0 || i >= w || j >= h)
                     return false;
                 const float c = area[size_t(j) * w + i];
-                return (mask->inverted ? 1 - c : c) > 0.5f;
+                return c > 0.5f;
             });
             if (light)
                 tint = QColor(0, 0, 0);
@@ -1801,9 +1803,7 @@ void Canvas::paintBrush(QPainter &p)
         for (int j = 0; j < h; ++j) {
             QRgb *line = reinterpret_cast<QRgb *>(image.scanLine(j));
             for (int i = 0; i < w; ++i) {
-                float a = area[size_t(j) * w + i];
-                if (mask->inverted)
-                    a = 1 - a;
+                const float a = area[size_t(j) * w + i];
                 const int alpha = int(std::lround(a * 110));
                 line[i] = qRgba(tint.red() * alpha / 255, tint.green() * alpha / 255, tint.blue() * alpha / 255, alpha);
             }
@@ -1814,6 +1814,7 @@ void Canvas::paintBrush(QPainter &p)
         m_brushTintStrokes = mask->strokes;
         m_brushTintKind = kind;
         m_brushTintInverted = mask->inverted;
+        m_brushTintFeather = mask->feather;
     }
     const QTransform place((x.x() - o.x()) / m_brushTint.width(), (x.y() - o.y()) / m_brushTint.width(),
                            (y.x() - o.x()) / m_brushTint.height(), (y.y() - o.y()) / m_brushTint.height(), o.x(), o.y());

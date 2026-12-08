@@ -123,6 +123,12 @@ struct FocusField {
     // Find object stroke's is what the object model found (empty, nothing,
     // until it has answered).
     static std::vector<float> brushCoverage(const FocusMask &mask, int width, int height);
+    // The same with its feather and Invert, as the field takes it. A brush
+    // mask's feather is the width of its edge, laid across the painted
+    // outline (half inside, half outside): the inside stays whole however
+    // small the area, where a blur of the area (the outlines' feather) would
+    // thin out a stroke narrower than the feather.
+    static std::vector<float> brushArea(const FocusMask &mask, int width, int height);
     // The map size of the field over a frame of these proportions (what a
     // Find object stroke's `found` is made at).
     static void fieldSizeOf(int frameWidth, int frameHeight, int &width, int &height);
