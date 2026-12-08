@@ -74,6 +74,12 @@ inline constexpr double focusMaskCurve = 2.5;
 //
 //     q = q + M a (T - q),   T = (1 - F) + F ((1 - L) s(q0) + L steeper q)
 //
+// with every share measured against the largest the focus shape gives in
+// the frame (c, FocusMap::largestShare), the root's 1 standing for c's root:
+// a mask at +100 % blurs as much as the lens's settings blur the frame where
+// it is blurred most, and no more (the result is clamped there, or at the
+// point's own share where that is larger).
+//
 // s(q0) is 0 in the focus shape's sharp area and 1 from just past it (its
 // root focusAreaEdge, 0.06 % of the share: about 2 % of the focus radius
 // past its edge at Focus fall-off 130 %). At F 0 % the target is the full
@@ -114,8 +120,11 @@ struct FocusField {
     static void source(const FocusWarp &warp, double frameWidth, double frameHeight, double &x, double &y);
 
     // The share after the masks at (fx, fy), fractions of the frame, of a
-    // point the focus shape gives the share k.
-    double apply(double k, double fx, double fy) const;
+    // point the focus shape gives the share k. `ceiling`: the largest share
+    // the focus shape gives in the frame (FocusMap::largestShare), which is
+    // as far as a blurring mask goes: at +100 % it blurs as much as the
+    // lens's settings do where the frame is blurred most, never more.
+    double apply(double k, double fx, double fy, double ceiling = 1) const;
     // A brush mask's area (shape 3), 0 to 1, on a map of width x height of
     // the whole frame, before its feather and Invert: its strokes in order,
     // each adding its area or (subtract) taking it off. A freehand stroke's

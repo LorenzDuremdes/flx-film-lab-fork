@@ -25,6 +25,23 @@ struct FocusMap {
           zone(l.depthField / 200), behind(l.signedDefocus < 0 || l.profileId.empty()),
           curvature(l.profileId.empty() ? l.field / 100 : 0), masks(masks)
     {
+        if (masks)
+            ceiling = largestShare();
+    }
+
+    // The largest share of the blur the focus shape and its fall-off give
+    // anywhere in the frame (inverted or not; no masks, no depth): what a
+    // blurring focus mask at +100 % goes to (FocusField::apply, the kernels'
+    // masks.y). Read on a grid of 65 x 65 points, the frame's edges included.
+    double largestShare() const
+    {
+        double most = 0;
+        for (int j = 0; j <= 64 && most < 1; ++j)
+            for (int i = 0; i <= 64; ++i) {
+                double f = fallOff(i / 64.0 * width - cx, j / 64.0 * height - cy);
+                most = std::max(most, inverted ? 1 - f : f);
+            }
+        return std::clamp(most, 0.0, 1.0);
     }
 
     // The signed defocus at (fx, fy), fractions of the frame: 0 sharp, down to
@@ -38,7 +55,7 @@ struct FocusMap {
         if (inverted)
             f = 1 - f;
         if (masks)
-            f = masks->apply(f, fx, fy);
+            f = masks->apply(f, fx, fy, ceiling);
         double side = behind ? -1 : 1;
         if (focus > 0) {
             double s = std::clamp((inverse / focus - 1) * range, -1.0, 1.0);
@@ -94,4 +111,5 @@ private:
     bool behind;
     double curvature;
     const FocusField *masks;
+    double ceiling = 1;
 };

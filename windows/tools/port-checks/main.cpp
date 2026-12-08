@@ -1213,6 +1213,25 @@ static void lensGuideChecks()
             for (double fx = 0.05; fx < 0.75; fx += 0.05)
                 same = same && masked.at(fx, fy, 0) == plain.at(fx, fy, 0);
         check(same, "outside a mask the focus shape's blur is untouched");
+        // a blurring mask goes no further than the focus shape blurs the frame
+        {
+            LensSimulation wide = shaped;
+            wide.falloff = 476;
+            const FocusMap open(wide, 600, 400, 0);
+            const double most = open.largestShare();
+            check(plain.largestShare() == 1 && most > 0.05 && most < 0.9 && std::abs(open.at(1, 1, 0) + most) < 1e-9,
+                  "the largest share of the blur is the frame's most blurred point");
+            FocusMask blur = oval;
+            blur.amount = 100;
+            blur.respectFocus = 0;
+            const auto all = FocusField::of({blur}, 600, 400);
+            blur.respectFocus = 100;
+            const auto along = FocusField::of({blur}, 600, 400);
+            const FocusMap toAll(wide, 600, 400, 0, all.get()), toAlong(wide, 600, 400, 0, along.get());
+            check(std::abs(toAll.at(0.875, 0.5, 0) + most) < 1e-6 && toAlong.at(0.875, 0.5, 0) >= -most - 1e-9 &&
+                      toAlong.at(0.875, 0.5, 0) < open.at(0.875, 0.5, 0),
+                  "a mask at Blur 100 % blurs as much as the frame's most blurred point, never more");
+        }
         // a feathered mask changes nothing at all beyond its feather, and all of it well inside
         {
             FocusMask soft = oval;

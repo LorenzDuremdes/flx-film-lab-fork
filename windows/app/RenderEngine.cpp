@@ -10,6 +10,7 @@
 #include "DebugLog.h"
 #include "DepthMap.h"
 #include "FocusField.h"
+#include "FocusMap.h"
 #include "DepthSwitch.h"
 #include "Provenance.h"
 #include "AppleRendering.h"
@@ -573,7 +574,9 @@ BuiltSetup RenderEngine::setupFor(const Recipe &resolved, int width, int height,
             }
             if (const auto field = FocusField::of(resolved.lens.masks, width, height, warp)) {
                 built.setup.focusField = field;
-                built.setup.lens.masks = {1, 0, 0, 0};
+                // a blurring mask goes as far as the focus shape blurs the frame, no further
+                const double ceiling = FocusMap(resolved.lens, width, height, 0).largestShare();
+                built.setup.lens.masks = {1, float(ceiling), 0, 0};
             }
         }
     }
