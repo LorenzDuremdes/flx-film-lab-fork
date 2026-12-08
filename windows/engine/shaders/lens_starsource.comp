@@ -70,7 +70,7 @@ float maskedShare(vec2 pixel, float f, float full) {
     // on the progressive scale (FocusField.h, focusMaskCurve): the 2.5th root of each share
     float root = pow(max(min(f, most) / most, 0.0), 0.4);
     // blurring masks: past the focus shape's sharp area (FocusField.h, focusAreaEdge)
-    float edge = m.y + m.z * smoothstep(0.0, 0.2, root);
+    float edge = m.y + m.z * smoothstep(0.0, 0.05, root);
     float own = m.x * root, added = edge * pow(max(min(full, most) / most, 0.0), 0.4);
     float drawn = most * pow(clamp(own + added, 0.0, 1.0), 2.5);
     float plain = pow(clamp(m.x * pow(max(f, 0.0), 0.4) + edge * pow(max(full, 0.0), 0.4), 0.0, 1.0), 2.5);

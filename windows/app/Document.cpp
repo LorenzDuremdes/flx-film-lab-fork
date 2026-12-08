@@ -1283,6 +1283,29 @@ void Document::resetGeometry()
 
 // MARK: - Graduated exposure, dodge & burn
 
+void Document::holdFocusMaskTint(bool on)
+{
+    if (on == m_tintHeld)
+        return;
+    m_tintHeld = on;
+    // let go: the tint stays a moment, then goes
+    if (!on)
+        pulseFocusMaskTint();
+    emit tintChanged();
+}
+
+void Document::pulseFocusMaskTint()
+{
+    if (!m_tintPulse.isSingleShot()) {
+        m_tintPulse.setSingleShot(true);
+        connect(&m_tintPulse, &QTimer::timeout, this, &Document::tintChanged);
+    }
+    const bool was = focusMaskTinted();
+    m_tintPulse.start(600);
+    if (!was)
+        emit tintChanged();
+}
+
 void Document::setSelected(const std::string &id)
 {
     if (id == m_selected)

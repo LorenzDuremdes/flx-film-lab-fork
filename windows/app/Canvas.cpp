@@ -28,6 +28,8 @@ namespace {
 
 constexpr int kPadding = 28;
 constexpr double kPi = 3.14159265358979323846;
+// how far from a gradient focus mask's point its turning handle lies, in the screen's points
+constexpr double kTurnLever = 120;
 
 QColor surroundColour(Surround s)
 {
@@ -83,6 +85,7 @@ Canvas::Canvas(Document &document, QWidget *parent)
     connect(m_open, &QPushButton::clicked, this, &Canvas::openRequested);
     setMouseTracking(true);
     connect(&m_doc, &Document::loupeChanged, this, qOverload<>(&QWidget::update));
+    connect(&m_doc, &Document::tintChanged, this, qOverload<>(&QWidget::update));
 
     // while cropping: what the drags do, and the way out
     m_cropBar = new QWidget(this);
@@ -454,6 +457,13 @@ void Canvas::mousePressEvent(QMouseEvent *e)
             setCursor(Qt::ClosedHandCursor);
             return;
         }
+        // A click on a focus mask's line, point or inside selects it, as its
+        // row in the Lens panel does, and can drag that point at once.
+        if (!overHandle()) {
+            const std::string picked = focusMaskAt(e->position());
+            if (!picked.empty() && picked != chosen)
+                m_doc.setSelected(picked);
+        }
         // the nearest of the selected item's handles, within reach
         const std::vector<PointD> handles = selectedHandles();
         double best = 13.5;
@@ -542,7 +552,43 @@ void Canvas::mouseMoveEvent(QMouseEvent *e)
             }
         }
         for (FocusMask &m : r.lens.masks) {
-            if (m.id != id || m.points.size() != m_handleOrigin.size())
+            if (m.id != id)
+                continue;
+            if (m.shape == int(MaskShape::Gradient) && m.points.size() == 2 && m_handleOrigin.size() == 3) {
+                // A gradient's two lines move only across, so a drag never
+                // turns it however close together they lie; the third handle,
+                // on the line of full effect, turns both about their middle,
+                // with Shift in steps of 15 degrees.
+                QPointF a = toView(m_handleOrigin[0]), b = toView(m_handleOrigin[1]);
+                const QPointF d = b - a;
+                const double length = std::hypot(d.x(), d.y());
+                if (m_handle == 2) {
+                    const QPointF c = (a + b) / 2, from = toView(m_handleOrigin[2]) - c, to = from + shift;
+                    double turn = std::atan2(to.y(), to.x()) - std::atan2(from.y(), from.x());
+                    if (square && length > 1e-6) {
+                        const double step = kPi / 12, along = std::atan2(d.y(), d.x()) + turn;
+                        turn += std::round(along / step) * step - along;
+                    }
+                    const double cs = std::cos(turn), sn = std::sin(turn);
+                    auto turned = [&](QPointF q) {
+                        const QPointF v = q - c;
+                        return c + QPointF(v.x() * cs - v.y() * sn, v.x() * sn + v.y() * cs);
+                    };
+                    a = turned(a);
+                    b = turned(b);
+                } else if (length > 2) {
+                    const QPointF u = d / length;
+                    const QPointF across = u * (shift.x() * u.x() + shift.y() * u.y());
+                    (m_handle == 0 ? a : b) += across;
+                } else {
+                    (m_handle == 0 ? a : b) += shift;
+                }
+                const PointD na = fromView(a), nb = fromView(b);
+                m.points[0] = {na.x, na.y};
+                m.points[1] = {nb.x, nb.y};
+                continue;
+            }
+            if (m.points.size() != m_handleOrigin.size())
                 continue;
             if (m.shape == int(MaskShape::Oval) && m_handle == 0) {
                 const PointD moved = dragged(m_handleOrigin[0]);
@@ -590,6 +636,8 @@ void Canvas::mouseMoveEvent(QMouseEvent *e)
             g.by = b.y;
         }
         m_doc.setRecipe(r);
+        if (std::any_of(r.lens.masks.begin(), r.lens.masks.end(), [&](const FocusMask &m) { return m.id == id; }))
+            m_doc.pulseFocusMaskTint();
         return;
     }
     if (!m_doc.isCropping()) {
@@ -1039,6 +1087,24 @@ std::vector<PointD> Canvas::selectedHandles(std::vector<int> *kinds) const
                     if (kinds)
                         kinds->push_back(m.shape == int(MaskShape::Oval) && i == 0 ? 1 : 0);
                 }
+                // a gradient's handle for turning it: on its line of full
+                // effect, a lever's length from its point, toward the picture's middle
+                if (m.shape == int(MaskShape::Gradient) && points.size() == 2) {
+                    const QPointF a = toView(points[0]), b = toView(points[1]), d = b - a;
+                    const double length = std::hypot(d.x(), d.y());
+                    if (length > 1e-6) {
+                        const QPointF t(-d.y() / length, d.x() / length), full = m.inverted ? b : a;
+                        const QPointF middle = QRectF(pictureRect()).center();
+                        const QPointF one = full + t * kTurnLever, other = full - t * kTurnLever;
+                        const QPointF lever = std::hypot(one.x() - middle.x(), one.y() - middle.y()) <=
+                                                      std::hypot(other.x() - middle.x(), other.y() - middle.y())
+                                                  ? one
+                                                  : other;
+                        points.push_back(fromView(lever));
+                        if (kinds)
+                            kinds->push_back(2);
+                    }
+                }
                 return points;
             }
         }
@@ -1310,7 +1376,7 @@ void Canvas::paintMasks(QPainter &p)
             std::vector<QPointF> pts;
             for (const FocusMaskPoint &q : m.points)
                 pts.push_back(toView({q.x, q.y}));
-            if (m.id == selected)
+            if (m.id == selected && m_doc.focusMaskTinted())
                 tintFocusMask(p, m, pts, picture, reach);
             if (m.shape == int(MaskShape::Gradient) && pts.size() >= 2) {
                 // solid where the mask acts in full, dashed where it has faded out
@@ -1365,6 +1431,15 @@ void Canvas::paintMasks(QPainter &p)
     std::vector<int> kinds;
     const std::vector<PointD> handles = selectedHandles(&kinds);
     for (size_t i = 0; i < handles.size(); ++i) {
+        if (kinds[i] == 2) {
+            // the turning handle: a ring
+            p.setPen(QPen(theme::accent(), 1.6));
+            p.setBrush(QColor(255, 255, 255, 200));
+            p.drawEllipse(toView(handles[i]), 5.0, 5.0);
+            p.setBrush(Qt::NoBrush);
+            p.drawEllipse(toView(handles[i]), 2.0, 2.0);
+            continue;
+        }
         const bool whole = kinds[i] == 1;
         const double radius = whole ? 5.5 : 4.5;
         p.setPen(QPen(whole ? theme::accent() : Qt::white, 1.4));

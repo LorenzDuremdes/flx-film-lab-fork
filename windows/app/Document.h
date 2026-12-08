@@ -9,6 +9,7 @@
 #include "RenderEngine.h"
 
 #include <QElapsedTimer>
+#include <QTimer>
 #include <QImage>
 #include <QPointF>
 #include <QSize>
@@ -203,6 +204,12 @@ public:
     // how far the rest lies out of focus. A way of looking, not kept.
     bool focusMapShown() const { return m_focusMapShown; }
     void setFocusMapShown(bool shown);
+    // The selected focus mask's area tinted on the canvas (Canvas::tintFocusMask):
+    // while the pointer is over its sliders in the Lens panel, and for a moment
+    // after it is changed there or dragged on the picture. Not kept.
+    bool focusMaskTinted() const { return m_tintHeld || m_tintPulse.isActive(); }
+    void holdFocusMaskTint(bool on);
+    void pulseFocusMaskTint();
     // MARK: the depth map
     // The picture on screen's depth map (DepthSwitch.h): made by flx-depth
     // with the depth model the first time its lens is given Sharp area from
@@ -346,6 +353,8 @@ signals:
     void imageChanged();
     // A new picture under the loupe, or the loupe opened, moved or put away.
     void loupeChanged();
+    // focusMaskTinted() changed: only the canvas redraws
+    void tintChanged();
 
 private:
     struct Loaded {
@@ -518,6 +527,8 @@ private:
     QString m_originalDecoding;                 // the path whose original is on its way
     std::string m_selected;
     bool m_maskLinesHidden = false;
+    bool m_tintHeld = false;
+    QTimer m_tintPulse;
     bool m_focusMapShown = false;
     // the picture whose depth map is being made, the one whose map failed last, and why
     QString m_depthMaking, m_depthFailed, m_depthError;

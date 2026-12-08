@@ -3,6 +3,7 @@
 #include "DepthSwitch.h"
 #include "PsfAtlas.h"
 #include <QApplication>
+#include <QEvent>
 #include <QFileDialog>
 #include <QPointer>
 #include <QProgressBar>
@@ -38,6 +39,34 @@
 #include <tuple>
 
 namespace {
+
+// Calls `hover` with true while the pointer is over the widget it watches,
+// and with false when it leaves or the widget goes.
+class HoverWatch : public QObject
+{
+public:
+    HoverWatch(QWidget *watched, std::function<void(bool)> hover) : QObject(watched), m_hover(std::move(hover))
+    {
+        watched->installEventFilter(this);
+    }
+    ~HoverWatch() override
+    {
+        if (m_over)
+            m_hover(false);
+    }
+    bool eventFilter(QObject *, QEvent *e) override
+    {
+        if (e->type() == QEvent::Enter || e->type() == QEvent::Leave) {
+            m_over = e->type() == QEvent::Enter;
+            m_hover(m_over);
+        }
+        return false;
+    }
+
+private:
+    std::function<void(bool)> m_hover;
+    bool m_over = false;
+};
 
 // A gradient's or a mask's row: its switch, its name, a delete button, and
 // under them, while it is selected, its controls. A click on the row selects it.
@@ -2317,8 +2346,11 @@ void Inspector::buildFocusMasks(QVBoxLayout *body)
                         "What the mask does to the blur of what it covers. The middle (0%) changes nothing. Left: "
                         "less blur, sharp at -100%. Right: more blur, at 100% the scene's full blur as far as "
                         "Respect focus area allows. With a depth map it acts on the blur the depth gives each point."));
-                    connect(blur, &ParamSlider::valueChanged, this,
-                            [change](double v) { change([&](FocusMask &x) { x.amount = v; }); });
+                    connect(blur, &ParamSlider::valueChanged, this, [this, change](double v) {
+                        change([&](FocusMask &x) { x.amount = v; });
+                        m_doc.pulseFocusMaskTint();
+                    });
+                    new HoverWatch(blur, [doc = &m_doc](bool on) { doc->holdFocusMaskTint(on); });
                     row->layout()->addWidget(blur);
                     respect = new ParamSlider(QStringLiteral("Respect focus area"), 0, 100, 100, 0, QStringLiteral("%"));
                     respect->setSubItem(true);
@@ -2327,8 +2359,11 @@ void Inspector::buildFocusMasks(QVBoxLayout *body)
                         "shape's sharp area stays sharp at every value. Higher: the added blur grows with the focus "
                         "fall-off, so the transition from sharp to blurred keeps its course. Lower: the fall-off "
                         "counts less; at 0% everything past the sharp area gets the same added blur."));
-                    connect(respect, &ParamSlider::valueChanged, this,
-                            [change](double v) { change([&](FocusMask &x) { x.respect = v; }); });
+                    connect(respect, &ParamSlider::valueChanged, this, [this, change](double v) {
+                        change([&](FocusMask &x) { x.respect = v; });
+                        m_doc.pulseFocusMaskTint();
+                    });
+                    new HoverWatch(respect, [doc = &m_doc](bool on) { doc->holdFocusMaskTint(on); });
                     row->layout()->addWidget(respect);
                     if (m.shape != int(MaskShape::Gradient)) {
                         feather = new ParamSlider(QStringLiteral("Feather"), 0, 0.25, 0.04, 3);

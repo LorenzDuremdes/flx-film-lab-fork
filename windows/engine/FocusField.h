@@ -74,14 +74,15 @@ inline constexpr double focusMaskCurve = 2.5;
 //     q = q + M a (T - q),   T = (1 - respect) s(q0) + respect * steeper * q
 //
 // s(q0) is 0 in the focus shape's sharp area and 1 from just past it (its
-// root focusAreaEdge, about 2 % of the share): at Respect focus area 0 % the
+// root focusAreaEdge, 0.06 % of the share: about 2 % of the focus radius
+// past its edge at Focus fall-off 130 %): at Respect focus area 0 % the
 // whole frame past the sharp area goes to the full blur alike. At 100 % the
 // target is the share made steeper, so the added blur follows the fall-off
 // and the sharp area stays sharp. Deblur draws q toward 0: q = q (1 - M a).
 // Every step stays affine in q and s(q0), so the list reduces to three
 // numbers per pixel: q' = gain q + offset + outside s(q0).
 inline constexpr double focusMaskSteeper = 3.0;
-inline constexpr double focusAreaEdge = 0.2;
+inline constexpr double focusAreaEdge = 0.05;
 
 struct FocusField {
     int width = 0, height = 0;
