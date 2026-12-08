@@ -2330,8 +2330,8 @@ void Inspector::buildFocusMasks(QVBoxLayout *body)
                     blur->setOrigin(0);
                     blur->setHelp(QStringLiteral(
                         "What the mask does to the blur of what it covers. The middle (0%) changes nothing. Left: "
-                        "less blur, sharp at -100%. Right: more blur, at 100% the scene's full blur as far as "
-                        "Respect focus area allows. With a depth map it acts on the blur the depth gives each point."));
+                        "less blur, sharp at -100%. Right: more blur, at 100% as much as the lens settings blur the "
+                        "most blurred point of the frame, never more, as far as Respect focus area allows. With a depth map it acts on the blur the depth gives each point."));
                     connect(blur, &ParamSlider::valueChanged, this, [this, change](double v) {
                         change([&](FocusMask &x) { x.amount = v; });
                         m_doc.pulseFocusMaskTint();

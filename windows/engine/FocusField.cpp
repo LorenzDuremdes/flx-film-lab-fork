@@ -253,7 +253,7 @@ double FocusField::outsideFocusArea(double root)
     return t * t * (3 - 2 * t);
 }
 
-double FocusField::apply(double k, double fx, double fy) const
+double FocusField::apply(double k, double fx, double fy, double ceiling) const
 {
     double g = 1, o = 0, e = 0;
     sample(fx, fy, g, o, e);
@@ -261,7 +261,9 @@ double FocusField::apply(double k, double fx, double fy) const
     if (g == 1 && o == 0 && e == 0)
         return k;
     const double root = std::pow(std::clamp(k, 0.0, 1.0), 1 / focusMaskCurve);
-    return std::pow(std::clamp(g * root + o + e * outsideFocusArea(root), 0.0, 1.0), focusMaskCurve);
+    const double top = std::pow(std::clamp(ceiling, 0.0, 1.0), 1 / focusMaskCurve);
+    return std::pow(std::clamp(g * root + (o + e * outsideFocusArea(root)) * top, 0.0, std::max(top, root)),
+                    focusMaskCurve);
 }
 
 void FocusField::plane(int frameWidth, int frameHeight, int x, int y, int w, int h, float *out, int stride) const

@@ -66,9 +66,13 @@ float maskedShare(vec2 pixel, float f, float full) {
     float root = pow(max(min(f, most) / most, 0.0), 0.4);
     // blurring masks: past the focus shape's sharp area (FocusField.h, focusAreaEdge)
     float edge = m.y + m.z * smoothstep(0.0, 0.05, root);
-    float own = m.x * root, added = edge * pow(max(min(full, most) / most, 0.0), 0.4);
-    float drawn = most * pow(clamp(own + added, 0.0, 1.0), 2.5);
-    float plain = pow(clamp(m.x * pow(max(f, 0.0), 0.4) + edge * pow(max(full, 0.0), 0.4), 0.0, 1.0), 2.5);
+    // a mask blurs at most as much as the focus shape does anywhere in the
+    // frame (masks.y, FocusMap::largestShare): its full blur is that share
+    float top = pow(max(min(u.masks.y * full, most) / most, 0.0), 0.4);
+    float own = m.x * root, added = edge * top;
+    float drawn = most * pow(clamp(own + added, 0.0, max(top, root)), 2.5);
+    float rootPlain = pow(max(f, 0.0), 0.4), topPlain = pow(max(u.masks.y * full, 0.0), 0.4);
+    float plain = pow(clamp(m.x * rootPlain + edge * topPlain, 0.0, max(topPlain, rootPlain)), 2.5);
     float unit = u.aperture.x * (u.effects.y > 0.0 ? max(u.character.w, 1.0) : 1.0);
     float ceiling = u.effects.y > 0.0 ? 0.12 / clamp(u.character.y, 0.0001, 1.0) : 0.12;
     float wide = clamp(3.0 / max(unit, 0.001), 0.0005, ceiling);
