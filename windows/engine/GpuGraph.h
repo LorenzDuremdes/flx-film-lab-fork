@@ -32,6 +32,22 @@ inline void noteTexture(const char *what, QSize size, QRhiTexture::Format format
         std::fprintf(stderr, "texture %s %dx%d %.0f MB\n", what, size.width(), size.height(), mb);
 }
 
+// The blur drawn in depth slices (GpuGraph::lensBokeh): whether a setup draws
+// it, how far it spreads, and how far around a pixel its passes read, so that
+// a part of a frame or a tile is made with all that its pixels depend on.
+struct SliceReach {
+    bool slices = false;    // a depth map beside a focus shape: the blur is drawn in depth slices
+    bool profile = false;   // through an optical profile, else the Custom Lens's disc
+    double reach = 0;       // the blur's radius at full defocus, in pixels
+    double spot = 0;        // the widest spot a point in focus has through a profile
+    double squeeze = 1;     // the longer of an anamorphic blur's axes, in radii
+    double widest = 0;      // the largest blur drawn: lens_near.comp's aperture.y
+    double frame = 1;       // the whole frame's long edge, in pixels
+    // the pixels around a pixel that its blur depends on, where the gather alone reads `gather`
+    int margin(int gather) const;
+};
+SliceReach sliceReach(const RenderSetup &s, const LensBlock &lens);
+
 class GpuGraph
 {
 public:

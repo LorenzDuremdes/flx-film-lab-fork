@@ -21,13 +21,18 @@ int haloFor(Stage stage, const RenderSetup &s)
         const double squeeze = std::sqrt(double(l.profile.w));
         const double stretch = std::max(squeeze, 1 / squeeze);
         const double radius = l.aperture.x;
+        // Drawn in depth slices, the blur's passes read further around a
+        // pixel than the gather alone (SliceReach::margin). A tile made with
+        // less could draw the blur beside its edges from too few points.
+        const SliceReach spread = sliceReach(s, l);
+        int gather = int(std::ceil(radius * std::max(stretch * (1 + 0.25 * l.profile.z),
+                                                     l.effects.x > 0 ? 2.0 : 1.0))) + 64;
         if (s.atlas) {
             const double bokeh = std::max(double(l.character.y), 0.01);
             const double reach = std::max({double(l.character.z), radius, radius / bokeh}) * stretch;
-            return int(std::ceil(reach)) + 256; // two texels of the deepest ray prefilter
+            gather = int(std::ceil(reach)) + 256; // two texels of the deepest ray prefilter
         }
-        return int(std::ceil(radius * std::max(stretch * (1 + 0.25 * l.profile.z),
-                                               l.effects.x > 0 ? 2.0 : 1.0))) + 64;
+        return spread.slices ? spread.margin(gather) : gather;
     }
     if (stage == Stage::Diffraction) {
         // Adaptive spikes also read the original clipped cores, their centroid,

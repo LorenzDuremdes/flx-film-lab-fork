@@ -93,6 +93,15 @@ void main() {
     // blurred outline.
     bool held = u.slice.z == 0.0 ? f < u.slice.y : side * u.slice.z > 0.0 && f >= u.slice.x && f < u.slice.y;
     if (!held) {
+        // Only behind a point that is clearly nearer than the slice, by
+        // lens_near.comp's `beside`. A point of the neighbouring slice may
+        // belong to a surface that runs on into this one: where a dark
+        // fruit passed the slices' shared limit a few pixels inside its
+        // outline, the nearer slice left the pixels along that cut partly
+        // open, as at any cut, and this slice filled them with the light
+        // wall it held behind the fruit's rim as much as with the fruit
+        // itself, a pale band inside the fruit.
+        if (side * f < (u.slice.z < -0.5 ? -u.slice.x / 1.5 : 1.5 * u.slice.y)) { imageStore(dst, p, vec4(0.0)); return; }
         vec4 behind = texelFetch(behindMap, p, 0);
         f = abs(behind.a);
         held = behind.a > -1.5 && (u.slice.z == 0.0 ? f < u.slice.y : behind.a * u.slice.z > 0.0 && f >= u.slice.x && f < u.slice.y);
