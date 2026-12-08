@@ -602,7 +602,45 @@ void main() {
             colour = mix(own.rgb, colour, blurred);
             cover = mix(own.a, cover, blurred);
         }
-        float take = min(cover, 1.0 - drawn.a);
+        // The last hundredths of a pixel are not filled in from behind.
+        // Where a surface runs from one slice into the next, the two do
+        // not add up to the whole pixel to the last percent, and a light
+        // wall behind a dark fruit showed through that as a thin line: a
+        // hundredth of the wall is as bright as the fruit itself. What is
+        // left open is shared out over what was drawn (lens_resolve.comp).
+        // That holds for a slice that lies behind this pixel's own surface,
+        // not for the slices the surface itself is in or runs into (as far
+        // past their limits as lens_near.comp's `beside`).
+        // Of this pixel's spot the slice holds `cover`. Where nearer things
+        // lie over part of the spot, what the slice has behind them is not
+        // in the picture: a shadow between two sharp grapes held a quarter
+        // of its spot, the wall behind it a fifth of its own, and the pixel
+        // was shared out by those numbers, a pale wedge where the shadow
+        // hides the wall. The slice is taken to go on behind what is nearer,
+        // so it counts by its share of what the nearer things leave to be
+        // seen (lens_near.comp counts them), up to four times its own: a
+        // sliver of the slice seen past the edge of something nearer says
+        // little about what that hides.
+        // Not for a slice that is nearly sharp: there a rim that the depth
+        // map gives to the wrong side of an outline would be drawn in full.
+        float hidden = min(nearest.g / nearest.a, 1.0) * smoothstep(6.0, 18.0, reach * u.aperture.x);
+        float share = cover > 0.0 ? min(cover / max(1.0 - hidden, cover), 4.0 * cover) : 0.0;
+        // The last hundredths of a pixel are not filled in from behind.
+        // Where a surface runs from one slice into the next, the two do
+        // not add up to the whole pixel to the last percent, and a light
+        // wall behind a dark fruit showed through that as a thin line: a
+        // hundredth of the wall is as bright as the fruit itself. What is
+        // left open is shared out over what was drawn (lens_resolve.comp).
+        // That holds for a slice that lies behind this pixel's own surface,
+        // not for the slices the surface itself is in or runs into (as far
+        // past their limits as lens_near.comp's `beside`).
+        float room = 1.0 - drawn.a;
+        float shape = fallOff(pixel, inFocusCharacter() ? u.mask.z - 3.0 : u.mask.z);
+        float depthHere = depthDefocus(pixel);
+        float here = (u.mask.w > 0.5 ? 1.0 - shape : shape) * abs(depthHere);
+        here = clamp(here + u.field.z * fieldRadius * here * (1.0 - here), 0.0, 1.0) * (depthHere < 0.0 ? -1.0 : 1.0);
+        bool behindHere = here > (u.slice.z < -0.5 ? -u.slice.x / 1.5 : 1.5 * u.slice.y);
+        float take = min(share, room) * (behindHere ? smoothstep(0.0, 0.12, room) : 1.0);
         imageStore(dst, id, vec4(drawn.rgb + colour * dim * (take / max(cover, 0.000001)), drawn.a + take));
         return;
     }
