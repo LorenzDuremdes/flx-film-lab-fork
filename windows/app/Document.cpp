@@ -1932,7 +1932,16 @@ void Document::requestLoupe()
                     m_loupeWindow = window;
                     m_loupePrintSize = print;
                 }
-                if (!error.isEmpty()) {
+                if (!error.isEmpty() && lensPending && !m_lensFrameFailed) {
+                    // A part that runs the lens itself needs the lens's whole
+                    // reach around it, which with a wide blur is the whole
+                    // frame and fits no GPU; a smaller part needs as much.
+                    // The frame through the lens is being made, and a part of
+                    // it needs no such room: the preview's print enlarged
+                    // until then, under "Lens at full size", rather than the
+                    // loupe halved four times and then an error in red.
+                    m_loupeImage = {};
+                } else if (!error.isEmpty()) {
                     // a part too large for the GPU with these effects: a
                     // smaller one, the preview's print enlarged past it,
                     // rather than an error
