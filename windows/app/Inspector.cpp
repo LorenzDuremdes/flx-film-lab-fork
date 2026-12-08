@@ -2229,8 +2229,9 @@ std::function<void()> Inspector::brushControls(QLayout *layout, const std::strin
     auto *paint = new QCheckBox(QStringLiteral("Paint on the picture"));
     paint->setFont(theme::panelSmall());
     paint->setToolTip(QStringLiteral(
-        "On: a drag on the picture paints a stroke into this mask, Alt while dragging takes away. Off: the picture "
-        "can be clicked and dragged as usual."));
+        "On: a drag on the picture paints a stroke into this mask, Alt while dragging takes away, Ctrl + wheel sizes "
+        "the brush. Off (or Escape, or Return): the brush is put down and the picture can be clicked and dragged as "
+        "usual."));
     connect(paint, &QCheckBox::toggled, this, [this](bool on) { m_doc.setBrushing(on); });
     layout->addWidget(paint);
     auto *size = new ParamSlider(QStringLiteral("Brush size"), 0.2, 30, 3, 1, QStringLiteral("%"));
@@ -2329,7 +2330,8 @@ void Inspector::buildFocusMasks(QVBoxLayout *body)
         "On: while a mask's slider, line or point is held with the mouse, its area is tinted on the picture, blue "
         "where it deblurs and orange where it blurs. Off: never tinted. For all focus masks, kept between sessions."));
     connect(tint, &QCheckBox::toggled, this, [this](bool on) { m_doc.setFocusMaskTintShown(on); });
-    wholeLayout->addWidget(tint);
+    // right under the heading, above the list: it is for all the masks
+    wholeLayout->insertWidget(wholeLayout->indexOf(heading) + 1, tint);
     auto *adds = new QWidget;
     auto *addsRow = new QHBoxLayout(adds);
     addsRow->setContentsMargins(0, theme::px(4), 0, 0);
@@ -2347,19 +2349,26 @@ void Inspector::buildFocusMasks(QVBoxLayout *body)
         connect(b, &QPushButton::clicked, this, [this, shape] { m_doc.addFocusMask(shape); });
         addsRow->addWidget(b);
     }
-    {
-        auto *b = addButton(QStringLiteral("Brush"));
-        b->setToolTip(QStringLiteral(
-            "An area you paint on the picture. Freehand, it covers what the brush goes over. With Find object, the "
-            "object model finds the thing a stroke was drawn over and covers that, edge and all. Alt while painting "
-            "takes away."));
-        connect(b, &QPushButton::clicked, this, [this] { m_doc.addBrushMask(); });
-        addsRow->addWidget(b);
-    }
     addsRow->addStretch(1);
     auto *maskLines = linesButton(m_doc, this, m_refreshers);
     addsRow->addWidget(maskLines);
     wholeLayout->addWidget(adds);
+    // the brush on a row of its own: four buttons do not fit the panel's width
+    auto *brushes = new QWidget;
+    auto *brushRow = new QHBoxLayout(brushes);
+    brushRow->setContentsMargins(0, theme::px(2), 0, 0);
+    brushRow->setSpacing(theme::px(6));
+    {
+        auto *b = addButton(QStringLiteral("Brush"));
+        b->setToolTip(QStringLiteral(
+            "An area you paint on the picture. Freehand, it covers what the brush goes over; with Auto Mask it stops "
+            "at edges; with Find object the object model finds the thing a stroke was drawn over and covers that, edge "
+            "and all. Alt while painting takes away, Ctrl + wheel sizes the brush, Escape or Return puts it down."));
+        connect(b, &QPushButton::clicked, this, [this] { m_doc.addBrushMask(); });
+        brushRow->addWidget(b);
+    }
+    brushRow->addStretch(1);
+    wholeLayout->addWidget(brushes);
 
     auto built = std::make_shared<QString>();
     auto rowRefreshers = std::make_shared<std::vector<std::function<void()>>>();

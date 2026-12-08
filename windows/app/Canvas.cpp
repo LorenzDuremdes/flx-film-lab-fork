@@ -1535,6 +1535,13 @@ bool Canvas::overLoupe(QPointF at) const
 // The wheel over the loupe steps its magnification: up for more, as 4x to 8x.
 void Canvas::wheelEvent(QWheelEvent *e)
 {
+    // Ctrl + wheel sizes the brush, a tenth a notch
+    if (brushShowing() && (e->modifiers() & Qt::ControlModifier)) {
+        m_doc.setBrushSize(m_doc.brushSize() * std::pow(1.1, e->angleDelta().y() / 120.0));
+        update();
+        e->accept();
+        return;
+    }
     if (!m_doc.loupeOn() || m_doc.isCropping() || originalShowing() || !overLoupe(e->position()))
         return QWidget::wheelEvent(e);
     m_loupeWheel += e->angleDelta().y();
@@ -1741,10 +1748,13 @@ void Canvas::paintBrush(QPainter &p)
     }
     const QTransform place((x.x() - o.x()) / m_brushTint.width(), (x.y() - o.y()) / m_brushTint.width(),
                            (y.x() - o.x()) / m_brushTint.height(), (y.y() - o.y()) / m_brushTint.height(), o.x(), o.y());
-    p.save();
-    p.setTransform(place, true);
-    p.drawImage(0, 0, m_brushTint);
-    p.restore();
+    // Tint masks while editing off: the brush's area is not tinted either
+    if (m_doc.focusMaskTintShown()) {
+        p.save();
+        p.setTransform(place, true);
+        p.drawImage(0, 0, m_brushTint);
+        p.restore();
+    }
     const double radius = brushRadiusInView();
     if (!painting) {
         p.restore();
