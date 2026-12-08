@@ -162,6 +162,11 @@ bool isActive(const LocalMask &mask)
 
 std::vector<float> coverage(const LocalMask &mask, int w, int h)
 {
+    return coverage(Geometry(mask), w, h);
+}
+
+std::vector<float> coverage(const Geometry &mask, int w, int h)
+{
     std::vector<float> alpha(size_t(w) * h, 0.0f);
     std::vector<PointD> points;
     for (const PointD &p : mask.points)

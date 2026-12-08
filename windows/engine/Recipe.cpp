@@ -276,6 +276,23 @@ Recipe recipeFromJson(const QJsonObject &o)
     read(lens, "falloffLocked", r.lens.falloffLocked);
     r.lens.falloffMode = std::clamp(lens.value("falloffShape").toInt(), 0, 1);
     r.lens.sharpFrom = std::clamp(lens.value("sharpAreaFrom").toInt(), 0, 1);
+    for (const QJsonValue &v : lens.value("focusMasks").toArray()) {
+        const QJsonObject j = v.toObject();
+        FocusMask m;
+        read(j, "id", m.id);
+        read(j, "name", m.name);
+        std::string shape;
+        read(j, "shape", shape);
+        m.shape = shape == "polygon" ? 0 : shape == "gradient" ? 2 : 1;
+        for (const QJsonValue &p : j.value("points").toArray())
+            m.points.push_back({p.toArray()[0].toDouble(), p.toArray()[1].toDouble()});
+        read(j, "blur", m.blur);
+        m.blur = std::clamp(m.blur, 0.0, 100.0);
+        read(j, "feather", m.feather);
+        read(j, "inverted", m.inverted);
+        read(j, "enabled", m.enabled);
+        r.lens.masks.push_back(m);
+    }
     // Edits from before the lens format keep their Blur strength, Maximum
     // radius and the profile's own format.
     if (!lens.isEmpty() && !lens.contains("advancedBlur")) {
@@ -480,6 +497,23 @@ QJsonObject recipeToJson(const Recipe &r)
             lens.insert(p.key, r.lens.*p.member);
         if (r.lens.wholeImage) lens.insert("focusShape", r.lens.mode);
         if (!r.lens.profileId.empty()) lens.insert("profileId", QString::fromStdString(r.lens.profileId));
+        if (!r.lens.masks.empty()) {
+            QJsonArray focusMasks;
+            for (const FocusMask &m : r.lens.masks) {
+                QJsonArray points;
+                for (const FocusMaskPoint &p : m.points)
+                    points.append(QJsonArray{p.x, p.y});
+                focusMasks.append(QJsonObject{{"id", QString::fromStdString(m.id.empty() ? newIdentifier() : m.id)},
+                                              {"name", QString::fromStdString(m.name)},
+                                              {"shape", m.shape == 0 ? "polygon" : m.shape == 2 ? "gradient" : "oval"},
+                                              {"points", points},
+                                              {"blur", m.blur},
+                                              {"feather", m.feather},
+                                              {"inverted", m.inverted},
+                                              {"enabled", m.enabled}});
+            }
+            lens.insert("focusMasks", focusMasks);
+        }
         o.insert("lensSimulation", lens);
     }
     if (r.effects)

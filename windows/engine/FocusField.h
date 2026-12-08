@@ -1,0 +1,65 @@
+#pragma once
+
+#include "LensSimulation.h"
+
+#include <cstdint>
+#include <memory>
+#include <vector>
+
+// What the focus masks (FocusMask in LensSimulation.h) do to the share of
+// the scene's blur a point gets, as one small map of the whole frame.
+//
+// The lens stage takes one defocus per pixel: the share k the focus shape's
+// fall-off gives it, 0 inside the shape to 1 beyond the fall-off, times the
+// scene's blur there (Background / foreground, or the depth map's). Each
+// mask, in the order of the list, draws that share toward its own Blur b by
+// its coverage M:
+//
+//     k = k + M (b - k)
+//
+// Every step is a weighted mean of two shares, so k stays between 0 and 1
+// whatever overlaps: two masks that keep an area sharp leave it sharp, not
+// sharper; two that blur it leave it at the scene's blur, not twice that;
+// and a mask whose coverage is 0 changes nothing. The lens then draws its
+// one blur from the result, so no picture is blurred twice or blended with
+// another.
+//
+// Each step is also linear in k, so all of them together are too: k' =
+// gain * k + offset, with a gain and an offset per pixel that do not depend
+// on the focus shape. That is what the map holds. The kernels keep working
+// out the focus shape's own fall-off at each pixel, exactly as without masks,
+// and read only the two numbers; with no mask in the list there is no map
+// and nothing changes.
+//
+// The map is at most 1024 pixels long (as Dodge & burn's, MaskRasterizer.h)
+// and read linearly between its pixels. A mask's edge is therefore never
+// harder than about a thousandth of the frame's long edge, which keeps the
+// blur's size from jumping along an outline drawn by hand.
+struct FocusField {
+    int width = 0, height = 0;
+    std::vector<float> gain, offset;    // width * height each
+    // Differs between fields: what a setup's keys take in the field's place.
+    uint64_t id = 0;
+
+    // The field of these masks over a frame of this shape (any size of it:
+    // only the proportions count). Null where no mask is on, so that a
+    // picture without masks renders as it did before there were any.
+    static std::shared_ptr<const FocusField> make(const std::vector<FocusMask> &masks, int frameWidth, int frameHeight);
+    // The same, kept from the last times it was asked for: the preview, the
+    // loupe, the export and the viewer's focus map ask for one list's field
+    // at every frame, and get one field with one id.
+    static std::shared_ptr<const FocusField> of(const std::vector<FocusMask> &masks, int frameWidth, int frameHeight);
+
+    // The share after the masks at (fx, fy), fractions of the frame, of a
+    // point the focus shape gives the share k.
+    double apply(double k, double fx, double fy) const;
+
+    // The box (x, y, w, h) of the frame as it is rendered at frameWidth by
+    // frameHeight, for the texture the kernels read beside the depth map:
+    // gain and offset, written to out[1] and out[2] of every `stride` values
+    // (the depth map's value lies in out[0]).
+    void plane(int frameWidth, int frameHeight, int x, int y, int w, int h, float *out, int stride) const;
+
+private:
+    void sample(double fx, double fy, double &gainOut, double &offsetOut) const;
+};

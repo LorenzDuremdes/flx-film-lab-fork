@@ -9,6 +9,7 @@
 #include <memory>
 struct PsfSlice;
 struct DepthMap;
+struct FocusField;
 #include <vector>
 
 struct Vec4 {
@@ -39,6 +40,7 @@ struct LensBlock {
     Vec4 outer;       // the fall-off's outer boundary: rotation in radians, aspect, mode (0 elliptical, 1 linear), 1 when it has its own shape
     Vec4 depth;       // x: 1 when RenderSetup::depth sets each pixel's defocus outside the focus shape, y: Depth range (scales the defocus), z: the inverse depth in focus (0..1), w: Focus depth, the defocus within which nothing blurs
     Vec4 slice;       // one depth slice of the blur (GpuGraph::lensBokeh sets it): the defocus it holds from x up to y, z: -1 behind the focus, 1 in front, 0 both sides (the slice at the focus), w: 1 for a slice, 2 for the first one drawn; all 0 elsewhere
+    Vec4 masks;       // x: 1 when RenderSetup::focusField changes the focus shape's share of the blur (the kernels then read its gain and offset beside the depth map, GpuGraph::depthPlane); else all 0
 };
 // Lens only (lens_only.comp): the picture after the lens rendered as
 // Original shows the file, in place of the film and the paper.
@@ -180,6 +182,8 @@ struct RenderSetup {
     std::shared_ptr<const PsfSlice> atlas;
     // The scene's depth, which sets each pixel's defocus outside the focus shape where lens.depth.x is 1.
     std::shared_ptr<const DepthMap> depth;
+    // The picture's focus masks as a gain and an offset on the focus shape's share of the blur, where lens.masks.x is 1.
+    std::shared_ptr<const FocusField> focusField;
     FilmBlock film;
     std::vector<Vec4> gradients;    // kGradientVec4s per gradient; one zero set when none
     DevelopBlock develop;

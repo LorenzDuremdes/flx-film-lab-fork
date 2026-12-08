@@ -30,6 +30,7 @@ struct Geometry {
     std::vector<PointD> points;
     double feather = 0;
     bool inverted = false;
+    Geometry() = default;
     explicit Geometry(const LocalMask &m) : shape(m.shape), points(m.points), feather(m.feather), inverted(m.inverted) {}
     bool operator==(const Geometry &o) const
     {
@@ -44,6 +45,9 @@ struct Geometry {
 
 // One mask's coverage, 0 to 1, at the map's size: shape, feather, invert.
 std::vector<float> coverage(const LocalMask &mask, int width, int height);
+// The same for an outline alone: what a focus mask (FocusField.h) shares
+// with a darkroom mask.
+std::vector<float> coverage(const Geometry &geometry, int width, int height);
 
 // The coverages summed into the map, each by its mask's stops and grade:
 // RGBA, stops and grade in the first two, for the print kernel's texture.

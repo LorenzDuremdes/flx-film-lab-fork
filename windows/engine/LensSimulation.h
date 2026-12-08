@@ -56,6 +56,36 @@ inline std::optional<LensSceneLight> measureLensSceneLight(const float *values, 
     return light;
 }
 
+// A focus mask: an area of the frame that takes its own share of the blur,
+// whatever the focus shape gives it there. Its outline is a darkroom mask's
+// (LocalMask in Recipe.h, drawn by MaskRasterizer): points in normalised
+// frame coordinates, a polygon smoothed through its points, an oval from its
+// centre and two axis ends, or a gradient from its first point, where it
+// counts in full, to its second, where it ends.
+//
+// The masks do not blur or sharpen anything themselves. They change the
+// share of the scene's blur each point gets, 0 in focus to 1 at the full
+// blur, before the lens draws it (FocusField.h): the focus shape's fall-off
+// first, then each mask in the order of the list draws that share toward its
+// own Blur by its coverage. One blur is drawn from the result, so two masks
+// that overlap never blur a point twice, and none can blur it beyond what
+// the scene has.
+struct FocusMaskPoint {
+    double x = 0, y = 0;
+    bool operator==(const FocusMaskPoint &) const = default;
+};
+struct FocusMask {
+    std::string id;
+    std::string name = "Mask";
+    int shape = 1;                 // 0 polygon, 1 oval, 2 gradient: MaskShape's order
+    std::vector<FocusMaskPoint> points;
+    double blur = 0;               // % of the scene's blur inside the mask: 0 in focus, 100 the full blur
+    double feather = 0.04;         // sigma as a fraction of the short side; a gradient's own length is its softness
+    bool inverted = false;
+    bool enabled = true;
+    bool operator==(const FocusMask &) const = default;
+};
+
 struct LensSimulation {
     // Entire image is the default: with an optical profile the sharp area
     // gets the lens's in-focus rendering and the frame its characteristics.
@@ -120,6 +150,10 @@ struct LensSimulation {
     // grows with distance, in %.
     int sharpFrom = 0;
     double depthField = 0, depthRange = 100;
+    // Areas with their own share of the blur, applied in this order after
+    // the focus shape (FocusMask, above). They belong to the picture, as the
+    // focus point does: a lens preset keeps them.
+    std::vector<FocusMask> masks;
     // Percent of the profile's predicted relative illumination. Sidecars
     // written before this control existed read as 0 (see Recipe.cpp).
     double vignetting = 100;
@@ -553,6 +587,7 @@ inline void applyLensPreset(LensSimulation &l, int index)
     l.sharpFrom = saved.sharpFrom;
     l.depthField = saved.depthField;
     l.depthRange = saved.depthRange;
+    l.masks = saved.masks;
     // The highlight strength is the photographer's choice, not part of a look.
     // Preset EV values below apply in advanced mode.
     l.advancedHighlights = saved.advancedHighlights;

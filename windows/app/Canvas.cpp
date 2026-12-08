@@ -802,11 +802,14 @@ void Canvas::paintFocusMap(QPainter &p)
     if (l.sharpFrom == 1)
         depth = depthMapOf(m_doc.filePath());
     const quint64 depthId = depth ? depth->id : 0;
+    // the picture's focus masks, as the lens stage takes them (RenderEngine::setupFor)
+    const std::shared_ptr<const FocusField> masks = FocusField::of(l.masks, int(std::lround(w)), int(std::lround(h)));
+    const quint64 masksId = masks ? masks->id : 0;
     const std::vector<double> key{w, h, l.cx, l.cy, l.size, l.falloff, l.aspect, l.angle, double(l.mode),
                                   double(l.inverted), double(l.falloffLocked), l.falloffAspect, l.falloffAngle,
                                   double(l.falloffMode), l.depthField, l.depthRange, l.signedDefocus, l.field,
                                   double(l.profileId.empty())};
-    if (m_focusMap.isNull() || key != m_focusMapKey || depthId != m_focusMapDepth) {
+    if (m_focusMap.isNull() || key != m_focusMapKey || depthId != m_focusMapDepth || masksId != m_focusMapMasks) {
         const double scale = std::min(1.0, 640 / std::max(w, h));
         const int mw = std::max(1, int(std::lround(w * scale))), mh = std::max(1, int(std::lround(h * scale)));
         if (depth && (m_focusPlaneDepth != depthId || m_focusPlaneSize != QSize(mw, mh))) {
@@ -814,7 +817,7 @@ void Canvas::paintFocusMap(QPainter &p)
             m_focusPlaneDepth = depthId;
             m_focusPlaneSize = QSize(mw, mh);
         }
-        const FocusMap focus(l, w, h, depth ? double(depth->focus(l.cx / 100, l.cy / 100)) : 0.0);
+        const FocusMap focus(l, w, h, depth ? double(depth->focus(l.cx / 100, l.cy / 100)) : 0.0, masks.get());
         QImage image(mw, mh, QImage::Format_ARGB32_Premultiplied);
         for (int y = 0; y < mh; ++y) {
             auto *line = reinterpret_cast<QRgb *>(image.scanLine(y));
@@ -830,6 +833,7 @@ void Canvas::paintFocusMap(QPainter &p)
         m_focusMap = image;
         m_focusMapKey = key;
         m_focusMapDepth = depthId;
+        m_focusMapMasks = masksId;
     }
     // the frame's unit square on the canvas, through the crop and the turns
     const QPointF origin = toView({0, 0});

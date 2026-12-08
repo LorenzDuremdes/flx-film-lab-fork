@@ -11,7 +11,7 @@ layout(local_size_x=16, local_size_y=16) in;
 layout(binding=0) uniform sampler2D src;
 layout(binding=1, rgba32f) uniform writeonly image2D dst;
 layout(std140, binding=2) uniform Optics {
-    vec4 frame, focus, mask, aperture, profile, field, light, effects, shading, character, outer, depth, slice;
+    vec4 frame, focus, mask, aperture, profile, field, light, effects, shading, character, outer, depth, slice, masks;
 } u;
 layout(binding=3) uniform sampler2D depthMap;
 
@@ -36,6 +36,13 @@ float fallOff(vec2 pixel, float shape) {
     if (span <= 0.000001) return 1.0;
     return smoothstep(0.0, 1.0, (1.0 - 1.0 / inner) / span);
 }
+// Focus masks, as in lens_bokeh.comp.
+float maskedShare(vec2 pixel, float f) {
+    if (u.masks.x < 0.5) return f;
+    vec2 uv = (pixel - u.frame.zw) / vec2(textureSize(depthMap, 0));
+    vec2 m = textureLod(depthMap, uv, 0.0).gb;
+    return clamp(m.x * f + m.y, 0.0, 1.0);
+}
 float inverseDepth(vec2 pixel) {
     vec2 uv = (pixel - u.frame.zw) / vec2(textureSize(depthMap, 0));
     return textureLod(depthMap, uv, 0.0).r;
@@ -47,6 +54,7 @@ float signedDefocus(vec2 pixel, float inverse) {
     float shape = u.mask.z > 2.5 ? u.mask.z - 3.0 : u.mask.z;
     float f = fallOff(pixel, shape);
     if (u.mask.w > 0.5) f = 1.0 - f;
+    f = maskedShare(pixel, f);
     f *= abs(s);
     vec2 offAxis = (pixel - 0.5 * u.frame.xy) / (0.5 * length(u.frame.xy));
     f = clamp(f + u.field.z * min(length(offAxis), 1.0) * f * (1.0-f), 0.0, 1.0);

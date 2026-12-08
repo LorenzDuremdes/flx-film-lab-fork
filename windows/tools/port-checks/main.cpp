@@ -1173,6 +1173,112 @@ static void lensGuideChecks()
         check(zoned.at(0.95, 0.5, 0.7) == 0 && zoned.at(0.95, 0.5, 0.26) == 0 && zoned.at(0.95, 0.5, 0) == -1,
               "Focus depth widens the clear part of the focus map");
     }
+    // The focus masks (FocusField.h): each takes the blur's share toward its
+    // own Blur by its coverage, one after another.
+    {
+        LensSimulation shaped;
+        shaped.cx = 50; shaped.cy = 50; shaped.size = 20; shaped.falloff = 50; shaped.aspect = 1; shaped.mode = 0;
+        shaped.profileId = "profile";
+        shaped.signedDefocus = -1;
+        const FocusMap plain(shaped, 600, 400, 0);
+        check(!FocusField::of({}, 600, 400), "without focus masks there is no field");
+        FocusMask oval;
+        oval.id = "a";
+        oval.shape = 1;
+        oval.points = {{0.875, 0.5}, {0.95, 0.5}, {0.875, 0.7}};   // centre and two axis ends: at the right, outside the focus shape
+        oval.feather = 0;
+        oval.blur = 0;
+        oval.enabled = false;
+        check(!FocusField::of({oval}, 600, 400), "a focus mask switched off leaves no field");
+        oval.enabled = true;
+        const auto sharp = FocusField::of({oval}, 600, 400);
+        check(sharp && sharp->width == 1024 && sharp->height == 683, "the field is 1024 along the frame's long edge");
+        check(FocusField::of({oval}, 6000, 4000) == sharp, "the preview and the export read one field");
+        const FocusMap masked(shaped, 600, 400, 0, sharp.get());
+        check(plain.at(0.875, 0.5, 0) == -1 && masked.at(0.875, 0.5, 0) == 0, "a mask with Blur 0 % is sharp inside");
+        bool same = true;
+        for (double fy = 0.05; fy < 1; fy += 0.1)
+            for (double fx = 0.05; fx < 0.75; fx += 0.05)
+                same = same && masked.at(fx, fy, 0) == plain.at(fx, fy, 0);
+        check(same, "outside a mask the focus shape's blur is untouched");
+        oval.blur = 100;
+        oval.points = {{0.5, 0.5}, {0.6, 0.5}, {0.5, 0.7}};     // over the focus shape's sharp middle
+        const auto blurred = FocusField::of({oval}, 600, 400);
+        const FocusMap added(shaped, 600, 400, 0, blurred.get());
+        check(plain.at(0.5, 0.5, 0) == 0 && added.at(0.5, 0.5, 0) == -1, "a mask with Blur 100 % blurs inside the focus shape");
+        oval.blur = 40;
+        const auto part = FocusField::of({oval}, 600, 400);
+        check(std::abs(part->apply(0, 0.5, 0.5) - 0.4) < 1e-6 && std::abs(part->apply(1, 0.5, 0.5) - 0.4) < 1e-6,
+              "inside a mask the blur's share is the mask's own, whatever the focus shape says");
+        // two feathered masks over each other: where each covers half, a
+        // quarter of the blur stays, and nothing ever exceeds the scene's blur
+        FocusMask left = oval, right = oval;
+        left.id = "l"; right.id = "r";
+        left.blur = right.blur = 0;
+        left.feather = right.feather = 0.05;
+        left.points = {{0.35, 0.5}, {0.5, 0.5}, {0.35, 0.8}};
+        right.points = {{0.65, 0.5}, {0.5, 0.5}, {0.65, 0.8}};
+        const auto one = FocusField::of({left}, 600, 400), other = FocusField::of({right}, 600, 400);
+        const auto both = FocusField::of({left, right}, 600, 400), swapped = FocusField::of({right, left}, 600, 400);
+        double worst = 0, order = 0, least = 1, most = 0;
+        for (int i = 0; i < both->width * both->height; ++i) {
+            worst = std::max(worst, double(std::abs(both->gain[i] - one->gain[i] * other->gain[i])));
+            order = std::max(order, double(std::abs(both->gain[i] - swapped->gain[i])));
+            least = std::min(least, double(both->gain[i]));
+            most = std::max(most, double(both->gain[i] + both->offset[i]));
+        }
+        const double seam = one->apply(1, 0.5, 0.5);
+        check(std::abs(seam - 0.5) < 0.05 && std::abs(both->apply(1, 0.5, 0.5) - seam * seam) < 0.01,
+              "where two sharp masks each cover half, a quarter of the blur stays");
+        check(worst < 1e-6 && order < 1e-6 && least >= 0 && most <= 1 + 1e-6,
+              "overlapping masks never count twice: the share stays between none and all of the blur");
+        FocusMask more = left, less = right;
+        more.blur = less.blur = 100;
+        const auto doubled = FocusField::of({more, less}, 600, 400);
+        double over = 0;
+        for (int i = 0; i < doubled->width * doubled->height; ++i)
+            over = std::max(over, double(doubled->gain[i] + doubled->offset[i]));
+        check(over <= 1 + 1e-6 && doubled->apply(1, 0.5, 0.5) == 1,
+              "two masks adding blur over each other stop at the scene's full blur");
+        // a later mask wins over an earlier one where both cover fully
+        more.points = less.points = {{0.5, 0.5}, {0.7, 0.5}, {0.5, 0.7}};
+        more.feather = less.feather = 0;
+        less.blur = 0;
+        check(FocusField::of({more, less}, 600, 400)->apply(0.5, 0.5, 0.5) == 0 &&
+              FocusField::of({less, more}, 600, 400)->apply(0.5, 0.5, 0.5) == 1,
+              "where two masks cover fully the later one in the list decides");
+        // what a render's pixels read (GpuGraph::depthPlane) is the field the focus map reads
+        std::vector<float> plane(size_t(64) * 48 * 4);
+        both->plane(6000, 4000, 2900, 1900, 64, 48, plane.data(), 4);
+        double apart = 0;
+        for (int y = 0; y < 48; ++y)
+            for (int x = 0; x < 64; ++x) {
+                const float *p = &plane[(size_t(y) * 64 + x) * 4];
+                const double k = 0.7, here = std::clamp(p[1] * k + p[2], 0.0, 1.0);
+                apart = std::max(apart, std::abs(here - both->apply(k, (2900 + x + 0.5) / 6000, (1900 + y + 0.5) / 4000)));
+            }
+        check(apart < 1e-6, "a render's tile reads the same field as the focus map");
+        // with a depth map the mask scales the scene's own defocus
+        shaped.depthRange = 100;
+        shaped.depthField = 0;
+        const FocusMap deep(shaped, 600, 400, 0.5, part.get());
+        check(std::abs(deep.at(0.5, 0.5, 0) + 0.4) < 1e-6 && deep.at(0.5, 0.5, 0.5) == 0,
+              "with a depth map a mask scales the scene's defocus and keeps the focus's depth sharp");
+        // sidecars
+        Recipe saved;
+        saved.lens = shaped;
+        saved.lens.enabled = true;
+        saved.lens.masks = {left, right, more};
+        saved.lens.masks[1].inverted = true;
+        saved.lens.masks[2].enabled = false;
+        saved.lens.masks[2].shape = 2;
+        saved.lens.masks[2].name = "Foreground";
+        const Recipe restored = recipeFromJson(recipeToJson(saved));
+        check(restored.lens.masks == saved.lens.masks, "focus masks are remembered in sidecars");
+        check(recipeFromJson(recipeToJson(Recipe{})).lens.masks.empty() &&
+              !recipeToJson(saved).value("lensSimulation").toObject().value("focusMasks").toArray().isEmpty(),
+              "an edit without focus masks writes none");
+    }
     // From the depth model's output to the map (tools/depth/DepthPipeline.h):
     // a wall 2 m away on the left, one 8 m away on the right, sky above.
     {

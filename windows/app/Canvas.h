@@ -83,6 +83,7 @@ private:
     QImage m_focusMap;
     std::vector<double> m_focusMapKey;
     quint64 m_focusMapDepth = 0;
+    quint64 m_focusMapMasks = 0;
     // the depth map reduced to the focus map's size, made once a depth map
     std::vector<uint16_t> m_focusPlane;
     quint64 m_focusPlaneDepth = 0;

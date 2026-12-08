@@ -1,5 +1,6 @@
 #include "GpuGraph.h"
 #include "DepthMap.h"
+#include "FocusField.h"
 #include "PsfAtlas.h"
 
 #include <algorithm>
@@ -8,25 +9,45 @@
 QRhiTexture *GpuGraph::depthPlane(const RenderSetup &s, const LensBlock &lens, QSize size)
 {
     const bool mapped = s.depth && lens.depth.x > 0.5f;
+    // The picture's focus masks travel in the same texture, as two more
+    // values beside each pixel's depth: the kernels read them at the pixel
+    // they read the depth at, through the sampler they already have.
+    const bool masked = s.focusField && lens.masks.x > 0.5f;
     const uint64_t map = mapped ? s.depth->id : 0;
+    const uint64_t masks = masked ? s.focusField->id : 0;
     // the box of the frame these passes run over (lens.frame: the frame's size, the box's origin)
-    const QRect box = mapped ? QRect(QPoint(int(lens.frame.z), int(lens.frame.w)), size) : QRect(0, 0, 1, 1);
-    if (m_depthPlane && m_depthPlaneMap == map && m_depthPlaneBox == box)
+    const QRect box = mapped || masked ? QRect(QPoint(int(lens.frame.z), int(lens.frame.w)), size) : QRect(0, 0, 1, 1);
+    if (m_depthPlane && m_depthPlaneMap == map && m_depthPlaneMasks == masks && m_depthPlaneBox == box)
         return m_depthPlane;
-    m_depthPlane = texture(QRhiTexture::R16, box.size(), false);
+    // QRhi has no four-channel 16-bit format: with masks the plane is float,
+    // which holds the map's 16-bit depths exactly.
+    m_depthPlane = texture(masked ? QRhiTexture::RGBA32F : QRhiTexture::R16, box.size(), false);
     m_depthPlaneMap = map;
+    m_depthPlaneMasks = masks;
     m_depthPlaneBox = box;
+    std::vector<uint16_t> plane;
     if (mapped) {
-        const std::vector<uint16_t> plane = s.depth->plane(int(lens.frame.x), int(lens.frame.y), box.x(), box.y(),
-                                                           box.width(), box.height());
-        upload(m_depthPlane, plane.data(), plane.size() * sizeof(uint16_t));
+        plane = s.depth->plane(int(lens.frame.x), int(lens.frame.y), box.x(), box.y(), box.width(), box.height());
         const auto [least, most] = std::minmax_element(plane.begin(), plane.end());
         m_depthPlaneLeast = plane.empty() ? 0 : *least;
         m_depthPlaneMost = plane.empty() ? 65535 : *most;
     } else {
+        m_depthPlaneLeast = m_depthPlaneMost = 0;
+    }
+    if (masked) {
+        // depth as the 16-bit plane reads in a kernel (0 to 1), the masks'
+        // gain, their offset, and a value nothing reads
+        std::vector<float> both(size_t(box.width()) * box.height() * 4, 0.0f);
+        for (size_t i = 0; i < plane.size(); ++i)
+            both[i * 4] = float(plane[i]) / 65535.0f;
+        s.focusField->plane(int(lens.frame.x), int(lens.frame.y), box.x(), box.y(), box.width(), box.height(),
+                            both.data(), 4);
+        upload(m_depthPlane, both.data(), both.size() * sizeof(float));
+    } else if (mapped) {
+        upload(m_depthPlane, plane.data(), plane.size() * sizeof(uint16_t));
+    } else {
         const uint16_t none = 0;
         upload(m_depthPlane, &none, sizeof none);
-        m_depthPlaneLeast = m_depthPlaneMost = 0;
     }
     return m_depthPlane;
 }

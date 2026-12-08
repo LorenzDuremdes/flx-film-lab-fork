@@ -14,7 +14,7 @@ layout(local_size_x=16, local_size_y=16) in;
 layout(binding=0) uniform sampler2D src;
 layout(binding=1, rgba32f) uniform writeonly image2D dst;
 layout(std140, binding=2) uniform Optics {
-    vec4 frame, focus, mask, aperture, profile, field, light, effects, shading, character, outer, depth, slice;
+    vec4 frame, focus, mask, aperture, profile, field, light, effects, shading, character, outer, depth, slice, masks;
 } u;
 // The scene's inverse depth at each pixel of this tile, 0 at infinity.
 layout(binding=3) uniform sampler2D depthMap;
@@ -43,6 +43,17 @@ float fallOff(vec2 pixel, float shape) {
     if (span <= 0.000001) return 1.0;
     return smoothstep(0.0, 1.0, (1.0 - 1.0 / inner) / span);
 }
+// Focus masks (FocusField.h): areas with their own share of the blur. With
+// u.masks.x 1 the depth map's texture also holds, beside each pixel's depth,
+// what the masks make of the focus shape's share there: a gain and an
+// offset. The share stays between 0 and 1, so no mask blurs a point beyond
+// the scene's blur or below none.
+float maskedShare(vec2 pixel, float f) {
+    if (u.masks.x < 0.5) return f;
+    vec2 uv = (pixel - u.frame.zw) / vec2(textureSize(depthMap, 0));
+    vec2 m = textureLod(depthMap, uv, 0.0).gb;
+    return clamp(m.x * f + m.y, 0.0, 1.0);
+}
 float depthDefocus(vec2 pixel) {
     vec2 uv = (pixel - u.frame.zw) / vec2(textureSize(depthMap, 0));
     float s = clamp((textureLod(depthMap, uv, 0.0).r / u.depth.z - 1.0) * u.depth.y, -1.0, 1.0);
@@ -66,6 +77,7 @@ bool inSlice(vec2 pixel, out float signedDefocus, out float nearer) {
     float shape = u.mask.z > 2.5 ? u.mask.z - 3.0 : u.mask.z;
     float f = fallOff(pixel, shape);
     if (u.mask.w > 0.5) f = 1.0 - f;
+    f = maskedShare(pixel, f);
     float s = depthDefocus(pixel);
     f *= abs(s);
     vec2 offAxis = (pixel - 0.5 * u.frame.xy) / (0.5 * length(u.frame.xy));

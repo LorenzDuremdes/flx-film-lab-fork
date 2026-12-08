@@ -18,6 +18,7 @@ set(ENGINE_SOURCES
     engine/GpuGraph.cpp
     engine/LensPasses.cpp
     engine/DepthMap.cpp
+    engine/FocusField.cpp
     engine/FilmRenderer.cpp
     engine/PsfAtlas.cpp
     engine/LensTracer.cpp

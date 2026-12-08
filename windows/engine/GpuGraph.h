@@ -69,7 +69,9 @@ protected:
     void pass(const char *kernel, std::initializer_list<B> bindings);
 
     // The depth map's box under a lens pass of this size, for the kernels'
-    // depthMap; a single texel where the focus shape sets the defocus. One
+    // depthMap; a single texel where the focus shape sets the defocus. With
+    // focus masks (RenderSetup::focusField) four values a pixel: the depth,
+    // the masks' gain and offset on the focus shape's share of the blur. One
     // upload serves a layout's lens passes over the same box.
     QRhiTexture *depthPlane(const RenderSetup &s, const LensBlock &lens, QSize size);
     QRhiTexture *lensBokeh(const RenderSetup &s, const LensBlock &lens, QRhiTexture *source,
@@ -101,6 +103,7 @@ protected:
     QSize m_passSize;                               // what the passes laid out next run over
     QRhiTexture *m_depthPlane = nullptr;            // this layout's (depthPlane), with what it holds
     uint64_t m_depthPlaneMap = 0;
+    uint64_t m_depthPlaneMasks = 0;
     QRect m_depthPlaneBox;
     uint16_t m_depthPlaneLeast = 0, m_depthPlaneMost = 0;   // the furthest and the nearest value it holds
     std::vector<Pass> m_passes;

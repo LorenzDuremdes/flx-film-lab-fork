@@ -1,5 +1,6 @@
 #pragma once
 
+#include "FocusField.h"
 #include "LensSimulation.h"
 
 #include <algorithm>
@@ -7,18 +8,22 @@
 
 // How far out of focus the lens stage takes each point of the frame, worked
 // out as lens_bokeh.comp does (keep the two in step): the focus shape and
-// its fall-off, and with a depth map the scene's depth beside it. For the
-// viewer's focus map, which shows what stays sharp before any blur is drawn.
+// its fall-off, the focus masks' shares of the blur (FocusField.h), and with
+// a depth map the scene's depth beside it. For the viewer's focus map, which
+// shows what stays sharp before any blur is drawn.
 struct FocusMap {
     // `depthFocus`: the inverse depth in focus as the shader reads the map
     // (DepthMap::focus), or 0 where the focus shape alone sets the blur.
-    FocusMap(const LensSimulation &l, double frameWidth, double frameHeight, double depthFocus)
+    // `masks`: the field of the picture's focus masks, or null without any;
+    // it has to outlive the map.
+    FocusMap(const LensSimulation &l, double frameWidth, double frameHeight, double depthFocus,
+             const FocusField *masks = nullptr)
         : width(frameWidth), height(frameHeight), cx(l.cx / 100 * frameWidth), cy(l.cy / 100 * frameHeight),
           axis(std::min(frameWidth, frameHeight) * l.size / 100), grown(1 + l.falloff / 100),
           inner{l.angle * rad, l.aspect, l.mode == 1}, outer{l.outerAngle() * rad, l.outerAspect(), l.outerMode() == 1},
           locked(l.falloffLocked), inverted(l.inverted), focus(depthFocus), range(l.depthRange / 100),
           zone(l.depthField / 200), behind(l.signedDefocus < 0 || l.profileId.empty()),
-          curvature(l.profileId.empty() ? l.field / 100 : 0)
+          curvature(l.profileId.empty() ? l.field / 100 : 0), masks(masks)
     {
     }
 
@@ -32,6 +37,8 @@ struct FocusMap {
         double f = fallOff(x, y);
         if (inverted)
             f = 1 - f;
+        if (masks)
+            f = masks->apply(f, fx, fy);
         double side = behind ? -1 : 1;
         if (focus > 0) {
             double s = std::clamp((inverse / focus - 1) * range, -1.0, 1.0);
@@ -86,4 +93,5 @@ private:
     double focus, range, zone;
     bool behind;
     double curvature;
+    const FocusField *masks;
 };

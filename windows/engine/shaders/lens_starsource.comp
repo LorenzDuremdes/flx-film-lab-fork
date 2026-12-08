@@ -21,7 +21,7 @@ layout(std140, binding=2) uniform Diffraction {
                // z: the share of the lens's in-focus spot within the core (fillLensDiffraction)
 } u;
 layout(std140, binding=3) uniform Optics {
-    vec4 frame, focus, mask, aperture, profile, field, light, effects, shading, character, outer, depth;
+    vec4 frame, focus, mask, aperture, profile, field, light, effects, shading, character, outer, depth, slice, masks;
 } o;
 // The scene's inverse depth at each pixel of this tile, 0 at infinity; a
 // single texel where the focus shape alone sets the defocus (depth.x 0).
@@ -50,6 +50,17 @@ float fallOff(vec2 pixel, float shape) {
     if (span <= 0.000001) return 1.0;
     return smoothstep(0.0, 1.0, (1.0 - 1.0 / inner) / span);
 }
+// Focus masks (FocusField.h): areas with their own share of the blur. With
+// o.masks.x 1 the depth map's texture also holds, beside each pixel's depth,
+// what the masks make of the focus shape's share there: a gain and an
+// offset. The share stays between 0 and 1, so no mask blurs a point beyond
+// the scene's blur or below none.
+float maskedShare(vec2 pixel, float f) {
+    if (o.masks.x < 0.5) return f;
+    vec2 uv = (pixel - o.frame.zw) / vec2(textureSize(depthMap, 0));
+    vec2 m = textureLod(depthMap, uv, 0.0).gb;
+    return clamp(m.x * f + m.y, 0.0, 1.0);
+}
 // The signed defocus from the depth map, as in lens_bokeh.comp.
 float depthDefocus(vec2 pixel) {
     vec2 uv = (pixel - o.frame.zw) / vec2(textureSize(depthMap, 0));
@@ -63,6 +74,7 @@ float defocus(vec2 pixel) {
     float shape = o.mask.z > 2.5 ? o.mask.z - 3.0 : o.mask.z;
     float f = fallOff(pixel, shape);
     if (o.mask.w > 0.5) f = 1.0 - f;
+    f = maskedShare(pixel, f);
     // With a depth map the focus shape still keeps its inside sharp; beyond
     // its fall-off the depth alone sets the blur.
     if (o.depth.x > 0.5) f *= abs(depthDefocus(pixel));
