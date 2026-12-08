@@ -245,6 +245,12 @@ public:
     // A focus mask (LensSimulation::masks): an area with its own share of the
     // lens's blur, drawn and dragged on the picture as a darkroom mask is.
     void addFocusMask(MaskShape shape);
+    // selects the focus mask and has the Lens panel scroll to its row
+    void revealFocusMask(const std::string &id)
+    {
+        setSelected(id);
+        emit focusMaskRevealed(id);
+    }
     void removeFocusMask(const std::string &id);
     // MARK: brush masks and the object model (DocumentObjects.cpp)
     // A focus mask painted with a brush (FocusMask shape 3). While brushing
@@ -411,6 +417,8 @@ signals:
     void loupeChanged();
     // focusMaskTinted() changed: only the canvas redraws
     void tintChanged();
+    // the focus mask `id` is to be shown in the Lens panel (revealFocusMask)
+    void focusMaskRevealed(const std::string &id);
 
 private:
     struct Loaded {

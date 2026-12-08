@@ -1,5 +1,9 @@
 #pragma once
 
+#include <QPointer>
+
+#include <map>
+
 #include "Vocabulary.h"
 #include "LensSimulation.h"
 #include "PsfAtlas.h"
@@ -42,6 +46,8 @@ public:
     void showExportSettings() { refresh(); }
 
 private:
+    // each focus mask's row in the Lens panel, to scroll to (Document::revealFocusMask)
+    std::map<std::string, QPointer<QWidget>> m_focusMaskRows;
     void refresh();
     void edit(const std::function<void(Recipe &)> &change);
 

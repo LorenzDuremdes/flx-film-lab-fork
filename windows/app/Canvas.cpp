@@ -1316,7 +1316,7 @@ std::string Canvas::focusMaskAt(QPointF at) const
     const double reach = std::max(picture.width(), picture.height()) * 2;
     std::string found;
     for (const FocusMask &m : lens.masks) {
-        if (!m.enabled || m.points.empty())
+        if ((!m.enabled && m.id != m_doc.selected()) || m.points.empty())
             continue;
         std::vector<QPointF> pts;
         for (const FocusMaskPoint &q : m.points)
@@ -1359,7 +1359,9 @@ void Canvas::contextMenuEvent(QContextMenuEvent *e)
         action->setChecked(on);
         return action;
     };
-    QAction *enabled = check(QStringLiteral("Enabled"), mask.enabled);
+    QAction *select = menu.addAction(QStringLiteral("Select Mask in Panel"));
+    menu.addSeparator();
+    QAction *enabled = check(QStringLiteral("Mask On"), mask.enabled);
     QAction *invert = check(QStringLiteral("Invert"), mask.inverted);
     menu.addSeparator();
     QAction *remove = menu.addAction(QStringLiteral("Delete Focus Mask"));
@@ -1370,6 +1372,10 @@ void Canvas::contextMenuEvent(QContextMenuEvent *e)
         return;
     if (chosen == remove) {
         m_doc.removeFocusMask(id);
+        return;
+    }
+    if (chosen == select) {
+        m_doc.revealFocusMask(id);
         return;
     }
     Recipe r = m_doc.recipe();
@@ -1512,8 +1518,10 @@ void Canvas::paintMasks(QPainter &p)
     }
     if (focusMasks) {
         for (const FocusMask &m : r.lens.masks) {
-            if (!m.enabled || m.points.empty())
+            // a mask turned off shows only while selected, faintly, so its menu can turn it on again
+            if ((!m.enabled && m.id != selected) || m.points.empty())
                 continue;
+            p.setOpacity(m.enabled ? 1.0 : 0.45);
             std::vector<QPointF> pts;
             for (const FocusMaskPoint &q : m.points)
                 pts.push_back(toView({q.x, q.y}));
@@ -1534,6 +1542,7 @@ void Canvas::paintMasks(QPainter &p)
             // the ticks stand on the side where the mask acts
             stroke(maskTicks(m, pts, reach, QRectF(picture)), m.id == selected, false);
         }
+        p.setOpacity(1.0);
     }
     for (const ExposureGradient &g : r.gradients) {
         if (!g.enabled || g.points < (g.isOval() ? 3 : 2))

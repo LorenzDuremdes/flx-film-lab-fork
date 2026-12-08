@@ -7,6 +7,7 @@
 #include <QApplication>
 #include <QFileDialog>
 #include <QPointer>
+#include <QTimer>
 #include <QProgressBar>
 #include <QHash>
 #include <QLocale>
@@ -167,6 +168,16 @@ QString filterFactor(float factor)
 Inspector::Inspector(Document &document, QWidget *parent)
     : QScrollArea(parent), m_doc(document)
 {
+    // a mask chosen on the picture (its right-click menu): its row scrolled
+    // into view, once the panel has rebuilt its rows for the new selection
+    connect(&m_doc, &Document::focusMaskRevealed, this, [this](const std::string &id) {
+        QTimer::singleShot(30, this, [this, id] {
+            const auto at = m_focusMaskRows.find(id);
+            if (at != m_focusMaskRows.end() && at->second)
+                ensureWidgetVisible(at->second, 0, theme::px(60));
+        });
+    });
+
     m_vocabulary = appSettings().value("vocabulary").toString() == QStringLiteral("Darkroom") ? Vocabulary::Darkroom
                                                                                              : Vocabulary::Photographic;
     m_content = new QWidget;
@@ -2623,6 +2634,7 @@ void Inspector::buildFocusMasks(QVBoxLayout *body)
                 const std::string id = m.id;
                 const bool selected = id == m_doc.selected();
                 auto *row = new ItemRow(selected, [this, id] { m_doc.setSelected(id); });
+                m_focusMaskRows[id] = row;
                 auto *head = new QHBoxLayout;
                 head->setSpacing(theme::px(5));
                 auto *enabled = new QCheckBox;
