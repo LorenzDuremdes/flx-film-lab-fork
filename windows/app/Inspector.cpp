@@ -600,29 +600,34 @@ void Inspector::buildLens()
         info->setToolTip(p ? p->source.toHtmlEscaped() + "<br>" + p->license.toHtmlEscaped() +
                              "<br>" + p->assumptions.toHtmlEscaped() : QString());
     });
-    // Where the picture stays sharp is set first when working on a picture,
-    // so its controls come first, right under the choice of lens and ahead of
-    // the lens's character; the rest keep the order of lensControls.
-    const auto setsSharpArea = [](const LensControl &p) {
-        return p.member == &LensSimulation::size || p.member == &LensSimulation::falloff ||
-               p.member == &LensSimulation::signedDefocus || p.member == &LensSimulation::depthField ||
-               p.member == &LensSimulation::depthRange || p.member == &LensSimulation::aspect ||
-               p.member == &LensSimulation::angle || p.member == &LensSimulation::falloffAspect ||
-               p.member == &LensSimulation::falloffAngle;
+    // The controls in the order a photographer sets up a real lens: the
+    // format and aperture first, with the diffraction stars the aperture's
+    // blades draw right under it; then where the picture stays sharp (the
+    // focus distance with it, above the depth map's own sliders: the distance
+    // is set first, and Depth range only adjusts what it gives); then the
+    // lens's character, from what changes the picture most to what changes
+    // it least; then the blur's own limits, Highlight boost and the Custom
+    // Lens's aperture. A control missing from this list keeps the order of
+    // lensControls, at the end.
+    using LS = LensSimulation;
+    static constexpr double LensSimulation::*panelOrder[] = {
+        &LS::apertureF, &LS::starGain, &LS::starThreshold,
+        &LS::size, &LS::falloff, &LS::signedDefocus, &LS::focusMetres, &LS::depthField, &LS::depthRange,
+        &LS::aspect, &LS::angle, &LS::falloffAspect, &LS::falloffAngle,
+        &LS::lensAmount, &LS::bokehGain, &LS::focusGain, &LS::offAxisGain, &LS::vignetting, &LS::pupilShading,
+        &LS::distortionGain, &LS::chromaticGain, &LS::glareGain, &LS::diffractionGain, &LS::castGain, &LS::softFocus,
+        &LS::amount, &LS::radius,
+        &LS::highlightBoost, &LS::highlightThreshold, &LS::boost, &LS::threshold, &LS::knee, &LS::saturation,
+        &LS::blades, &LS::curve, &LS::rotation, &LS::edge, &LS::center, &LS::soft, &LS::squeeze, &LS::cat,
+        &LS::swirl, &LS::field, &LS::aberration, &LS::diffusion,
     };
-    // Profile focus distance sets how large the blur is at every depth, so
-    // it sits with them, above the depth map's own sliders: the distance is
-    // set first, and Depth range only adjusts what it gives.
-    const auto focusDistance = [](const LensControl &p) { return p.member == &LensSimulation::focusMetres; };
     std::vector<const LensControl *> ordered;
-    for (const LensControl &p : lensControls) {
-        if (p.member == &LensSimulation::depthField)
-            for (const LensControl &q : lensControls)
-                if (focusDistance(q)) ordered.push_back(&q);
-        if (setsSharpArea(p)) ordered.push_back(&p);
-    }
+    for (double LensSimulation::*member : panelOrder)
+        for (const LensControl &p : lensControls)
+            if (p.member == member) ordered.push_back(&p);
     for (const LensControl &p : lensControls)
-        if (!setsSharpArea(p) && !focusDistance(p)) ordered.push_back(&p);
+        if (std::find(std::begin(panelOrder), std::end(panelOrder), p.member) == std::end(panelOrder))
+            ordered.push_back(&p);
     for (const LensControl *control : ordered) {
         const LensControl &p = *control;
         if (p.member == &LensSimulation::size) {
@@ -747,7 +752,7 @@ void Inspector::buildLens()
                 depthAgain->setVisible(!making && (own || (asked && !error.isEmpty())));
             });
         }
-        if (p.member == &LensSimulation::radius)
+        if (p.member == &LensSimulation::blades)
             choice("Aperture shape", &LensSimulation::shape, {"Round", "Polygonal"});
         if (p.member == &LensSimulation::cx || p.member == &LensSimulation::cy) continue;
         if (p.member == &LensSimulation::apertureF) {
