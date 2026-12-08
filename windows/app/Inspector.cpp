@@ -1321,15 +1321,26 @@ QString Inspector::lensNote(double LensSimulation::*member, const PsfInfo &profi
     const auto blurDiameter = [&](bool &limited) {
         const double b = std::max(l.characterGain(&LensSimulation::bokehGain), 0.01);
         const double defocus = byDepth ? -std::min(l.depthRange / 100, 1.0) : l.signedDefocus;
-        const double support = axisSupport(defocus * std::min(b, 1.0));
         const double scale = lensBlurScale(l, slice->diagonalMm, slice->focalLengthMm, slice->apertureMax, slice->focusMin,
                                            slice->focusMax, frameLong, frameShort, int(frameLong * 100), int(frameShort * 100));
-        const double projected = slice->supportPerDiagonal * std::hypot(frameLong, frameShort) / frameLong * scale * 100;
+        const double perSupport = slice->supportPerDiagonal * std::hypot(frameLong, frameShort) / frameLong * 100;
         // Maximum radius is the largest blur drawn (SetupBuilder, lens_bokeh).
         const double cap = (l.physical() ? LensSimulation::simpleRadiusCap : l.radius) * l.strength() / 100;
-        const double wanted = projected * l.strength() / 100 * support;
-        limited = cap < wanted;
-        return 2 * std::min(cap, wanted) * std::max(b, 1.0);
+        const double wanted = perSupport * scale * l.strength() / 100;
+        const double unit = std::min(cap, wanted) * std::max(b, 1.0);
+        // as lens_bokeh.comp's profileRadiance: the lens's own spot at the
+        // defocus the scaled lens has, drawn at the in-focus scale
+        const double sharp = perSupport * lensSharpScale(l, slice->diagonalMm, slice->focalLengthMm) *
+                             std::max(l.characterGain(&LensSimulation::focusGain), 1e-6);
+        const double lensDefocus = defocus * std::min(b, 1.0) * wanted * std::max(b, 1.0) / sharp;
+        const double nearEnd = slice->data[1 + nf].x, farEnd = slice->data[nf + nd].x;
+        const double traced = std::clamp(lensDefocus, nearEnd, farEnd);
+        const double beyond = std::abs(traced) > 1e-6 ? std::max(std::abs(lensDefocus) / std::abs(traced), 1.0) : 1.0;
+        const double support = axisSupport(traced);
+        const double extent = sharp * support * beyond;
+        const double most = std::hypot(sharp * std::min(axisSupport(0), support), unit);
+        limited = extent > most;
+        return 2 * std::min(extent, most);
     };
     if (member == &LensSimulation::bokehGain) {
         if (!byDepth && std::abs(l.signedDefocus) < 1e-6) return QStringLiteral("Background / foreground is 0: no defocus blur.");
