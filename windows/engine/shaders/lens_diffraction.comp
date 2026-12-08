@@ -26,7 +26,11 @@ layout(binding=7) uniform sampler2D level5;
 // The lens stage's own block (lens_bokeh.comp): the focus mask, the blur
 // radius and the highlight boost.
 layout(std140, binding=8) uniform Optics {
+#ifdef MASKS
     vec4 frame, focus, mask, aperture, profile, field, light, effects, shading, character, outer, depth, slice, masks;
+#else
+    vec4 frame, focus, mask, aperture, profile, field, light, effects, shading, character, outer, depth;
+#endif
 } o;
 // The scene's inverse depth at each pixel of this tile, 0 at infinity; a
 // single texel where the focus shape alone sets the defocus (depth.x 0).
@@ -66,38 +70,28 @@ float fallOff(vec2 pixel, float shape) {
     if (span <= 0.000001) return 1.0;
     return smoothstep(0.0, 1.0, (1.0 - 1.0 / inner) / span);
 }
-// Focus masks, as in lens_bokeh.comp.
-// Set by maskedShare(): how far the focus masks change the share at the
-// pixel it was last asked for, 0 not at all, 1 all of it.
-float maskedBy = 0.0;
+#ifdef MASKS
+// Focus masks, as in lens_bokeh.comp: only in the kernel compiled with MASKS.
+float maskedBlend = -1.0;
 float maskedShare(vec2 pixel, float f, float full) {
-    maskedBy = 0.0;
+    maskedBlend = -1.0;
     if (o.masks.x < 0.5) return f;
     // the pixel's own value, not one mixed from its neighbours: a tile and
     // the whole frame then read the same numbers wherever the tile starts
     ivec2 at = clamp(ivec2(floor(pixel - o.frame.zw)), ivec2(0), textureSize(depthMap, 0) - 1);
     vec2 m = texelFetch(depthMap, at, 0).gb;
-    // under no mask: the share as it was, to the bit
+    // under no mask: the share as it was
     if (m.x == 1.0 && m.y == 0.0) return f;
-    maskedBy = 1.0 - m.x;
     float most = o.effects.y > 0.0 ? 1.0 / max(o.character.w, 1.0) : 1.0;
-    float drawn = m.x * min(f, most) + m.y * min(full, most);
+    float own = m.x * min(f, most), added = m.y * min(full, most), drawn = own + added;
     float plain = m.x * f + m.y * full;
-    return clamp(drawn + (plain - drawn) * smoothstep(0.9, 1.0, drawn / most), 0.0, 1.0);
-}
-// Where a pixel under a focus mask counts as blurred in full: where its blur
-// is a few pixels wide, as with a depth map (lens_bokeh.comp's fullBlurAt),
-// and not at the focus shape's own `plain`. A mask holds a whole area at one
-// share of the blur: faded in by the focus shape's measure, a mask at a low
-// Blur drew that area as the sharp picture under a thin glow instead of as
-// a small blur. By how far the masks change the pixel (maskedBy), and in
-// full from a tenth: a mask's feather then fades the blur's radius alone.
-float fadeEnd(float plain) {
-    if (maskedBy <= 0.0) return plain;
     float unit = o.aperture.x * (o.effects.y > 0.0 ? max(o.character.w, 1.0) : 1.0);
     float ceiling = o.effects.y > 0.0 ? 0.12 / clamp(o.character.y, 0.0001, 1.0) : 0.12;
-    return mix(plain, clamp(3.0 / max(unit, 0.001), 0.0005, ceiling), smoothstep(0.0, 0.1, maskedBy));
+    float wide = clamp(3.0 / max(unit, 0.001), 0.0005, ceiling);
+    maskedBlend = drawn > 0.0 ? (own * smoothstep(0.0, 0.12, f) + added) / drawn * smoothstep(0.0, wide, drawn) : 0.0;
+    return clamp(drawn + (plain - drawn) * smoothstep(0.9, 1.0, drawn / most), 0.0, 1.0);
 }
+#endif
 // The signed defocus from the depth map, as in lens_bokeh.comp.
 float depthDefocus(vec2 pixel) {
     vec2 uv = (pixel - o.frame.zw) / vec2(textureSize(depthMap, 0));
@@ -113,9 +107,10 @@ float defocus(vec2 pixel) {
     if (o.mask.w > 0.5) f = 1.0 - f;
     // With a depth map the focus shape still keeps its inside sharp; beyond
     // its fall-off the depth alone sets the blur.
-    float full = 1.0;
-    if (o.depth.x > 0.5) { full = abs(depthDefocus(pixel)); f *= full; }
-    f = maskedShare(pixel, f, full);
+    if (o.depth.x > 0.5) f *= abs(depthDefocus(pixel));
+#ifdef MASKS
+    f = maskedShare(pixel, f, o.depth.x > 0.5 ? abs(depthDefocus(pixel)) : 1.0);
+#endif
     vec2 offAxis = (pixel - 0.5 * o.frame.xy) / (0.5 * length(o.frame.xy));
     return clamp(f + o.field.z * min(length(offAxis), 1.0) * f * (1.0-f), 0.0, 1.0);
 }
@@ -235,7 +230,14 @@ void main() {
     vec3 result = max(sum, vec3(0));
     // Outside the focus area leaves the sharp area as photographed: diffraction fades in
     // with the blur outside it.
-    float share = defocus(pixel);
-    if (o.mask.z < 1.5) result = mix(here.rgb, result, smoothstep(0.0, fadeEnd(0.12), share));
+#ifdef MASKS
+    if (o.mask.z < 1.5) {
+        float share = smoothstep(0.0, 0.12, defocus(pixel));
+        if (o.depth.x < 0.5 && maskedBlend >= 0.0) share = maskedBlend;
+        result = mix(here.rgb, result, share);
+    }
+#else
+    if (o.mask.z < 1.5) result = mix(here.rgb, result, smoothstep(0.0, 0.12, defocus(pixel)));
+#endif
     imageStore(dst, id, vec4(result, here.a));
 }

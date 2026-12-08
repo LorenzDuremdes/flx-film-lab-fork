@@ -1,9 +1,17 @@
 #version 440
+#ifdef SLICE_MASKS
+#define SLICE
+#define MASKS
+#endif
 layout(local_size_x=16, local_size_y=16) in;
 layout(binding=0) uniform sampler2D sharpImage;
 layout(binding=1, rgba32f) uniform writeonly image2D dst;
 layout(std140, binding=2) uniform Optics {
+#ifdef MASKS
     vec4 frame, focus, mask, aperture, profile, field, light, effects, shading, character, outer, depth, slice, masks;
+#else
+    vec4 frame, focus, mask, aperture, profile, field, light, effects, shading, character, outer, depth, slice;
+#endif
 } u;
 layout(binding=3) uniform sampler2D level0;
 layout(binding=4) uniform sampler2D level1;
@@ -58,10 +66,18 @@ float fallOff(vec2 pixel, float shape) {
     if (span <= 0.000001) return 1.0;
     return smoothstep(0.0, 1.0, (1.0 - 1.0 / inner) / span);
 }
-// Focus masks (FocusField.h): areas with their own share of the blur. With
-// u.masks.x 1 the depth map's texture also holds, beside each pixel's depth,
-// what the masks make of the share there: a gain on the pixel's own share
-// `f` and an offset, a share of `full`, its blur beyond the focus shape's
+
+#ifdef MASKS
+// Focus masks (FocusField.h): areas with their own share of the blur. This
+// file is compiled a second time with MASKS, as the kernel the lens stage
+// runs for a picture that has focus masks (CMakeLists.txt, flx_lens_slices):
+// without MASKS it is to the letter the kernel of before, so a picture
+// without masks is drawn to the bit as before. In one kernel, the masks'
+// code changed how Direct3D's compiler rounds the rest, and a few thousand
+// pixels of a picture without masks came out a 1000th different.
+// The depth map's texture then also holds, beside each pixel's depth, what
+// the masks make of the share there: a gain on the pixel's own share `f`
+// and an offset, a share of `full`, its blur beyond the focus shape's
 // fall-off (1, or what the depth map gives). Both stay between 0 and 1, so
 // no mask blurs a point beyond the scene's blur or below none.
 // The two are mixed as blur drawn. An optical profile's blur stops growing
@@ -71,38 +87,35 @@ float fallOff(vec2 pixel, float shape) {
 // counts up to where the blur stops growing, and Blur 50 % is half the
 // radius drawn. The last tenth runs up to the plain mix: at Blur 100 % the
 // share is that of the surroundings, to the number.
-// Set by maskedShare(): how far the focus masks change the share at the
-// pixel it was last asked for, 0 not at all, 1 all of it.
-float maskedBy = 0.0;
+// maskedBlend: how far the pixel then counts as blurred, where the focus
+// shape alone sets the blur (no depth map), or -1 under no mask. The focus
+// shape fades its blur in over the first 0.12 of the share, mixed with the
+// sharp picture; with a blur limited by Maximum radius that is a wide blur
+// at a few per cent, the sharp picture under a thin glow. What the pixel
+// keeps of the shape's own blur keeps that measure, so a mask never draws
+// more of it than the shape alone does. The blur a mask adds counts in
+// full, from a few pixels' width as with a depth map (fullBlurAt): a mask
+// holds a whole area at one share, which is drawn as that much blur.
+float maskedBlend = -1.0;
 float maskedShare(vec2 pixel, float f, float full) {
-    maskedBy = 0.0;
+    maskedBlend = -1.0;
     if (u.masks.x < 0.5) return f;
     // the pixel's own value, not one mixed from its neighbours: a tile and
     // the whole frame then read the same numbers wherever the tile starts
     ivec2 at = clamp(ivec2(floor(pixel - u.frame.zw)), ivec2(0), textureSize(depthMap, 0) - 1);
     vec2 m = texelFetch(depthMap, at, 0).gb;
-    // under no mask: the share as it was, to the bit
+    // under no mask: the share as it was
     if (m.x == 1.0 && m.y == 0.0) return f;
-    maskedBy = 1.0 - m.x;
     float most = u.effects.y > 0.0 ? 1.0 / max(u.character.w, 1.0) : 1.0;
-    float drawn = m.x * min(f, most) + m.y * min(full, most);
+    float own = m.x * min(f, most), added = m.y * min(full, most), drawn = own + added;
     float plain = m.x * f + m.y * full;
-    return clamp(drawn + (plain - drawn) * smoothstep(0.9, 1.0, drawn / most), 0.0, 1.0);
-}
-// Where a pixel under a focus mask counts as blurred in full: where its blur
-// is a few pixels wide, as with a depth map (lens_bokeh.comp's fullBlurAt),
-// and not at the focus shape's own `plain`. A mask holds a whole area at one
-// share of the blur: faded in by the focus shape's measure, a mask at a low
-// Blur drew that area as the sharp picture under a thin glow instead of as
-// a small blur. By how far the masks change the pixel (maskedBy), and in
-// full from a tenth: a mask's feather then fades the blur's radius alone.
-float fadeEnd(float plain) {
-    if (maskedBy <= 0.0) return plain;
     float unit = u.aperture.x * (u.effects.y > 0.0 ? max(u.character.w, 1.0) : 1.0);
     float ceiling = u.effects.y > 0.0 ? 0.12 / clamp(u.character.y, 0.0001, 1.0) : 0.12;
-    return mix(plain, clamp(3.0 / max(unit, 0.001), 0.0005, ceiling), smoothstep(0.0, 0.1, maskedBy));
+    float wide = clamp(3.0 / max(unit, 0.001), 0.0005, ceiling);
+    maskedBlend = drawn > 0.0 ? (own * smoothstep(0.0, 0.12, f) + added) / drawn * smoothstep(0.0, wide, drawn) : 0.0;
+    return clamp(drawn + (plain - drawn) * smoothstep(0.9, 1.0, drawn / most), 0.0, 1.0);
 }
-
+#endif
 // A depth map beside the focus shape (depth.x 1). A point at distance
 // z with the focus at z_f is out of focus by z_f/z - 1, its inverse depth
 // over the one in focus (depth.z) less 1: 0 in focus, -1 at infinity behind
@@ -141,23 +154,23 @@ float layerDefocus(vec2 pixel) {
 // whatever its depth. With the ceiling fixed, the depth map then still split
 // the picture into sharp and blurred things, and the lens's own aberration
 // blur stopped at every edge of the map.
-// Under a focus mask as with a depth map, by how far the masks change the
-// pixel being drawn (ownMask, set in main; fadeEnd).
-float ownMask = 0.0;
 float fullBlurAt() {
-    if (u.depth.x < 0.5) {
-        if (ownMask <= 0.0) return 0.12;
-        maskedBy = ownMask;
-        return fadeEnd(0.12);
-    }
+    if (u.depth.x < 0.5) return 0.12;
     float unit = u.aperture.x * (u.effects.y > 0.0 ? max(u.character.w, 1.0) : 1.0);
     float ceiling = u.effects.y > 0.0 ? 0.12 / clamp(u.character.y, 0.0001, 1.0) : 0.12;
     return clamp(3.0 / max(unit, 0.001), 0.0005, ceiling);
 }
 // The share of its blur a pixel this far out of focus is drawn with, 0 to 1.
+#ifdef MASKS
+// maskedBlend of the pixel being drawn (set in main; the gather asks for other pixels' defocus)
+float ownBlend = -1.0;
+#endif
 float blurShare(float f) {
+#ifdef MASKS
+    if (u.depth.x < 0.5 && ownBlend >= 0.0) return ownBlend;
+#endif
     // the focus shape alone keeps its own numbers, to the bit
-    if (u.depth.x < 0.5 && ownMask <= 0.0) return smoothstep(0.0, 0.12, f);
+    if (u.depth.x < 0.5) return smoothstep(0.0, 0.12, f);
     return smoothstep(0.0, fullBlurAt(), f);
 }
 
@@ -174,9 +187,10 @@ float defocus(vec2 pixel, float fieldRadius) {
     if (u.mask.w > 0.5) f = 1.0 - f;
     // With a depth map the focus shape still keeps its inside sharp; beyond
     // its fall-off the depth alone sets the blur.
-    float full = 1.0;
-    if (u.depth.x > 0.5) { full = layerDefocus(pixel); f *= full; }
-    f = maskedShare(pixel, f, full);
+    if (u.depth.x > 0.5) f *= layerDefocus(pixel);
+#ifdef MASKS
+    f = maskedShare(pixel, f, u.depth.x > 0.5 ? layerDefocus(pixel) : 1.0);
+#endif
     // Curvature bows the transition while keeping both protected limits.
     return clamp(f + u.field.z * fieldRadius * f * (1.0-f), 0.0, 1.0);
 }
@@ -736,7 +750,10 @@ void main() {
         float room = 1.0 - drawn.a;
         float shape = fallOff(pixel, inFocusCharacter() ? u.mask.z - 3.0 : u.mask.z);
         float depthHere = depthDefocus(pixel);
-        float here = maskedShare(pixel, (u.mask.w > 0.5 ? 1.0 - shape : shape) * abs(depthHere), abs(depthHere));
+        float here = (u.mask.w > 0.5 ? 1.0 - shape : shape) * abs(depthHere);
+#ifdef MASKS
+        here = maskedShare(pixel, here, abs(depthHere));
+#endif
         here = clamp(here + u.field.z * fieldRadius * here * (1.0 - here), 0.0, 1.0) * (depthHere < 0.0 ? -1.0 : 1.0);
         bool behindHere = here > (u.slice.z < -0.5 ? -u.slice.x / 1.5 : 1.5 * u.slice.y);
         float take = min(share, room) * (behindHere ? smoothstep(0.0, 0.12, room) : 1.0);
@@ -745,8 +762,9 @@ void main() {
     }
 #endif
     float f = defocus(pixel, fieldRadius);
-    // the gather asks for other pixels' defocus after this
-    ownMask = maskedBy;
+#ifdef MASKS
+    ownBlend = maskedBlend;
+#endif
     ownBlur = blurShare(f);
     float radius = f * u.aperture.x;
     // The in-focus PSF is traced at the profile's full support, so the sharp
@@ -757,7 +775,11 @@ void main() {
     // only leaves the sharp area as photographed, so there it dims only what
     // lies outside the focus area, fading in with the blur.
     float light = vignette(radial, fieldRadius);
-    if (u.mask.z < 1.5) light = mix(1.0, light, smoothstep(0.0, fadeEnd(0.12), f));
+#ifdef MASKS
+    if (u.mask.z < 1.5) light = mix(1.0, light, u.depth.x < 0.5 && ownBlend >= 0.0 ? ownBlend : smoothstep(0.0, 0.12, f));
+#else
+    if (u.mask.z < 1.5) light = mix(1.0, light, smoothstep(0.0, 0.12, f));
+#endif
     if (radius < 0.001 && !character) { imageStore(dst, id, vec4(sharp.rgb*light, sharp.a)); return; }
 
     if (u.effects.y > 0) {

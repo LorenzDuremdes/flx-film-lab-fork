@@ -169,6 +169,36 @@ function(flx_lens_slices target)
         FILES engine/shaders/lens_bokeh.comp engine/shaders/lens_highlights.comp
         OUTPUTS lens_slice.comp.qsb lens_slicelight.comp.qsb
     )
+    # The kernels that work out how far a pixel is out of focus, compiled a
+    # second time with MASKS for a picture with focus masks (FocusField.h),
+    # and the two slice kernels with both (SLICE_MASKS defines the two). The
+    # kernels without MASKS are to the letter those of before, so a picture
+    # without masks is drawn to the bit as before: with the masks' code in
+    # the one kernel, fxc rounded the rest differently.
+    qt_add_shaders(${target} "${target}_lens_masks"
+        NOGLSL
+        HLSL 50
+        ${FLX_PRECOMPILE}
+        MSL 12
+        PREFIX "/shaders"
+        DEFINES MASKS
+        FILES engine/shaders/lens_highlights.comp engine/shaders/lens_bokeh.comp engine/shaders/lens_near.comp
+              engine/shaders/lens_behind.comp engine/shaders/lens_diffraction.comp engine/shaders/lens_starsource.comp
+              engine/shaders/lens_character.comp
+        OUTPUTS lens_highlights_masks.comp.qsb lens_bokeh_masks.comp.qsb lens_near_masks.comp.qsb
+                lens_behind_masks.comp.qsb lens_diffraction_masks.comp.qsb lens_starsource_masks.comp.qsb
+                lens_character_masks.comp.qsb
+    )
+    qt_add_shaders(${target} "${target}_lens_slices_masks"
+        NOGLSL
+        HLSL 50
+        ${FLX_PRECOMPILE}
+        MSL 12
+        PREFIX "/shaders"
+        DEFINES SLICE_MASKS
+        FILES engine/shaders/lens_bokeh.comp engine/shaders/lens_highlights.comp
+        OUTPUTS lens_slice_masks.comp.qsb lens_slicelight_masks.comp.qsb
+    )
 endfunction()
 
 function(flx_tool name main)

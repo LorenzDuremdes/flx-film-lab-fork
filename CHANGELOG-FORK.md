@@ -55,10 +55,10 @@ Lens blur that can follow the scene's depth (experimental), and an optical profi
 #### Focus masks
 
 - **A list of focus masks under *Show focus map*.** *Polygon*, *Oval* and *Gradient*, the shapes of *Dodge & Burn*, each with *Blur* (0 to 100 %), *Feather* and *Invert*. A mask takes what it covers toward its own Blur, one after another in the order of the list. The lens then draws one blur from the result, so masks that overlap never count twice and nothing is blurred beyond the scene's own blur. Masks belong to their picture: presets and pasted settings leave them alone.
-- **Blur counts as blur drawn.** 50 % is half the radius drawn beyond the fall-off, 100 % the same blur as there, also with a lens whose blur is limited by *Maximum radius*. A low Blur is drawn as a small blur, not as the sharp picture under a glow.
+- **Blur counts as blur drawn.** 50 % is half the radius drawn beyond the fall-off, 100 % the same blur as there, also with a lens whose blur is limited by *Maximum radius*. The blur a mask adds is drawn as that much blur, not as the sharp picture under a glow; what a mask leaves of the focus shape's own blur keeps the shape's fade.
 - **Keep focus area sharp**, per mask, on by default. On: Blur is a share of what the focus shape gives at each point, so the mask never blurs what the shape keeps sharp. Off: the mask sets the blur by itself, inside the focus area as well.
 - **On the picture.** Ticks stand on the side where a mask acts; a gradient's line of full effect is solid, the one where it has faded out dashed. **Shift** keeps a gradient level or upright while dragging. A right click on a mask selects it and offers *Enabled*, *Invert*, *Keep Focus Area Sharp* and *Delete*.
-- **In the renderer.** The masks reach the lens kernels as a gain and an offset per pixel beside the depth map, read where the lens's distortion will show them. Without masks a picture renders as before, to the bit (measured on an RX 6700 XT against the build without them).
+- **In the renderer.** The masks reach the lens kernels as a gain and an offset per pixel beside the depth map, read where the lens's distortion will show them. A picture with masks runs the kernels compiled a second time with `MASKS`; without masks it runs the kernels of before, unchanged to the letter, so it renders as before to the bit.
 
 ## 2.2.0.6 (2026-12-07)
 
