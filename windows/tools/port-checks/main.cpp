@@ -506,6 +506,14 @@ void nameChecks()
     e.processingTemperature = 35.0;
     check(joined(recipeChangeNames(d, e, Vocabulary::Photographic, false)) == "Processing Temperature",
           "the processing temperature");
+    Recipe f = e;
+    f.lens.masks.push_back(FocusMask{});
+    Recipe g = f;
+    g.lens.masks[0].blur = 40;
+    check(joined(recipeChangeNames(e, f, Vocabulary::Photographic, false)) == "Add Focus Mask" &&
+          joined(recipeChangeNames(f, g, Vocabulary::Photographic, false)) == "Focus Mask" &&
+          joined(recipeChangeNames(g, e, Vocabulary::Photographic, false)) == "Delete Focus Mask",
+          "adding, changing and deleting a focus mask");
 }
 
 // A clip export's compression, as tests/motion checks the Mac's: ProRes's

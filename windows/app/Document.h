@@ -222,6 +222,10 @@ public:
     void addMask(MaskShape shape);
     void removeGradient(const std::string &id);
     void removeMask(const std::string &id);
+    // A focus mask (LensSimulation::masks): an area with its own share of the
+    // lens's blur, drawn and dragged on the picture as a darkroom mask is.
+    void addFocusMask(MaskShape shape);
+    void removeFocusMask(const std::string &id);
     // points given as fractions of the print on screen, in the frame's own
     // normalised coordinates, as masks and gradients keep them: a new one
     // starts on what the crop keeps, the way up the print stands

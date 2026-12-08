@@ -426,7 +426,21 @@ void Canvas::mousePressEvent(QMouseEvent *e)
         return;
     }
     if (!m_doc.isCropping() && e->button() == Qt::LeftButton && !m_doc.displayImage().isNull()) {
-        if (lensGuidesVisible()) {
+        // A selected focus mask's handles come before the focus guides': both
+        // lie in the sharp area, and the mask is what is being edited.
+        const std::string &chosen = m_doc.selected();
+        const auto &focusMasks = m_doc.recipe().lens.masks;
+        const bool maskFirst = !chosen.empty() && std::any_of(focusMasks.begin(), focusMasks.end(),
+                                                              [&](const FocusMask &m) { return m.id == chosen; });
+        auto overHandle = [&] {
+            for (const PointD &h : selectedHandles()) {
+                const QPointF v = toView(h);
+                if (std::hypot(v.x() - e->position().x(), v.y() - e->position().y()) < 13.5)
+                    return true;
+            }
+            return false;
+        };
+        if (lensGuidesVisible() && !(maskFirst && overHandle())) {
             m_lensStartTransform = lensTransform();
             m_lensStartOuter = lensTransform(true);
             m_lensHandle = lensguides::hit(e->position(), m_lensStartTransform, m_lensStartOuter, m_doc.recipe().lens);
@@ -498,6 +512,19 @@ void Canvas::mouseMoveEvent(QMouseEvent *e)
                                    m_handleOrigin[j].y + moved.y - m_handleOrigin[0].y};
             } else {
                 m.points[size_t(m_handle)] = dragged(m_handleOrigin[size_t(m_handle)]);
+            }
+        }
+        for (FocusMask &m : r.lens.masks) {
+            if (m.id != id || m.points.size() != m_handleOrigin.size())
+                continue;
+            if (m.shape == int(MaskShape::Oval) && m_handle == 0) {
+                const PointD moved = dragged(m_handleOrigin[0]);
+                for (size_t j = 0; j < m.points.size(); ++j)
+                    m.points[j] = {m_handleOrigin[j].x + moved.x - m_handleOrigin[0].x,
+                                   m_handleOrigin[j].y + moved.y - m_handleOrigin[0].y};
+            } else {
+                const PointD moved = dragged(m_handleOrigin[size_t(m_handle)]);
+                m.points[size_t(m_handle)] = {moved.x, moved.y};
             }
         }
         for (ExposureGradient &g : r.gradients) {
@@ -972,6 +999,21 @@ std::vector<PointD> Canvas::selectedHandles(std::vector<int> *kinds) const
             return m.points;
         }
     }
+    // a focus mask's, while the lens has a focus shape for it to act on
+    const LensSimulation &lens = m_doc.recipe().lens;
+    if (lens.enabled && lens.usesFocusMask()) {
+        for (const FocusMask &m : lens.masks) {
+            if (m.id == id && m.enabled) {
+                std::vector<PointD> points;
+                for (size_t i = 0; i < m.points.size(); ++i) {
+                    points.push_back({m.points[i].x, m.points[i].y});
+                    if (kinds)
+                        kinds->push_back(m.shape == int(MaskShape::Oval) && i == 0 ? 1 : 0);
+                }
+                return points;
+            }
+        }
+    }
     for (const ExposureGradient &g : m_doc.recipe().gradients) {
         if (g.id == id && g.enabled && g.isOval() && g.points >= 3) {
             // the centre carries the oval; each axis end shapes it
@@ -992,7 +1034,8 @@ void Canvas::paintMasks(QPainter &p)
 {
     const Recipe &r = m_doc.recipe();
     // hidden, to see the print without them: they still act
-    if ((r.masks.empty() && r.gradients.empty()) || m_doc.maskLinesHidden())
+    const bool focusMasks = r.lens.enabled && r.lens.usesFocusMask() && !r.lens.masks.empty();
+    if ((r.masks.empty() && r.gradients.empty() && !focusMasks) || m_doc.maskLinesHidden())
         return;
     const bool light = m_surround == Surround::White;
     const QRect picture = pictureRect();
@@ -1025,19 +1068,15 @@ void Canvas::paintMasks(QPainter &p)
     p.save();
     p.setClipRect(picture);
     p.setRenderHint(QPainter::Antialiasing);
-    for (const LocalMask &m : r.masks) {
-        if (!m.enabled || m.points.empty())
-            continue;
-        std::vector<QPointF> pts;
-        for (const PointD &q : m.points)
-            pts.push_back(toView(q));
+    // a mask's outline from its points: a darkroom mask's and a focus mask's alike
+    auto outline = [&](MaskShape shape, const std::vector<QPointF> &pts) {
         QPainterPath path;
-        if (m.shape == MaskShape::Polygon && pts.size() >= 3) {
+        if (shape == MaskShape::Polygon && pts.size() >= 3) {
             path.moveTo(pts[0]);
             for (size_t i = 1; i < pts.size(); ++i)
                 path.lineTo(pts[i]);
             path.closeSubpath();
-        } else if (m.shape == MaskShape::Oval && pts.size() >= 3) {
+        } else if (shape == MaskShape::Oval && pts.size() >= 3) {
             const QPointF c = pts[0], u = pts[1] - c, v = pts[2] - c;
             for (int i = 0; i <= 64; ++i) {
                 const double t = 2 * kPi * i / 64;
@@ -1047,14 +1086,33 @@ void Canvas::paintMasks(QPainter &p)
                 else
                     path.lineTo(q);
             }
-        } else if (m.shape == MaskShape::Gradient && pts.size() >= 2) {
+        } else if (shape == MaskShape::Gradient && pts.size() >= 2) {
             path.addPath(across(pts[0], pts[1], pts[0]));
             path.addPath(across(pts[0], pts[1], pts[1]));
             path.moveTo(pts[0]);
             path.lineTo(pts[1]);
         }
+        return path;
+    };
+    for (const LocalMask &m : r.masks) {
+        if (!m.enabled || m.points.empty())
+            continue;
+        std::vector<QPointF> pts;
+        for (const PointD &q : m.points)
+            pts.push_back(toView(q));
         // a dodge dashed, a burn solid
-        stroke(path, m.id == selected, m.stops < 0);
+        stroke(outline(m.shape, pts), m.id == selected, m.stops < 0);
+    }
+    if (focusMasks) {
+        for (const FocusMask &m : r.lens.masks) {
+            if (!m.enabled || m.points.empty())
+                continue;
+            std::vector<QPointF> pts;
+            for (const FocusMaskPoint &q : m.points)
+                pts.push_back(toView({q.x, q.y}));
+            // one that keeps its area sharp solid, one that blurs it dashed
+            stroke(outline(MaskShape(m.shape), pts), m.id == selected, m.blur >= 50);
+        }
     }
     for (const ExposureGradient &g : r.gradients) {
         if (!g.enabled || g.points < (g.isOval() ? 3 : 2))

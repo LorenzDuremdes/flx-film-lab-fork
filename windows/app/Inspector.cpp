@@ -970,6 +970,7 @@ void Inspector::buildLens()
                 focusMap->setVisible(m_doc.recipe().lens.usesFocusMask());
                 focusMap->setChecked(m_doc.focusMapShown());
             });
+            buildFocusMasks(body);
         }
         connect(row, &ParamSlider::valueChanged, this, [this, member = p.member, selected, apertureLimit](double v) {
             if (const PsfInfo *profile = selected(); profile && member == &LensSimulation::apertureF)
@@ -2199,6 +2200,153 @@ void Inspector::buildColour()
         tintSlider->setVisible(!silver);
         for (TrimRow *row : regional)
             row->setVisible(!silver);
+    });
+}
+
+// MARK: - Focus masks
+
+// The list under the sharp area's controls: areas with their own share of the
+// lens's blur (FocusField.h), added, chosen and deleted as Dodge & Burn's
+// masks are, and drawn on the picture with the same handles.
+void Inspector::buildFocusMasks(QVBoxLayout *body)
+{
+    auto *whole = new QWidget;
+    auto *wholeLayout = new QVBoxLayout(whole);
+    wholeLayout->setContentsMargins(0, theme::px(4), 0, 0);
+    wholeLayout->setSpacing(theme::px(2));
+    body->addWidget(whole);
+    auto *heading = new QLabel(QStringLiteral("Focus masks"));
+    heading->setFont(theme::panelLabel());
+    heading->setToolTip(QStringLiteral(
+        "Areas with their own share of the blur, laid over the focus shape. Each takes what it covers toward its own "
+        "Blur, one after another in the order of the list, so masks that overlap never count twice: two that keep a "
+        "place sharp leave it sharp, two that blur it stop at the scene's own blur. The lens draws one blur from the "
+        "result. Show focus map (F) shows what stays sharp."));
+    wholeLayout->addWidget(heading);
+    auto *empty = note(QStringLiteral("Add a mask to keep a part sharp that the focus shape does not reach, or to "
+                                      "blur a part it keeps sharp. Drag its points on the picture to place it."));
+    wholeLayout->addWidget(empty);
+    auto *rows = new QWidget;
+    auto *rowsLayout = new QVBoxLayout(rows);
+    rowsLayout->setContentsMargins(0, 0, 0, 0);
+    rowsLayout->setSpacing(theme::px(2));
+    wholeLayout->addWidget(rows);
+    auto *adds = new QWidget;
+    auto *addsRow = new QHBoxLayout(adds);
+    addsRow->setContentsMargins(0, theme::px(4), 0, 0);
+    addsRow->setSpacing(theme::px(6));
+    for (const auto &[label, shape, icon, help] :
+         {std::tuple{QStringLiteral("Polygon"), MaskShape::Polygon, icons::Icon::Polygon,
+                     QStringLiteral("An outline through points you drag, with rounded corners: for a shape an oval does not fit.")},
+          std::tuple{QStringLiteral("Oval"), MaskShape::Oval, icons::Icon::Oval,
+                     QStringLiteral("An oval: drag its centre to move it, its two other points to size, stretch and turn it.")},
+          std::tuple{QStringLiteral("Gradient"), MaskShape::Gradient, icons::Icon::Gradient,
+                     QStringLiteral("A straight transition between two lines: full effect behind the first, none past the "
+                                    "second. The distance between them is its softness.")}}) {
+        auto *b = addButton(label, icon);
+        b->setToolTip(help);
+        connect(b, &QPushButton::clicked, this, [this, shape] { m_doc.addFocusMask(shape); });
+        addsRow->addWidget(b);
+    }
+    addsRow->addStretch(1);
+    auto *maskLines = linesButton(m_doc, this, m_refreshers);
+    addsRow->addWidget(maskLines);
+    wholeLayout->addWidget(adds);
+
+    auto built = std::make_shared<QString>();
+    auto rowRefreshers = std::make_shared<std::vector<std::function<void()>>>();
+    m_refreshers.push_back([=, this] {
+        const LensSimulation &l = m_doc.recipe().lens;
+        whole->setVisible(l.usesFocusMask());
+        empty->setVisible(l.masks.empty());
+        maskLines->setVisible(!l.masks.empty());
+        QString signature = QString::fromStdString(m_doc.selected());
+        for (const FocusMask &m : l.masks)
+            signature += QLatin1Char('|') + QString::fromStdString(m.id);
+        if (signature != *built) {
+            *built = signature;
+            rowRefreshers->clear();
+            while (QLayoutItem *item = rowsLayout->takeAt(0)) {
+                delete item->widget();
+                delete item;
+            }
+            for (const FocusMask &m : l.masks) {
+                const std::string id = m.id;
+                const bool selected = id == m_doc.selected();
+                auto *row = new ItemRow(selected, [this, id] { m_doc.setSelected(id); });
+                auto *head = new QHBoxLayout;
+                head->setSpacing(theme::px(5));
+                auto *enabled = new QCheckBox;
+                enabled->setToolTip(QStringLiteral("Off: the mask stays in the list and does nothing."));
+                auto *name = new QLabel(QString::fromStdString(m.name));
+                QFont f = theme::panelLabel();
+                f.setWeight(selected ? QFont::DemiBold : QFont::Normal);
+                name->setFont(f);
+                auto *remove = deleteButton(QStringLiteral("Delete this focus mask."));
+                head->addWidget(enabled);
+                head->addWidget(name);
+                head->addStretch(1);
+                head->addWidget(remove);
+                row->layout()->addLayout(head);
+                auto change = [this, id](const std::function<void(FocusMask &)> &with) {
+                    Recipe r = m_doc.recipe();
+                    for (FocusMask &x : r.lens.masks)
+                        if (x.id == id)
+                            with(x);
+                    m_doc.setRecipe(r);
+                };
+                connect(enabled, &QCheckBox::toggled, this, [change](bool on) { change([&](FocusMask &x) { x.enabled = on; }); });
+                connect(remove, &QToolButton::clicked, this, [this, id] { m_doc.removeFocusMask(id); });
+                ParamSlider *blur = nullptr, *feather = nullptr;
+                QCheckBox *invert = nullptr;
+                if (selected) {
+                    blur = new ParamSlider(QStringLiteral("Blur"), 0, 100, 0, 0, QStringLiteral("%"));
+                    blur->setHelp(QStringLiteral(
+                        "How much of the scene's blur what the mask covers gets. 0% keeps it sharp, 100% blurs it as far "
+                        "as the picture beyond the focus fall-off. Lower: sharper inside the mask. Higher: more blur, up "
+                        "to the scene's own and never beyond it. With a depth map this is the share of the blur the "
+                        "depth gives each point."));
+                    connect(blur, &ParamSlider::valueChanged, this,
+                            [change](double v) { change([&](FocusMask &x) { x.blur = v; }); });
+                    row->layout()->addWidget(blur);
+                    if (m.shape != int(MaskShape::Gradient)) {
+                        feather = new ParamSlider(QStringLiteral("Feather"), 0, 0.25, 0.04, 3);
+                        feather->setHelp(QStringLiteral(
+                            "How wide the mask's edge fades, as a fraction of the frame's short side. Lower: a harder "
+                            "edge, which can show as a line where sharp meets blurred. Higher: a wider transition, "
+                            "which also reaches further inside and outside the outline."));
+                        connect(feather, &ParamSlider::valueChanged, this,
+                                [change](double v) { change([&](FocusMask &x) { x.feather = v; }); });
+                        row->layout()->addWidget(feather);
+                    }
+                    invert = new QCheckBox(QStringLiteral("Invert"));
+                    invert->setFont(theme::panelSmall());
+                    invert->setToolTip(QStringLiteral("The mask acts outside its outline instead of inside it."));
+                    connect(invert, &QCheckBox::toggled, this, [change](bool on) { change([&](FocusMask &x) { x.inverted = on; }); });
+                    row->layout()->addWidget(invert);
+                }
+                rowsLayout->addWidget(row);
+                // shown now: one added while its section is on screen was not
+                row->show();
+                rowRefreshers->push_back([this, id, enabled, blur, feather, invert] {
+                    for (const FocusMask &x : m_doc.recipe().lens.masks) {
+                        if (x.id != id)
+                            continue;
+                        const QSignalBlocker block(enabled);
+                        enabled->setChecked(x.enabled);
+                        if (blur) {
+                            blur->setValue(x.blur);
+                            if (feather)
+                                feather->setValue(x.feather);
+                            const QSignalBlocker blockInvert(invert);
+                            invert->setChecked(x.inverted);
+                        }
+                    }
+                });
+            }
+        }
+        for (const auto &refresh : *rowRefreshers)
+            refresh();
     });
 }
 

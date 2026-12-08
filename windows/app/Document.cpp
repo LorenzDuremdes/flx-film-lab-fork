@@ -728,6 +728,7 @@ void Document::put(const Look &look)
     Look pasted = look;
     pasted.recipe.gradients = m_edits.recipe.gradients;
     pasted.recipe.masks = m_edits.recipe.masks;
+    pasted.recipe.lens.masks = m_edits.recipe.lens.masks;
     pasted.recipe.gradients = m_edits.recipe.gradients;
     pasted.recipe.geometry = m_edits.recipe.geometry;
     pasted.recipe.shaped = m_edits.recipe.shaped;
@@ -1575,6 +1576,42 @@ void Document::removeMask(const std::string &id)
     setRecipe(r);
 }
 
+// A focus mask starts where a darkroom mask of its shape does, keeping what
+// it covers sharp (Blur 0 %): the case the focus shape alone cannot draw.
+void Document::addFocusMask(MaskShape shape)
+{
+    Recipe r = m_edits.recipe;
+    FocusMask m;
+    m.id = newIdentifier();
+    m.shape = int(shape);
+    const char *names[] = {"Polygon", "Oval", "Gradient"};
+    m.name = QStringLiteral("%1 %2").arg(QLatin1StringView(names[int(shape)])).arg(r.lens.masks.size() + 1).toStdString();
+    std::vector<PointD> points;
+    switch (shape) {
+    case MaskShape::Polygon: points = {{0.35, 0.35}, {0.65, 0.35}, {0.65, 0.65}, {0.35, 0.65}}; break;
+    case MaskShape::Oval: points = {{0.5, 0.5}, {0.72, 0.5}, {0.5, 0.72}}; break;
+    case MaskShape::Gradient: points = {{0.5, 0.1}, {0.5, 0.5}}; break;
+    }
+    for (const PointD &q : framePoints(points))
+        m.points.push_back({q.x, q.y});
+    r.lens.masks.push_back(m);
+    m_selected = m.id;
+    if (m_maskLinesHidden) {
+        m_maskLinesHidden = false;
+        appSettings().setValue("hideMaskLines", false);
+    }
+    setRecipe(r);
+}
+
+void Document::removeFocusMask(const std::string &id)
+{
+    Recipe r = m_edits.recipe;
+    std::erase_if(r.lens.masks, [&](const FocusMask &m) { return m.id == id; });
+    if (m_selected == id)
+        m_selected.clear();
+    setRecipe(r);
+}
+
 // MARK: - Resets
 
 // The Negative Exposure section: exposure, its meter, and white balance.
@@ -2281,6 +2318,7 @@ void Document::pasteSettingsToSelected()
         const Look before = edits(path);
         Look pasted = copied;
         pasted.recipe.masks = before.recipe.masks;
+        pasted.recipe.lens.masks = before.recipe.lens.masks;
         pasted.recipe.gradients = before.recipe.gradients;
         pasted.recipe.geometry = before.recipe.geometry;
         pasted.recipe.shaped = before.recipe.shaped;

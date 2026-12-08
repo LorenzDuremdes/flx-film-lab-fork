@@ -21,6 +21,8 @@ class LinkButton;
 class QLabel;
 struct Recipe;
 
+class QVBoxLayout;
+
 // The controls beside the picture (InspectorView): sections for the film
 // and paper, the negative's exposure, the print, shadows and highlights,
 // colour, the film's character and the output. Every control shows the
@@ -61,6 +63,7 @@ private:
 
     void buildCrop();
     void buildLens();
+    void buildFocusMasks(QVBoxLayout *body);
     // A line under a lens slider: what it does to the chosen lens now, in
     // physical terms (empty where there is nothing to show). With no member:
     // the lens's sharpness in focus as verdict, value and detail lines,
