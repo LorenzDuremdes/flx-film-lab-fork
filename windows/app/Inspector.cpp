@@ -2330,6 +2330,147 @@ std::function<void()> Inspector::brushControls(QLayout *layout, const std::strin
     };
 }
 
+namespace {
+
+// 8-bit sRGB of a CIELAB (D65) colour, for a picked range colour's swatch.
+QColor fromLab(double l, double a, double b)
+{
+    const double fy = (l + 16) / 116, fx = fy + a / 500, fz = fy - b / 200;
+    const auto inverse = [](double t) { return t > 6.0 / 29 ? t * t * t : 3 * (6.0 / 29) * (6.0 / 29) * (t - 4.0 / 29); };
+    const double x = 0.95047 * inverse(fx), y = inverse(fy), z = 1.08883 * inverse(fz);
+    const double lin[3] = {3.2406 * x - 1.5372 * y - 0.4986 * z, -0.9689 * x + 1.8758 * y + 0.0415 * z,
+                           0.0557 * x - 0.2040 * y + 1.0570 * z};
+    int c[3];
+    for (int i = 0; i < 3; ++i) {
+        const double v = std::clamp(lin[i], 0.0, 1.0);
+        c[i] = int(std::lround(255 * (v <= 0.0031308 ? 12.92 * v : 1.055 * std::pow(v, 1 / 2.4) - 0.055)));
+    }
+    return QColor(c[0], c[1], c[2]);
+}
+
+} // namespace
+
+std::function<void()> Inspector::rangeControls(QLayout *layout, const std::string &id)
+{
+    auto change = [this, id](const std::function<void(FocusMask &)> &with) {
+        Recipe r = m_doc.recipe();
+        for (FocusMask &x : r.lens.masks)
+            if (x.id == id)
+                with(x);
+        m_doc.setRecipe(r);
+    };
+    auto *rangeRow = new QHBoxLayout;
+    rangeRow->setSpacing(theme::px(6));
+    auto *rangeLabel = new QLabel(QStringLiteral("Range"));
+    rangeLabel->setFont(theme::panelSmall());
+    auto *range = new QComboBox;
+    range->setFont(theme::panelSmall());
+    range->addItems({QStringLiteral("Off"), QStringLiteral("Colour"), QStringLiteral("Lightness"),
+                     QStringLiteral("Colour and lightness")});
+    range->setToolTip(QStringLiteral(
+        "Keeps the mask only where the picture has the picked colours (Colour), lies in a band of lightness "
+        "(Lightness), or both, as Lightroom's range mask: an oval over a flower then acts on its petals and not on "
+        "the leaves between them. Read from the picture as photographed, before the film's colour."));
+    rangeRow->addWidget(rangeLabel);
+    rangeRow->addWidget(range, 1);
+    if (auto *box = qobject_cast<QBoxLayout *>(layout))
+        box->addLayout(rangeRow);
+    connect(range, &QComboBox::currentIndexChanged, this, [this, change](int i) {
+        change([&](FocusMask &x) {
+            x.rangeColour = i == 1 || i == 3;
+            x.rangeLuminance = i == 2 || i == 3;
+        });
+        // a colour range without a colour yet: the next click picks one
+        if ((i == 1 || i == 3) && !m_doc.rangePicking()) {
+            bool none = true;
+            for (const FocusMask &x : m_doc.recipe().lens.masks)
+                if (x.id == m_doc.selected())
+                    none = x.rangeColours.empty();
+            if (none)
+                m_doc.setRangePicking(true);
+        }
+        if (i == 0 || i == 2)
+            m_doc.setRangePicking(false);
+    });
+    auto *pick = new QCheckBox(QStringLiteral("Pick colours on the picture"));
+    pick->setFont(theme::panelSmall());
+    pick->setToolTip(QStringLiteral(
+        "On: a click on the picture takes the colour there as the range's; Shift + click adds one more, up to five. "
+        "Escape or Return ends picking."));
+    connect(pick, &QCheckBox::toggled, this, [this](bool on) { m_doc.setRangePicking(on); });
+    layout->addWidget(pick);
+    auto *swatches = new QLabel;
+    swatches->setFont(theme::panelSmall());
+    swatches->setTextFormat(Qt::RichText);
+    layout->addWidget(swatches);
+    auto *amount = new ParamSlider(QStringLiteral("Colour range"), 0, 100, 50, 0);
+    amount->setSubItem(true);
+    amount->setHelp(QStringLiteral(
+        "How far from the picked colours a colour still counts. Lower: only nearly the same colour. Higher: "
+        "neighbouring hues and shades too. Lightness counts half as much as hue and saturation, so the same "
+        "colour in shade or light stays in."));
+    connect(amount, &ParamSlider::valueChanged, this, [this, change](double v) {
+        change([&](FocusMask &x) { x.rangeAmount = v; });
+        m_doc.pulseFocusMaskTint();
+    });
+    connect(amount, &ParamSlider::pressedChanged, this, [doc = &m_doc](bool on) { doc->holdFocusMaskTint(on); });
+    layout->addWidget(amount);
+    auto lightness = [&](const QString &title, double initial, double top, const QString &help, double FocusMask::*member) {
+        auto *s = new ParamSlider(title, 0, top, initial, 0, QStringLiteral("%"));
+        s->setSubItem(true);
+        s->setHelp(help);
+        connect(s, &ParamSlider::valueChanged, this, [this, change, member](double v) {
+            change([&](FocusMask &x) { x.*member = v; });
+            m_doc.pulseFocusMaskTint();
+        });
+        connect(s, &ParamSlider::pressedChanged, this, [doc = &m_doc](bool on) { doc->holdFocusMaskTint(on); });
+        layout->addWidget(s);
+        return s;
+    };
+    auto *low = lightness(QStringLiteral("Lightness from"), 0, 100,
+                          QStringLiteral("The darkest the mask keeps, as CIELAB lightness (0% black, 100% white). "
+                                         "Higher: dark parts drop out."),
+                          &FocusMask::rangeLow);
+    auto *high = lightness(QStringLiteral("Lightness to"), 100, 100,
+                           QStringLiteral("The lightest the mask keeps, as CIELAB lightness. Lower: light parts drop "
+                                          "out."),
+                           &FocusMask::rangeHigh);
+    auto *smooth = lightness(QStringLiteral("Smoothness"), 10, 50,
+                             QStringLiteral("How far past either end the mask fades out, in lightness. Lower: a hard "
+                                            "cut between kept and not. Higher: a gentle one."),
+                             &FocusMask::rangeSmooth);
+    return [this, id, rangeLabel, range, pick, swatches, amount, low, high, smooth] {
+        const FocusMask *m = nullptr;
+        for (const FocusMask &x : m_doc.recipe().lens.masks)
+            if (x.id == id)
+                m = &x;
+        if (!m)
+            return;
+        {
+            const QSignalBlocker a(range), b(pick);
+            range->setCurrentIndex(m->rangeColour ? (m->rangeLuminance ? 3 : 1) : m->rangeLuminance ? 2 : 0);
+            pick->setChecked(m_doc.rangePicking());
+        }
+        QString text;
+        for (const FocusRangeColour &c : m->rangeColours)
+            text += QStringLiteral("<span style=\"background-color:%1\">&nbsp;&nbsp;&nbsp;&nbsp;</span>&nbsp;")
+                        .arg(fromLab(c.l, c.a, c.b).name());
+        if (m->rangeColours.empty())
+            text = QStringLiteral("No colour picked yet: click the picture.");
+        swatches->setText(text);
+        pick->setVisible(m->rangeColour);
+        swatches->setVisible(m->rangeColour);
+        amount->setVisible(m->rangeColour);
+        amount->setValue(m->rangeAmount);
+        for (ParamSlider *s : {low, high, smooth})
+            s->setVisible(m->rangeLuminance);
+        low->setValue(m->rangeLow);
+        high->setValue(m->rangeHigh);
+        smooth->setValue(m->rangeSmooth);
+        (void)rangeLabel;
+    };
+}
+
 void Inspector::buildFocusMasks(QVBoxLayout *body)
 {
     auto *whole = new QWidget;
@@ -2537,6 +2678,7 @@ void Inspector::buildFocusMasks(QVBoxLayout *body)
                     row->layout()->addWidget(invert);
                     if (m.shape == 3)
                         rowRefreshers->push_back(brushControls(row->layout(), id));
+                    rowRefreshers->push_back(rangeControls(row->layout(), id));
                 }
                 rowsLayout->addWidget(row);
                 // shown now: one added while its section is on screen was not

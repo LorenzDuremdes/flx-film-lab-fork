@@ -274,6 +274,15 @@ public:
     QString objectError() const { return m_objectError; }
     // whether the object model and its program are there
     static bool objectsCanBeFound();
+    // A focus mask's range (FocusMask::rangeColour, rangeLuminance): while
+    // picking is on for the selected mask, a click on the picture takes the
+    // colour there as the range's (Shift adds it to those picked, up to
+    // five) instead of moving anything. `fx`, `fy`: fractions of the frame,
+    // upright and uncropped. The range's area is worked out here from the
+    // picture (considerObjects), as Auto Mask's is.
+    bool rangePicking() const;
+    void setRangePicking(bool on);
+    void pickRangeColour(double fx, double fy, bool add);
     // points given as fractions of the print on screen, in the frame's own
     // normalised coordinates, as masks and gradients keep them: a new one
     // starts on what the crop keeps, the way up the print stands
@@ -583,6 +592,14 @@ private:
     QString m_depthMaking, m_depthFailed, m_depthError;
     // the brush (DocumentObjects.cpp)
     bool m_brushing = false;
+    bool m_rangePicking = false;
+    // a colour clicked before the picture was read for it: picked once it is
+    struct PendingPick {
+        std::string id;
+        double x = 0, y = 0;
+        bool add = false;
+    };
+    std::optional<PendingPick> m_pendingPick;
     double m_brushSize = 0.03;
     bool m_brushFinds = true;
     bool m_brushAutoMask = false;

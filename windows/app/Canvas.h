@@ -118,6 +118,8 @@ private:
     QSize m_loupeShrunkSize, m_loupePartShrunkSize;
     // MARK: the brush of a brush focus mask (Document::brushing)
     bool brushShowing() const;                  // the brush paints where the pointer is
+    // whether a focus mask is tinted by its map (its range is worked out) rather than its outline
+    static bool rangeShown(const FocusMask &m);
     double brushRadiusInView() const;           // the brush's radius in screen pixels
     void paintBrush(QPainter &p);
     void leaveEvent(QEvent *) override;
@@ -126,10 +128,8 @@ private:
     std::optional<QPointF> m_brushAt;           // the pointer, while over the picture
     // the selected brush mask's area, tinted, and what it was made from
     QImage m_brushTint;
-    std::vector<FocusBrushStroke> m_brushTintStrokes;
+    FocusMask m_brushTintMask;     // what it was made for, its amount aside
     int m_brushTintKind = 0;
-    bool m_brushTintInverted = false;
-    double m_brushTintFeather = -1;
     qint64 m_brushTintPrint = 0;
     uint m_brushTintColour = 0;
     bool lightUnder(const std::function<bool(QPointF)> &inside) const;

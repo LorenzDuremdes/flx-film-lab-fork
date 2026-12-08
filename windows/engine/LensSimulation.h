@@ -102,6 +102,14 @@ struct FocusBrushStroke {
     FocusObject found;     // Find object and Auto Mask strokes only; empty until worked out
     bool operator==(const FocusBrushStroke &) const = default;
 };
+// A colour a focus mask's range keeps (FocusMask::range): CIELAB of the
+// picture where it was picked, and that place (fractions of the frame).
+struct FocusRangeColour {
+    double l = 0, a = 0, b = 0;
+    double x = 0, y = 0;
+    bool operator==(const FocusRangeColour &) const = default;
+};
+
 struct FocusMask {
     std::string id;
     std::string name = "Mask";
@@ -126,6 +134,24 @@ struct FocusMask {
     // past the sharp area gets the added blur alike.
     double respectFocus = 100;
     double respectFalloff = 100;
+    // Range, as Lightroom's range mask: the mask's area (after its feather
+    // and Invert) is kept only where the picture has about the picked
+    // colours (rangeColour) and/or lies in a band of lightness
+    // (rangeLuminance); both on, only where both hold.
+    bool rangeColour = false, rangeLuminance = false;
+    std::vector<FocusRangeColour> rangeColours;
+    // how far from the picked colours still counts, 0 to 100
+    double rangeAmount = 50;
+    // the band of lightness, CIELAB L* 0 to 100, and how softly it ends past either side
+    double rangeLow = 0, rangeHigh = 100, rangeSmooth = 10;
+    // What the range keeps, 0 to 255, at the focus field's size: worked out
+    // by the app from the picture (as-shot, upright, uncropped), like a
+    // brush stroke's Auto Mask, and kept in the sidecar. `rangeFor` names
+    // the settings it was made for; while it does not match them the range
+    // keeps everything.
+    FocusObject rangeArea;
+    std::string rangeFor;
+    bool ranged() const { return rangeColour || rangeLuminance; }
     bool operator==(const FocusMask &) const = default;
 };
 

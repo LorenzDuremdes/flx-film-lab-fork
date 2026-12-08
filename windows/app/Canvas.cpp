@@ -439,6 +439,12 @@ void Canvas::mousePressEvent(QMouseEvent *e)
         update();
         return;
     }
+    // picking a focus mask's range colour: the click takes the colour there; Shift adds it
+    if (m_doc.rangePicking() && !m_doc.isCropping() && e->button() == Qt::LeftButton && !m_doc.displayImage().isNull()) {
+        const PointD at = fromView(e->position());
+        m_doc.pickRangeColour(at.x, at.y, e->modifiers() & Qt::ShiftModifier);
+        return;
+    }
     if (!m_doc.isCropping() && e->button() == Qt::LeftButton && !m_doc.displayImage().isNull()) {
         // A selected focus mask's handles come before the focus guides': both
         // lie in the sharp area, and the mask is what is being edited.
@@ -532,6 +538,11 @@ void Canvas::mouseMoveEvent(QMouseEvent *e)
     }
     if (m_lensHandle != lensguides::Part::None) {
         dragLens(e->position(), e->modifiers());
+        return;
+    }
+    if (m_doc.rangePicking() && !m_doc.isCropping() && !originalShowing() && m_handle < 0 && m_drag.part == Part::None
+        && !m_loupeGrab) {
+        setCursor(Qt::CrossCursor);
         return;
     }
     if (originalShowing() && !m_loupeGrab && m_handle < 0 && m_drag.part == Part::None) {
@@ -1492,7 +1503,8 @@ void Canvas::paintMasks(QPainter &p)
             std::vector<QPointF> pts;
             for (const FocusMaskPoint &q : m.points)
                 pts.push_back(toView({q.x, q.y}));
-            if (m.id == selected && m_doc.focusMaskTinted())
+            // a mask with a range is tinted where its range keeps it, by paintBrush's map
+            if (m.id == selected && m_doc.focusMaskTinted() && !rangeShown(m))
                 tintFocusMask(p, m, pts, picture, reach);
             if (m.shape == int(MaskShape::Gradient) && pts.size() >= 2) {
                 // solid where the mask acts in full, dashed where it has faded out
@@ -1725,6 +1737,11 @@ void Canvas::paintLoupe(QPainter &p)
 
 // MARK: the brush
 
+bool Canvas::rangeShown(const FocusMask &m)
+{
+    return m.ranged() && !m.rangeArea.empty() && m.rangeFor == FocusField::rangeKey(m);
+}
+
 bool Canvas::brushShowing() const
 {
     return m_doc.brushing() && !m_doc.isCropping() && !originalShowing() && !m_doc.displayImage().isNull()
@@ -1759,7 +1776,7 @@ void Canvas::paintBrush(QPainter &p)
         return;
     const FocusMask *mask = nullptr;
     for (const FocusMask &m : m_doc.recipe().lens.masks)
-        if (m.id == m_doc.selected() && m.shape == 3 && (m.enabled || painting))
+        if (m.id == m_doc.selected() && (m.shape == 3 || rangeShown(m)) && (m.enabled || painting))
             mask = &m;
     if (!mask)
         return;
@@ -1771,15 +1788,16 @@ void Canvas::paintBrush(QPainter &p)
     // the frame's corners on the canvas place its map
     const QPointF o = toView({0, 0}), x = toView({1, 0}), y = toView({0, 1});
     const int kind = mask->amount < 0 ? 1 : mask->amount > 0 ? 2 : 0;
-    if (m_brushTint.isNull() || m_brushTintStrokes != mask->strokes || m_brushTintKind != kind
-        || m_brushTintFeather != mask->feather
-        || m_brushTintInverted != mask->inverted || m_brushTintPrint != m_doc.displayImage().cacheKey()
+    FocusMask shapeOnly = *mask;
+    shapeOnly.amount = 0;
+    if (m_brushTint.isNull() || !(m_brushTintMask == shapeOnly) || m_brushTintKind != kind
+        || m_brushTintPrint != m_doc.displayImage().cacheKey()
         || m_brushTintColour != (m_doc.deblurTint() << 24 | (m_doc.deblurTintColour().rgb() & 0xffffff))) {
         const double wide = std::hypot(x.x() - o.x(), x.y() - o.y()), high = std::hypot(y.x() - o.x(), y.y() - o.y());
         const double scale = 512 / std::max({wide, high, 1.0});
         const int w = std::max(int(std::lround(wide * scale)), 1), h = std::max(int(std::lround(high * scale)), 1);
         // with its feather and Invert, as the lens takes it
-        std::vector<float> area = FocusField::brushArea(*mask, w, h);
+        std::vector<float> area = FocusField::maskArea(*mask, w, h);
         QColor tint = kind == 1 ? QColor(255, 255, 255) : kind == 2 ? QColor(230, 40, 40) : QColor(200, 200, 200);
         if (kind == 1 && m_doc.deblurTint() != 0) {
             tint = m_doc.deblurTint() == 2 ? QColor(0, 0, 0) : m_doc.deblurTint() == 3 ? m_doc.deblurTintColour()
@@ -1811,10 +1829,8 @@ void Canvas::paintBrush(QPainter &p)
         m_brushTint = image;
         m_brushTintPrint = m_doc.displayImage().cacheKey();
         m_brushTintColour = m_doc.deblurTint() << 24 | (m_doc.deblurTintColour().rgb() & 0xffffff);
-        m_brushTintStrokes = mask->strokes;
+        m_brushTintMask = shapeOnly;
         m_brushTintKind = kind;
-        m_brushTintInverted = mask->inverted;
-        m_brushTintFeather = mask->feather;
     }
     const QTransform place((x.x() - o.x()) / m_brushTint.width(), (x.y() - o.y()) / m_brushTint.width(),
                            (y.x() - o.x()) / m_brushTint.height(), (y.y() - o.y()) / m_brushTint.height(), o.x(), o.y());

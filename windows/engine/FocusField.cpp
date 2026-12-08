@@ -6,6 +6,7 @@
 #include <atomic>
 #include <cmath>
 #include <mutex>
+#include <sstream>
 
 namespace {
 
@@ -38,22 +39,7 @@ std::shared_ptr<const FocusField> FocusField::make(const std::vector<FocusMask> 
     for (const FocusMask &mask : masks) {
         if (!mask.enabled)
             continue;
-        // An outline is filled pixel by pixel of this small map: without a
-        // feather its edge would show in the picture as steps of the map's
-        // pixels. One map pixel of feather at the least draws it smooth.
-        const double feather = std::max(mask.feather, 1.0 / std::min(size.width, size.height));
-        std::vector<float> coverage;
-        if (mask.shape == 3) {
-            coverage = brushArea(mask, size.width, size.height);
-        } else {
-            maskraster::Geometry geometry;
-            geometry.shape = mask.shape == 0 ? MaskShape::Polygon : mask.shape == 2 ? MaskShape::Gradient : MaskShape::Oval;
-            for (const FocusMaskPoint &p : mask.points)
-                geometry.points.push_back({p.x, p.y});
-            geometry.feather = feather;
-            geometry.inverted = mask.inverted;
-            coverage = maskraster::coverage(geometry, size.width, size.height);
-        }
+        const std::vector<float> coverage = maskArea(mask, size.width, size.height);
         // Deblur / blur, on the progressive scale (the masks mix the shares' roots)
         const float amount = float(std::clamp(mask.amount, -100.0, 100.0) / 100);
         const float a = std::abs(amount);
@@ -80,6 +66,95 @@ std::shared_ptr<const FocusField> FocusField::make(const std::vector<FocusMask> 
         }
     }
     return field;
+}
+
+namespace {
+std::vector<float> foundArea(const FocusObject &found, int width, int height);
+}
+
+std::vector<float> FocusField::maskArea(const FocusMask &mask, int width, int height)
+{
+    std::vector<float> coverage;
+    if (mask.shape == 3) {
+        coverage = brushArea(mask, width, height);
+    } else {
+        // An outline is filled pixel by pixel of this small map: without a
+        // feather its edge would show in the picture as steps of the map's
+        // pixels. One map pixel of feather at the least draws it smooth.
+        maskraster::Geometry geometry;
+        geometry.shape = mask.shape == 0 ? MaskShape::Polygon : mask.shape == 2 ? MaskShape::Gradient : MaskShape::Oval;
+        for (const FocusMaskPoint &p : mask.points)
+            geometry.points.push_back({p.x, p.y});
+        geometry.feather = std::max(mask.feather, 1.0 / std::max(std::min(width, height), 1));
+        geometry.inverted = mask.inverted;
+        coverage = maskraster::coverage(geometry, width, height);
+    }
+    if (mask.ranged() && mask.rangeFor == rangeKey(mask) && !mask.rangeArea.empty()) {
+        const std::vector<float> kept = rangeKept(mask, width, height);
+        for (size_t i = 0; i < coverage.size() && i < kept.size(); ++i)
+            coverage[i] *= kept[i];
+    }
+    return coverage;
+}
+
+std::vector<float> FocusField::rangeKept(const FocusMask &mask, int width, int height)
+{
+    if (!mask.ranged() || mask.rangeFor != rangeKey(mask) || mask.rangeArea.empty())
+        return std::vector<float>(size_t(std::max(width, 0)) * std::max(height, 0), 1.0f);
+    return foundArea(mask.rangeArea, width, height);
+}
+
+std::string FocusField::rangeKey(const FocusMask &mask)
+{
+    if (!mask.ranged())
+        return {};
+    std::ostringstream key;
+    key.precision(6);
+    key << (mask.rangeColour ? 'c' : '-') << (mask.rangeLuminance ? 'l' : '-');
+    if (mask.rangeColour) {
+        key << ' ' << mask.rangeAmount;
+        for (const FocusRangeColour &c : mask.rangeColours)
+            key << ' ' << c.l << ',' << c.a << ',' << c.b;
+    }
+    if (mask.rangeLuminance)
+        key << ' ' << mask.rangeLow << '-' << mask.rangeHigh << '~' << mask.rangeSmooth;
+    return key.str();
+}
+
+FocusObject FocusField::rangeOf(const FocusMask &mask, const std::vector<float> &lab, int width, int height)
+{
+    FocusObject out;
+    out.width = width;
+    out.height = height;
+    out.values.assign(size_t(std::max(width, 0)) * std::max(height, 0), 255);
+    if (lab.size() != out.values.size() * 3)
+        return out;
+    const bool colour = mask.rangeColour && !mask.rangeColours.empty();
+    const double t = 2 + 0.38 * std::clamp(mask.rangeAmount, 0.0, 100.0);
+    const double low = std::min(mask.rangeLow, mask.rangeHigh), high = std::max(mask.rangeLow, mask.rangeHigh);
+    const double smooth = std::max(mask.rangeSmooth, 0.0);
+    const auto smoothstep = [](double e0, double e1, double x) {
+        if (e1 <= e0)
+            return x < e0 ? 0.0 : 1.0;
+        const double u = std::clamp((x - e0) / (e1 - e0), 0.0, 1.0);
+        return u * u * (3 - 2 * u);
+    };
+    for (size_t i = 0; i < out.values.size(); ++i) {
+        const float *v = &lab[i * 3];
+        double keep = 1;
+        if (colour) {
+            double nearest = 1e30;
+            for (const FocusRangeColour &c : mask.rangeColours) {
+                const double dl = 0.5 * (v[0] - c.l), da = v[1] - c.a, db = v[2] - c.b;
+                nearest = std::min(nearest, dl * dl + da * da + db * db);
+            }
+            keep *= std::clamp((2 * t - std::sqrt(nearest)) / t, 0.0, 1.0);
+        }
+        if (mask.rangeLuminance)
+            keep *= smoothstep(low - smooth, low, v[0]) * (1 - smoothstep(high, high + smooth, v[0]));
+        out.values[i] = uint8_t(std::lround(std::clamp(keep, 0.0, 1.0) * 255));
+    }
+    return out;
 }
 
 // The warp as lens_character.comp draws it (keep the two in step): the

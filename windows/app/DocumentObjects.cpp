@@ -188,23 +188,15 @@ FocusObject autoMaskArea(const FocusBrushStroke &stroke, const std::vector<float
     if (bx1 < bx0 || by1 < by0)
         return out;
     const int bw = bx1 - bx0 + 1, bh = by1 - by0 + 1;
-    // the colour of the line, a 3 x 3 mean, at a point of it
+    // the colour of the line at a point of it: the pixel there alone (the
+    // map is already a mean of the picture's pixels; a wider mean at an
+    // edge mixed both sides into a colour neither has)
     const auto colourAt = [&](double fx, double fy, float *c) {
         const int cx = std::clamp(int(fx), 0, width - 1), cy = std::clamp(int(fy), 0, height - 1);
-        c[0] = c[1] = c[2] = 0;
-        int n = 0;
-        for (int dy = -1; dy <= 1; ++dy)
-            for (int dx = -1; dx <= 1; ++dx) {
-                const int xx = std::clamp(cx + dx, 0, width - 1), yy = std::clamp(cy + dy, 0, height - 1);
-                const float *v = &lab[(size_t(yy) * width + xx) * 3];
-                c[0] += v[0];
-                c[1] += v[1];
-                c[2] += v[2];
-                ++n;
-            }
-        c[0] /= n;
-        c[1] /= n;
-        c[2] /= n;
+        const float *v = &lab[(size_t(cy) * width + cx) * 3];
+        c[0] = v[0];
+        c[1] = v[1];
+        c[2] = v[2];
     };
     std::vector<float> disc(size_t(bw) * bh, 0.0f), alike(size_t(bw) * bh, 0.0f);
     std::vector<uint8_t> onLine(size_t(bw) * bh, 0);
@@ -271,7 +263,100 @@ FocusObject autoMaskArea(const FocusBrushStroke &stroke, const std::vector<float
     return out;
 }
 
+// A map at twice the field's size brought to the field's: each pixel the
+// mean of the four it covers, so an edge that runs through it counts by how
+// much of it lies inside.
+FocusObject halved(const FocusObject &twice, int width, int height)
+{
+    FocusObject out;
+    out.width = width;
+    out.height = height;
+    out.values.assign(size_t(width) * height, 0);
+    if (twice.width != 2 * width || twice.height != 2 * height)
+        return out;
+    for (int y = 0; y < height; ++y)
+        for (int x = 0; x < width; ++x) {
+            const auto v = [&](int xx, int yy) { return int(twice.values[size_t(yy) * twice.width + xx]); };
+            out.values[size_t(y) * width + x] =
+                uint8_t((v(2 * x, 2 * y) + v(2 * x + 1, 2 * y) + v(2 * x, 2 * y + 1) + v(2 * x + 1, 2 * y + 1) + 2) / 4);
+        }
+    return out;
+}
+
 } // namespace
+
+bool Document::rangePicking() const
+{
+    if (!m_rangePicking || m_selected.empty())
+        return false;
+    return std::any_of(m_edits.recipe.lens.masks.begin(), m_edits.recipe.lens.masks.end(),
+                       [&](const FocusMask &m) { return m.id == m_selected; });
+}
+
+void Document::setRangePicking(bool on)
+{
+    if (on == m_rangePicking)
+        return;
+    m_rangePicking = on;
+    if (on) {
+        m_brushing = false;
+        // the picture in CIELAB, read once, so the first click has its colour at once
+        if (m_loaded && m_loaded->key.path == m_file) {
+            int fieldWidth = 0, fieldHeight = 0;
+            FocusField::fieldSizeOf(m_loaded->width, m_loaded->height, fieldWidth, fieldHeight);
+            readAutoFrame(m_file, 2 * fieldWidth, 2 * fieldHeight);
+        }
+    }
+    emit changed();
+}
+
+void Document::pickRangeColour(double fx, double fy, bool add)
+{
+    if (m_selected.empty() || !m_loaded || m_loaded->key.path != m_file)
+        return;
+    int fieldWidth = 0, fieldHeight = 0;
+    FocusField::fieldSizeOf(m_loaded->width, m_loaded->height, fieldWidth, fieldHeight);
+    const int width = 2 * fieldWidth, height = 2 * fieldHeight;
+    if (m_autoFrame.picture != m_file || m_autoFrame.width != width || m_autoFrame.height != height) {
+        m_pendingPick = PendingPick{m_selected, fx, fy, add};
+        readAutoFrame(m_file, width, height);
+        return;
+    }
+    // a 3 x 3 mean of the map, about 9 x 9 of a 40 MP picture's pixels: one
+    // speck of a different colour does not set the range
+    const int cx = std::clamp(int(fx * width), 0, width - 1), cy = std::clamp(int(fy * height), 0, height - 1);
+    double c[3] = {0, 0, 0};
+    int n = 0;
+    for (int dy = -1; dy <= 1; ++dy)
+        for (int dx = -1; dx <= 1; ++dx) {
+            const int x = cx + dx, y = cy + dy;
+            if (x < 0 || y < 0 || x >= width || y >= height)
+                continue;
+            const float *v = &m_autoFrame.lab[(size_t(y) * width + x) * 3];
+            c[0] += v[0];
+            c[1] += v[1];
+            c[2] += v[2];
+            ++n;
+        }
+    Recipe r = m_edits.recipe;
+    bool found = false;
+    for (FocusMask &m : r.lens.masks) {
+        if (m.id != m_selected)
+            continue;
+        const FocusRangeColour colour{c[0] / n, c[1] / n, c[2] / n, fx, fy};
+        if (!add)
+            m.rangeColours.clear();
+        if (m.rangeColours.size() >= 5)
+            m.rangeColours.erase(m.rangeColours.begin());
+        m.rangeColours.push_back(colour);
+        m.rangeColour = true;
+        found = true;
+    }
+    if (!found)
+        return;
+    m_history->named(add ? "Add Range Colour" : "Pick Range Colour", [&] { setRecipe(r); });
+    considerObjects();
+}
 
 bool Document::objectsCanBeFound()
 {
@@ -314,6 +399,8 @@ void Document::setBrushing(bool on)
     if (on == m_brushing)
         return;
     m_brushing = on;
+    if (on)
+        m_rangePicking = false;
     emit changed();
 }
 
@@ -456,16 +543,43 @@ void Document::considerObjects()
     bool filled = false;
     int fieldWidth = 0, fieldHeight = 0;
     FocusField::fieldSizeOf(m_loaded->width, m_loaded->height, fieldWidth, fieldHeight);
+    // Auto Mask and ranges read the picture at twice the field's size and
+    // bring what they keep down to it, so an edge falls between the field's
+    // pixels by how much of each it covers.
+    const bool frameReady =
+        m_autoFrame.picture == picture && m_autoFrame.width == 2 * fieldWidth && m_autoFrame.height == 2 * fieldHeight;
+    if (frameReady && m_pendingPick) {
+        const PendingPick pick = *m_pendingPick;
+        m_pendingPick.reset();
+        if (pick.id == m_selected) {
+            pickRangeColour(pick.x, pick.y, pick.add);
+            return;
+        }
+    }
     for (FocusMask &m : r.lens.masks) {
+        if (m.ranged()) {
+            const std::string key = FocusField::rangeKey(m);
+            if (m.rangeFor != key || m.rangeArea.empty()) {
+                if (frameReady) {
+                    m.rangeArea = halved(FocusField::rangeOf(m, m_autoFrame.lab, m_autoFrame.width, m_autoFrame.height),
+                                         fieldWidth, fieldHeight);
+                    m.rangeFor = key;
+                    filled = true;
+                } else {
+                    readAutoFrame(picture, 2 * fieldWidth, 2 * fieldHeight);
+                }
+            }
+        }
         if (m.shape != 3)
             continue;
         for (FocusBrushStroke &stroke : m.strokes) {
             if (stroke.autoMask && !stroke.smart && stroke.found.empty()) {
-                if (m_autoFrame.picture == picture && m_autoFrame.width == fieldWidth && m_autoFrame.height == fieldHeight) {
-                    stroke.found = autoMaskArea(stroke, m_autoFrame.lab, fieldWidth, fieldHeight);
+                if (frameReady) {
+                    stroke.found = halved(autoMaskArea(stroke, m_autoFrame.lab, m_autoFrame.width, m_autoFrame.height),
+                                          fieldWidth, fieldHeight);
                     filled = true;
                 } else {
-                    readAutoFrame(picture, fieldWidth, fieldHeight);
+                    readAutoFrame(picture, 2 * fieldWidth, 2 * fieldHeight);
                 }
                 continue;
             }

@@ -392,13 +392,18 @@ MainWindow::MainWindow(Document &document, MotionDocument &motion, QWidget *pare
             s->setEnabled(m_mode == Mode::Stills && m_doc.isCropping());
     });
     // while painting a brush mask: Escape or Return puts the brush down
-    auto *brushDown = new QShortcut(QKeySequence(Qt::Key_Escape), this, [this] { m_doc.setBrushing(false); });
-    auto *brushDone = new QShortcut(QKeySequence(Qt::Key_Return), this, [this] { m_doc.setBrushing(false); });
+    // (and ends picking a mask's range colours)
+    const auto putDown = [this] {
+        m_doc.setBrushing(false);
+        m_doc.setRangePicking(false);
+    };
+    auto *brushDown = new QShortcut(QKeySequence(Qt::Key_Escape), this, putDown);
+    auto *brushDone = new QShortcut(QKeySequence(Qt::Key_Return), this, putDown);
     for (QShortcut *s : {brushDown, brushDone})
         s->setEnabled(false);
     connect(&m_doc, &Document::changed, this, [this, brushDown, brushDone] {
         for (QShortcut *s : {brushDown, brushDone})
-            s->setEnabled(m_mode == Mode::Stills && !m_doc.isCropping() && m_doc.brushing());
+            s->setEnabled(m_mode == Mode::Stills && !m_doc.isCropping() && (m_doc.brushing() || m_doc.rangePicking()));
     });
 
     QMenu *view = menuBar()->addMenu(QStringLiteral("&View"));

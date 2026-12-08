@@ -1301,6 +1301,53 @@ static void lensGuideChecks()
             check(recipeFromJson(recipeToJson(kept)).lens.masks == kept.lens.masks,
                   "a brush mask's strokes and found objects are remembered in sidecars");
         }
+        // a range keeps a mask only on the picked colour and/or a band of lightness
+        {
+            const int rw = 40, rh = 20;
+            std::vector<float> lab(size_t(rw) * rh * 3);
+            for (int y = 0; y < rh; ++y)
+                for (int x = 0; x < rw; ++x) {
+                    float *v = &lab[(size_t(y) * rw + x) * 3];
+                    // left: a light beige, right: a dark green
+                    v[0] = x < rw / 2 ? 85.0f : 35.0f;
+                    v[1] = x < rw / 2 ? 4.0f : -30.0f;
+                    v[2] = x < rw / 2 ? 25.0f : 30.0f;
+                }
+            FocusMask ranged;
+            ranged.id = "r";
+            ranged.shape = 1;
+            ranged.amount = -100;
+            ranged.feather = 0.01;
+            ranged.points = {{0.5, 0.5}, {1.5, 0.5}, {0.5, 1.5}};   // over the whole frame
+            ranged.rangeColour = true;
+            ranged.rangeColours = {{80, 5, 22, 0.2, 0.5}};          // a shade of the beige
+            const FocusObject kept = FocusField::rangeOf(ranged, lab, rw, rh);
+            check(kept.values[5] == 255 && kept.values[rw - 5] == 0,
+                  "a colour range keeps the picked colour, in shade too, and drops another");
+            ranged.rangeColour = false;
+            ranged.rangeLuminance = true;
+            ranged.rangeLow = 50;
+            ranged.rangeSmooth = 10;
+            const FocusObject light = FocusField::rangeOf(ranged, lab, rw, rh);
+            check(light.values[5] == 255 && light.values[rw - 5] == 0, "a lightness range keeps only its band");
+            ranged.rangeArea = light;
+            const auto before = FocusField::maskArea(ranged, rw, rh);
+            check(before[5] > 0.99f && before[rw - 5] > 0.99f, "a range whose area is not made yet keeps everything");
+            ranged.rangeFor = FocusField::rangeKey(ranged);
+            const auto after = FocusField::maskArea(ranged, rw, rh);
+            const auto field = FocusField::of({ranged}, 600, 300);
+            check(after[5] > 0.99f && after[rw - 5] < 0.01f && field && field->apply(1, 0.1, 0.5) == 0
+                      && field->apply(1, 0.9, 0.5) == 1,
+                  "a mask with a made range deblurs only where its range keeps it");
+            Recipe saved;
+            saved.lens.enabled = true;
+            ranged.rangeColour = true;
+            ranged.rangeColours = {{80, 5, 22, 0.2, 0.5}, {60, 10, 30, 0.25, 0.4}};
+            ranged.rangeFor = FocusField::rangeKey(ranged);
+            saved.lens.masks = {ranged};
+            check(recipeFromJson(recipeToJson(saved)).lens.masks == saved.lens.masks,
+                  "a mask's range, its colours and what it keeps are remembered in sidecars");
+        }
         oval.points = {{0.5, 0.5}, {0.6, 0.5}, {0.5, 0.7}};     // over the focus shape's sharp middle
         auto root = [](double k) { return std::pow(k, 1 / focusMaskCurve); };
         auto share = [](double q) { return std::pow(std::clamp(q, 0.0, 1.0), focusMaskCurve); };

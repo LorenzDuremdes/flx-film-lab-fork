@@ -333,6 +333,35 @@ Recipe recipeFromJson(const QJsonObject &o)
             m.amount = kept ? -100 * (1 - root) : 200 * root - 100;
             m.respectFocus = m.respectFalloff = kept ? 100 : 0;
         }
+        // Range (colour and/or lightness) and what it keeps, packed as a stroke's found is
+        if (j.contains("range")) {
+            const QJsonObject k = j.value("range").toObject();
+            read(k, "colour", m.rangeColour);
+            read(k, "luminance", m.rangeLuminance);
+            for (const QJsonValue &c : k.value("colours").toArray()) {
+                const QJsonArray a = c.toArray();
+                if (a.size() >= 5)
+                    m.rangeColours.push_back({a[0].toDouble(), a[1].toDouble(), a[2].toDouble(), a[3].toDouble(), a[4].toDouble()});
+            }
+            read(k, "amount", m.rangeAmount);
+            read(k, "low", m.rangeLow);
+            read(k, "high", m.rangeHigh);
+            read(k, "smooth", m.rangeSmooth);
+            m.rangeAmount = std::clamp(m.rangeAmount, 0.0, 100.0);
+            m.rangeLow = std::clamp(m.rangeLow, 0.0, 100.0);
+            m.rangeHigh = std::clamp(m.rangeHigh, 0.0, 100.0);
+            m.rangeSmooth = std::clamp(m.rangeSmooth, 0.0, 100.0);
+            const QJsonObject area = k.value("area").toObject();
+            const int width = area.value("width").toInt(), height = area.value("height").toInt();
+            const QByteArray packed = QByteArray::fromBase64(area.value("values").toString().toLatin1());
+            const QByteArray values = packed.isEmpty() ? QByteArray() : qUncompress(packed);
+            if (width > 0 && height > 0 && width <= 4096 && height <= 4096 && values.size() == qsizetype(width) * height) {
+                m.rangeArea.width = width;
+                m.rangeArea.height = height;
+                m.rangeArea.values.assign(values.begin(), values.end());
+                read(k, "for", m.rangeFor);
+            }
+        }
         m.amount = std::clamp(m.amount, -100.0, 100.0);
         m.respectFocus = std::clamp(m.respectFocus, 0.0, 100.0);
         m.respectFalloff = std::clamp(m.respectFalloff, 0.0, 100.0);
@@ -578,6 +607,22 @@ QJsonObject recipeToJson(const Recipe &r)
                                               {"enabled", m.enabled}};
                 if (!strokes.isEmpty())
                     mask.insert("strokes", strokes);
+                if (m.ranged() || !m.rangeColours.empty()) {
+                    QJsonArray colours;
+                    for (const FocusRangeColour &c : m.rangeColours)
+                        colours.append(QJsonArray{c.l, c.a, c.b, c.x, c.y});
+                    QJsonObject range{{"colour", m.rangeColour}, {"luminance", m.rangeLuminance}, {"colours", colours},
+                                      {"amount", m.rangeAmount}, {"low", m.rangeLow}, {"high", m.rangeHigh},
+                                      {"smooth", m.rangeSmooth}};
+                    if (!m.rangeArea.empty() && !m.rangeFor.empty()) {
+                        const QByteArray values(reinterpret_cast<const char *>(m.rangeArea.values.data()),
+                                                qsizetype(m.rangeArea.values.size()));
+                        range.insert("area", QJsonObject{{"width", m.rangeArea.width}, {"height", m.rangeArea.height},
+                                                         {"values", QString::fromLatin1(qCompress(values, 9).toBase64())}});
+                        range.insert("for", QString::fromStdString(m.rangeFor));
+                    }
+                    mask.insert("range", range);
+                }
                 focusMasks.append(mask);
             }
             lens.insert("focusMasks", focusMasks);

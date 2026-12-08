@@ -65,6 +65,9 @@ private:
     void buildLens();
     void buildFocusMasks(QVBoxLayout *body);
     std::function<void()> brushControls(QLayout *layout, const std::string &id);
+    // a focus mask's Range (colour and/or lightness): its controls in the
+    // mask's row, and what brings them up to date
+    std::function<void()> rangeControls(QLayout *layout, const std::string &id);
     // A line under a lens slider: what it does to the chosen lens now, in
     // physical terms (empty where there is nothing to show). With no member:
     // the lens's sharpness in focus as verdict, value and detail lines,

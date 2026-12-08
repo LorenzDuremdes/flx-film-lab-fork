@@ -1351,6 +1351,7 @@ void Document::setSelected(const std::string &id)
         return;
     }
     m_selected = id;
+    m_rangePicking = false;
     // a brush mask chosen is painted into: the brush is taken up again
     for (const FocusMask &m : m_edits.recipe.lens.masks)
         if (m.id == id && m.shape == 3)

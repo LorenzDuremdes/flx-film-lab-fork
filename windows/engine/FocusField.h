@@ -138,6 +138,23 @@ struct FocusField {
     // small the area, where a blur of the area (the outlines' feather) would
     // thin out a stroke narrower than the feather.
     static std::vector<float> brushArea(const FocusMask &mask, int width, int height);
+    // A mask's whole area as the field takes it, 0 to 1, on a map of width x
+    // height of the frame: its outline (or strokes) with feather and Invert,
+    // times what its range keeps (rangeKept).
+    static std::vector<float> maskArea(const FocusMask &mask, int width, int height);
+    // What a mask's range keeps, 0 to 1, on a map of width x height: its
+    // rangeArea while it was made for the mask's settings (rangeFor ==
+    // rangeKey), else all of it.
+    static std::vector<float> rangeKept(const FocusMask &mask, int width, int height);
+    // The settings a range's area is made for, as rangeFor names them.
+    static std::string rangeKey(const FocusMask &mask);
+    // The range's area made from the picture in CIELAB, 3 floats a pixel
+    // (L* a* b*), width x height: per pixel the share kept, 0 to 255.
+    // Colour: full within t of the nearest picked colour, none from 2t, t =
+    // 2 + 0.38 x Amount; the difference weighs lightness by half, so a colour
+    // in shade or light still counts. Lightness: full within Low..High, none
+    // Smooth further out.
+    static FocusObject rangeOf(const FocusMask &mask, const std::vector<float> &lab, int width, int height);
     // The map size of the field over a frame of these proportions (what a
     // Find object stroke's `found` is made at).
     static void fieldSizeOf(int frameWidth, int frameHeight, int &width, int &height);
