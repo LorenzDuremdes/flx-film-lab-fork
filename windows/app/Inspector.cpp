@@ -2565,6 +2565,13 @@ void Inspector::buildFocusMasks(QVBoxLayout *body)
             "and all. Alt while painting takes away, Ctrl + wheel sizes the brush, Escape or Return puts it down."));
         connect(b, &QPushButton::clicked, this, [this] { m_doc.addBrushMask(); });
         brushRow->addWidget(b);
+        auto *colour = addButton(QStringLiteral("Colour"));
+        colour->setToolTip(QStringLiteral(
+            "A mask of every part of the picture with the colours you pick (and/or a band of lightness, under "
+            "Range). Click on the picture to pick, Shift + click to add a colour. To pick colours within another "
+            "mask, use that mask's own Range instead."));
+        connect(colour, &QPushButton::clicked, this, [this] { m_doc.addRangeMask(); });
+        brushRow->addWidget(colour);
     }
     brushRow->addStretch(1);
     wholeLayout->addWidget(brushes);
@@ -2688,7 +2695,7 @@ void Inspector::buildFocusMasks(QVBoxLayout *body)
                             [change](double v) { change([&](FocusMask &x) { x.searchRadius = v; }); });
                     connect(searchRadius, &ParamSlider::pressedChanged, this, [doc = &m_doc](bool on) { doc->holdFocusMaskTint(on); });
                     row->layout()->addWidget(searchRadius);
-                    if (m.shape != int(MaskShape::Gradient)) {
+                    if (m.shape != int(MaskShape::Gradient) && m.shape != 4) {
                         feather = new ParamSlider(QStringLiteral("Feather"), 0, 0.25, 0.04, 3);
                         feather->setHelp(QStringLiteral(
                             "How wide the mask's edge fades, as a fraction of the frame's short side. Lower: a harder "

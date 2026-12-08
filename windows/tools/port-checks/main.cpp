@@ -1367,6 +1367,22 @@ static void lensGuideChecks()
             saved.lens.masks = {ranged};
             check(recipeFromJson(recipeToJson(saved)).lens.masks == saved.lens.masks,
                   "a mask's range, its colours and what it keeps are remembered in sidecars");
+            FocusMask whole;
+            whole.id = "w";
+            whole.shape = 4;
+            whole.amount = -100;
+            whole.rangeColour = true;
+            const auto none = FocusField::maskArea(whole, rw, rh);
+            check(*std::max_element(none.begin(), none.end()) == 0, "a colour mask covers nothing before a colour is picked");
+            whole.rangeColours = {{80, 5, 22, 0.2, 0.5}};
+            whole.rangeArea = FocusField::rangeOf(whole, lab, rw, rh);
+            whole.rangeFor = FocusField::rangeKey(whole);
+            const auto every = FocusField::of({whole}, 600, 300);
+            check(every && every->apply(1, 0.1, 0.5) == 0 && every->apply(1, 0.9, 0.5) == 1,
+                  "a colour mask covers every part of the frame with the picked colour and nothing else");
+            saved.lens.masks = {whole};
+            check(recipeFromJson(recipeToJson(saved)).lens.masks == saved.lens.masks,
+                  "a colour mask is remembered in sidecars");
         }
         oval.points = {{0.5, 0.5}, {0.6, 0.5}, {0.5, 0.7}};     // over the focus shape's sharp middle
         auto root = [](double k) { return std::pow(k, 1 / focusMaskCurve); };

@@ -253,6 +253,10 @@ public:
     // (a fraction of the frame's short side) and Find object are the tool's,
     // kept between sessions, not the mask's.
     void addBrushMask();
+    // A mask of the whole frame kept to a range alone (shape 4): every part
+    // of the picture with the picked colours (Lightroom's colour range mask).
+    // Starts with Range Colour on and picking on.
+    void addRangeMask();
     bool brushing() const;
     void setBrushing(bool on);
     double brushSize() const { return m_brushSize; }

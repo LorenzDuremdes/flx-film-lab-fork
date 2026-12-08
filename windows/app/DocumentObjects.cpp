@@ -384,6 +384,27 @@ void Document::addBrushMask()
     setRecipe(r);
 }
 
+void Document::addRangeMask()
+{
+    Recipe r = m_edits.recipe;
+    FocusMask m;
+    m.id = newIdentifier();
+    m.shape = 4;
+    m.name = QStringLiteral("Colour %1").arg(r.lens.masks.size() + 1).toStdString();
+    m.feather = 0;
+    m.amount = -100;
+    m.rangeColour = true;
+    r.lens.masks.push_back(m);
+    m_selected = m.id;
+    m_brushing = false;
+    if (m_maskLinesHidden) {
+        m_maskLinesHidden = false;
+        appSettings().setValue("hideMaskLines", false);
+    }
+    setRecipe(r);
+    setRangePicking(true);
+}
+
 bool Document::brushing() const
 {
     // picking a range colour takes the clicks while it is on

@@ -115,7 +115,7 @@ struct FocusRangeColour {
 struct FocusMask {
     std::string id;
     std::string name = "Mask";
-    int shape = 1;                 // 0 polygon, 1 oval, 2 gradient: MaskShape's order; 3 brush (strokes)
+    int shape = 1;                 // 0 polygon, 1 oval, 2 gradient: MaskShape's order; 3 brush (strokes); 4 the whole frame (a range alone)
     std::vector<FocusMaskPoint> points;
     // A brush mask's strokes, in the order drawn: each adds to the area or
     // (subtract) takes from it.

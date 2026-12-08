@@ -283,7 +283,7 @@ Recipe recipeFromJson(const QJsonObject &o)
         read(j, "name", m.name);
         std::string shape;
         read(j, "shape", shape);
-        m.shape = shape == "polygon" ? 0 : shape == "gradient" ? 2 : shape == "brush" ? 3 : 1;
+        m.shape = shape == "polygon" ? 0 : shape == "gradient" ? 2 : shape == "brush" ? 3 : shape == "range" ? 4 : 1;
         for (const QJsonValue &p : j.value("points").toArray())
             m.points.push_back({p.toArray()[0].toDouble(), p.toArray()[1].toDouble()});
         for (const QJsonValue &v : j.value("strokes").toArray()) {
@@ -601,7 +601,7 @@ QJsonObject recipeToJson(const Recipe &r)
                 }
                 QJsonObject mask{{"id", QString::fromStdString(m.id.empty() ? newIdentifier() : m.id)},
                                               {"name", QString::fromStdString(m.name)},
-                                              {"shape", m.shape == 0 ? "polygon" : m.shape == 2 ? "gradient" : m.shape == 3 ? "brush" : "oval"},
+                                              {"shape", m.shape == 0 ? "polygon" : m.shape == 2 ? "gradient" : m.shape == 3 ? "brush" : m.shape == 4 ? "range" : "oval"},
                                               {"points", points},
                                               {"amount", m.amount},
                                               {"respectFocus", m.respectFocus},
