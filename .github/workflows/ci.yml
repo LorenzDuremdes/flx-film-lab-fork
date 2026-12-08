@@ -1,9 +1,10 @@
 name: CI
 
+# The fork is Windows-only and macOS runners are often unavailable, so these
+# Mac checks no longer run on every push and pull request: start them by hand
+# (Actions > CI > Run workflow) when needed.
 on:
-  push:
-    branches: [main]
-  pull_request:
+  workflow_dispatch:
 
 jobs:
   build:
