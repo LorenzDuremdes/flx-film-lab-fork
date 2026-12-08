@@ -343,7 +343,8 @@ Recipe recipeFromJson(const QJsonObject &o)
             for (const QJsonValue &c : k.value("colours").toArray()) {
                 const QJsonArray a = c.toArray();
                 if (a.size() >= 5)
-                    m.rangeColours.push_back({a[0].toDouble(), a[1].toDouble(), a[2].toDouble(), a[3].toDouble(), a[4].toDouble()});
+                    m.rangeColours.push_back({a[0].toDouble(), a[1].toDouble(), a[2].toDouble(), a[3].toDouble(),
+                                              a[4].toDouble(), a.size() >= 6 ? a[5].toInt() : -1});
             }
             read(k, "amount", m.rangeAmount);
             read(k, "low", m.rangeLow);
@@ -614,7 +615,7 @@ QJsonObject recipeToJson(const Recipe &r)
                 if (m.ranged() || !m.rangeColours.empty()) {
                     QJsonArray colours;
                     for (const FocusRangeColour &c : m.rangeColours)
-                        colours.append(QJsonArray{c.l, c.a, c.b, c.x, c.y});
+                        colours.append(QJsonArray{c.l, c.a, c.b, c.x, c.y, c.shown});
                     QJsonObject range{{"colour", m.rangeColour}, {"luminance", m.rangeLuminance}, {"colours", colours},
                                       {"amount", m.rangeAmount}, {"low", m.rangeLow}, {"high", m.rangeHigh},
                                       {"smooth", m.rangeSmooth}};

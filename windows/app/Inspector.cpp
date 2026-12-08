@@ -2368,9 +2368,8 @@ std::function<void()> Inspector::rangeControls(QLayout *layout, const std::strin
     range->addItems({QStringLiteral("Off"), QStringLiteral("Colour"), QStringLiteral("Lightness"),
                      QStringLiteral("Colour and lightness")});
     range->setToolTip(QStringLiteral(
-        "Keeps the mask only where the picture has the picked colours (Colour), lies in a band of lightness "
-        "(Lightness), or both, as Lightroom's range mask: an oval over a flower then acts on its petals and not on "
-        "the leaves between them. Read from the picture as photographed, before the film's colour."));
+        "Limits the mask to parts of the picture by colour, by lightness, or by both. Example: an oval over a "
+        "flower with Colour on its petals leaves the leaves between them out."));
     rangeRow->addWidget(rangeLabel);
     rangeRow->addWidget(range, 1);
     if (auto *box = qobject_cast<QBoxLayout *>(layout))
@@ -2395,8 +2394,8 @@ std::function<void()> Inspector::rangeControls(QLayout *layout, const std::strin
     auto *pick = new QCheckBox(QStringLiteral("Pick colours on the picture"));
     pick->setFont(theme::panelSmall());
     pick->setToolTip(QStringLiteral(
-        "On: a click on the picture takes the colour there as the range's; Shift + click adds one more, up to five. "
-        "Escape or Return ends picking."));
+        "While on, a click on the picture sets the colour the mask keeps. Shift + click adds a colour (up to 5). "
+        "Painting the brush is paused meanwhile. Escape or Return ends picking."));
     connect(pick, &QCheckBox::toggled, this, [this](bool on) { m_doc.setRangePicking(on); });
     layout->addWidget(pick);
     auto *swatches = new QLabel;
@@ -2406,9 +2405,9 @@ std::function<void()> Inspector::rangeControls(QLayout *layout, const std::strin
     auto *amount = new ParamSlider(QStringLiteral("Colour range"), 0, 100, 50, 0);
     amount->setSubItem(true);
     amount->setHelp(QStringLiteral(
-        "How far from the picked colours a colour still counts. Lower: only nearly the same colour. Higher: "
-        "neighbouring hues and shades too. Lightness counts half as much as hue and saturation, so the same "
-        "colour in shade or light stays in."));
+        "How much a colour may differ from the picked colours and still count. Lower: only nearly the same colour. "
+        "Higher: similar hues and shades too. Differences in lightness count half, so shaded parts of the same "
+        "colour stay in."));
     connect(amount, &ParamSlider::valueChanged, this, [this, change](double v) {
         change([&](FocusMask &x) { x.rangeAmount = v; });
         m_doc.pulseFocusMaskTint();
@@ -2452,11 +2451,16 @@ std::function<void()> Inspector::rangeControls(QLayout *layout, const std::strin
             pick->setChecked(m_doc.rangePicking());
         }
         QString text;
-        for (const FocusRangeColour &c : m->rangeColours)
-            text += QStringLiteral("<span style=\"background-color:%1\">&nbsp;&nbsp;&nbsp;&nbsp;</span>&nbsp;")
-                        .arg(fromLab(c.l, c.a, c.b).name());
+        for (const FocusRangeColour &c : m->rangeColours) {
+            const QColor swatch = c.shown >= 0 ? QColor::fromRgb(QRgb(c.shown)) : fromLab(c.l, c.a, c.b);
+            text += QStringLiteral("<span style=\"background-color:%1\">&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;</span>&nbsp;")
+                        .arg(swatch.name());
+        }
         if (m->rangeColours.empty())
-            text = QStringLiteral("No colour picked yet: click the picture.");
+            text = m_doc.rangePicking() ? QStringLiteral("Click on the picture to pick a colour.")
+                                        : QStringLiteral("No colour picked. Turn on Pick colours on the picture.");
+        else if (m_doc.rangePicking())
+            text += QStringLiteral("<br>Click: replace. Shift + click: add.");
         swatches->setText(text);
         pick->setVisible(m->rangeColour);
         swatches->setVisible(m->rangeColour);

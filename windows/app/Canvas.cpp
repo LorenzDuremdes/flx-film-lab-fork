@@ -254,6 +254,7 @@ void Canvas::paintEvent(QPaintEvent *)
             paintMasks(p);
             if (lensGuidesVisible() && !brushShowing()) paintLensGuides(p);
             paintBrush(p);
+            paintRangePicks(p);
         }
         if (m_doc.loupeOn() && !m_doc.isCropping() && !original)
             paintLoupe(p);
@@ -442,7 +443,19 @@ void Canvas::mousePressEvent(QMouseEvent *e)
     // picking a focus mask's range colour: the click takes the colour there; Shift adds it
     if (m_doc.rangePicking() && !m_doc.isCropping() && e->button() == Qt::LeftButton && !m_doc.displayImage().isNull()) {
         const PointD at = fromView(e->position());
-        m_doc.pickRangeColour(at.x, at.y, e->modifiers() & Qt::ShiftModifier);
+        // the print's colour there as the screen shows it, for the swatch
+        int shown = -1;
+        const QImage &print = m_doc.displayImage();
+        const QRect picture = pictureRect();
+        if (!print.isNull() && picture.width() > 0 && picture.contains(e->position().toPoint())) {
+            const int px = std::clamp(int((e->position().x() - picture.left()) * print.width() / picture.width()), 0,
+                                      print.width() - 1);
+            const int py = std::clamp(int((e->position().y() - picture.top()) * print.height() / picture.height()), 0,
+                                      print.height() - 1);
+            shown = int(print.pixel(px, py) & 0xffffff);
+        }
+        m_doc.pickRangeColour(at.x, at.y, e->modifiers() & Qt::ShiftModifier, shown);
+        update();
         return;
     }
     if (!m_doc.isCropping() && e->button() == Qt::LeftButton && !m_doc.displayImage().isNull()) {
@@ -1737,6 +1750,38 @@ void Canvas::paintLoupe(QPainter &p)
 
 
 // MARK: the brush
+
+void Canvas::paintRangePicks(QPainter &p)
+{
+    if (m_doc.maskLinesHidden() || originalShowing() || m_doc.isCropping())
+        return;
+    const FocusMask *mask = nullptr;
+    for (const FocusMask &m : m_doc.recipe().lens.masks)
+        if (m.id == m_doc.selected() && m.rangeColour)
+            mask = &m;
+    if (!mask || mask->rangeColours.empty())
+        return;
+    p.save();
+    p.setClipRect(pictureRect());
+    p.setRenderHint(QPainter::Antialiasing);
+    for (size_t i = 0; i < mask->rangeColours.size(); ++i) {
+        const FocusRangeColour &c = mask->rangeColours[i];
+        const QPointF v = toView({c.x, c.y});
+        const QColor fill = c.shown >= 0 ? QColor::fromRgb(QRgb(c.shown)) : QColor(128, 128, 128);
+        p.setPen(QPen(QColor(0, 0, 0, 160), 3));
+        p.setBrush(Qt::NoBrush);
+        p.drawEllipse(v, 7, 7);
+        p.setPen(QPen(QColor(255, 255, 255), 1.5));
+        p.setBrush(fill);
+        p.drawEllipse(v, 7, 7);
+        p.setPen(QColor(255, 255, 255));
+        QFont f = font();
+        f.setPixelSize(10);
+        p.setFont(f);
+        p.drawText(QRectF(v.x() + 9, v.y() - 14, 20, 14), Qt::AlignLeft | Qt::AlignVCenter, QString::number(i + 1));
+    }
+    p.restore();
+}
 
 bool Canvas::rangeShown(const FocusMask &m)
 {

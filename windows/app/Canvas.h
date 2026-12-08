@@ -122,6 +122,8 @@ private:
     static bool rangeShown(const FocusMask &m);
     double brushRadiusInView() const;           // the brush's radius in screen pixels
     void paintBrush(QPainter &p);
+    // the selected focus mask's picked range colours: a ring at each place
+    void paintRangePicks(QPainter &p);
     void leaveEvent(QEvent *) override;
     std::vector<FocusMaskPoint> m_brushLine;    // the stroke being drawn, empty when none
     bool m_brushSubtract = false;

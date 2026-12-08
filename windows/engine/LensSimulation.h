@@ -107,6 +107,8 @@ struct FocusBrushStroke {
 struct FocusRangeColour {
     double l = 0, a = 0, b = 0;
     double x = 0, y = 0;
+    // the colour as the print showed it where it was picked (0xRRGGBB), for its swatch; -1 unknown
+    int shown = -1;
     bool operator==(const FocusRangeColour &) const = default;
 };
 

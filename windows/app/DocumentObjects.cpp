@@ -310,7 +310,7 @@ void Document::setRangePicking(bool on)
     emit changed();
 }
 
-void Document::pickRangeColour(double fx, double fy, bool add)
+void Document::pickRangeColour(double fx, double fy, bool add, int shown)
 {
     if (m_selected.empty() || !m_loaded || m_loaded->key.path != m_file)
         return;
@@ -318,7 +318,7 @@ void Document::pickRangeColour(double fx, double fy, bool add)
     FocusField::fieldSizeOf(m_loaded->width, m_loaded->height, fieldWidth, fieldHeight);
     const int width = 2 * fieldWidth, height = 2 * fieldHeight;
     if (m_autoFrame.picture != m_file || m_autoFrame.width != width || m_autoFrame.height != height) {
-        m_pendingPick = PendingPick{m_selected, fx, fy, add};
+        m_pendingPick = PendingPick{m_selected, fx, fy, add, shown};
         readAutoFrame(m_file, width, height);
         return;
     }
@@ -343,7 +343,7 @@ void Document::pickRangeColour(double fx, double fy, bool add)
     for (FocusMask &m : r.lens.masks) {
         if (m.id != m_selected)
             continue;
-        const FocusRangeColour colour{c[0] / n, c[1] / n, c[2] / n, fx, fy};
+        const FocusRangeColour colour{c[0] / n, c[1] / n, c[2] / n, fx, fy, shown};
         if (!add)
             m.rangeColours.clear();
         if (m.rangeColours.size() >= 5)
@@ -386,7 +386,8 @@ void Document::addBrushMask()
 
 bool Document::brushing() const
 {
-    if (!m_brushing || m_selected.empty())
+    // picking a range colour takes the clicks while it is on
+    if (!m_brushing || m_selected.empty() || m_rangePicking)
         return false;
     for (const FocusMask &m : m_edits.recipe.lens.masks)
         if (m.id == m_selected)
@@ -396,7 +397,7 @@ bool Document::brushing() const
 
 void Document::setBrushing(bool on)
 {
-    if (on == m_brushing)
+    if (on == m_brushing && !(on && m_rangePicking))
         return;
     m_brushing = on;
     if (on)
@@ -552,7 +553,7 @@ void Document::considerObjects()
         const PendingPick pick = *m_pendingPick;
         m_pendingPick.reset();
         if (pick.id == m_selected) {
-            pickRangeColour(pick.x, pick.y, pick.add);
+            pickRangeColour(pick.x, pick.y, pick.add, pick.shown);
             return;
         }
     }

@@ -210,7 +210,7 @@ public:
     // while a mouse button is held on one of its sliders or on its lines and
     // points (or its menu is open), and for a moment after a change made
     // otherwise (the keys, a reset). Gone as the button is let go. Not kept.
-    bool focusMaskTinted() const { return m_tintShown && (m_tintHeld || m_tintPulse.isActive()); }
+    bool focusMaskTinted() const { return m_tintShown && (m_tintHeld || m_tintPulse.isActive() || rangePicking()); }
     // Off: never tinted (the Lens panel's Tint masks while editing). A viewing
     // preference, kept between sessions, for all focus masks.
     bool focusMaskTintShown() const { return m_tintShown; }
@@ -282,7 +282,8 @@ public:
     // picture (considerObjects), as Auto Mask's is.
     bool rangePicking() const;
     void setRangePicking(bool on);
-    void pickRangeColour(double fx, double fy, bool add);
+    // `shown`: the print's colour on screen there (0xRRGGBB), for the swatch
+    void pickRangeColour(double fx, double fy, bool add, int shown = -1);
     // points given as fractions of the print on screen, in the frame's own
     // normalised coordinates, as masks and gradients keep them: a new one
     // starts on what the crop keeps, the way up the print stands
@@ -598,6 +599,7 @@ private:
         std::string id;
         double x = 0, y = 0;
         bool add = false;
+        int shown = -1;
     };
     std::optional<PendingPick> m_pendingPick;
     double m_brushSize = 0.03;
