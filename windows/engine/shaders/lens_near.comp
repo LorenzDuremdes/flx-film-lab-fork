@@ -50,8 +50,10 @@ float fallOff(vec2 pixel, float shape) {
 // the scene's blur or below none.
 float maskedShare(vec2 pixel, float f) {
     if (u.masks.x < 0.5) return f;
-    vec2 uv = (pixel - u.frame.zw) / vec2(textureSize(depthMap, 0));
-    vec2 m = textureLod(depthMap, uv, 0.0).gb;
+    // the pixel's own value, not one mixed from its neighbours: a tile and
+    // the whole frame then read the same numbers wherever the tile starts
+    ivec2 at = clamp(ivec2(floor(pixel - u.frame.zw)), ivec2(0), textureSize(depthMap, 0) - 1);
+    vec2 m = texelFetch(depthMap, at, 0).gb;
     return clamp(m.x * f + m.y, 0.0, 1.0);
 }
 float depthDefocus(vec2 pixel) {

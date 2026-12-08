@@ -44,8 +44,14 @@ std::shared_ptr<const FocusField> FocusField::make(const std::vector<FocusMask> 
         geometry.inverted = mask.inverted;
         const std::vector<float> coverage = maskraster::coverage(geometry, size.width, size.height);
         const float blur = float(std::clamp(mask.blur, 0.0, 100.0) / 100);
+        // The feather is three box blurs over running sums, whose rounding
+        // leaves a millionth of coverage on the rows and columns past the
+        // outline and takes as much off its inside. The first and last
+        // thousandth count as none and all, so that a mask changes nothing
+        // at all where it does not reach.
+        constexpr float none = 1.0f / 1024;
         for (size_t i = 0; i < coverage.size(); ++i) {
-            const float m = std::clamp(coverage[i], 0.0f, 1.0f);
+            const float m = std::clamp((coverage[i] - none) / (1 - 2 * none), 0.0f, 1.0f);
             field->gain[i] *= 1 - m;
             field->offset[i] = field->offset[i] * (1 - m) + blur * m;
         }

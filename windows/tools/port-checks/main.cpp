@@ -1209,6 +1209,21 @@ static void lensGuideChecks()
             for (double fx = 0.05; fx < 0.75; fx += 0.05)
                 same = same && masked.at(fx, fy, 0) == plain.at(fx, fy, 0);
         check(same, "outside a mask the focus shape's blur is untouched");
+        // a feathered mask changes nothing at all beyond its feather, and all of it well inside
+        {
+            FocusMask soft = oval;
+            soft.feather = 0.04;
+            soft.points = {{0.2, 0.3}, {0.32, 0.3}, {0.2, 0.48}};
+            const auto field = FocusField::make({soft}, 4928, 3264);
+            bool untouched = true;
+            for (int y = 0; y < field->height; ++y)
+                for (int x = 0; x < field->width; ++x)
+                    if ((x + 0.5) / field->width > 0.6 || (y + 0.5) / field->height > 0.8)
+                        untouched = untouched && field->gain[size_t(y) * field->width + x] == 1 &&
+                                    field->offset[size_t(y) * field->width + x] == 0;
+            check(untouched && field->apply(1, 0.2, 0.3) == 0,
+                  "a feathered mask is exactly none far outside its outline and exactly all at its middle");
+        }
         oval.blur = 100;
         oval.points = {{0.5, 0.5}, {0.6, 0.5}, {0.5, 0.7}};     // over the focus shape's sharp middle
         const auto blurred = FocusField::of({oval}, 600, 400);
