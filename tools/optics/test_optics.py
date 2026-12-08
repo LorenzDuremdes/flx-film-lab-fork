@@ -3,11 +3,41 @@ import base64
 import hashlib
 import json
 import math
+import os
 import struct
 import unittest
+from pathlib import Path
 
 from basis import FAMILIES, RELEASES
-from generate import HERE, TAPS, WAVES, index
+from generate import HERE, MANIFEST, TAPS, WAVES, generate, index
+
+SHIPPED = HERE.parent.parent/'windows/engine/data/lens-profiles'
+# The traced lenses' atlases are not in the repository (atlas-manifest.json
+# holds their SHA-256): read them from FLX_ATLASES, where generate.py
+# --output wrote them, or trace them here (about a minute each).
+TRACED = Path(os.environ['FLX_ATLASES']) if os.environ.get('FLX_ATLASES') else None
+DESIGNS = json.loads((HERE/'designs.json').read_bytes())
+_atlases = {}
+
+
+def atlas_bytes(key):
+    if key not in _atlases:
+        if key in DESIGNS:
+            path = TRACED/(key+'.flxpsf') if TRACED else None
+            _atlases[key] = (path.read_bytes() if path and path.exists() else
+                             (json.dumps(generate(DESIGNS[key]),ensure_ascii=False,separators=(',',':'))+'\n').encode())
+        else:
+            _atlases[key] = (SHIPPED/(key+'.flxpsf')).read_bytes()
+    return _atlases[key]
+
+
+def load(key):
+    return json.loads(atlas_bytes(key))
+
+
+def menu_keys():
+    shipped = [p.stem for p in SHIPPED.glob('*.flxpsf')]
+    return sorted(set(shipped) | set(DESIGNS))
 from pack_raster import pack
 
 
@@ -31,10 +61,14 @@ class OpticsChecks(unittest.TestCase):
             self.assertAlmostEqual((d-1)/(f-c),vd)
 
     def test_files(self):
-        root=HERE.parent.parent/'windows/engine/data/lens-profiles'
-        designs=json.loads((HERE/'designs.json').read_bytes())
+        designs=DESIGNS
+        manifest=json.loads(MANIFEST.read_bytes())
+        self.assertEqual(set(manifest),set(designs))
         for key,d in designs.items():
-            p=json.loads((root/(key+'.flxpsf')).read_bytes())
+            self.assertEqual(hashlib.sha256(atlas_bytes(key)).hexdigest(),manifest[key],key)
+            # traced lenses are not shipped as files any more
+            self.assertFalse((SHIPPED/(key+'.flxpsf')).exists(),key)
+            p=load(key)
             self.assertEqual(p['opticalDesign'],d)
             self.assertLess(abs(p['focalLengthMm']/d['focalMm']-1),d.get('nominalFocalTolerance',.005))
             raw=base64.b64decode(p['payload'],validate=True)
@@ -50,9 +84,8 @@ class OpticsChecks(unittest.TestCase):
                 self.assertLessEqual(max(math.hypot(x,y) for x,y,_ in node),32768)
 
     def test_starter_pupils(self):
-        root = HERE.parent.parent/'windows/engine/data/lens-profiles'
-        profiles = {path.stem: json.loads(path.read_bytes()) for path in root.glob('[0-9]*.flxpsf')}
-        designs = json.loads((HERE/'designs.json').read_bytes())
+        profiles = {key: load(key) for key in menu_keys() if key[0].isdigit()}
+        designs = DESIGNS
         self.assertEqual(set(profiles), {m.key for m in FAMILIES} | {k for k in designs if k[0].isdigit()} |
                          {m.key for m,key,_ in RELEASES if not key})
 
@@ -96,8 +129,6 @@ class OpticsChecks(unittest.TestCase):
         self.assertGreater(variance(spot('10-tessar',signed=0,field=2),0),2*center)
 
     def test_lens_character(self):
-        root = HERE.parent.parent/'windows/engine/data/lens-profiles'
-        load = lambda k: json.loads((root/(k+'.flxpsf')).read_bytes())
         traced = ['1902-zeiss-tessar-75','1932-zeiss-sonnar-50','1956-nikkor-n-50',
                   '1978-minolta-varisoft-85','1983-olympus-reflex-500']
         for key in traced:
@@ -115,13 +146,12 @@ class OpticsChecks(unittest.TestCase):
         self.assertNotIn('distortion', load('2013-zeiss-otus-55')['character'])
 
     def test_real_lenses(self):
-        root = HERE.parent.parent/'windows/engine/data/lens-profiles'
-        menu = sorted(p.stem for p in root.glob('*.flxpsf') if not (p.stem[:2].isdigit() and p.stem[2] == '-')
-                      and p.stem not in ('tronnier-50','litten-triplet','crown-singlet'))
+        menu = [k for k in menu_keys() if not (k[:2].isdigit() and k[2] == '-')
+                and k not in ('tronnier-50','litten-triplet','crown-singlet')]
         # Oldest first, then the three look models.
         self.assertEqual(menu[0], '1902-zeiss-tessar-75')
         self.assertEqual(menu[-3:], ['art-1-petzval','art-2-trioplan','art-3-anamorphic'])
-        profiles = {k: json.loads((root/(k+'.flxpsf')).read_bytes()) for k in menu}
+        profiles = {k: load(k) for k in menu}
         for key, p in profiles.items():
             # Real lenses name their release year; look models what they are based on.
             if key.startswith('art-'):

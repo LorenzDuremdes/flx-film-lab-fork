@@ -102,6 +102,8 @@ Profile parse(const QByteArray &bytes, const QString &id) {
     p.info.focalLengthMm=p.focalLengthMm;
     p.info.focusMin=p.focus.front(); p.info.focusMax=p.focus.back();
     p.info.defaultPupilShading = o.value("defaultPupilShading").toDouble(0);
+    // a traced patent example's declared axial reach (generate.py axial_gate)
+    p.info.axialLimitF = o.value("opticalDesign").toObject().value("axialLimit").toObject().value("fNumber").toDouble(0);
     require(!o.contains("defaultPupilShading") || (o.value("defaultPupilShading").isDouble() &&
             p.info.defaultPupilShading >= 0 && p.info.defaultPupilShading <= 100), "Invalid default pupil shading.");
     require(!o.contains("offsetFrame") || o.value("offsetFrame").isString(), "Invalid PSF offset frame.");
@@ -425,6 +427,12 @@ QString tracedPath(const QString &id, const BuiltinDesign &design) {
     return cacheDir() + "/" + id.mid(8) + "-" + design.hash + ".flxpsf";
 }
 std::mutex traceMutex;              // one trace at a time; it uses every core
+std::mutex errorMutex;
+QHash<QString, QString> traceErrors; // why a lens could not be traced or read
+void noteError(const QString &id, const QString &why) {
+    std::lock_guard lock(errorMutex);
+    if (why.isEmpty()) traceErrors.remove(id); else traceErrors[id] = why;
+}
 std::map<QString, QByteArray> tracedInMemory; // when the cache cannot be written
 bool isTracedLocked(const QString &id, const BuiltinDesign &design) {
     return tracedInMemory.count(id) || QFileInfo::exists(tracedPath(id, design));
@@ -487,6 +495,7 @@ PsfInfo designInfo(const QString &id, const BuiltinDesign &design) {
     info.diagonalMm = 2 * lenstrace::focalLengthMm(d) * std::tan(d.at("fieldDegrees").toDouble() * 0.0174532925199433);
     info.focalLengthMm = lenstrace::focalLengthMm(d);
     info.softFocusRing = d.has("softFocus");
+    if (const auto *limit = d.find("axialLimit")) if (const auto *f = limit->find("fNumber")) info.axialLimitF = f->toDouble();
     return info;
 }
 // Parsed menu entries, so the menu reads each profile once per session and
@@ -581,15 +590,16 @@ bool psf::isReady(const QString &id) {
     return isTracedLocked(id, *design);
 }
 int psf::prepareBuiltins(std::function<void(int done, int total, const QString &name)> progress) {
-    // The menu's lenses first, then those only earlier edits use.
+    // Only the base lenses: with many lenses, tracing all at the first start
+    // took minutes. The rest is traced when first chosen (a second or two).
     std::vector<std::pair<QString, QString>> missing; // id, name
-    for (int legacyPass = 0; legacyPass < 2; ++legacyPass)
-        for (const auto &[stem, design] : builtinDesigns()) {
-            const QString id = "builtin:" + stem;
-            if (isLegacy(id) != bool(legacyPass) || psf::isReady(id)) continue;
-            const auto *name = design.json.find("name");
-            missing.emplace_back(id, name ? QString::fromStdString(name->text) : stem);
-        }
+    for (const auto &[stem, design] : builtinDesigns()) {
+        const QString id = "builtin:" + stem;
+        const auto *base = design.json.find("base");
+        if (!base || !base->truthy() || isLegacy(id) || psf::isReady(id)) continue;
+        const auto *name = design.json.find("name");
+        missing.emplace_back(id, name ? QString::fromStdString(name->text) : stem);
+    }
     if (missing.empty()) return 0;
     std::thread([missing, progress] {
         const int total = int(missing.size());
@@ -597,12 +607,16 @@ int psf::prepareBuiltins(std::function<void(int done, int total, const QString &
             if (progress) progress(i, total, missing[size_t(i)].second);
             // Trace, then read its menu entry once, so the menu needs no parse.
             const QString &id = missing[size_t(i)].first;
-            try { (void)tracedBytes(id, *designFor(id)); (void)infoFor(id); }
-            catch (const std::exception &) {}
+            try { (void)tracedBytes(id, *designFor(id)); (void)infoFor(id); noteError(id, {}); }
+            catch (const std::exception &error) { noteError(id, QString::fromUtf8(error.what())); }
         }
         if (progress) progress(total, total, QString());
     }).detach();
     return int(missing.size());
+}
+QString psf::traceError(const QString &id) {
+    std::lock_guard lock(errorMutex);
+    return traceErrors.value(id);
 }
 std::shared_ptr<const PsfSlice> psf::slice(const QString &id,double aperture,double focusM,double softFocus) {
     struct Cache {
@@ -617,11 +631,15 @@ std::shared_ptr<const PsfSlice> psf::slice(const QString &id,double aperture,dou
         try {
             auto p=parse(bytesFor(id),id);
             last={id,std::move(p),0,0,-1,{}};
-        } catch (const std::runtime_error &) { return {}; }
+            noteError(id,{});
+        } catch (const std::exception &error) { noteError(id,QString::fromUtf8(error.what())); return {}; }
     }
     if (!last.result || last.aperture!=aperture || last.focus!=focusM || last.soft!=softFocus) {
         last.result=sample(last.profile,aperture,focusM,softFocus);
         last.aperture=aperture; last.focus=focusM; last.soft=softFocus;
     }
     return last.result;
+}
+std::shared_ptr<const PsfSlice> psf::sliceOf(const QByteArray &bytes,double aperture,double focusM,double softFocus) {
+    return sample(parse(bytes,QStringLiteral("check")),aperture,focusM,softFocus);
 }

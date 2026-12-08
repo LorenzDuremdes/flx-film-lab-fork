@@ -1,0 +1,88 @@
+# Per-lens checks
+
+Every lens in the menu goes through three gates before it ships. A lens that fails a **hard** limit stays out of the menu. A lens with a **soft** flag (a number that can be the lens's own character, such as a Petzval's curved field) is looked at on its contact sheet: if it is character, it goes into the menu and the reason is written next to the flag in [audit-baseline.json](../tools/optics/audit-baseline.json). The checks were added so that many lenses can be added at once without testing each one by hand; they found the fault the PR 38 fix repaired when run against the code from before it.
+
+| Gate | Where | Runs in |
+| --- | --- | --- |
+| 1. Prescription | `generate.py` (`axial_gate`) and `LensTracer.cpp`, before an atlas is written | every trace, in the app too |
+| 2. Numbers on the atlas | `flxlens-audit` ([main.cpp](../windows/tools/lens-audit/main.cpp)) with the renderer's own code | release build; anywhere in seconds |
+| 3. Pictures through the real kernels | [render_rig.py](../tools/optics/render_rig.py) (cloud, llvmpipe) and [lens_profiles.py](../windows/tools/compare/lens_profiles.py) (packaged app) | cloud by hand; release build |
+
+## 1. The prescription
+
+At the widest aperture, on the axis, at every traced focus distance, the whole green bundle must reach the image. A ray lost there means the prescription does not reach its stated speed: a transcription error, or a patent example slower than its claim. The trace then stops with the f-number the prescription does reach. A rim ray that the clear diameters clip is rounding: up to 2 % slower passes. A ray that only a central obstruction blocks (a mirror lens) is no loss. With a soft-focus ring the check runs at the spacing the prescription gives, for which the clear diameters are sized.
+
+What to do when it fails:
+
+1. Lay the prescription next to the patent scan and correct it. Transcribe a new prescription twice, independently, and compare.
+2. If it matches the scan and still fails, try another example from the same patent.
+3. Otherwise the example itself is slower than its name. Declare it in `designs.json`:
+
+   ```json
+   "axialLimit": { "fNumber": 1.78, "reason": "Checked against the patent scan ..." }
+   ```
+
+   The declared f-number must lie within 5 % of what the trace finds, and the reason may not be empty. The lens keeps its name; the Lens panel says, at the apertures wider than this, that it draws about as this f-number there.
+
+`minRays` below a quarter of the rays also needs a written `minRaysReason`.
+
+The Sonnar 5 cm f/1.5 and the Nikkor-N 5 cm f/1.1 match their patent scans to every digit (checked 2026-12-08) and reach about f/1.78 and f/1.2 on the axis: both are declared.
+
+## 2. Numbers on the atlas: `flxlens-audit`
+
+```
+flxlens-audit [--designs FILE] [--profiles DIR] [--baseline FILE] [--write-baseline] [--json FILE] [--dump DIR] [ID ...]
+```
+
+It traces every lens of `designs.json` (C++, about a second each) and reads the shipped atlases of the others, then samples each atlas as the app does (`psf::sliceOf`, the same code as `psf::slice`) at every aperture node and the stops between them, every focus distance and every soft-focus position. For each slice it computes the spot `lens_bokeh.comp` draws with [LensSpot](../windows/engine/LensSpot.cpp), the C++ copy of the shader's spot sizing that the Inspector's blur readout also uses, at 21 places from the centre to the corner and 41 steps from the background through the focus to the foreground, on three formats (the lens's own, 2.3 and 7.3 times its defocus, about 6x9 and 8x10 for a 35 mm lens) with *Maximum radius* at 12 % of the long edge. All 23 atlases take about 20 s.
+
+| Check | Level | Flagged at | What it finds |
+| --- | --- | --- | --- |
+| `liveRays` | hard | below 25 % | a cell with so few rays that the spot falls apart into dots |
+| `previewRays` | hard | below 6 | the same in the preview, which reads a quarter or half of the rays |
+| `widerBlursLess` | hard | 10 % | a wider aperture drawing less blur than a smaller one, at least half out of focus and below *Maximum radius* (the fault PR 38 repaired) |
+| `axisPupil` | soft | below 90 % | the share of the widest aperture's axial bundle that reaches the image, after a central obstruction |
+| `widerBlursLessNearFocus` | soft | 10 % | the same near the focus, where each aperture's own best focus (focus shift) and a curved field may cause it |
+| `strayRay` | soft | 4.5 | a cell's outermost ray far beyond its spread: it sets the spot's cut-off and prefilter |
+| `shrinksAwayFromFocus` | soft | 10 % | the blur getting smaller moving away from the focus (a curved field crossing the focus) |
+| `fieldStep` | soft | 1.6 times | a jump in blur between neighbouring places in the frame |
+| `axisRmsStoppedUm` | soft | 30 µm | the centre's spot stopped down, on a 35 mm frame |
+| `cornerEVOpen` | soft | below −4 EV | corner fall-off wide open |
+| `vignettingRises` | soft | 0.02 | illumination rising toward the corner |
+| `stoppingDarkens` | soft | 0.02 | stopping down darkening the corner |
+
+Each flag names where its worst value lies (aperture, distance, format, place, defocus), so the contact sheet can be read there.
+
+**The reference.** [audit-baseline.json](../tools/optics/audit-baseline.json) keeps each lens's numbers and the flags accepted for it, each with its reason. The audit fails when:
+
+- a lens has a flag that is not accepted for it (a new lens has none accepted: every flag is looked at first), or
+- a number got worse than the reference by more than its margin, also below the flag limit. So a later change to the shader or to `PsfAtlas::sample` that moves a lens's blur shows up by name, for every lens, future ones included.
+
+A new lens without flags passes and is added with `--write-baseline`, which keeps every lens's notes and accepted flags and replaces only the numbers. After a deliberate change that moves the numbers, run it, and say in the commit why the numbers moved. A hard flag is accepted only for a lens that already shipped, with a reason (the Sonnar and Nikkor at their widest apertures).
+
+`--dump DIR` writes, for every lens, the slices wide open and two stops down at the farthest focus, with the spot LensSpot predicts for each case of the render rig.
+
+## 3. Pictures through the real kernels
+
+**In the cloud: `render_rig.py`.** Runs the app's `lens_highlights.comp`, `lens_reduce.comp` and `lens_bokeh.comp`, unchanged, through OpenGL 4.5 compute on Mesa's llvmpipe (or any GPU), with the slices `flxlens-audit --dump` wrote. The chart: a dark ground, a grey patch, fine checks, and three point lights at 0, 0.45 and 0.85 of the way to the corner. Drawn with the whole frame behind the focus, on the lens's own format and on 8x10, at Bokeh 100, 50 and 25 %, in export quality, and at 100 % also in preview quality. Each picture is also drawn without its point lights; the difference is their light alone.
+
+```
+flxlens-audit --dump /tmp/dump
+python tools/optics/render_rig.py /tmp/dump --out /tmp/sheets
+```
+
+Needs numpy, moderngl and Pillow; all 23 lenses take about 15 minutes on four cores. It checks: finite and not negative; the grey patch within 1 % and without ripple (under 0.5 %); each point light keeps 90 to 110 % of its light (where its spot lies inside the frame); each spot's RMS radius against LensSpot's prediction (0.7 to 1.6 times; measured 0.97 to 1.12 on the shipped lenses); preview and export the same spot within 20 %. Light and RMS are measured over the pixels nearer each point than the others, since large spots overlap; the grey patch is judged only where no spot is wider than its distance to the patch's edges.
+
+**Known: a point on the optical axis.** The gather turns the lens's spot, at every pixel, towards that pixel's direction from the centre. Within about a spot's radius of the centre the pixels around a point turn the spot each its own way, so the point's light is not kept: in export quality within about 20 % on the shipped lenses, in preview quality (every second or fourth ray) down to 53 % for the Nikkor and 15 % for the Zuiko Reflex's ring. The same spots 0.12 of the way to the corner pass. `render_rig.py` reports these apart, as `axis:` in amber, and does not fail on them; a fix belongs in `lens_bokeh.comp`, not in a lens. One contact sheet per lens, with the numbers under each picture, and `results.json`.
+
+**In the release build: `lens_profiles.py`.** The packaged app exports a synthetic DNG of the same kind for every lens in the menu, wide open and two stops down, own format and 8x10, whole and in tiles, through the whole lens stage (slices, character, diffraction) on the runner's GPU. It checks: not blank, finite, the grey patch flat, tiles equal to the whole frame, and a smaller aperture never drawing a larger spot. The contact sheets are kept as the workflow's `lens-contact-sheets` artifact.
+
+## Who looks
+
+Claude looks at every contact sheet and the list of flags of a new batch; Lorenz looks at the flagged lenses and about ten others. Lenses are added in batches: the first ten new ones through all three gates to set the limits, then batches of about thirty.
+
+## Not covered
+
+- The checks compare the renderer with itself and with the atlas; they do not compare a lens with photographs taken through it.
+- `lens_profiles.py` has not run yet: it runs in the next release build.
+- The render rig draws the profile's blur (highlights, gather); slices with a depth map, focus masks, lens character, diffraction and stars are only in the packaged-app check.

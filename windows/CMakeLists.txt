@@ -21,6 +21,7 @@ set(ENGINE_SOURCES
     engine/FocusField.cpp
     engine/FilmRenderer.cpp
     engine/PsfAtlas.cpp
+    engine/LensSpot.cpp
     engine/LensTracer.cpp
     engine/Diffraction.cpp
     engine/Packs.cpp
@@ -125,9 +126,9 @@ endfunction()
 
 function(flx_profiles target)
     # The traced lenses as prescriptions: PsfAtlas traces them on first use
-    # (engine/LensTracer) and keeps them in the lens cache. Their atlases in
-    # engine/data/lens-profiles stay in the repository as generate.py's
-    # reference for flxlens-trace --check, not in the app.
+    # (engine/LensTracer) and keeps them in the lens cache. Their atlases are
+    # not in the repository: tools/optics/atlas-manifest.json keeps each one's
+    # SHA-256, which generate.py --check and flxlens-trace --check require.
     qt_add_resources(${target} "${target}_designs" PREFIX "/lens-designs"
         BASE ${CMAKE_CURRENT_SOURCE_DIR}/../tools/optics
         FILES ${CMAKE_CURRENT_SOURCE_DIR}/../tools/optics/designs.json)
@@ -230,12 +231,21 @@ target_include_directories(flxport-checks PRIVATE app tools/depth)
 
 # The optical profile generator (tools/optics/generate.py) in C++, engine/
 # LensTracer: --check traces every lens of tools/optics/designs.json and
-# requires the committed profiles' bytes.
+# requires the SHA-256 in tools/optics/atlas-manifest.json.
 qt_add_executable(flxlens-trace tools/lens-trace/main.cpp engine/LensTracer.cpp)
 set_target_properties(flxlens-trace PROPERTIES MACOSX_BUNDLE OFF WIN32_EXECUTABLE OFF)
 target_include_directories(flxlens-trace PRIVATE engine)
 target_link_libraries(flxlens-trace PRIVATE Qt6::Core)
 flx_rounding(flxlens-trace)
+
+# The per-lens render checks (docs/lens-checks.md): every lens's atlas through
+# PsfAtlas::sample and LensSpot (lens_bokeh.comp's spot sizing), against
+# tools/optics/audit-baseline.json.
+qt_add_executable(flxlens-audit tools/lens-audit/main.cpp engine/PsfAtlas.cpp engine/LensSpot.cpp engine/LensTracer.cpp)
+set_target_properties(flxlens-audit PROPERTIES MACOSX_BUNDLE OFF WIN32_EXECUTABLE OFF)
+target_include_directories(flxlens-audit PRIVATE engine)
+target_link_libraries(flxlens-audit PRIVATE Qt6::Core)
+flx_rounding(flxlens-audit)
 
 # The port's RAW decoder, against Apple's (tools/mac-reference/flxdecode).
 # On the CPU, and on the GPU with these kernels (GpuDecoder), as the film's.

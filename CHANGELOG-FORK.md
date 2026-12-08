@@ -18,6 +18,7 @@ Lens blur that can follow the scene's depth (experimental), and an optical profi
 - **The Loupe shows the full-size print again** after a part did not fit the graphics card.
 - **With a depth map:** no halo around sharp objects, no second image with *Distortion*, slight defocus drawn as blur, the blur drawn in depth slices, also where *Maximum radius* limits it, maps at the picture's full size with their steps on the picture's edges.
 - **Focus masks.** Ovals, gradients and outlines in the Lens panel that keep a part sharp or blur it, laid over the focus shape.
+- **Checks for every lens.** Each traced lens is now checked automatically for faults like the Sonnar's (less blur at a wider aperture, lost rays, steps across the frame) and drawn on a test chart, so new lenses can be added without testing each by hand. A lens that cannot be traced says so in the Lens panel.
 
 ### Details
 
@@ -30,6 +31,11 @@ Lens blur that can follow the scene's depth (experimental), and an optical profi
 - **A wide blur at full size takes fewer tiles.** At full size the lens is drawn a tile at a time, each from a box that reaches the blur's width around it. With a blur wider than half a tile most of every box is that margin: a blur of 927 px drawn in depth slices needs 2951 px around a tile, so each 1536 px tile of a 40 MP picture was made from nearly the whole picture, 47 times over (86 s for the Loupe's picture through the lens on an RX 6700 XT). The tile is now the size whose boxes come to the fewest pixels in all among those the graphics card holds: for that picture one to six boxes. A blur narrower than half a tile keeps the tiles it had. Not yet timed in the app.
 - **The Loupe waits for the lens without an error.** Until the picture through the lens is whole, the Loupe prints its own part with the lens, which with a wide blur needs the whole picture and does not fit. The Loupe then halved what it prints four times and showed *Lens and film effects need more tile memory* in red, though the picture through the lens was on its way. It now shows the preview enlarged under *Lens at full size…* until that picture is there.
 - **Without a depth map the picture is the same** apart from the above. Measured on an RX 6700 XT on a 21 MP export of the first version of this change: with an optical profile (Sonnar) the file is identical to the bit; with the Custom Lens 0.15% of the pixels differ, by at most 96 of 65535 (0.15% of full scale), because the graphics card's compiler orders the same arithmetic differently.
+
+- **Checks for every lens** ([docs/lens-checks.md](docs/lens-checks.md)). `flxlens-audit` measures each lens's spot over its whole range of settings (aperture, focus distance, format, field, defocus) and fails on a fault not recorded as the lens's own character, or on a number worse than the committed reference. `render_rig.py` draws each lens's spots through the real GPU kernels and makes a contact sheet; the Windows release build also exports each lens with the packaged app and keeps its contact sheets. The blur size the Lens panel shows comes from one function shared with these checks.
+- **A prescription that misses its stated f-number is refused** by both tracers, unless the design records the f-number it reaches. The Sonnar's patent example reaches about f/1.78 on the axis and the Nikkor-N's about f/1.2, checked against the patent scans: at wider settings the Lens panel says the lens draws as at that f-number.
+- **Only the base lenses are traced after an install**; the others when first chosen. A lens that cannot be traced or read shows why in the Lens panel instead of falling back silently.
+- **Traced atlases are no longer committed.** `tools/optics/atlas-manifest.json` keeps their SHA-256, which `generate.py --check` and `flxlens-trace --check` require.
 
 #### Lens panel
 

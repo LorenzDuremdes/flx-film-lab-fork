@@ -1571,16 +1571,45 @@ int main(int argc, char **argv)
             try { psf::importFile(broken.fileName()); } catch (const std::runtime_error &) { rejected=true; }
             check(rejected && QDir(opticsDir.filePath("profiles")).entryList({"*.flxpsf"},QDir::Files).size()==1,
                   "invalid imports leave the lens library intact");
+            // The current lenses: the shipped atlases and the traced designs
+            // that are not legacy, by name. No fixed count, so lenses can be added.
+            QStringList current;
+            for (const QString &file : QDir(":/lens-profiles").entryList({"*.flxpsf"}, QDir::Files))
+                current << "builtin:" + file.chopped(7);
+            {
+                QFile designs(":/lens-designs/designs.json");
+                check(designs.open(QIODevice::ReadOnly), "the traced lenses' prescriptions are embedded");
+                for (const QString &key : QJsonDocument::fromJson(designs.readAll()).object().keys())
+                    if (!psf::isLegacy("builtin:" + key)) current << "builtin:" + key;
+            }
+            current.sort();
+            current.removeDuplicates();
             const auto profiles = psf::catalog();
-            check(profiles.size() == 11, "ten current profiles plus the imported test profile");
-            check(psf::catalog("builtin:tronnier-50").size() == 12 && psf::slice("builtin:tronnier-50",4,2),
+            check(current.size() >= 10 && profiles.size() == size_t(current.size()) + 1,
+                  "every current lens plus the imported test profile");
+            check(psf::catalog("builtin:tronnier-50").size() == size_t(current.size()) + 2 && psf::slice("builtin:tronnier-50",4,2),
                   "an old recipe still resolves its original lens without offering it to new pictures");
             {
-                // The menu lists real lenses from oldest to newest, then the look models.
+                // The menu lists real lenses from oldest to newest (their IDs
+                // begin with the year), then the look models.
                 QStringList order;
                 for (const auto &entry : profiles) if (entry.id.startsWith("builtin:")) order << entry.id;
-                check(order.value(0) == "builtin:1902-zeiss-tessar-75" && order.value(6) == "builtin:2013-zeiss-otus-55" &&
-                      order.value(9) == "builtin:art-3-anamorphic", "lens menu runs from old to new");
+                static const QRegularExpression byYear("^builtin:(1[89]|20)[0-9][0-9]-"), look("^builtin:art-");
+                bool looksLast = true;
+                for (int i = 1; i < order.size(); ++i)
+                    if (look.match(order[i - 1]).hasMatch() && !look.match(order[i]).hasMatch()) looksLast = false;
+                bool named = true;
+                for (const QString &id : order) if (!byYear.match(id).hasMatch() && !look.match(id).hasMatch()) named = false;
+                check(order == current && looksLast && named && order.value(0) == "builtin:1902-zeiss-tessar-75",
+                      "lens menu runs from old to new");
+                // Every lens in the menu loads (a traced one is traced here); one
+                // that does not says why instead of leaving the menu silently.
+                for (const auto &entry : profiles) {
+                    if (!entry.id.startsWith("builtin:")) continue;
+                    const auto loaded = psf::slice(entry.id, entry.apertureMin, entry.focusMin);
+                    check(loaded && !loaded->data.empty() && psf::traceError(entry.id).isEmpty(),
+                          ("lens loads: " + entry.id + " " + psf::traceError(entry.id)).toStdString());
+                }
                 auto open = psf::slice("builtin:1956-nikkor-n-50", 1.1, 1), stopped = psf::slice("builtin:1956-nikkor-n-50", 8, 1);
                 check(open && stopped && open->cornerEV < stopped->cornerEV - 0.8,
                       "the traced f/1.1 lens vignettes far more wide open than stopped down");

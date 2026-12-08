@@ -176,14 +176,30 @@ jobs:
       - name: Verify the lens atlases and packaged optical exports
         shell: pwsh
         run: |
-          python tools/optics/generate.py --check
+          # the traced lenses' atlases by their SHA-256 (atlas-manifest.json), written for test_optics.py
+          $env:FLX_ATLASES = Join-Path $env:RUNNER_TEMP 'atlases'
+          python tools/optics/generate.py --check --output $env:FLX_ATLASES
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           $env:PATH = "C:\Qt\6.12.0\msvc2022_64\bin;$env:PATH"
           windows/build/win/flxlens-trace.exe --check
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           python tools/optics/test_optics.py
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          # how every lens renders, against tools/optics/audit-baseline.json (docs/lens-checks.md)
+          windows/build/win/flxlens-audit.exe
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
           python windows/tools/compare/lens_simulation.py "windows/dist/FLX Film Lab/FLXFilmLab.exe"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python windows/tools/compare/lens_profiles.py "windows/dist/FLX Film Lab/FLXFilmLab.exe" --out lens-sheets
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+
+      - name: Keep the lens contact sheets
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: lens-contact-sheets
+          path: lens-sheets
+          if-no-files-found: ignore
 
       - name: Checksum
         shell: pwsh
