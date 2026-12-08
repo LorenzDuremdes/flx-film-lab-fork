@@ -52,6 +52,75 @@ QRhiTexture *GpuGraph::depthPlane(const RenderSetup &s, const LensBlock &lens, Q
     return m_depthPlane;
 }
 
+// The depth slices' blur, as the passes below and their kernels spread it.
+SliceReach sliceReach(const RenderSetup &s, const LensBlock &lens)
+{
+    SliceReach r;
+    r.slices = s.depth && lens.depth.x > 0.5f
+               && (lens.mask.z <= 1.5f || (lens.mask.z > 2.5f && lens.mask.z < 4.5f));
+    r.frame = std::max({double(lens.frame.x), double(lens.frame.y), 1.0});
+    // The blur's radius at full defocus, and the widest spot a point in
+    // focus has through an optical profile (its aberrations), in pixels.
+    double reach = lens.aperture.x, spot = 0;
+    double squeeze = std::sqrt(std::max(double(lens.profile.w), 1e-6));
+    squeeze = std::max(squeeze, 1 / squeeze);
+    const bool profile = s.atlas && lens.effects.y > 0;
+    r.profile = profile;
+    if (profile && s.atlas->data.size() > 2) {
+        const auto &data = s.atlas->data;
+        const size_t fields = size_t(data[0].x), defocus = size_t(data[0].y), azimuths = size_t(data[1].y);
+        const size_t cells = 1 + fields + defocus + (azimuths > 1 ? azimuths : 0);
+        // the defocus nodes around the focus, and the last one, the furthest in front
+        size_t below = 0, above = defocus ? defocus - 1 : 0;
+        for (size_t d = 0; d < defocus && 1 + fields + d < data.size(); ++d)
+            if (data[1 + fields + d].x <= 0)
+                below = d;
+        for (size_t d = defocus; d-- > 0;)
+            if (1 + fields + d < data.size() && data[1 + fields + d].x >= 0)
+                above = d;
+        double support = 0, inFocus = 0;
+        for (size_t a = 0; a < std::max<size_t>(azimuths, 1); ++a)
+            for (size_t f = 0; f < fields; ++f) {
+                const size_t cell = cells + (a * fields + f) * defocus;
+                if (cell + defocus - 1 < data.size()) {
+                    support = std::max(support, double(data[cell + defocus - 1].x));
+                    inFocus = std::max({inFocus, double(data[cell + below].x), double(data[cell + above].x)});
+                }
+            }
+        const double bokeh = std::max(double(lens.character.y), 0.01);
+        const double unit = lens.aperture.x / bokeh;
+        reach = std::min(unit, unit * std::max(double(lens.character.w), 1.0) * support) * std::max(bokeh, 1.0);
+        // as lens_bokeh.comp's profileRadiance scales the in-focus spot
+        spot = (lens.character.z > 0 ? double(lens.character.z) : unit) * inFocus * squeeze;
+    } else {
+        reach *= 1 + std::max(0.0001, 0.25 * double(lens.profile.z));
+    }
+    reach *= squeeze;
+    r.reach = reach;
+    r.spot = spot;
+    r.squeeze = squeeze;
+    r.widest = std::max(reach, double(lens.aperture.x) * squeeze) + (profile ? std::max(4.0, spot + 2) : 1.0);
+    return r;
+}
+
+// What a pixel's blur depends on lies within this many pixels of it, where
+// the gather alone (lens_bokeh.comp: the blur's radius and the texels of the
+// levels its taps read) reaches `gather` pixels. The blur a pixel takes of a
+// slice (lens_near.comp) is read between two blocks of 8 pixels, evened and
+// counted over the blur's spot, a little wider than it is, from the nearest
+// block of the slice as far as the widest blur and a block and a half, by
+// rows and then by columns. Both read points that lie behind something
+// nearer, which are found as far as the widest blur again and a little
+// beyond (lens_behind.comp).
+int SliceReach::margin(int gather) const
+{
+    const double block = 8;
+    const double counted = std::max(std::ceil((1.1 * reach + 4) / block) + 1, std::ceil(0.5 * (widest + 12) / block));
+    const double found = block * (2 + counted + std::ceil((widest + 12) / block));
+    const double beyond = std::max(4.0, 0.0016 * frame);
+    return int(std::ceil(std::max(found, double(gather)) + widest + beyond)) + 8;
+}
+
 QRhiTexture *GpuGraph::lensBokeh(const RenderSetup &s, const LensBlock &lens, QRhiTexture *source,
                                  QRhiTexture *destination, QRhiTexture *scratch)
 {
@@ -116,40 +185,9 @@ QRhiTexture *GpuGraph::lensBokeh(const RenderSetup &s, const LensBlock &lens, QR
 
     // The blur's radius at full defocus, and the widest spot a point in
     // focus has through an optical profile (its aberrations), in pixels.
-    double reach = lens.aperture.x, spot = 0;
-    double squeeze = std::sqrt(std::max(double(lens.profile.w), 1e-6));
-    squeeze = std::max(squeeze, 1 / squeeze);
-    const bool profile = s.atlas && lens.effects.y > 0;
-    if (profile && s.atlas->data.size() > 2) {
-        const auto &data = s.atlas->data;
-        const size_t fields = size_t(data[0].x), defocus = size_t(data[0].y), azimuths = size_t(data[1].y);
-        const size_t cells = 1 + fields + defocus + (azimuths > 1 ? azimuths : 0);
-        // the defocus nodes around the focus, and the last one, the furthest in front
-        size_t below = 0, above = defocus ? defocus - 1 : 0;
-        for (size_t d = 0; d < defocus && 1 + fields + d < data.size(); ++d)
-            if (data[1 + fields + d].x <= 0)
-                below = d;
-        for (size_t d = defocus; d-- > 0;)
-            if (1 + fields + d < data.size() && data[1 + fields + d].x >= 0)
-                above = d;
-        double support = 0, inFocus = 0;
-        for (size_t a = 0; a < std::max<size_t>(azimuths, 1); ++a)
-            for (size_t f = 0; f < fields; ++f) {
-                const size_t cell = cells + (a * fields + f) * defocus;
-                if (cell + defocus - 1 < data.size()) {
-                    support = std::max(support, double(data[cell + defocus - 1].x));
-                    inFocus = std::max({inFocus, double(data[cell + below].x), double(data[cell + above].x)});
-                }
-            }
-        const double bokeh = std::max(double(lens.character.y), 0.01);
-        const double unit = lens.aperture.x / bokeh;
-        reach = std::min(unit, unit * std::max(double(lens.character.w), 1.0) * support) * std::max(bokeh, 1.0);
-        // as lens_bokeh.comp's profileRadiance scales the in-focus spot
-        spot = (lens.character.z > 0 ? double(lens.character.z) : unit) * inFocus * squeeze;
-    } else {
-        reach *= 1 + std::max(0.0001, 0.25 * double(lens.profile.z));
-    }
-    reach *= squeeze;
+    const SliceReach spread = sliceReach(s, lens);
+    const double reach = spread.reach, spot = spread.spot, squeeze = spread.squeeze;
+    const bool profile = spread.profile;
     // How far a point's blur reaches, for lens_near.comp and lens_behind.comp.
     // A profile's blur is not in proportion to the defocus near the focus:
     // its aberrations add to it, half more at most and the in-focus spot.

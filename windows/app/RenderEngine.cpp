@@ -1059,16 +1059,12 @@ Reach reachOf(const RenderSetup &s)
         }
         int blur = int(std::ceil(extent)) + 2 * (1 << level);
         // With a depth map beside a focus shape the blur is drawn in depth
-        // slices (GpuGraph::lensBokeh). A pixel's blur in a slice is that of
-        // the slice's nearest point, found as far away as a blur reaches and
-        // evened out over half of that; the points a slice holds include
-        // what lies behind a nearer one, found a blur's reach around it
-        // (lens_behind.comp), and blocks of 8 pixels carry both.
-        const float mode = s.lens.mask.z;
-        if (s.depth && s.lens.depth.x > 0.5f && (mode <= 1.5f || (mode > 2.5f && mode < 4.5f))) {
-            const double around = s.atlas ? 1.5 * extent + std::max(4.0, extent + 2) : 1.1 * extent + 1;
-            blur += int(std::ceil(2.5 * around)) + 40;
-        }
+        // slices (GpuGraph::lensBokeh), whose passes read further around a
+        // pixel than the gather alone: SliceReach::margin has the sum. It was
+        // set at seven blur radii and 300 pixels here, twice what they read,
+        // so that a loupe's part with a large blur did not fit the GPU.
+        if (const SliceReach spread = sliceReach(s, s.lens); spread.slices)
+            blur = spread.margin(blur);
         reach.film += blur;
     }
     if (s.lensDiffractionActive)

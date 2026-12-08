@@ -2010,6 +2010,12 @@ void Document::advanceLensFrame()
                 // from the frame now, in a few ms: the drag is followed again
                 if (made.state == RenderEngine::LensFrame::Ready) {
                     m_lensFrameJustMade = true;
+                    // A part that ran the lens itself and did not fit the GPU
+                    // halved what the loupe prints; a part of the frame needs
+                    // no such room. Left halved, a loupe at a low magnification
+                    // went on showing the preview's print enlarged, with the
+                    // preview's lighter blur, for as long as the picture stayed open.
+                    m_loupeMostPrinted = 1024;
                     requestLoupe();
                 }
             }

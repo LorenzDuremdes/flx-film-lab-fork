@@ -21,8 +21,9 @@ layout(binding=11) uniform sampler2D level7;
 layout(binding=12) uniform sampler2D depthMap;
 // A depth slice: the defocus each pixel draws it at, that of the slice's
 // nearest point whose blur reaches the pixel, at an eighth of the size
-// (lens_near.comp). r is that defocus, negative behind the focus, times a,
-// the share of the pixel that has one.
+// (lens_near.comp). r is that defocus's size times a, the share of the pixel
+// that has one; b its side, negative behind the focus; g the share of the
+// blur spot that lies over nearer points.
 #ifdef SLICE
 layout(binding=13) uniform sampler2D nearMap;
 #endif
@@ -592,8 +593,10 @@ void main() {
         vec2 spreadUv = (pixel - floor(u.frame.zw / 8.0) * 8.0) / (8.0 * vec2(textureSize(nearMap, 0)));
         vec4 nearest = textureLod(nearMap, spreadUv, 0.0);
         if (nearest.a <= 0.0) { imageStore(dst, id, drawn); return; }
-        float signedReach = nearest.r / nearest.a;
-        float reach = abs(signedReach);
+        // b is the side, kept apart from the size: read between a block in
+        // front of the focus and one behind it, a signed value passed zero.
+        float reach = nearest.r / nearest.a;
+        float signedReach = nearest.b < 0.0 ? -reach : reach;
         vec2 away = fieldRadius > 0.00001 ? normalize(offAxis) : vec2(1,0);
         float dim = vignette(away, fieldRadius);
         if (u.mask.z < 1.5) dim = mix(1.0, dim, smoothstep(0.0, 0.12, reach));
