@@ -634,6 +634,8 @@ void Inspector::buildLens()
                                                "depth beside it."));
             body->addWidget(heading);
             m_refreshers.push_back([this, heading] { heading->setVisible(m_doc.recipe().lens.usesFocusMask()); });
+            // the focus shape's lines and points on the picture, with the shape's own settings
+            toggleLens("Show radial mask guides", &LensSimulation::guides);
             // What sets the sharp area, offered for a picture that has a depth map or can be given one.
             auto *from = new Choice(QStringLiteral("Sharp area from"));
             from->addItem(QStringLiteral("Focus shape"), 0);
@@ -967,7 +969,6 @@ void Inspector::buildLens()
         if (p.member == &LensSimulation::angle) {
             choice("Focus mask shape", &LensSimulation::mode, {"Elliptical", "Linear"});
             toggleLens("Invert focus mask", &LensSimulation::inverted);
-            toggleLens("Show focus mask guides", &LensSimulation::guides);
             // a way of looking at the picture, not part of the edit
             auto *focusMap = new ToggleRow(QStringLiteral("Show focus map"));
             focusMap->setHelp(QStringLiteral(
@@ -2243,6 +2244,13 @@ void Inspector::buildFocusMasks(QVBoxLayout *body)
     rowsLayout->setContentsMargins(0, 0, 0, 0);
     rowsLayout->setSpacing(theme::px(2));
     wholeLayout->addWidget(rows);
+    auto *tint = new QCheckBox(QStringLiteral("Tint masks while editing"));
+    tint->setFont(theme::panelSmall());
+    tint->setToolTip(QStringLiteral(
+        "On: while a mask's slider, line or point is held with the mouse, its area is tinted on the picture, blue "
+        "where it deblurs and orange where it blurs. Off: never tinted. For all focus masks, kept between sessions."));
+    connect(tint, &QCheckBox::toggled, this, [this](bool on) { m_doc.setFocusMaskTintShown(on); });
+    wholeLayout->addWidget(tint);
     auto *adds = new QWidget;
     auto *addsRow = new QHBoxLayout(adds);
     addsRow->setContentsMargins(0, theme::px(4), 0, 0);
@@ -2264,13 +2272,6 @@ void Inspector::buildFocusMasks(QVBoxLayout *body)
     auto *maskLines = linesButton(m_doc, this, m_refreshers);
     addsRow->addWidget(maskLines);
     wholeLayout->addWidget(adds);
-    auto *tint = new QCheckBox(QStringLiteral("Tint masks while editing"));
-    tint->setFont(theme::panelSmall());
-    tint->setToolTip(QStringLiteral(
-        "On: while a mask's slider, line or point is held with the mouse, its area is tinted on the picture, blue "
-        "where it deblurs and orange where it blurs. Off: never tinted. For all focus masks, kept between sessions."));
-    connect(tint, &QCheckBox::toggled, this, [this](bool on) { m_doc.setFocusMaskTintShown(on); });
-    wholeLayout->addWidget(tint);
 
     auto built = std::make_shared<QString>();
     auto rowRefreshers = std::make_shared<std::vector<std::function<void()>>>();
