@@ -734,6 +734,7 @@ void Canvas::mouseReleaseEvent(QMouseEvent *e)
         stroke.radius = m_doc.brushSize();
         stroke.subtract = m_brushSubtract;
         stroke.smart = m_doc.brushFindsObject();
+        stroke.autoMask = !stroke.smart && m_doc.brushAutoMask();
         m_doc.addBrushStroke(m_doc.selected(), std::move(stroke));
         update();
         return;

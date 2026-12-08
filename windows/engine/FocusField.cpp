@@ -330,7 +330,7 @@ std::vector<float> FocusField::brushCoverage(const FocusMask &mask, int width, i
         return area;
     for (const FocusBrushStroke &stroke : mask.strokes) {
         std::vector<float> own;
-        if (stroke.smart) {
+        if (stroke.smart || stroke.autoMask) {
             own = foundArea(stroke.found, width, height);
         } else {
             own.assign(area.size(), 0.0f);

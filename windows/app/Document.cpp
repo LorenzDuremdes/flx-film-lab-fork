@@ -151,6 +151,7 @@ Document::Document(const AppData &data, ImageLibrary &library, QObject *parent)
     m_maskLinesHidden = appSettings().value("hideMaskLines", false).toBool();
     m_brushSize = std::clamp(appSettings().value("focusBrushSize", 0.03).toDouble(), 0.002, 0.3);
     m_brushFinds = appSettings().value("focusBrushFindsObject", true).toBool();
+    m_brushAutoMask = !m_brushFinds && appSettings().value("focusBrushAutoMask", false).toBool();
     m_tintShown = appSettings().value("tintFocusMasks", true).toBool();
     m_loupeMagnification = loupe::chosen();
     m_presets = m_presetStore.load();

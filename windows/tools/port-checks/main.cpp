@@ -1274,6 +1274,10 @@ static void lensGuideChecks()
             kept.lens.enabled = true;
             brush.strokes.push_back(line);
             brush.strokes.push_back(away);
+            FocusBrushStroke edge = line;
+            edge.autoMask = true;
+            edge.found = brush.strokes[0].found;
+            brush.strokes.push_back(edge);
             kept.lens.masks = {brush};
             check(recipeFromJson(recipeToJson(kept)).lens.masks == kept.lens.masks,
                   "a brush mask's strokes and found objects are remembered in sidecars");

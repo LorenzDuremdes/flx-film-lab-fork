@@ -252,6 +252,11 @@ public:
     void setBrushSize(double size);
     bool brushFindsObject() const { return m_brushFinds; }
     void setBrushFindsObject(bool on);
+    // Auto Mask: a stroke stays on the colour under the brush's middle and
+    // stops at edges (worked out here, from the picture, without a model).
+    // It and Find object exclude each other.
+    bool brushAutoMask() const { return m_brushAutoMask; }
+    void setBrushAutoMask(bool on);
     // One stroke more in the brush mask `id`, as one step to undo. A Find
     // object stroke has the object model (flx-depth --find-objects, SAM 2.1)
     // find the thing it was drawn over; until it answers the stroke covers
@@ -573,6 +578,15 @@ private:
     bool m_brushing = false;
     double m_brushSize = 0.03;
     bool m_brushFinds = true;
+    bool m_brushAutoMask = false;
+    // the picture on screen at the focus field's size, in CIELAB, for Auto Mask
+    struct AutoFrame {
+        QString picture;
+        int width = 0, height = 0;
+        std::vector<float> lab;
+    } m_autoFrame;
+    QString m_autoFrameComing;
+    void readAutoFrame(const QString &picture, int width, int height);
     // The object model's program, kept running for the picture it has read.
     struct ObjectJob {
         QString picture, key;      // key: the picture and the stroke's line (objectKey)

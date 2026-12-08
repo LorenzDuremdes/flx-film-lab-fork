@@ -2240,12 +2240,19 @@ std::function<void()> Inspector::brushControls(QLayout *layout, const std::strin
         "The brush's radius, in % of the frame's short side. A stroke keeps the size it was painted with."));
     connect(size, &ParamSlider::valueChanged, this, [this](double v) { m_doc.setBrushSize(v / 100); });
     layout->addWidget(size);
+    auto *autoMask = new QCheckBox(QStringLiteral("Auto Mask"));
+    autoMask->setFont(theme::panelSmall());
+    autoMask->setToolTip(QStringLiteral(
+        "On: a stroke covers only what has about the colour under the brush's middle and is joined to it, so it "
+        "stops at edges. Off: a stroke covers everything the brush went over. Turns Find object off."));
+    connect(autoMask, &QCheckBox::toggled, this, [this](bool on) { m_doc.setBrushAutoMask(on); });
+    layout->addWidget(autoMask);
     auto *find = new QCheckBox(QStringLiteral("Find object"));
     find->setFont(theme::panelSmall());
     find->setToolTip(QStringLiteral(
         "On: each stroke covers the thing it was drawn over, as the object model (SAM 2.1) finds it, with the "
         "thing's own edge; paint roughly over the whole thing. Off: a stroke covers what the brush went over, "
-        "freehand. Strokes keep how they were painted."));
+        "freehand. Turns Auto Mask off. Strokes keep how they were painted."));
     connect(find, &QCheckBox::toggled, this, [this](bool on) { m_doc.setBrushFindsObject(on); });
     layout->addWidget(find);
     auto *status = note(QString());
@@ -2262,7 +2269,7 @@ std::function<void()> Inspector::brushControls(QLayout *layout, const std::strin
         m_doc.setRecipe(r);
     });
     layout->addWidget(clear);
-    return [this, paint, size, find, status, clear, id] {
+    return [this, paint, size, autoMask, find, status, clear, id] {
         bool there = false;
         size_t strokes = 0;
         for (const FocusMask &x : m_doc.recipe().lens.masks)
@@ -2273,8 +2280,9 @@ std::function<void()> Inspector::brushControls(QLayout *layout, const std::strin
         if (!there)
             return;
         {
-            const QSignalBlocker a(paint), b(find);
+            const QSignalBlocker a(paint), b(find), c(autoMask);
             paint->setChecked(m_doc.brushing());
+            autoMask->setChecked(m_doc.brushAutoMask());
             find->setChecked(m_doc.brushFindsObject());
         }
         size->setValue(m_doc.brushSize() * 100);

@@ -84,18 +84,22 @@ struct FocusObject {
     bool empty() const { return values.empty(); }
     bool operator==(const FocusObject &) const = default;
 };
-// One stroke of an object mask's brush: the line the brush was drawn along
-// (fractions of the frame) and its radius (a fraction of the frame's short
-// side). Freehand, the stroke covers what the brush went over. With Find
-// object on, it covers the thing it was drawn over, as the object model
-// (SAM 2.1, tools/depth) found it: `found`. A stroke drawn with Alt takes
-// its area off the mask.
+// One stroke of a brush mask: the line the brush was drawn along (fractions
+// of the frame) and its radius (a fraction of the frame's short side).
+// Freehand, the stroke covers what the brush went over. With Auto Mask on,
+// only what the brush went over that has about the colour under the
+// brush's middle, joined to its line: it stops at edges. With Find object
+// on, it covers the thing it was drawn over, as the object model (SAM 2.1,
+// tools/depth) found it. Auto Mask's and Find object's areas are worked out
+// by the app and kept in `found`. A stroke drawn with Alt takes its area
+// off the mask.
 struct FocusBrushStroke {
     std::vector<FocusMaskPoint> points;
     double radius = 0.03;
     bool subtract = false;
-    bool smart = false;
-    FocusObject found;     // smart strokes only; empty until the model has answered
+    bool smart = false;    // Find object
+    bool autoMask = false;
+    FocusObject found;     // Find object and Auto Mask strokes only; empty until worked out
     bool operator==(const FocusBrushStroke &) const = default;
 };
 struct FocusMask {

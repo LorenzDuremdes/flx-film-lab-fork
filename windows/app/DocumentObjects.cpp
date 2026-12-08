@@ -106,6 +106,137 @@ QString prompt(const FocusBrushStroke &stroke, int frameWidth, int frameHeight)
     return QString::number(words.size()) + QLatin1Char(' ') + words.join(QLatin1Char(' '));
 }
 
+// CIELAB (D65) of an 8-bit sRGB colour.
+void toLab(uint8_t r8, uint8_t g8, uint8_t b8, float *lab)
+{
+    const auto linear = [](uint8_t v) {
+        const double c = v / 255.0;
+        return c <= 0.04045 ? c / 12.92 : std::pow((c + 0.055) / 1.055, 2.4);
+    };
+    const double r = linear(r8), g = linear(g8), b = linear(b8);
+    const double x = (0.4124 * r + 0.3576 * g + 0.1805 * b) / 0.95047;
+    const double y = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    const double z = (0.0193 * r + 0.1192 * g + 0.9505 * b) / 1.08883;
+    const auto f = [](double t) { return t > 216.0 / 24389 ? std::cbrt(t) : (24389.0 / 27 * t + 16) / 116; };
+    lab[0] = float(116 * f(y) - 16);
+    lab[1] = float(500 * (f(x) - f(y)));
+    lab[2] = float(200 * (f(y) - f(z)));
+}
+
+// Auto Mask: what the brush went over that has about the colour of the
+// line under the brush's middle where it passed, and is joined to that
+// line through such colour: a stroke along an edge stays on its side. A
+// difference in colour of up to 10 (CIE76) counts in full, from 20 not at
+// all; the brush's own edge is a pixel soft.
+FocusObject autoMaskArea(const FocusBrushStroke &stroke, const std::vector<float> &lab, int width, int height)
+{
+    FocusObject out;
+    out.width = width;
+    out.height = height;
+    out.values.assign(size_t(width) * height, 0);
+    if (stroke.points.empty() || lab.size() != size_t(width) * height * 3)
+        return out;
+    const double radius = std::max(stroke.radius * std::min(width, height), 0.5);
+    std::vector<std::pair<double, double>> line;
+    for (const FocusMaskPoint &p : stroke.points)
+        line.push_back({p.x * width, p.y * height});
+    if (line.size() == 1)
+        line.push_back(line.front());
+    double x0 = width, y0 = height, x1 = 0, y1 = 0;
+    for (const auto &[x, y] : line) {
+        x0 = std::min(x0, x - radius - 1);
+        y0 = std::min(y0, y - radius - 1);
+        x1 = std::max(x1, x + radius + 1);
+        y1 = std::max(y1, y + radius + 1);
+    }
+    const int bx0 = std::max(int(x0), 0), by0 = std::max(int(y0), 0);
+    const int bx1 = std::min(int(std::ceil(x1)), width - 1), by1 = std::min(int(std::ceil(y1)), height - 1);
+    if (bx1 < bx0 || by1 < by0)
+        return out;
+    const int bw = bx1 - bx0 + 1, bh = by1 - by0 + 1;
+    // the colour of the line, a 3 x 3 mean, at a point of it
+    const auto colourAt = [&](double fx, double fy, float *c) {
+        const int cx = std::clamp(int(fx), 0, width - 1), cy = std::clamp(int(fy), 0, height - 1);
+        c[0] = c[1] = c[2] = 0;
+        int n = 0;
+        for (int dy = -1; dy <= 1; ++dy)
+            for (int dx = -1; dx <= 1; ++dx) {
+                const int xx = std::clamp(cx + dx, 0, width - 1), yy = std::clamp(cy + dy, 0, height - 1);
+                const float *v = &lab[(size_t(yy) * width + xx) * 3];
+                c[0] += v[0];
+                c[1] += v[1];
+                c[2] += v[2];
+                ++n;
+            }
+        c[0] /= n;
+        c[1] /= n;
+        c[2] /= n;
+    };
+    std::vector<float> disc(size_t(bw) * bh, 0.0f), alike(size_t(bw) * bh, 0.0f);
+    std::vector<uint8_t> onLine(size_t(bw) * bh, 0);
+    for (int y = by0; y <= by1; ++y) {
+        for (int x = bx0; x <= bx1; ++x) {
+            const double px = x + 0.5, py = y + 0.5;
+            double best = 1e30, nx = line.front().first, ny = line.front().second;
+            for (size_t s = 0; s + 1 < line.size(); ++s) {
+                const auto [ax, ay] = line[s];
+                const auto [qx, qy] = line[s + 1];
+                const double dx = qx - ax, dy = qy - ay, length2 = dx * dx + dy * dy;
+                const double t = length2 > 0 ? std::clamp(((px - ax) * dx + (py - ay) * dy) / length2, 0.0, 1.0) : 0.0;
+                const double d2 = (px - ax - t * dx) * (px - ax - t * dx) + (py - ay - t * dy) * (py - ay - t * dy);
+                if (d2 < best) {
+                    best = d2;
+                    nx = ax + t * dx;
+                    ny = ay + t * dy;
+                }
+            }
+            const double distance = std::sqrt(best);
+            const size_t i = size_t(y - by0) * bw + (x - bx0);
+            disc[i] = float(std::clamp(radius - distance + 0.5, 0.0, 1.0));
+            if (disc[i] <= 0)
+                continue;
+            float reference[3];
+            colourAt(nx, ny, reference);
+            const float *v = &lab[(size_t(y) * width + x) * 3];
+            const double difference = std::sqrt((v[0] - reference[0]) * (v[0] - reference[0])
+                                                + (v[1] - reference[1]) * (v[1] - reference[1])
+                                                + (v[2] - reference[2]) * (v[2] - reference[2]));
+            alike[i] = float(std::clamp((20 - difference) / 10, 0.0, 1.0));
+            onLine[i] = distance <= 1.0;
+        }
+    }
+    // joined to the line through what is alike
+    std::vector<uint8_t> reached(size_t(bw) * bh, 0);
+    std::vector<int> todo;
+    for (size_t i = 0; i < onLine.size(); ++i)
+        if (onLine[i] && alike[i] > 0.3f) {
+            reached[i] = 1;
+            todo.push_back(int(i));
+        }
+    while (!todo.empty()) {
+        const int i = todo.back();
+        todo.pop_back();
+        const int x = i % bw, y = i / bw;
+        const int next[4][2] = {{x - 1, y}, {x + 1, y}, {x, y - 1}, {x, y + 1}};
+        for (const auto &n : next) {
+            if (n[0] < 0 || n[1] < 0 || n[0] >= bw || n[1] >= bh)
+                continue;
+            const int j = n[1] * bw + n[0];
+            if (!reached[size_t(j)] && disc[size_t(j)] > 0 && alike[size_t(j)] > 0.3f) {
+                reached[size_t(j)] = 1;
+                todo.push_back(j);
+            }
+        }
+    }
+    for (int y = 0; y < bh; ++y)
+        for (int x = 0; x < bw; ++x) {
+            const size_t i = size_t(y) * bw + x;
+            if (reached[i])
+                out.values[size_t(y + by0) * width + (x + bx0)] = uint8_t(std::lround(disc[i] * alike[i] * 255));
+        }
+    return out;
+}
+
 } // namespace
 
 bool Document::objectsCanBeFound()
@@ -170,7 +301,85 @@ void Document::setBrushFindsObject(bool on)
         return;
     m_brushFinds = on;
     appSettings().setValue("focusBrushFindsObject", on);
+    if (on && m_brushAutoMask) {
+        m_brushAutoMask = false;
+        appSettings().setValue("focusBrushAutoMask", false);
+    }
     emit changed();
+}
+
+void Document::setBrushAutoMask(bool on)
+{
+    if (on == m_brushAutoMask)
+        return;
+    m_brushAutoMask = on;
+    appSettings().setValue("focusBrushAutoMask", on);
+    if (on && m_brushFinds) {
+        m_brushFinds = false;
+        appSettings().setValue("focusBrushFindsObject", false);
+    }
+    emit changed();
+}
+
+// The picture on screen at the focus field's size, in CIELAB: the original
+// as Original shows it, upright and uncropped, as the object model reads it.
+void Document::readAutoFrame(const QString &picture, int width, int height)
+{
+    if (!m_loaded || m_loaded->key.path != picture || m_autoFrameComing == picture)
+        return;
+    m_autoFrameComing = picture;
+    DecodeKey key = m_loaded->key;
+    key.whiteBalance = "as-shot";
+    key.maxDimension = std::max(width, height) * 2;
+    QMetaObject::invokeMethod(m_engineContext, [this, key, picture, width, height] {
+        AutoFrame frame;
+        frame.picture = picture;
+        try {
+            const DecodedPicture decoded = m_engine->decode(key);
+            const Dump &pixels = decoded.pixels;
+            const size_t count = size_t(pixels.width) * pixels.height;
+            std::vector<uint8_t> rgba(count * 4);
+            applerendering::toSRGB8(pixels.floats.data(), count, decoded.baselineExposure, decoded.decodedExposure,
+                                    decoded.dng, rgba.data(), decoded.mosaic.width > 0);
+            // each pixel of the map the mean of the picture's pixels it covers
+            frame.width = width;
+            frame.height = height;
+            frame.lab.assign(size_t(width) * height * 3, 0.0f);
+            std::vector<double> sum(size_t(width) * height * 3, 0.0);
+            std::vector<int> n(size_t(width) * height, 0);
+            for (int y = 0; y < pixels.height; ++y) {
+                const int my = std::min(int(int64_t(y) * height / pixels.height), height - 1);
+                for (int x = 0; x < pixels.width; ++x) {
+                    const int mx = std::min(int(int64_t(x) * width / pixels.width), width - 1);
+                    const size_t at = size_t(my) * width + mx;
+                    const uint8_t *c = &rgba[(size_t(y) * pixels.width + x) * 4];
+                    sum[at * 3] += c[0];
+                    sum[at * 3 + 1] += c[1];
+                    sum[at * 3 + 2] += c[2];
+                    ++n[at];
+                }
+            }
+            for (size_t i = 0; i < n.size(); ++i) {
+                const int k = std::max(n[i], 1);
+                toLab(uint8_t(std::lround(sum[i * 3] / k)), uint8_t(std::lround(sum[i * 3 + 1] / k)),
+                      uint8_t(std::lround(sum[i * 3 + 2] / k)), &frame.lab[i * 3]);
+            }
+        } catch (const std::exception &e) {
+            flxlog::line("objects: no picture for Auto Mask: %s", e.what());
+            frame.lab.clear();
+        }
+        QMetaObject::invokeMethod(this, [this, frame = std::move(frame)]() mutable {
+            if (m_autoFrameComing == frame.picture)
+                m_autoFrameComing.clear();
+            if (frame.lab.empty()) {
+                m_objectError = QStringLiteral("the picture could not be read for Auto Mask");
+                emit changed();
+                return;
+            }
+            m_autoFrame = std::move(frame);
+            considerObjects();
+        }, Qt::QueuedConnection);
+    }, Qt::QueuedConnection);
 }
 
 void Document::addBrushStroke(const std::string &id, FocusBrushStroke stroke)
@@ -205,6 +414,15 @@ void Document::considerObjects()
         if (m.shape != 3)
             continue;
         for (FocusBrushStroke &stroke : m.strokes) {
+            if (stroke.autoMask && !stroke.smart && stroke.found.empty()) {
+                if (m_autoFrame.picture == picture && m_autoFrame.width == fieldWidth && m_autoFrame.height == fieldHeight) {
+                    stroke.found = autoMaskArea(stroke, m_autoFrame.lab, fieldWidth, fieldHeight);
+                    filled = true;
+                } else {
+                    readAutoFrame(picture, fieldWidth, fieldHeight);
+                }
+                continue;
+            }
             if (!stroke.smart || !stroke.found.empty())
                 continue;
             const QString key = objectKey(picture, stroke);

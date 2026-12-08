@@ -295,6 +295,7 @@ Recipe recipeFromJson(const QJsonObject &o)
             stroke.radius = std::clamp(stroke.radius, 0.001, 0.5);
             read(k, "subtract", stroke.subtract);
             read(k, "findObject", stroke.smart);
+            read(k, "autoMask", stroke.autoMask);
             // what the object model found: its bytes, zlib-packed (qCompress), in base 64
             const QJsonObject found = k.value("found").toObject();
             const int width = found.value("width").toInt(), height = found.value("height").toInt();
@@ -554,7 +555,9 @@ QJsonObject recipeToJson(const Recipe &r)
                         line.append(QJsonArray{p.x, p.y});
                     QJsonObject k{{"points", line}, {"radius", stroke.radius}, {"subtract", stroke.subtract},
                                   {"findObject", stroke.smart}};
-                    if (stroke.smart && !stroke.found.empty()) {
+                    if (stroke.autoMask)
+                        k.insert("autoMask", true);
+                    if ((stroke.smart || stroke.autoMask) && !stroke.found.empty()) {
                         const QByteArray values(reinterpret_cast<const char *>(stroke.found.values.data()),
                                                 qsizetype(stroke.found.values.size()));
                         k.insert("found", QJsonObject{{"width", stroke.found.width},
