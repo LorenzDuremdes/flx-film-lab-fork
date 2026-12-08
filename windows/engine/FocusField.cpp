@@ -47,7 +47,8 @@ std::shared_ptr<const FocusField> FocusField::make(const std::vector<FocusMask> 
         geometry.feather = std::max(mask.feather, 1.0 / std::min(size.width, size.height));
         geometry.inverted = mask.inverted;
         const std::vector<float> coverage = maskraster::coverage(geometry, size.width, size.height);
-        const float blur = float(std::clamp(mask.blur, 0.0, 100.0) / 100);
+        // Blur is a share of the radius drawn; the masks mix on the progressive scale
+        const float blur = float(std::pow(std::clamp(mask.blur, 0.0, 100.0) / 100, 1 / focusMaskCurve));
         // The feather is three box blurs over running sums, whose rounding
         // leaves a millionth of coverage on the rows and columns past the
         // outline and takes as much off its inside. The first and last
@@ -238,7 +239,10 @@ double FocusField::apply(double k, double fx, double fy) const
 {
     double g = 1, o = 0;
     sample(fx, fy, g, o);
-    return std::clamp(g * k + o, 0.0, 1.0);
+    // under no mask the share as it was, to the bit
+    if (g == 1 && o == 0)
+        return k;
+    return std::pow(std::clamp(g * std::pow(std::clamp(k, 0.0, 1.0), 1 / focusMaskCurve) + o, 0.0, 1.0), focusMaskCurve);
 }
 
 void FocusField::plane(int frameWidth, int frameHeight, int x, int y, int w, int h, float *out, int stride) const

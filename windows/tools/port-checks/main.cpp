@@ -1275,9 +1275,13 @@ static void lensGuideChecks()
             least = std::min(least, double(both->gain[i]));
             most = std::max(most, double(both->gain[i] + both->offset[i]));
         }
-        const double seam = one->apply(1, 0.5, 0.5);
-        check(std::abs(seam - 0.5) < 0.05 && std::abs(both->apply(1, 0.5, 0.5) - seam * seam) < 0.01,
-              "where two sharp masks each cover half, a quarter of the blur stays");
+        // on the masks' progressive scale (focusMaskCurve): half the coverage leaves 0.5^2.5 of the blur
+        const double seam = std::pow(one->apply(1, 0.5, 0.5), 1 / focusMaskCurve);
+        check(std::abs(seam - 0.5) < 0.05 &&
+              std::abs(std::pow(both->apply(1, 0.5, 0.5), 1 / focusMaskCurve) - seam * seam) < 0.01,
+              "where two sharp masks each cover half, each halves what the other leaves");
+        check(std::abs(one->apply(1, 0.5, 0.5) - std::pow(seam, 2.5)) < 1e-9 && one->apply(1, 0.5, 0.5) < 0.22,
+              "across a feather the blur falls fast at first: half the coverage leaves under a quarter of it");
         check(worst < 1e-6 && order < 1e-6 && least >= 0 && most <= 1 + 1e-6,
               "overlapping masks never count twice: the share stays between none and all of the blur");
         FocusMask more = left, less = right;
@@ -1286,7 +1290,7 @@ static void lensGuideChecks()
         double over = 0;
         for (int i = 0; i < doubled->width * doubled->height; ++i)
             over = std::max(over, double(doubled->gain[i] + doubled->offset[i]));
-        check(over <= 1 + 1e-6 && doubled->apply(1, 0.5, 0.5) == 1,
+        check(over <= 1 + 1e-6 && doubled->apply(1, 0.5, 0.5) > 1 - 1e-6 && doubled->apply(1, 0.5, 0.5) <= 1,
               "two masks adding blur over each other stop at the scene's full blur");
         // A mask is drawn on the picture the lens shows; the blur is made before the lens's
         // distortion moves the picture. The field the blur reads holds each mask where the
@@ -1346,7 +1350,9 @@ static void lensGuideChecks()
         for (int y = 0; y < 48; ++y)
             for (int x = 0; x < 64; ++x) {
                 const float *p = &plane[(size_t(y) * 64 + x) * 4];
-                const double k = 0.7, here = std::clamp(p[1] * k + p[2], 0.0, 1.0);
+                const double k = 0.7;
+                const double here = p[1] == 1 && p[2] == 0 ? k
+                    : std::pow(std::clamp(p[1] * std::pow(k, 1 / focusMaskCurve) + p[2], 0.0, 1.0), focusMaskCurve);
                 apart = std::max(apart, std::abs(here - both->apply(k, (2900 + x + 0.5) / 6000, (1900 + y + 0.5) / 4000)));
             }
         check(apart < 1e-6, "a render's tile reads the same field as the focus map");

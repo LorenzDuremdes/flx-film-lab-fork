@@ -61,9 +61,21 @@ struct FocusWarp {
     bool operator==(const FocusWarp &) const = default;
 };
 
+// The masks mix shares of the blur on a progressive scale: the share's root
+// of this order (keep in step with the kernels' maskedShare). On the plain
+// scale a mask's feather ran from the full blur to none with the radius
+// falling evenly, so with a blur of hundreds of pixels all but the last
+// hundredth of the feather was still plainly blurred and a mask was sharp
+// only where it covers in full. On this scale half the coverage leaves 18 %
+// of the radius and four fifths leave 2 %, as the track of Blur strength
+// gives its length to the small values.
+inline constexpr double focusMaskCurve = 2.5;
+
 struct FocusField {
     int width = 0, height = 0;
-    std::vector<float> gain, offset;    // width * height each
+    // width * height each, on the progressive scale: of the focus shape's
+    // share k the masks make (gain k^(1/curve) + offset)^curve
+    std::vector<float> gain, offset;
     // Differs between fields: what a setup's keys take in the field's place.
     uint64_t id = 0;
 

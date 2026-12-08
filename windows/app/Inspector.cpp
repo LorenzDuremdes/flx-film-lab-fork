@@ -2315,9 +2315,12 @@ void Inspector::buildFocusMasks(QVBoxLayout *body)
                     blur->setHelp(QStringLiteral(
                         "How much blur what the mask covers gets, as a share of the blur drawn beyond the focus "
                         "fall-off: 0% keeps it sharp, 50% draws half that blur's radius, 100% the same blur as there. "
-                        "Lower: sharper inside the mask. Higher: more blur, never beyond the scene's own. With Keep "
+                        "Lower: sharper inside the mask. Higher: more blur, never beyond the scene's own. The track "
+                        "gives most of its length to the low values, where a small change shows most. With Keep "
                         "focus area sharp it is a share of what the focus shape gives at each point instead. With a "
                         "depth map it is a share of the blur the depth gives each point."));
+                    // as Blur strength: the track gives most of its length to the small values
+                    blur->setExponent(2.5);
                     connect(blur, &ParamSlider::valueChanged, this,
                             [change](double v) { change([&](FocusMask &x) { x.blur = v; }); });
                     row->layout()->addWidget(blur);

@@ -60,12 +60,14 @@ float maskedShare(vec2 pixel, float f, float full) {
     // under no mask: the share as it was
     if (m.x == 1.0 && m.y == 0.0) return f;
     float most = u.effects.y > 0.0 ? 1.0 / max(u.character.w, 1.0) : 1.0;
-    float own = m.x * min(f, most), added = m.y * min(full, most), drawn = own + added;
-    float plain = m.x * f + m.y * full;
+    // on the progressive scale (FocusField.h, focusMaskCurve): the 2.5th root of each share
+    float own = m.x * pow(max(min(f, most) / most, 0.0), 0.4), added = m.y * pow(max(min(full, most) / most, 0.0), 0.4);
+    float drawn = most * pow(clamp(own + added, 0.0, 1.0), 2.5);
+    float plain = pow(clamp(m.x * pow(max(f, 0.0), 0.4) + m.y * pow(max(full, 0.0), 0.4), 0.0, 1.0), 2.5);
     float unit = u.aperture.x * (u.effects.y > 0.0 ? max(u.character.w, 1.0) : 1.0);
     float ceiling = u.effects.y > 0.0 ? 0.12 / clamp(u.character.y, 0.0001, 1.0) : 0.12;
     float wide = clamp(3.0 / max(unit, 0.001), 0.0005, ceiling);
-    maskedBlend = drawn > 0.0 ? (own * smoothstep(0.0, 0.12, f) + added) / drawn * smoothstep(0.0, wide, drawn) : 0.0;
+    maskedBlend = own + added > 0.0 ? (own * smoothstep(0.0, 0.12, f) + added) / (own + added) * smoothstep(0.0, wide, drawn) : 0.0;
     return clamp(drawn + (plain - drawn) * smoothstep(0.9, 1.0, drawn / most), 0.0, 1.0);
 }
 #endif
