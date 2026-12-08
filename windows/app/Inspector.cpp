@@ -685,7 +685,7 @@ void Inspector::buildLens()
                 const DepthModelDownload &download = DepthModelDownload::model();
                 // no flx-depth beside the app: a build without it, which cannot use the model either
                 const bool missing = QFileInfo(depthRunnerFile()).isFile() && !QFileInfo(depthModelFile()).isFile();
-                const bool shown = l.usesFocusMask() && m_doc.hasImage() && missing
+                const bool shown = depthBlurOn() && l.usesFocusMask() && m_doc.hasImage() && missing
                                    && depthMapFile(m_doc.filePath()).isEmpty();
                 QString text;
                 if (download.active())

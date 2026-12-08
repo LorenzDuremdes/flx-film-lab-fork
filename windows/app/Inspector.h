@@ -38,6 +38,8 @@ public:
     void listFilms() { refresh(); }
     // Settings changed Render in tiles: its switch shown again.
     void showExportSettings() { refresh(); }
+    // Settings turned an experiment on or off: its controls shown or hidden.
+    void showExperiments() { refresh(); }
 
 private:
     void refresh();

@@ -7,6 +7,7 @@
 #include <QStandardPaths>
 #include <QString>
 
+#include <atomic>
 #include <memory>
 
 struct DepthMap;
@@ -16,6 +17,24 @@ struct DepthMap;
 // and the depth model, once per picture, and keeps it in its data folder
 // (Document::makeDepthMap). A picture with a map has its lens blur follow
 // the map, and the Lens panel shows the depth's own sliders.
+
+// The depth map's blur is an experiment, off unless Settings, General,
+// Experimental turns it on (depthBlurExperiment in AppSettings, read at
+// launch and on each change) or the test switch FLX_DEPTH_DIR below is set.
+// Off, no picture has a map: the Lens panel offers no depth map and no model
+// download, no map is made, and a picture saved with Sharp area from the
+// focus shape and the depth map renders with the focus shape alone; its
+// setting is kept for when the experiment is on again. Read from any thread.
+inline std::atomic<bool> &depthBlurSwitch()
+{
+    static std::atomic<bool> on{false};
+    return on;
+}
+inline bool depthBlurOn()
+{
+    static const bool testSwitch = !qEnvironmentVariable("FLX_DEPTH_DIR").isEmpty();
+    return testSwitch || depthBlurSwitch().load(std::memory_order_relaxed);
+}
 
 // The folder the app keeps the maps it made in.
 inline QString depthMapFolder()
@@ -41,7 +60,7 @@ inline QString madeDepthMapFile(const QString &picture)
 // .tiff in place of its suffix (RenderEngine's readDepthMap gives the form).
 inline QString depthMapFile(const QString &picture)
 {
-    if (picture.isEmpty())
+    if (picture.isEmpty() || !depthBlurOn())
         return {};
     static const QString directory = qEnvironmentVariable("FLX_DEPTH_DIR");
     if (!directory.isEmpty()) {
@@ -83,10 +102,11 @@ inline QString depthModelFile()
     return QDir(QStandardPaths::writableLocation(QStandardPaths::AppDataLocation)).filePath(QStringLiteral("Models/") + name);
 }
 
-// Whether the app can make a map itself: the runner and the model are there.
+// Whether the app can make a map itself: the experiment is on, and the
+// runner and the model are there.
 inline bool depthMapsCanBeMade()
 {
-    return QFileInfo(depthRunnerFile()).isFile() && QFileInfo(depthModelFile()).isFile();
+    return depthBlurOn() && QFileInfo(depthRunnerFile()).isFile() && QFileInfo(depthModelFile()).isFile();
 }
 
 // That map, read once and again when its file is written again

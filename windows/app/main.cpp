@@ -40,6 +40,7 @@
 #include "DisplayColour.h"
 #include "Document.h"
 #include "DebugLog.h"
+#include "DepthSwitch.h"
 #include "ImageLibrary.h"
 #include "Icons.h"
 #include "MainWindow.h"
@@ -190,7 +191,10 @@ int main(int argc, char **argv)
         QStringLiteral("loupe-drag-test"),
         QStringLiteral("Drag the loupe over FILE, then through opening OTHER and back, timing each (FLX_LOG)."),
         QStringLiteral("other"));
-    parser.addOptions({loupeDrag});
+    const QCommandLineOption depthExperiment(
+        QStringLiteral("experimental-depth"),
+        QStringLiteral("Turn on the depth map's blur for this run, as Settings' Experimental switch does."));
+    parser.addOptions({loupeDrag, depthExperiment});
     parser.addOptions({screenshot, exportTo, longEdge, size, recipe, preview, savePreview, bench, cropping, select,
                        whiteBalance, at, play, codec, compression, grainGauge, exportLUT, loupe, saveLoupe, saveOriginal, libraryDir, selfTest,
                        selfTestClips, displayColour, textSize, iconSheet});
@@ -231,6 +235,8 @@ int main(int argc, char **argv)
         libraryAt = QDir(parser.value(libraryDir)).filePath(QStringLiteral("Library"));
         ThumbnailStore::cacheDirectoryOverride = QDir(parser.value(libraryDir)).filePath(QStringLiteral("Thumbnails"));
     }
+    // the depth map's blur, an experiment, as Settings left it (DepthSwitch.h)
+    depthBlurSwitch() = depthBlurExperiment() || parser.isSet(depthExperiment);
     ImageLibrary library(libraryAt);
     Document document(appData(), library);
     if (parser.isSet(preview))

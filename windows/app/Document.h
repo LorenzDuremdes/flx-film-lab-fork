@@ -98,6 +98,9 @@ public:
     int previewSize() const { return m_previewSize; }
     // `keep`: kept between launches, as the inspector's choice is
     void setPreviewSize(int pixels, bool keep = true);
+    // Settings turned the depth map's experiment on or off (DepthSwitch.h):
+    // the picture rendered again, with its map or without.
+    void depthExperimentSwitched();
     static const std::vector<int> &previewSizes();
 
     bool hasImage() const { return m_loaded.has_value(); }

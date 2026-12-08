@@ -2,6 +2,8 @@
 
 #include "AppSettings.h"
 #include "Canvas.h"
+#include "DepthModel.h"
+#include "DepthSwitch.h"
 #include "DisplayColour.h"
 #include "Icons.h"
 #include "Document.h"
@@ -278,6 +280,13 @@ SettingsDialog *MainWindow::showSettings()
         connect(m_settings, &SettingsDialog::vocabularyChanged, this,
                 [this](Vocabulary v) { m_inspector->setVocabulary(v); });
         connect(m_settings, &SettingsDialog::exportChanged, this, [this] { m_inspector->showExportSettings(); });
+        connect(m_settings, &SettingsDialog::experimentsChanged, this, [this] {
+            // turned off, a model download under way stops; it resumes where it stopped
+            if (!depthBlurOn() && DepthModelDownload::model().active())
+                DepthModelDownload::model().cancel();
+            m_doc.depthExperimentSwitched();
+            m_inspector->showExperiments();
+        });
         connect(m_settings, &SettingsDialog::filmsChanged, this, [this] {
             m_inspector->listFilms();
             m_motionInspector->listFilms();

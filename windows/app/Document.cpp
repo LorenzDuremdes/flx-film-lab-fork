@@ -265,6 +265,14 @@ void Document::setPreviewSize(int pixels, bool keep)
     emit changed();
 }
 
+void Document::depthExperimentSwitched()
+{
+    m_depthFailed.clear();
+    m_depthError.clear();
+    emit changed();
+    scheduleRender();
+}
+
 const ProfilePack *Document::filmPack()
 {
     return tryPack(*m_packs, m_edits.recipe.filmStock);
