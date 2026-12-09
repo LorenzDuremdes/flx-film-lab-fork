@@ -2441,25 +2441,28 @@ std::function<void()> Inspector::rangeControls(QLayout *layout, const std::strin
     });
     connect(amount, &ParamSlider::pressedChanged, this, [doc = &m_doc](bool on) { doc->holdFocusMaskTint(on); });
     layout->addWidget(amount);
-    auto lightness = [&](const QString &title, double initial, double top, const QString &help, double FocusMask::*member) {
+    // `flipped`: the slider shows 100 - the value (Toe: 100 % reaches black)
+    auto lightness = [&](const QString &title, double initial, double top, const QString &help, double FocusMask::*member,
+                         bool flipped = false) {
         auto *s = new ParamSlider(title, 0, top, initial, 0, QStringLiteral("%"));
         s->setSubItem(true);
         s->setHelp(help);
-        connect(s, &ParamSlider::valueChanged, this, [this, change, member](double v) {
-            change([&](FocusMask &x) { x.*member = v; });
+        connect(s, &ParamSlider::valueChanged, this, [this, change, member, flipped](double v) {
+            change([&](FocusMask &x) { x.*member = flipped ? 100 - v : v; });
             m_doc.pulseFocusMaskTint();
         });
         connect(s, &ParamSlider::pressedChanged, this, [doc = &m_doc](bool on) { doc->holdFocusMaskTint(on); });
         layout->addWidget(s);
         return s;
     };
-    auto *low = lightness(QStringLiteral("Toe"), 0, 100,
-                          QStringLiteral("The darkest lightness the mask keeps (CIELAB, 0% black, 100% white). "
-                                         "Higher: dark parts drop out."),
-                          &FocusMask::rangeLow);
+    auto *low = lightness(QStringLiteral("Toe"), 100, 100,
+                          QStringLiteral("How far into the dark end of the histogram the mask reaches. 100%: down to "
+                                         "black. Lower: the darkest parts drop out; at 0% only white is left."),
+                          &FocusMask::rangeLow, true);
     auto *high = lightness(QStringLiteral("Shoulder"), 100, 100,
-                           QStringLiteral("The lightest lightness the mask keeps (CIELAB). Lower: light parts drop "
-                                          "out."),
+                           QStringLiteral("How far into the light end of the histogram the mask reaches. 100%: up to "
+                                          "white. Lower: the lightest parts drop out; at 0% only black is left. Toe "
+                                          "and Shoulder both at 100%: the whole histogram."),
                            &FocusMask::rangeHigh);
     auto *smooth = lightness(QStringLiteral("Smoothness"), 10, 50,
                              QStringLiteral("How far past either end the mask fades out, in lightness. Lower: a hard "
@@ -2496,7 +2499,7 @@ std::function<void()> Inspector::rangeControls(QLayout *layout, const std::strin
         amount->setValue(m->rangeAmount);
         for (ParamSlider *s : {low, high, smooth})
             s->setVisible(m->rangeLuminance);
-        low->setValue(m->rangeLow);
+        low->setValue(100 - m->rangeLow);
         high->setValue(m->rangeHigh);
         smooth->setValue(m->rangeSmooth);
         (void)rangeLabel;
