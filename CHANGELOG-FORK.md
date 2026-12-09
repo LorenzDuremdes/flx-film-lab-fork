@@ -1,6 +1,6 @@
 # Windows DNG fork changelog
 
-## 2.2.0.7 (unreleased)
+## 2.3.0.1 (unreleased)
 
 Lens blur that can follow the scene's depth (experimental), and an optical profile whose blur keeps its real size up to *Maximum radius*. The focus shape stays the default; without a depth map a picture renders as in 2.2.0.6, except where *Maximum radius* limited the blur.
 
