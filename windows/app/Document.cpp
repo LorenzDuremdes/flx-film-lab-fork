@@ -194,6 +194,9 @@ Document::Document(const AppData &data, ImageLibrary &library, QObject *parent)
     m_lensTimer.setSingleShot(true);
     m_lensTimer.setInterval(100);
     connect(&m_lensTimer, &QTimer::timeout, this, [this] { advanceLensFrame(); });
+    m_loupeRefine.setSingleShot(true);
+    m_loupeRefine.setInterval(300);
+    connect(&m_loupeRefine, &QTimer::timeout, this, [this] { refineLoupe(); });
     m_hoverTimer.setSingleShot(true);
     m_hoverTimer.setInterval(80);
     connect(&m_hoverTimer, &QTimer::timeout, this, [this] { showHoveredStock(); });
@@ -1945,6 +1948,8 @@ void Document::syncLoupe()
     m_loupeMilliseconds = 0;
     m_lensFramePending = m_lensFrameFailed = m_lensFrameJustMade = false;
     m_lensFraction = -1;
+    m_lensDrafting = m_loupeDrafted = m_loupeRefining = false;
+    m_loupeRefine.stop();
     flxlog::line("loupe: asks for %s at full size (read %d)", qPrintable(QFileInfo(wanted.path).fileName()), generation);
     QElapsedTimer asked;
     asked.start();
@@ -2013,6 +2018,8 @@ void Document::closeLoupe()
     m_loupeAgain = false;
     m_lensFramePending = m_lensFrameFailed = m_lensFrameJustMade = false;
     m_lensFraction = -1;
+    m_lensDrafting = m_loupeDrafted = m_loupeRefining = false;
+    m_loupeRefine.stop();
     m_lensTimer.stop();
     flxlog::line("loupe: closed");
     onEngine([this] { m_engine->releaseFullFrame(); });
@@ -2023,6 +2030,13 @@ void Document::closeLoupe()
 // is, not every place it has been.
 void Document::requestLoupe()
 {
+    // With a lens whose frame is still to be made, the part is a draft: the
+    // lens as the preview draws it, which follows a slider or a move of the
+    // loupe. Only the request made once the loupe rests (refineLoupe) asks
+    // for the place as the export draws it; and every request where the
+    // frame could not be made, as nothing better will come.
+    const bool refining = std::exchange(m_loupeRefining, false);
+    const bool draftParts = !refining && !m_lensFrameFailed;
     if (!m_loupeOn || m_loupeLoading || m_isCropping || !m_fullFrameKey || m_loupeSize.isEmpty() || !m_loaded)
         return;
     // Between opening another picture and reading it at full size, the frame
@@ -2044,7 +2058,7 @@ void Document::requestLoupe()
     const int generation = m_loupeGeneration;
     QElapsedTimer asked;
     asked.start();
-    onEngine([this, recipe, centre, size, generation, asked] {
+    onEngine([this, recipe, centre, size, generation, asked, draftParts, refining] {
         QImage image;
         QRect window;
         QSize print;
@@ -2053,15 +2067,18 @@ void Document::requestLoupe()
         QElapsedTimer clock;
         clock.start();
         bool lensPending = false;
+        RenderEngine::PartLens lens = RenderEngine::PartLens::None;
         try {
-            image = m_engine->renderLoupe(recipe, centre, size.width(), size.height(), &window, &print, &lensPending);
+            image = m_engine->renderLoupe(recipe, centre, size.width(), size.height(), &window, &print, &lensPending,
+                                          draftParts, &lens);
         } catch (const std::exception &e) {
             error = QString::fromUtf8(e.what());
         }
         const double ms = double(clock.nsecsElapsed()) / 1e6;
         QMetaObject::invokeMethod(this, [this, image = std::move(image), window, print, error, generation, size,
-                                         ms, waited, asked, lensPending]() mutable {
+                                         ms, waited, asked, lensPending, lens, refining]() mutable {
             m_loupeInFlight = false;
+            const bool drafted = lens == RenderEngine::PartLens::DraftFrame || lens == RenderEngine::PartLens::DraftPart;
             if (flxlog::on())
                 flxlog::line("loupe part shown: asked %.0f ms ago (waited %.0f, printed %.1f), %d px%s%s; "
                              "since the last: %d moves, %d of them waiting for a pause; dragging %d, again %d%s",
@@ -2072,16 +2089,28 @@ void Document::requestLoupe()
                              error.isEmpty() ? "" : qPrintable(QStringLiteral("; error: ") + error));
             m_logMoves = m_logWaiting = 0;
             if (generation == m_loupeGeneration && m_loupeOn) {
-                m_loupeMilliseconds = ms;
+                // The time a drag goes by (moveLoupe): not that of the place
+                // drawn once at rest, after which the drafts are as fast as before it.
+                if (!refining)
+                    m_loupeMilliseconds = ms;
                 // the lens's whole frame, which makes the parts after it
                 // fast, is made between other work (advanceLensFrame)
                 m_lensFramePending = lensPending;
-                if (!lensPending)
+                if (!lensPending) {
                     m_lensFraction = -1;
-                // The first part from a frame just made uploads its box and
-                // runs the film for it (65 ms where the next take 9): not a
-                // reason to wait for the next drag's first pause.
-                if (!lensPending && m_lensFrameJustMade) {
+                    m_lensDrafting = false;
+                } else if (m_lensFraction < 0) {
+                    // Before the frame's first tile says which it is: a part
+                    // that drew the lens as a draft for itself has the draft
+                    // frame coming, so the loupe does not say "Lens at full
+                    // size… 0%" and then "(draft)… 8%".
+                    m_lensDrafting = lens == RenderEngine::PartLens::DraftPart;
+                }
+                // The first part from a frame just made (the draft too)
+                // uploads its box and runs the film for it (65 ms where the
+                // next take 9): not a reason to wait for the next drag's
+                // first pause.
+                if (m_lensFrameJustMade && (!lensPending || lens == RenderEngine::PartLens::DraftFrame)) {
                     m_lensFrameJustMade = false;
                     m_loupeMilliseconds = 0;
                 }
@@ -2089,8 +2118,13 @@ void Document::requestLoupe()
                     m_loupeImage = std::move(image);
                     m_loupeWindow = window;
                     m_loupePrintSize = print;
+                    m_loupeDrafted = drafted;
                 }
-                if (!error.isEmpty() && lensPending && !m_lensFrameFailed) {
+                const bool shown = error.isEmpty() && !m_loupeImage.isNull();
+                if (!error.isEmpty() && refining && lensPending && !m_lensFrameFailed) {
+                    // the place as the export draws it did not fit the GPU:
+                    // its draft stays until the frame is made
+                } else if (!error.isEmpty() && lensPending && !m_lensFrameFailed) {
                     // A part that runs the lens itself needs the lens's whole
                     // reach around it, which with a wide blur is the whole
                     // frame and fits no GPU; a smaller part needs as much.
@@ -2099,6 +2133,7 @@ void Document::requestLoupe()
                     // until then, under "Lens at full size", rather than the
                     // loupe halved four times and then an error in red.
                     m_loupeImage = {};
+                    m_loupeDrafted = false;
                 } else if (!error.isEmpty()) {
                     // a part too large for the GPU with these effects: a
                     // smaller one, the preview's print enlarged past it,
@@ -2111,6 +2146,11 @@ void Document::requestLoupe()
                         m_error = error;
                     }
                 }
+                // once the loupe has rested, the place under it as the export draws it
+                if (drafted && lensPending && shown)
+                    m_loupeRefine.start();
+                else
+                    m_loupeRefine.stop();
                 emit loupeChanged();
             }
             if (m_loupeAgain) {
@@ -2140,8 +2180,8 @@ void Document::advanceLensFrame()
         return;
     // while the loupe is held, the place it pauses on is printed first (400 ms)
     const int rest = m_loupeDragging ? 700 : 250;
-    const bool busy = m_loupeInFlight || m_loupeAgain || m_loupeIdle.isActive() || m_isCropping || m_isExporting
-        || m_hoverRecipe || m_isDecoding || !m_pending.isEmpty() || framesComing()
+    const bool busy = m_loupeInFlight || m_loupeAgain || m_loupeIdle.isActive() || m_loupeRefine.isActive()
+        || m_isCropping || m_isExporting || m_hoverRecipe || m_isDecoding || !m_pending.isEmpty() || framesComing()
         || (m_sinceLoupeMove.isValid() && m_sinceLoupeMove.elapsed() < rest);
     if (busy) {
         if (!m_lensTimer.isActive())
@@ -2170,10 +2210,22 @@ void Document::advanceLensFrame()
                 m_lensFraction = -1;
             } else if (made.state == RenderEngine::LensFrame::Working) {
                 m_lensFraction = made.fraction;
+                m_lensDrafting = made.draft;
+                if (made.draftMade) {
+                    // The loupe's parts come from the draft now, in a few ms,
+                    // wherever it goes: the drag is followed again. The place
+                    // under it is printed from the draft unless it already
+                    // shows as the export draws it.
+                    m_lensFrameJustMade = true;
+                    m_loupeMostPrinted = 1024;
+                    if (m_loupeDrafted || m_loupeImage.isNull())
+                        requestLoupe();
+                }
                 advanceLensFrame();
             } else {
                 m_lensFramePending = false;
                 m_lensFraction = -1;
+                m_lensDrafting = false;
                 // from the frame now, in a few ms: the drag is followed again
                 if (made.state == RenderEngine::LensFrame::Ready) {
                     m_lensFrameJustMade = true;
@@ -2189,6 +2241,25 @@ void Document::advanceLensFrame()
             emit loupeChanged();
         }, Qt::QueuedConnection);
     });
+}
+
+
+// The loupe has rested on a draft of its place for a moment: the place as
+// the export draws it, which with a lens takes some tenths of a second to
+// seconds, so not while anything else is going on.
+void Document::refineLoupe()
+{
+    if (!m_loupeOn || !m_loupeDrafted || !m_lensFramePending || m_lensFrameFailed)
+        return;
+    const bool busy = m_loupeInFlight || m_loupeAgain || m_loupeIdle.isActive() || m_isCropping || m_isExporting
+        || m_hoverRecipe || m_isDecoding || !m_pending.isEmpty() || framesComing()
+        || (m_sinceLoupeMove.isValid() && m_sinceLoupeMove.elapsed() < 250);
+    if (busy) {
+        m_loupeRefine.start();
+        return;
+    }
+    m_loupeRefining = true;
+    requestLoupe();
 }
 
 

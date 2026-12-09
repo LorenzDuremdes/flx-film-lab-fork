@@ -48,6 +48,9 @@ struct PsfSlice {
     // in stops (negative or zero). Each field cell's .y holds the curve.
     double cornerEV = 0;
     LensCharacter character;
+    // What `data` holds (contentHash): the same for the same profile,
+    // aperture, focus distance and soft focus whenever the slice was made.
+    uint64_t content = 0;
 };
 struct PsfInfo {
     QString id, name, category, attribution, source, license, assumptions;

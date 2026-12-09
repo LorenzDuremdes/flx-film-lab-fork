@@ -1,5 +1,6 @@
 #include "PsfAtlas.h"
 #include "LensTracer.h"
+#include "ContentHash.h"
 #include <QDateTime>
 #include <QFileInfo>
 #include <QHash>
@@ -385,6 +386,7 @@ std::shared_ptr<const PsfSlice> sample(const Profile &p,double fno,double metres
         }
     }
     result->cornerEV=std::log2(corner);
+    result->content=contentHash(result->data.data(),result->data.size()*sizeof(Vec4));
     return result;
 }
 

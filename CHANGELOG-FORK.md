@@ -1,14 +1,5 @@
 # Windows DNG fork changelog
 
-## Unreleased
-
-### In short
-
-- **Focus masks: pick the blur on the picture.** *Pick blur on the picture*, then a click anywhere sets the point whose blur the mask takes.
-- **Adaptive deblur:** *Adaptive* now works left of the middle too: at -100 % the mask comes down to the blur of its surroundings (or the picked point) instead of going sharp.
-- **Oval masks: Ratio** (1 is a circle); Shift while dragging an axis handle keeps the ratio, Shift+Ctrl also keeps the axis level or upright.
-- **Fixes:** a mask with *Adaptive blur* at a lower amount could blur more than at 100 % (about 60-70 % gave the most); a blurring mask's *Feather* acted almost in full across its width and now falls off with distance.
-
 ## 2.3.0.1 (2026-12-09)
 
 The fork on FLX Film Lab 2.3.0, with focus masks (shapes, a brush and object selection), an experimental blur from a depth map, and checks for every lens.
@@ -16,7 +7,7 @@ The fork on FLX Film Lab 2.3.0, with focus masks (shapes, a brush and object sel
 ### In short
 
 - **Based on FLX Film Lab 2.3.0:** the grid for culling (Ctrl+G), duplicates (Ctrl+D) and a weekly check for updates, which here looks for this fork's releases.
-- **Focus masks:** ovals, gradients, outlines and a brush that make part of the picture sharper or more blurred, with *Auto Mask*, *Find object* (SAM 2.1, optional download) and colour or lightness ranges.
+- **Focus masks:** ovals, gradients, outlines and a brush that make part of the picture sharper or more blurred, with *Auto Mask*, *Find object* (SAM 2.1, optional download), colour or lightness ranges and the blur picked on the picture.
 - **Blur from a depth map (experimental),** off until turned on under *Settings > General > Experimental*, and a *Focus map* view (**F**).
 - **Lens fixes:** *Maximum radius* limits the blur instead of scaling the lens, a wider aperture blurs more again on a larger format, corners blur with the rest, the preview draws the lens as the export does.
 - **Lens panel in setup order**, and Alt on Highlight boost's *Threshold* shows the highlights it selects.
@@ -24,6 +15,7 @@ The fork on FLX Film Lab 2.3.0, with focus masks (shapes, a brush and object sel
 - **Shorter tooltips** (full text with Alt), **Single-panel mode** and a count of changed settings per section.
 - **Presets can keep the crop.**
 - **Faster opening:** the lens kernel is compiled when the app is built, not at every start.
+- **Faster Loupe after a change of the lens:** a draft at full size first, and Ctrl+Z / Ctrl+Y change between two settings at once.
 
 ### Details
 
@@ -39,6 +31,8 @@ The fork on FLX Film Lab 2.3.0, with focus masks (shapes, a brush and object sel
 - **A wide blur at full size takes fewer tiles**, for the Loupe and a tiled export, and the Loupe waits for it without an error in red.
 - **The Lens panel in the order a lens is set up:** the lens, *Lens format*, *Profile aperture* with *Aperture rotation*, *Aperture aspect ratio* and *Diffraction stars* under it, then the sharp area (*Focus radius* to *Focus rotation*, with *Profile focus distance*), then the lens's character from largest to smallest effect (Bokeh, Softness in focus, Off-axis aberrations, Vignetting, Pupil shading, Distortion, Lateral colour, Lens bloom, Diffraction, Colour cast), then the blur limits, Highlight boost and the Custom Lens's aperture.
 - **The Loupe shows the full-size print again** after a part did not fit the graphics card.
+- **The Loupe shows a draft first after a change of the lens.** The picture through the lens at full size took 7 s or more before the Loupe showed the change. A draft of it is now made first, with the blur drawn as the preview draws it (192 points a pixel instead of 1,536): what is in focus is as sharp as in the final picture, the edges of blurred discs are softer. The Loupe says *Lens at full size (draft)…* while it is made, prints the place it rests on as the export draws it after 0.3 s, and shows the final picture everywhere once *Lens at full size…* is done. Not yet timed in the app.
+- **Ctrl+Z and Ctrl+Y under the Loupe change between two lens settings at once.** The picture through the lens made for the settings before the last change is kept (384 MB of the computer's memory for 24 MP, 640 MB for 40 MP; not the graphics card's), so going back and forth no longer makes it again. With little memory free only one is kept, as before.
 - **With a depth map:** no halo around sharp objects, no second image with *Distortion*, slight defocus drawn as blur, the blur drawn in depth slices, also where *Maximum radius* limits it, maps at the picture's full size with their steps on the picture's edges.
 - **Focus masks.** Ovals, gradients and outlines in the Lens panel that make a part sharper or more blurred, laid over the focus shape.
 - **Brush focus masks.** Paint a focus mask on the picture, freehand, with *Auto Mask* (stops at edges) or with *Find object*, which covers the thing a stroke was drawn over (SAM 2.1, an optional download, runs on this computer). Alt takes away.
@@ -112,6 +106,10 @@ The fork on FLX Film Lab 2.3.0, with focus masks (shapes, a brush and object sel
 - **Range.** Each focus mask has *Range*: *Colour*, *Lightness* or both. The mask's area (after its feather and Invert) is then kept only where the picture has about the picked colours, or lies in the band *Toe* and *Shoulder* set (how far it reaches into the dark and the light end of the histogram, CIELAB L*; both 100 % is the whole histogram; fading out over *Smoothness*); both on, only where both hold. Colours are picked with *Pick colours on the picture*: a click takes the colour there (a 3 x 3 mean of the map), Shift + click adds one, up to five; Alt + click on a picked colour's ring takes it out, *Clear colours* all of them. Escape or Return ends picking. While picking, painting a brush mask is paused, the mask is tinted where its range keeps it, and each picked place has a numbered ring in the colour the print shows there (also the swatch's). *Colour range* is how far from them still counts: in full within 2 + 0.38 x the value, none from twice that, with lightness weighed half so the colour in shade stays in. Worked out by the app from the picture as photographed (as Auto Mask), kept in the picture's settings; the selected mask's tint shows what its range keeps. On a brush mask this makes the brush act only on the picked colours or lightness. *Colour* (beside *Brush*) adds a mask of the whole frame kept to its range alone: every part of the picture with the picked colours (or lightness, under *Range*); it starts with picking on and covers nothing until a colour is picked. Both can be narrowed with the brush: with strokes they keep their colour or lightness only where was painted (Alt takes away). A brush icon beside a brush, colour or lightness mask's name takes the brush up or puts it down. *Lightness* adds the same kept to a band of lightness, starting with the lighter half (Toe 50 %).
 - **Right-click on a focus mask.** *Select Mask in Panel* selects it and scrolls the Lens panel to its row; *Mask On* turns it off and on (a mask turned off stays faintly drawn while selected, so it can be turned on again there). Turning on the loupe or the crop puts the brush and the range picker down.
 - **In the renderer.** The masks reach the lens kernels as three numbers per pixel beside the depth map, read where the lens's distortion will show them. A picture with masks runs the kernels compiled a second time with `MASKS`; without masks it runs the kernels of before, unchanged to the letter, so it renders as before to the bit.
+- **Focus masks: pick the blur on the picture.** *Pick blur on the picture*, then a click anywhere sets the point whose blur the mask takes.
+- **Adaptive deblur:** *Adaptive* now works left of the middle too: at -100 % the mask comes down to the blur of its surroundings (or the picked point) instead of going sharp.
+- **Oval masks: Ratio** (1 is a circle); Shift while dragging an axis handle keeps the ratio, Shift+Ctrl also keeps the axis level or upright.
+- **Fixes:** a mask with *Adaptive blur* at a lower amount could blur more than at 100 % (about 60-70 % gave the most); a blurring mask's *Feather* acted almost in full across its width and now falls off with distance.
 
 #### Tooltips
 

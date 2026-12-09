@@ -381,6 +381,10 @@ public:
     {
         return m_lensFramePending && !m_lensFrameFailed ? std::max(m_lensFraction, 0.0) : -1;
     }
+    // That frame is made twice: first a draft, the lens drawn as the preview
+    // draws it, which takes far less time. Whether the draft is the one in
+    // the making.
+    bool loupeLensDrafting() const { return m_lensDrafting; }
     // for the log: the memory the app and the GPU hold now, as the engine sees it
     void logMemory();
     // reading the picture or printing the loupe's part: for the tests
@@ -486,6 +490,7 @@ private:
     void syncLoupe();
     void requestLoupe();
     void advanceLensFrame();
+    void refineLoupe();
     void closeLoupe();
     void finishRender(std::optional<RenderEngine::Output> output, const QString &error, int sourceID);
     // MARK: the folder
@@ -596,6 +601,13 @@ private:
     bool m_lensFramePending = false, m_lensStepInFlight = false, m_lensFrameFailed = false;
     bool m_lensFrameJustMade = false;           // the next part is the first from it
     double m_lensFraction = -1;
+    bool m_lensDrafting = false;                // the frame in the making is the draft
+    // Until that frame is made, a part is drawn with the lens as the preview
+    // draws it (a draft: an eighth of the blur's work), and once the loupe
+    // has rested a moment, the place under it as the export draws it.
+    bool m_loupeDrafted = false;                // the part shown is a draft
+    bool m_loupeRefining = false;               // the part asked for next is the export's
+    QTimer m_loupeRefine;                       // the loupe at rest that long
     QTimer m_lensTimer;                         // tries again while something else wants the GPU
     QElapsedTimer m_sinceLoupeMove;
     int m_logMoves = 0, m_logWaiting = 0;       // for the log: the loupe's moves since its last part

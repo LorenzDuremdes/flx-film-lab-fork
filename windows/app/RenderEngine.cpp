@@ -137,7 +137,10 @@ std::shared_ptr<const DepthMap> readDepthMap(const QString &path)
     return map;
 }
 
-// What the lens stage is made from: its blocks byte for byte and its atlas.
+// What the lens stage is made from: its blocks byte for byte, and what its
+// atlas, depth map and focus masks hold. Not where those lie in memory: a
+// slice of a profile is made again when its settings come back (psf::slice
+// keeps one), and a frame kept for those settings must still be found then.
 std::string lensKey(const RenderSetup &s)
 {
     std::string key;
@@ -148,11 +151,13 @@ std::string lensKey(const RenderSetup &s)
     add(&s.lensDiffractionReach, sizeof s.lensDiffractionReach);
     const char flags[2] = {char(s.lensCharacterActive), char(s.lensDiffractionActive)};
     add(flags, 2);
-    const void *atlas = s.atlas.get();
+    const uint64_t atlas = s.atlas ? s.atlas->content : 0;
+    const uint64_t atlasSize = s.atlas ? s.atlas->data.size() : 0;
     add(&atlas, sizeof atlas);
+    add(&atlasSize, sizeof atlasSize);
     const uint64_t depth = s.depth ? s.depth->id : 0;
     add(&depth, sizeof depth);
-    const uint64_t masks = s.focusField ? s.focusField->id : 0;
+    const uint64_t masks = s.focusField ? s.focusField->content() : 0;
     add(&masks, sizeof masks);
     return key;
 }
@@ -275,6 +280,18 @@ std::string memoryLine(QRhi *rhi)
     Q_UNUSED(rhi);
 #endif
     return text;
+}
+
+// The memory the system has left for the app, in bytes; -1 where not known.
+qint64 hostMemoryFree()
+{
+#if defined(Q_OS_WIN)
+    MEMORYSTATUSEX status{};
+    status.dwLength = sizeof status;
+    if (GlobalMemoryStatusEx(&status))
+        return qint64(status.ullAvailPhys);
+#endif
+    return -1;
 }
 
 RenderEngine::~RenderEngine()
@@ -888,10 +905,10 @@ QSize RenderEngine::exportOnce(const Recipe &recipe, const DecodeKey &key, const
         Dump lensed;
         const bool lens = film.lens.aperture.x > 0 || film.lens.shading.x > 0 || film.lensCharacterActive
                           || film.lensDiffractionActive;
-        const bool kept = lens && held && !m_loupeLensKey.empty() && m_loupeLensKey == lensKey(film);
+        const KeptLens *kept = lens && held ? keptLens(lensKey(film)) : nullptr;
         if (lens && !kept)
             lensed = renderTiledLens(m_rhi.get(), frame, film, stageBudget, tile, stagePart(0.1, 0.45, "lens"));
-        const Dump &film0 = kept ? m_loupeLensed : lensed.floats.empty() ? frame : lensed;
+        const Dump &film0 = kept ? kept->frame : lensed.floats.empty() ? frame : lensed;
 
         // Scene metering, lamp halation, crop and grain all use the original resolved setup.
         // Only remove the passes whose full-resolution inputs cross a stage boundary.
@@ -1012,8 +1029,7 @@ void RenderEngine::holdFullFrame(DecodedPicture &&picture, const DecodeKey &key)
     m_fullMosaic = std::move(picture.mosaic);
     m_fullMosaic.data = {};
     m_fullMosaic.linearRGB = {};
-    m_loupeLensed = {};
-    m_loupeLensKey.clear();
+    m_lensNow = m_lensBefore = m_lensDraft = {};
     m_loupe.box = {};
     m_loupe.masks.reset();
     if (flxlog::on())
@@ -1029,12 +1045,11 @@ void RenderEngine::releaseFullFrame()
     m_lensJob.reset();                  // it reads the frame held
     m_lensJobKey.clear();
     m_full = {};
-    m_loupeLensed = {};
-    m_loupeLensKey.clear();
+    m_lensNow = m_lensBefore = m_lensDraft = {};
     m_fullKey.reset();
     m_fullMosaic = {};
     m_loupe = {};
-    m_loupeFromLensed.reset();
+    m_loupeFrom.reset();
     flushGpuReleases(m_rhi.get());
     if (flxlog::on())
         flxlog::line("loupe: full frame let go (%s) in %.0f ms; %s", held ? "one was held" : "none held",
@@ -1170,14 +1185,14 @@ std::pair<int, int> span(double lo, double hi, int margin, int limit, int align,
 
 void RenderEngine::printPart(PartRenderer &part, const Dump &full, const std::string &picture, const Recipe &resolved,
                              const QRect &window, int most, std::vector<uint8_t> *display, std::vector<float> *linear,
-                             const RenderSetup *film)
+                             const RenderSetup *film, bool draftLens)
 {
     const int W = full.width, H = full.height;
     const GeometryMap map(resolved.geometry, W, H);
     const int pw = map.outputWidth(), ph = map.outputHeight();
     const int wx = window.x(), wy = window.y(), ww = window.width(), wh = window.height();
 
-    RenderSetup s = film ? *film : setupFor(resolved, W, H, picture).setup;
+    RenderSetup s = film ? *film : setupFor(resolved, W, H, picture, !draftLens).setup;
     shape(s, map, false);
     const Reach reach = reachOf(s);
     constexpr int kAlign = 64;
@@ -1339,12 +1354,30 @@ bool RenderEngine::loupeFrameIsShown() const
     return !m_full.floats.empty() && m_fullKey && m_fullKey->path == m_picturePath;
 }
 
+const RenderEngine::KeptLens *RenderEngine::keptLens(const std::string &key)
+{
+    if (key.empty())
+        return nullptr;
+    if (m_lensNow.key == key)
+        return &m_lensNow;
+    if (m_lensBefore.key == key) {
+        // back to the settings before these: their frame is the one in use
+        // again, and these settings' frame the one to come back to
+        std::swap(m_lensNow, m_lensBefore);
+        flxlog::line("loupe: the lens's frame from before is used again; the other one is kept");
+        return &m_lensNow;
+    }
+    return nullptr;
+}
+
 QImage RenderEngine::renderLoupe(const Recipe &recipe, QPointF centre, int width, int height, QRect *window,
-                                QSize *print, bool *lensFramePending)
+                                QSize *print, bool *lensFramePending, bool draftParts, PartLens *partLens)
 try
 {
     if (lensFramePending)
         *lensFramePending = false;
+    if (partLens)
+        *partLens = PartLens::None;
     if (m_full.floats.empty() || width <= 0 || height <= 0)
         return {};
     // Between another picture's preview and its frame at full size, the
@@ -1380,9 +1413,12 @@ try
     std::vector<uint8_t> display;
     const QRect part(wx, wy, ww, wh);
     const int side = std::max(most, std::max(ww, wh) + 256);
-    // With a lens: from the frame through the lens where it is kept for these
-    // settings; else the lens for this part alone, which is slow, and the
-    // frame is asked for (advanceLoupeLens makes it between other work).
+    // With a lens: from the frame through the lens where one is kept for
+    // these settings. Else the frame is asked for (advanceLoupeLens makes it
+    // between other work), and for now the part comes from the draft frame
+    // where that is made, or the lens is run for this part alone: as the
+    // preview draws it where a draft is asked for, else as the export does,
+    // which is slow.
     const double beforeSetup = double(logClock.nsecsElapsed()) / 1e6;
     BuiltSetup built = setupFor(resolved, m_full.width, m_full.height, m_fullPath);
     const double setupMs = double(logClock.nsecsElapsed()) / 1e6 - beforeSetup;
@@ -1395,23 +1431,35 @@ try
         m_lensJob.reset();
         m_lensJobKey.clear();
     }
+    const KeptLens *kept = lens ? keptLens(key) : nullptr;
+    PartLens how = PartLens::None;
     if (lens)
-        lensPath = key == m_loupeLensKey ? "lens frame kept" : "lens for the part";
+        how = kept                                          ? PartLens::Frame
+              : draftParts && m_lensDraft.key == key       ? PartLens::DraftFrame
+              : draftParts && film.lens.aperture.x > 0     ? PartLens::DraftPart
+                                                           : PartLens::Part;
+    static const char *const paths[] = {"no lens", "lens frame kept", "draft lens frame kept", "draft lens for the part",
+                                        "lens for the part"};
+    lensPath = paths[int(how)];
     if (lensFramePending)
-        *lensFramePending = lens && key != m_loupeLensKey;
+        *lensFramePending = lens && !kept;
+    if (partLens)
+        *partLens = how;
     const double beforePart = double(logClock.nsecsElapsed()) / 1e6;
-    if (lens && key == m_loupeLensKey) {
+    if (how == PartLens::Frame || how == PartLens::DraftFrame) {
+        const KeptLens &from = kept ? *kept : m_lensDraft;
         film.lens = {};
         film.lensDiffractionActive = film.lensCharacterActive = false;
-        if (m_loupeFromLensed != true)
+        if (m_loupeFrom != from.serial)
             m_loupe.box = {};
-        m_loupeFromLensed = true;
-        printPart(m_loupe, m_loupeLensed, m_fullPath, resolved, part, side, &display, nullptr, &film);
+        m_loupeFrom = from.serial;
+        printPart(m_loupe, from.frame, m_fullPath, resolved, part, side, &display, nullptr, &film);
     } else {
-        if (m_loupeFromLensed != false)
+        if (m_loupeFrom != uint64_t(0))
             m_loupe.box = {};
-        m_loupeFromLensed = false;
-        printPart(m_loupe, m_full, m_fullPath, resolved, part, side, &display, nullptr);
+        m_loupeFrom = 0;
+        printPart(m_loupe, m_full, m_fullPath, resolved, part, side, &display, nullptr, nullptr,
+                  how == PartLens::DraftPart);
     }
     if (flxlog::on()) {
         const double total = double(logClock.nsecsElapsed()) / 1e6;
@@ -1440,6 +1488,17 @@ try
 // work rather than all at once, as the whole frame takes seconds of the GPU
 // (7 s for 24 MP with a soft-focus lens on a 12 GB card), through which
 // nothing else was drawn and a drag stuttered.
+//
+// Where the lens blurs, a draft of the frame comes first: the blur gathered
+// from 192 points a pixel as the preview does, not the export's 1536, so in
+// about an eighth of the blur's work. What is in focus is as sharp in it as
+// in the frame itself; the edges of blurred discs are softer. The loupe's
+// parts come from it until the frame itself is whole.
+//
+// The frame made for the settings before these stays (m_lensBefore), so that
+// undoing and redoing a change of the lens shows each at once. Where the
+// system's memory is short, nothing is kept beside the frame in the making
+// and no draft is made, as before there were either.
 RenderEngine::LensFrame RenderEngine::advanceLoupeLens(const Recipe &recipe)
 try
 {
@@ -1450,21 +1509,34 @@ try
     clock.start();
     const Recipe resolved = resolve(recipe).first;
     BuiltSetup built = setupFor(resolved, m_full.width, m_full.height, m_fullPath);
-    const RenderSetup &film = built.setup;
+    RenderSetup &film = built.setup;
     const bool lens = film.lens.aperture.x > 0 || film.lens.shading.x > 0 || film.lensCharacterActive
                       || film.lensDiffractionActive;
     const std::string key = lens ? lensKey(film) : std::string();
-    if (!lens || key == m_loupeLensKey) {
+    if (!lens || keptLens(key)) {
         m_lensJob.reset();
         m_lensJobKey.clear();
         return {lens ? LensFrame::Ready : LensFrame::None, 1};
     }
     if (!m_lensJob || m_lensJobKey != key) {
         m_lensJob.reset();
-        // the frame kept for other settings goes first: with the frame held
-        // and the one being made it would be a third of that size in memory
-        m_loupeLensed = {};
-        m_loupeLensKey.clear();
+        // A frame takes 16 bytes a pixel of the system's memory, and its
+        // making up to two more (a stage's source and what it draws). With
+        // room for those beside what is held, the frame in use stays for
+        // Ctrl+Z to come back to; the one from before it goes, and a draft
+        // of other settings.
+        const qint64 frameBytes = qint64(m_full.floats.size()) * qint64(sizeof(float));
+        const qint64 hostFree = hostMemoryFree();
+        const bool room = hostFree < 0 || hostFree > 3 * frameBytes + (qint64(2) << 30);
+        m_lensBefore = {};
+        if (m_lensDraft.key != key)
+            m_lensDraft = {};
+        if (!room)
+            m_lensNow = m_lensDraft = {};
+        // the draft first, where the lens blurs and no draft of these settings is made yet
+        m_lensJobDraft = room && film.lens.aperture.x > 0 && m_lensDraft.key != key;
+        if (m_lensJobDraft)
+            film.lens.shading.y = 0;        // as setupFor's light preview, at full size
         const qint64 free = gpuMemoryFree(m_rhi.get());
         const int most = free < 0 ? 3072 : std::clamp(int(std::sqrt(double(free) / 3 / 250)), 1024, 3072);
         const int tile = std::clamp(most / 2 / 256 * 256, 512, 2048);
@@ -1473,23 +1545,35 @@ try
         m_lensJobKey = key;
         m_lensJobClock.start();
         m_lensJobWork = 0;
-        flxlog::line("loupe: the lens's frame begun, %d px tiles, GPU free %lld MB", tile, free >> 20);
+        flxlog::line("loupe: the lens's %s begun, %d px tiles, GPU free %lld MB, RAM free %lld MB%s",
+                     m_lensJobDraft ? "draft frame" : "frame", tile, free >> 20, hostFree >> 20,
+                     room ? "" : "; memory is short: nothing kept beside it, no draft");
     }
+    const bool draft = m_lensJobDraft;
     const bool done = m_lensJob->advance();
     const double ms = double(clock.nsecsElapsed()) / 1e6;
     m_lensJobWork += ms;
     if (!done) {
         const double fraction = m_lensJob->fraction();
-        flxlog::line("loupe: the lens's frame at %.0f%%, this tile %.0f ms", fraction * 100, ms);
-        return {LensFrame::Working, fraction};
+        flxlog::line("loupe: the lens's %s at %.0f%%, this tile %.0f ms", draft ? "draft frame" : "frame", fraction * 100,
+                     ms);
+        return {LensFrame::Working, fraction, draft, false};
     }
-    m_loupeLensed = m_lensJob->take();
+    KeptLens made{key, m_lensJob->take(), ++m_lensSerial};
     m_lensJob.reset();
     m_lensJobKey.clear();
-    m_loupeLensKey = key;
-    m_loupe.box = {};           // its picture is the lensed frame now
-    flxlog::line("loupe: the lens's frame made, last tile %.0f ms; %.0f ms of work over %.1f s; %s", ms, m_lensJobWork,
-                 double(m_lensJobClock.elapsed()) / 1000, memoryLine(m_rhi.get()).c_str());
+    flxlog::line("loupe: the lens's %s made, last tile %.0f ms; %.0f ms of work over %.1f s; %s",
+                 draft ? "draft frame" : "frame", ms, m_lensJobWork, double(m_lensJobClock.elapsed()) / 1000,
+                 memoryLine(m_rhi.get()).c_str());
+    if (draft) {
+        // the frame itself is next: the same call again begins it
+        m_lensDraft = std::move(made);
+        return {LensFrame::Working, 0, false, true};
+    }
+    // the frame in use until now is the one to come back to
+    m_lensBefore = std::move(m_lensNow);
+    m_lensNow = std::move(made);
+    m_lensDraft = {};
     return {LensFrame::Ready, 1};
 } catch (const GpuError &) {
     resetDevice();
