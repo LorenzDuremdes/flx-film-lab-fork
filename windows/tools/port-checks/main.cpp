@@ -1707,8 +1707,9 @@ static void lensGuideChecks()
             for (int y = 118; y < 122; ++y)
                 for (int x = 40; x < 120; ++x)
                     core = core && at(grown, x, y) == 1.0f;
-            check(core && at(plain, 80, 119) < 0.75f,
-                  "Feather along object keeps a thin mask at full strength, where the plain Feather weakens it");
+            check(core, "Feather along object keeps a thin mask at full strength");
+            check(at(plain, 80, 119) > 0.97f && at(plain, 80, 120) > 0.97f,
+                  "the plain Feather keeps a thin brush mask nearly whole at its middle");
             check(outside < 0.01f && at(plain, 80, 100) > 0.05f,
                   "Feather along object leaves the background beside a thin object alone");
             check(std::abs(at(grown, 150, 119) - 0.5f) < 0.05f && at(grown, 125, 119) > 0.8f && at(grown, 185, 119) < 0.02f,

@@ -883,13 +883,48 @@ std::vector<float> FocusField::brushArea(const FocusMask &mask, int width, int h
     };
     chamfer(toOutside);
     chamfer(toInside);
+    // How deep the area reaches near each pixel: the most distance to its
+    // outline within twice the edge's width (a square, max filtered across
+    // and down). The inner half of the edge is laid over at most a quarter
+    // of that depth, so a part thinner than the edge keeps nearly its full
+    // strength instead of staying near a half (a twig a few pixels thick);
+    // an area at least twice as deep as the edge is wide keeps its edge half
+    // inside, half outside, as before.
+    const int reach = int(std::ceil(edge * 2));
+    std::vector<float> depth(count, 0.0f);
+    for (size_t i = 0; i < count; ++i)
+        depth[i] = area[i] >= 0.5f && toOutside[i] < far ? toOutside[i] : 0.0f;
+    if (reach > 0) {
+        const auto maxFilter = [&](std::vector<float> &v, int lines, int length, size_t lineStep, size_t step) {
+            std::vector<float> line(static_cast<size_t>(length)), prefix(line.size()), suffix(line.size());
+            const int window = 2 * reach + 1;
+            for (int l = 0; l < lines; ++l) {
+                for (int k = 0; k < length; ++k)
+                    line[size_t(k)] = v[size_t(l) * lineStep + size_t(k) * step];
+                // van Herk / Gil-Werman: running maxima over blocks of the window's length
+                for (int k = 0; k < length; ++k)
+                    prefix[size_t(k)] = k % window == 0 ? line[size_t(k)] : std::max(prefix[size_t(k - 1)], line[size_t(k)]);
+                for (int k = length - 1; k >= 0; --k)
+                    suffix[size_t(k)] = k == length - 1 || (k + 1) % window == 0
+                                            ? line[size_t(k)]
+                                            : std::max(suffix[size_t(k + 1)], line[size_t(k)]);
+                for (int k = 0; k < length; ++k) {
+                    const int lo = std::max(k - reach, 0), hi = std::min(k + reach, length - 1);
+                    v[size_t(l) * lineStep + size_t(k) * step] = std::max(suffix[size_t(lo)], prefix[size_t(hi)]);
+                }
+            }
+        };
+        maxFilter(depth, height, width, size_t(width), 1);
+        maxFilter(depth, width, height, 1, size_t(width));
+    }
     for (size_t i = 0; i < count; ++i) {
         // signed: positive inside, the outline half a pixel from both sides
         const double d = area[i] >= 0.5f ? toOutside[i] - 0.5 : -(toInside[i] - 0.5);
         if (toOutside[i] >= far || toInside[i] >= far) {
             area[i] = area[i] >= 0.5f ? 1.0f : 0.0f;   // all inside, or none
         } else {
-            const double t = std::clamp(d / edge + 0.5, 0.0, 1.0);
+            const double inner = std::clamp(0.25 * double(depth[i]), 0.5, edge / 2);
+            const double t = std::clamp(d >= 0 ? 0.5 + 0.5 * d / inner : d / edge + 0.5, 0.0, 1.0);
             area[i] = float(t * t * (3 - 2 * t));
         }
         if (mask.inverted)
