@@ -1,10 +1,24 @@
 # Windows DNG fork changelog
 
-## 2.3.0.1 (unreleased)
+## 2.3.0.1 (2026-12-09)
 
-Lens blur that can follow the scene's depth (experimental), and an optical profile whose blur keeps its real size up to *Maximum radius*. The focus shape stays the default; without a depth map a picture renders as in 2.2.0.6, except where *Maximum radius* limited the blur.
+The fork on FLX Film Lab 2.3.0, with focus masks (shapes, a brush and object selection), an experimental blur from a depth map, and checks for every lens.
 
 ### In short
+
+- **Based on FLX Film Lab 2.3.0:** the grid for culling (Ctrl+G), duplicates (Ctrl+D) and a weekly check for updates, which here looks for this fork's releases.
+- **Focus masks:** ovals, gradients, outlines and a brush that make part of the picture sharper or more blurred, with *Auto Mask*, *Find object* (SAM 2.1, optional download) and colour or lightness ranges.
+- **Blur from a depth map (experimental),** off until turned on under *Settings > General > Experimental*, and a *Focus map* view (**F**).
+- **Lens fixes:** *Maximum radius* limits the blur instead of scaling the lens, a wider aperture blurs more again on a larger format, corners blur with the rest, the preview draws the lens as the export does.
+- **Lens panel in setup order**, and Alt on Highlight boost's *Threshold* shows the highlights it selects.
+- **Checks for every traced lens,** so new lenses can be added without testing each by hand.
+- **Shorter tooltips** (full text with Alt), **Single-panel mode** and a count of changed settings per section.
+- **Presets can keep the crop.**
+- **Faster opening:** the lens kernel is compiled when the app is built, not at every start.
+
+### Details
+
+#### Each change in full
 
 - **Blur from a depth map (experimental), hidden by default.** Turned on under *Settings > General > Experimental*, it adds *Sharp area from: Focus shape and depth map*, which lets a depth model's estimate of the scene set the blur outside the focus shape. The app makes the map itself (MoGe-2, an optional 1.3 GB download, runs on this computer). Marked experimental in the Lens panel and the README: the map is often off at outlines and fine detail, and the blur shows it.
 - **Focus depth and Depth range** sliders for the depth map, and the scene's own focus distance where the map gives metres.
@@ -27,7 +41,12 @@ Lens blur that can follow the scene's depth (experimental), and an optical profi
 - **Single-panel mode,** and a count of changed settings beside each section's name.
 - **Presets can keep the crop.** Save Settings as Preset has *Save crop (N:M)*, off by default and shown when the picture has a crop, and under it *Crop follows the picture's orientation*, on by default.
 
-### Details
+#### From FLX Film Lab 2.3.0
+
+- **The grid** (Ctrl+G, or the grid button beside the folder's name), **duplicates** (Ctrl+D: a second edit of a picture without a second file) and **Check for Updates** (Help menu, weekly unless turned off in Settings), as in FLX Film Lab 2.3.0. See its [changelog](CHANGELOG.md).
+- **Updates come from this fork.** Check for Updates asks for the latest release of this repository, not of FLX Film Lab, so it never offers a version without the fork's features.
+- **A duplicate's export** is named as in 2.3.0 with the lens after the film: *DSC_0871-2_Portra400_Sonnar.jpg*.
+- **Duplicates keep the fork's features:** a duplicate uses its picture's depth map, and *Auto Mask*, ranges and *Find object* read the picture behind it.
 
 #### Lens
 
