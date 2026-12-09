@@ -3,7 +3,9 @@
  * Called as fxc /nologo /E main /T cs_5_0 /Fo OUT IN. If IN is the HLSL that
  * was compiled (FLX_FXC_HLSL), the DXBC made from it (FLX_FXC_DXBC) is copied
  * to OUT; anything else fails, and qsb then keeps the source, which
- * qsb-fxc.cmake turns into a failed build. */
+ * qsb-fxc.cmake turns into a failed build. The two are compared without
+ * carriage returns (qsb -x and qsb's own file for fxc can differ in line
+ * ends on Windows; fxc compiles both alike). */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -25,6 +27,16 @@ static char *slurp(const char *path, long *size)
     return bytes;
 }
 
+/* the bytes without '\r', in place; their new count */
+static long withoutReturns(char *bytes, long size)
+{
+    long kept = 0;
+    for (long i = 0; i < size; ++i)
+        if (bytes[i] != '\r')
+            bytes[kept++] = bytes[i];
+    return kept;
+}
+
 int main(int argc, char **argv)
 {
     const char *out = NULL;
@@ -37,8 +49,13 @@ int main(int argc, char **argv)
     char *in = slurp(argv[argc - 1], &asked);
     char *hlsl = slurp(getenv("FLX_FXC_HLSL"), &compiled);
     char *dxbc = slurp(getenv("FLX_FXC_DXBC"), &size);
+    if (in)
+        asked = withoutReturns(in, asked);
+    if (hlsl)
+        compiled = withoutReturns(hlsl, compiled);
     if (!in || !hlsl || !dxbc || asked != compiled || memcmp(in, hlsl, (size_t)asked) != 0) {
-        fprintf(stderr, "fxc-from-cache: %s is not the HLSL compiled beforehand\n", argv[argc - 1]);
+        fprintf(stderr, "fxc-from-cache: %s (%ld bytes) is not the HLSL compiled beforehand (%ld bytes)\n",
+                argv[argc - 1], asked, compiled);
         return 1;
     }
     FILE *f = fopen(out, "wb");
