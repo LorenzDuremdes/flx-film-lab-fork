@@ -1,4 +1,4 @@
-# Lens Simulation for Windows Stills
+# Lens Emulation for Windows Stills
 
 Open a photograph and expand **Lens** between Crop & Straighten and Film & Paper. Turn it on, then choose **Apply lens to**. **Bokeh only** uses your focus mask to protect sharp detail, including bright reflections. **Entire image** applies the highlight boost across the frame. With an optical profile it keeps the focus mask: the sharp area receives the profile's in-focus point spread (its residual aberrations, glow and colour fringes) instead of the original pixels, and the rest the chosen defocus. **Background / foreground** defaults to −0.5, a background at twice the focus distance, so the area outside the mask is rendered as background. Use −1 for a background at infinity. Set it to 0 to give the whole frame the in-focus character. Custom Lens has no in-focus point spread and blurs the entire frame. The mask is drawn by hand. Switching back restores its shape, position and fall-off.
 

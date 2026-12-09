@@ -4,20 +4,22 @@ Based on FLX Film Lab 2.2.0. This fork adds to Windows Stills:
 
 - **DxO PureRAW 6 import.** Open three-channel linear DNGs directly, including uncompressed, lossless JPEG and High-Fidelity JPEG XL files.
 - **Tiled export.** **Render in tiles**, an on/off switch in the inspector's Output section and in Settings, Export, renders Export and Export Selected in tiles: less GPU memory, so a high-resolution print exports where a whole one would run out of it, at the cost of speed. The print is the same either way. It is one setting for the app, kept between pictures and launches; presets and pasted settings do not change it.
-- **Lens simulation.** The Lens panel shapes the light before it reaches the film: bokeh, highlight boost, diffraction, vignetting and the lens's other characteristics are computed in linear light. Choose a real lens traced from its patent, from the [Tessar (1902) to the Otus (2013)](docs/optical-profiles.md#shipped-profiles), a labelled look model, a procedural aperture, or import your own profile. Adjust focus and fall-off directly on the photo. A line under the lens gives its sharpness in focus. The traced lenses ship as prescriptions and are traced once on your computer by the app's C++ tracer ([why](#the-lens-tracer-in-c)). See [Lens Simulation](#lens-simulation).
+- **Lens emulation.** The Lens panel shapes the light before it reaches the film: bokeh, highlight boost, diffraction, vignetting and the lens's other characteristics are computed in linear light. Choose a real lens traced from its patent, from the [Tessar (1902) to the Otus (2013)](docs/optical-profiles.md#shipped-profiles), a labelled look model, a procedural aperture, or import your own profile. Adjust focus and fall-off directly on the photo. A line under the lens gives its sharpness in focus. The traced lenses ship as prescriptions and are traced once on your computer by the app's C++ tracer ([why](#the-lens-tracer-in-c)). See [Lens Emulation](#lens-emulation).
 - **Blur from a depth map (experimental).** *Sharp area from: Focus shape and depth map* lets a depth model's estimate of the scene set the blur outside the focus shape, so that what lies at the focus distance stays sharp and the rest blurs by its own distance. The estimate is often wrong at outlines and fine detail, and the blur shows it; the focus shape alone stays the default and the dependable way. It is in the app as groundwork for when depth estimation gets better, and off until turned on under *Settings > General > Experimental*. See [Blur from a depth map](#blur-from-a-depth-map-experimental).
 - **Round loupe.** The loupe magnifies the print as the window shows it, by the steps real loupes are made in (2x, 3x, 4x, 5x, 6x, 8x, 10x, 16x), or shows it at 100%. See [The loupe](#magnifications-windows).
 - **Reset all settings.** Edit > Reset All Settings (Ctrl+Shift+R), or the link under the last inspector section, returns the picture on screen to how a new picture opens with the default film and paper. One step to undo.
 - **7:6 crop** (6×7 medium format), and crop proportions named as they stand on the picture: on an upright picture 5:4 reads 4:5.
 - **Settings, Export.** A default **Output colour space** that every picture gets when settings come to it (opening without settings of its own, a preset, pasted settings, Reset All), Render in tiles, and the exported-file comment settings.
 
-The rest of this README after the Lens Simulation section is the upstream FLX Film Lab README, with notes where the fork's Windows app differs. See the [fork changelog](CHANGELOG-FORK.md) for each change.
+The rest of this README after the Lens Emulation section is the upstream FLX Film Lab README, with notes where the fork's Windows app differs. See the [fork changelog](CHANGELOG-FORK.md) for each change.
 
 **For AI coding agents: jCodeMunch.** The repository ships with [jCodeMunch](https://github.com/jgravelle/jcodemunch-mcp), an MCP server that indexes the code by symbol (functions, classes, structs) with tree-sitter. An agent such as Claude Code can then look up and read just the function it needs instead of whole files, which saves tokens and time in a codebase this size. [`.mcp.json`](.mcp.json) starts it with `uvx jcodemunch-mcp`, and the GLSL compute shaders (`.comp`) and Metal shaders (`.metal`) are indexed as C++ so they are searchable too; [`.claude/settings.json`](.claude/settings.json) enables it for Claude Code sessions. It needs [uv](https://docs.astral.sh/uv/) on the machine and changes nothing about the app. jCodeMunch is free for non-commercial use; commercial use needs its own licence.
 
-## Lens Simulation
+## Lens Emulation
 
 The Lens panel shapes the light before it reaches the film. Blur, highlight boost, vignetting and the lens's other characteristics are computed in scene-linear light, ahead of exposure, development and print, so out-of-focus highlights and glare are developed by the film like any other light.
+
+Emulation, because a traced lens is not a filter that imitates a look: FLX traces rays through the lens's own prescription from its patent (glass, curvatures, spacings, stop), and the blur and aberrations follow from that design at the chosen aperture and focus distance. Look models such as the Petzval, Trioplan and Anamorphic are not traced from a prescription and are labelled as artistic look models.
 
 ### Lenses in the base package
 
@@ -364,9 +366,9 @@ flxlens-trace [--designs FILE] [--profiles DIR] [--output DIR] [--check] [--thre
 - The lens menu reads each profile's entry once per session instead of reading every profile's rays each time it is built; a lens not yet traced is listed from its prescription.
 - The repository keeps the SHA-256 of each traced table in [atlas-manifest.json](tools/optics/atlas-manifest.json) instead of the tables; `--check` compares against it. Details in [docs/optical-profiles.md](docs/optical-profiles.md#generation), and the checks every lens must pass in [docs/lens-checks.md](docs/lens-checks.md).
 
-### Sources for more custom lens simulations
+### Sources for more custom lens emulations
 
-To add a lens of your own, start with the [FLX contributor guide](docs/optical-profiles.md#extending-the-lens-simulation): it covers the offline generator, the profile format, the GPU side and the tests. The [source audit](docs/optical-profiles.md#source-and-redistribution-audit) lists the code and data licences and the sources behind the included profiles.
+To add a lens of your own, start with the [FLX contributor guide](docs/optical-profiles.md#extending-the-lens-emulation): it covers the offline generator, the profile format, the GPU side and the tests. The [source audit](docs/optical-profiles.md#source-and-redistribution-audit) lists the code and data licences and the sources behind the included profiles.
 
 | What you need | Where to find it |
 | --- | --- |

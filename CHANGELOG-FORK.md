@@ -23,6 +23,7 @@ Lens blur that can follow the scene's depth (experimental), and an optical profi
 - **Checks for every lens.** Each traced lens is now checked automatically for faults like the Sonnar's (less blur at a wider aperture, lost rays, steps across the frame) and drawn on a test chart, so new lenses can be added without testing each by hand. A lens that cannot be traced says so in the Lens panel.
 - **The preview draws the lens as the export does.** A bright point near the centre of the frame no longer loses its light (in the preview a mirror lens kept 15 % of it), a medium-sized disc is no longer a four-armed pinwheel, and a small spot is no longer a third larger than in the export.
 - **Shorter tooltips, full text with Alt.**
+- **Lens Emulation.** The lens is now called Lens Emulation in the README and docs (was Lens Simulation): the traced lenses reproduce their patent prescriptions rather than imitate a look. The app's panel stays **Lens**.
 
 ### Details
 
