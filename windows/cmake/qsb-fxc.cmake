@@ -1,10 +1,8 @@
-# Run as: cmake -DQSB=<qsb> -DLOCKS=<folder> -P qsb-fxc.cmake -- <qsb arguments>
-# (QsbWithoutTimeout.cmake). Without -c this is qsb itself. With -c, qsb
-# runs as always, but at most two at a time (fxc on lens_bokeh takes 13.5 s
-# alone and went past qsb's 30 s next to the rest of a parallel build), and
-# a pack that still holds HLSL source afterwards (fxc timed out) is made
-# again, up to three times; then the build fails instead of shipping a
-# kernel that Direct3D compiles at every start.
+# Run as: cmake -DQSB=<qsb> -DFXC=<fxc> -DFAKE=<folder of fxc-from-cache's
+# fxc.exe> -P qsb-fxc.cmake -- <qsb arguments> (QsbWithoutTimeout.cmake).
+# Without -c this is qsb itself. With -c: qsb writes the HLSL, the real fxc
+# compiles it here without qsb's 30 s limit, and qsb -c then runs as always
+# with the stand-in fxc first on PATH, which hands it that DXBC at once.
 set(args "")
 set(after FALSE)
 math(EXPR last "${CMAKE_ARGC} - 1")
@@ -18,7 +16,8 @@ endforeach()
 
 list(FIND args "-c" fxc_at)
 list(FIND args "-o" out_at)
-if(fxc_at EQUAL -1 OR out_at EQUAL -1)
+list(FIND args "--hlsl" hlsl_at)
+if(fxc_at EQUAL -1 OR out_at EQUAL -1 OR hlsl_at EQUAL -1)
     execute_process(COMMAND "${QSB}" ${args} RESULT_VARIABLE result)
     if(NOT result EQUAL 0)
         message(FATAL_ERROR "qsb failed (${result})")
@@ -28,36 +27,65 @@ endif()
 math(EXPR out_value "${out_at} + 1")
 list(GET args ${out_value} out)
 list(GET args -1 source)
+math(EXPR hlsl_value "${hlsl_at} + 1")
+list(GET args ${hlsl_value} version)
+if(version MATCHES ",")
+    message(FATAL_ERROR "qsb-fxc: one HLSL version at a time (${version})")
+endif()
+get_filename_component(stage "${source}" LAST_EXT)
+if(stage STREQUAL ".comp")
+    set(stage cs)
+elseif(stage STREQUAL ".frag")
+    set(stage ps)
+elseif(stage STREQUAL ".vert")
+    set(stage vs)
+else()
+    message(FATAL_ERROR "qsb-fxc: no fxc profile for ${source}")
+endif()
+string(SUBSTRING "${version}" 0 1 major)
+string(SUBSTRING "${version}" 1 1 minor)
 
-# one of two slots
-file(MAKE_DIRECTORY "${LOCKS}")
-set(slot "")
-while(NOT slot)
-    foreach(n 1 2)
-        file(LOCK "${LOCKS}/fxc-${n}.lock" GUARD PROCESS TIMEOUT 0 RESULT_VARIABLE locked)
-        if(locked EQUAL 0)
-            set(slot ${n})
-            break()
-        endif()
-    endforeach()
-    if(NOT slot)
-        execute_process(COMMAND "${CMAKE_COMMAND}" -E sleep 0.5)
-    endif()
-endwhile()
+# 1. the HLSL, as qsb hands it to fxc
+set(plain_args ${args})
+list(REMOVE_AT plain_args ${fxc_at})
+execute_process(COMMAND "${QSB}" -s ${plain_args} RESULT_VARIABLE result)
+if(NOT result EQUAL 0)
+    message(FATAL_ERROR "qsb failed (${result}) on ${source}")
+endif()
+set(hlsl "${out}.hlsl")
+set(dxbc "${out}.dxbc")
+execute_process(COMMAND "${QSB}" -s -x "hlsl,${version}" -o "${hlsl}" "${out}" RESULT_VARIABLE result)
+if(NOT result EQUAL 0)
+    message(FATAL_ERROR "qsb could not extract HLSL ${version} from ${out}")
+endif()
 
-foreach(attempt 1 2 3)
-    execute_process(COMMAND "${QSB}" ${args} RESULT_VARIABLE result)
-    if(NOT result EQUAL 0)
-        message(FATAL_ERROR "qsb failed (${result}) on ${source}")
-    endif()
-    execute_process(COMMAND "${QSB}" -d "${out}" OUTPUT_VARIABLE dump RESULT_VARIABLE result)
-    if(NOT result EQUAL 0)
-        message(FATAL_ERROR "qsb could not read ${out}")
-    endif()
-    if(NOT dump MATCHES "Shader [0-9]+: HLSL")
-        return()
-    endif()
-    message(STATUS "fxc did not finish ${source} within qsb's 30 s (attempt ${attempt}); again")
-endforeach()
-message(FATAL_ERROR "fxc did not compile ${source} within qsb's 30 s in three attempts: "
-                    "the app would compile it at every start")
+# 2. the real fxc, with qsb's arguments and no time limit
+file(TO_NATIVE_PATH "${hlsl}" hlsl_native)
+file(TO_NATIVE_PATH "${dxbc}" dxbc_native)
+string(TIMESTAMP started "%s")
+execute_process(COMMAND "${FXC}" /nologo /E main /T "${stage}_${major}_${minor}" /Fo "${dxbc_native}" "${hlsl_native}"
+                RESULT_VARIABLE result OUTPUT_VARIABLE said ERROR_VARIABLE said)
+if(NOT result EQUAL 0)
+    message(FATAL_ERROR "fxc failed on ${source}:\n${said}")
+endif()
+string(TIMESTAMP ended "%s")
+math(EXPR seconds "${ended} - ${started}")
+if(seconds GREATER 20)
+    message(STATUS "fxc took ${seconds} s on ${source} (qsb alone allows 30)")
+endif()
+
+# 3. qsb -c as always, its fxc handing back that DXBC
+file(TO_NATIVE_PATH "${FAKE}" fake_native)
+set(path "$ENV{PATH}")
+execute_process(COMMAND "${CMAKE_COMMAND}" -E env "PATH=${fake_native};${path}"
+                        "FLX_FXC_HLSL=${hlsl_native}" "FLX_FXC_DXBC=${dxbc_native}"
+                        "${QSB}" ${args}
+                RESULT_VARIABLE result)
+if(NOT result EQUAL 0)
+    message(FATAL_ERROR "qsb failed (${result}) on ${source}")
+endif()
+file(REMOVE "${hlsl}" "${dxbc}")
+execute_process(COMMAND "${QSB}" -d "${out}" OUTPUT_VARIABLE dump RESULT_VARIABLE result)
+if(NOT result EQUAL 0 OR dump MATCHES "Shader [0-9]+: HLSL")
+    message(FATAL_ERROR "${out} still holds HLSL source: the app would compile ${source} at every start")
+endif()
