@@ -333,8 +333,8 @@ SettingsDialog *MainWindow::showSettings()
         connect(m_settings, &SettingsDialog::exportChanged, this, [this] { m_inspector->showExportSettings(); });
         connect(m_settings, &SettingsDialog::experimentsChanged, this, [this] {
             // turned off, a model download under way stops; it resumes where it stopped
-            if (!depthBlurOn() && DepthModelDownload::model().active())
-                DepthModelDownload::model().cancel();
+            if (!depthBlurOn() && ModelDownload::model().active())
+                ModelDownload::model().cancel();
             m_doc.depthExperimentSwitched();
             m_inspector->showExperiments();
         });
