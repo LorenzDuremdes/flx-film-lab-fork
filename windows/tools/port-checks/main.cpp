@@ -1453,6 +1453,7 @@ static void lensGuideChecks()
                 far.amount = -100;
                 far.adaptive = true;
                 far.searchRadius = 30;
+                far.respectFalloff = 0;
                 double inside = 0, least = 1;
                 for (double a = 0; a < 6.2832; a += 0.01) {
                     for (double r = 0; r < 0.035; r += 0.002)
@@ -1477,6 +1478,17 @@ static void lensGuideChecks()
                 const double pointed = -FocusMap(wide, 600, 400, 0, toPoint.get()).at(0.85, 0.5, 0);
                 check(pointed < open.shapeShare(0.85, 0.5) && pointed <= open.shapeShare(0.75, 0.5) + 1e-4 && pointed > 0,
                       "an adaptive deblurring mask with a picked point comes down to that point's blur");
+                // with Respect fall-off the blur under it still grows with the fall-off, only less
+                far.fromPoint = false;
+                far.searchRadius = 1000;   // reaches the sharp area: the surroundings alone would make it sharp
+                far.respectFalloff = 100;
+                const auto along = FocusField::of({far}, 600, 400, {}, around);
+                const FocusMap kept(wide, 600, 400, 0, along.get());
+                const double nearer = -kept.at(0.83, 0.5, 0), further = -kept.at(0.87, 0.5, 0);
+                const double ratio = open.shapeShare(0.87, 0.5) / open.shapeShare(0.83, 0.5);
+                check(nearer > 0 && further > nearer && std::abs(further / nearer - ratio) < 1e-3 &&
+                          std::abs(nearer - open.shapeShare(0.83, 0.5) * std::pow(1 / focusMaskSteeper, focusMaskCurve)) < 1e-4,
+                      "adaptive deblur with Respect fall-off keeps the fall-off's course under the mask, a third of its root");
             }
             // in a feather the added blur falls off with the coverage: at most
             // the coverage's part of the way to the full blur, on the root scale

@@ -153,6 +153,12 @@ std::shared_ptr<const FocusField> FocusField::make(const std::vector<FocusMask> 
             if (amount < 0 && target >= 0 && inside > 0)
                 keep = float(std::clamp(std::pow(target / inside, 1 / focusMaskCurve), 0.0, 1.0));
         }
+        // Adaptive deblur with Respect fall-off: at most down to the share
+        // made flatter (the root over focusMaskSteeper, the mirror of the
+        // blur side's steeper target), so what lies further from the focus
+        // stays more blurred under the mask, only less.
+        if (amount < 0 && mask.adaptive)
+            keep = std::max(keep, falloff / float(focusMaskSteeper));
         for (size_t i = 0; i < coverage.size(); ++i) {
             const float m = std::clamp((coverage[i] - none) / (1 - 2 * none), 0.0f, 1.0f);
             const float ma = m * a;

@@ -105,7 +105,9 @@ inline constexpr double focusMaskCurve = 2.5;
 // Adaptive deblur (adaptive, deblur side): at -100 % the mask's most blurred
 // point inside its outline comes down to the least blurred point within its
 // search radius outside it, the rest of the mask in proportion: q = q (1 -
-// M a (1 - r)), r the ratio of those two roots. With fromPoint either takes
+// M a (1 - r)), r the ratio of those two roots, at least Respect fall-off /
+// focusMaskSteeper: at 100 % the root comes down to a third, so the blur
+// still grows with the fall-off under the mask. With fromPoint either takes
 // its blur from one picked point instead of from the surroundings.
 inline constexpr double focusMaskSteeper = 3.0;
 inline constexpr double focusAreaEdge = 0.05;

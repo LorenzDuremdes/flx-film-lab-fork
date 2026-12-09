@@ -2837,7 +2837,10 @@ void Inspector::buildFocusMasks(QVBoxLayout *body)
                                        "follows the focus fall-off. Higher: it grows with the fall-off, so the "
                                        "transition from sharp to blurred keeps its course. Lower: the fall-off counts "
                                        "less; at 0% everything past the sharp area gets the same added blur. Has no "
-                                       "effect at Respect focus area 0%."),
+                                       "effect at Respect focus area 0%. With Adaptive deblur (left of the middle): "
+                                       "higher keeps more of the fall-off under the mask, so what lies further from "
+                                       "the focus stays more blurred, only less (at 100% and -100% a third of the "
+                                       "root, about 6% of the blur); at 0% the mask goes as sharp as its surroundings allow."),
                         &FocusMask::respectFalloff);
                     adaptive = new QCheckBox(m.amount < 0 ? QStringLiteral("Adaptive deblur") : QStringLiteral("Adaptive blur"));
                     adaptive->setFont(theme::panelSmall());
@@ -2848,8 +2851,8 @@ void Inspector::buildFocusMasks(QVBoxLayout *body)
                         "blurred point of the whole frame.\n"
                         "Adaptive deblur (left of the middle). On: at -100% the mask's most blurred point comes down to "
                         "the least blurred point within Search radius outside its outline (or the picked point), the "
-                        "rest of the mask in proportion, so it matches what surrounds it. Off: at -100% the mask is "
-                        "sharp."));
+                        "rest of the mask in proportion, so it matches what surrounds it; Respect fall-off keeps "
+                        "part of the fall-off. Off: at -100% the mask is sharp."));
                     connect(adaptive, &QCheckBox::toggled, this, [this, change](bool on) {
                         change([&](FocusMask &x) { x.adaptive = on; });
                         m_doc.pulseFocusMaskTint();
@@ -2947,7 +2950,8 @@ void Inspector::buildFocusMasks(QVBoxLayout *body)
                             respectFalloff->setValue(x.respectFalloff);
                             // they act only on the blur side
                             respectFocus->setEnabled(x.amount > 0);
-                            respectFalloff->setEnabled(x.amount > 0 && x.respectFocus > 0);
+                            // ... and Respect fall-off on the deblur side under Adaptive deblur
+                            respectFalloff->setEnabled((x.amount > 0 && x.respectFocus > 0) || (x.amount < 0 && x.adaptive));
                             {
                                 const QSignalBlocker blockAdaptive(adaptive);
                                 adaptive->setChecked(x.adaptive);
