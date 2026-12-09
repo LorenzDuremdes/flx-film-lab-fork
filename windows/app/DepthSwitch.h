@@ -1,4 +1,5 @@
 #pragma once
+#include "Duplicates.h"
 
 #include <QCoreApplication>
 #include <QCryptographicHash>
@@ -47,7 +48,8 @@ inline QString depthMapFolder()
 // each keep their own.
 inline QString madeDepthMapFile(const QString &picture)
 {
-    const QFileInfo file(picture);
+    // a duplicate (".NEF#2") shares its file's map
+    const QFileInfo file(duplicates::file(picture));
     const QByteArray folder = QCryptographicHash::hash(QDir::cleanPath(file.absolutePath()).toLower().toUtf8(),
                                                        QCryptographicHash::Sha1).toHex().left(10);
     return QDir(depthMapFolder()).filePath(file.completeBaseName() + QLatin1Char('.') + file.suffix().toLower()
@@ -64,7 +66,7 @@ inline QString depthMapFile(const QString &picture)
         return {};
     static const QString directory = qEnvironmentVariable("FLX_DEPTH_DIR");
     if (!directory.isEmpty()) {
-        const QString base = QFileInfo(picture).completeBaseName();
+        const QString base = QFileInfo(duplicates::file(picture)).completeBaseName();
         for (const char *suffix : {".png", ".tif", ".tiff"}) {
             const QFileInfo file(QDir(directory).filePath(base + QLatin1String(suffix)));
             if (file.isFile())

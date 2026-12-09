@@ -1431,7 +1431,7 @@ void Document::setFocusMapShown(bool shown)
 
 void Document::considerDepthMap()
 {
-    if (!m_loaded || m_file.isEmpty() || m_loaded->key.path != m_file || !m_depthMaking.isEmpty())
+    if (!m_loaded || m_file.isEmpty() || m_loaded->key.path != duplicates::file(m_file) || !m_depthMaking.isEmpty())
         return;
     const LensSimulation &l = m_edits.recipe.lens;
     if (!l.active() || l.sharpFrom != 1 || !l.usesFocusMask())

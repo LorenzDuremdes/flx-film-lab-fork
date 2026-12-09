@@ -11,6 +11,7 @@
 // the model, and the same on any computer.
 
 #include "Document.h"
+#include "Duplicates.h"
 #include "AppleRendering.h"
 #include "AppSettings.h"
 #include "DebugLog.h"
@@ -301,7 +302,7 @@ void Document::setRangePicking(bool on)
     if (on) {
         m_brushing = false;
         // the picture in CIELAB, read once, so the first click has its colour at once
-        if (m_loaded && m_loaded->key.path == m_file) {
+        if (m_loaded && m_loaded->key.path == duplicates::file(m_file)) {
             int fieldWidth = 0, fieldHeight = 0;
             FocusField::fieldSizeOf(m_loaded->width, m_loaded->height, fieldWidth, fieldHeight);
             readAutoFrame(m_file, 2 * fieldWidth, 2 * fieldHeight);
@@ -312,7 +313,7 @@ void Document::setRangePicking(bool on)
 
 void Document::pickRangeColour(double fx, double fy, bool add, int shown)
 {
-    if (m_selected.empty() || !m_loaded || m_loaded->key.path != m_file)
+    if (m_selected.empty() || !m_loaded || m_loaded->key.path != duplicates::file(m_file))
         return;
     int fieldWidth = 0, fieldHeight = 0;
     FocusField::fieldSizeOf(m_loaded->width, m_loaded->height, fieldWidth, fieldHeight);
@@ -509,7 +510,7 @@ void Document::setBrushAutoMask(bool on)
 // as Original shows it, upright and uncropped, as the object model reads it.
 void Document::readAutoFrame(const QString &picture, int width, int height)
 {
-    if (!m_loaded || m_loaded->key.path != picture || m_autoFrameComing == picture)
+    if (!m_loaded || m_loaded->key.path != duplicates::file(picture) || m_autoFrameComing == picture)
         return;
     m_autoFrameComing = picture;
     DecodeKey key = m_loaded->key;
@@ -587,7 +588,7 @@ void Document::addBrushStroke(const std::string &id, FocusBrushStroke stroke)
 
 void Document::considerObjects()
 {
-    if (!m_loaded || m_file.isEmpty() || m_loaded->key.path != m_file)
+    if (!m_loaded || m_file.isEmpty() || m_loaded->key.path != duplicates::file(m_file))
         return;
     const QString picture = m_file;
     Recipe r = m_edits.recipe;
@@ -738,7 +739,7 @@ void Document::pumpObjects()
 // masks' points are fractions of), as the depth map's (makeDepthMap).
 void Document::readObjectFrame(const QString &picture)
 {
-    if (!m_loaded || m_loaded->key.path != picture) {
+    if (!m_loaded || m_loaded->key.path != duplicates::file(picture)) {
         // the picture is gone from the screen: its strokes wait for it
         std::erase_if(m_objectJobs, [&](const ObjectJob &j) { return j.picture == picture; });
         pumpObjects();
