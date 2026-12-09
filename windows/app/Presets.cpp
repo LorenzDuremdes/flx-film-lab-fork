@@ -125,6 +125,7 @@ void PresetStore::save(const Preset &preset) const
     Recipe look = preset.look.recipe;
     look.gradients.clear();
     look.masks.clear();
+    look.lens.masks.clear();
     look.geometry = {};
     look.shaped = false;
     QJsonObject o{{"name", preset.name},

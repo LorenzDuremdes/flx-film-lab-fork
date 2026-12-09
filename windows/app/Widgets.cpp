@@ -83,6 +83,12 @@ namespace {
 constexpr double kThumb = 12;   // the thumb's diameter, at the standard size
 }
 
+void ValueSlider::setOrigin(double origin)
+{
+    m_origin = origin;
+    update();
+}
+
 double ValueSlider::valueAt(double x) const
 {
     const double thumb = kThumb * m_scale;
@@ -125,7 +131,8 @@ void ValueSlider::paintEvent(QPaintEvent *)
     p.setBrush(QColor(255, 255, 255, 38));
     p.drawRoundedRect(QRectF(thumb / 2, cy - groove / 2, span, groove), groove / 2, groove / 2);
     p.setBrush(fill);
-    p.drawRoundedRect(QRectF(thumb / 2, cy - groove / 2, x - thumb / 2, groove), groove / 2, groove / 2);
+    const double from = m_origin ? thumb / 2 + fraction(*m_origin) * span : thumb / 2;
+    p.drawRoundedRect(QRectF(std::min(from, x), cy - groove / 2, std::abs(x - from), groove), groove / 2, groove / 2);
     // the thumb
     p.setBrush(isEnabled() ? QColor(222, 222, 222) : QColor(120, 120, 120));
     p.setPen(QPen(QColor(0, 0, 0, 90), 0.5));
@@ -142,6 +149,7 @@ void ValueSlider::mousePressEvent(QMouseEvent *e)
     if (e->button() != Qt::LeftButton)
         return QWidget::mousePressEvent(e);
     m_dragging = true;
+    emit pressedChanged(true);
     setAltDrag(e->modifiers() & Qt::AltModifier);
     moveTo(valueAt(e->position().x()));
 }
@@ -156,6 +164,8 @@ void ValueSlider::mouseMoveEvent(QMouseEvent *e)
 
 void ValueSlider::mouseReleaseEvent(QMouseEvent *)
 {
+    if (m_dragging)
+        emit pressedChanged(false);
     m_dragging = false;
     setAltDrag(false);
 }
@@ -273,6 +283,7 @@ ParamSlider::ParamSlider(const QString &title, double low, double high, double d
         emit valueChanged(v);
     });
     connect(m_slider, &ValueSlider::altDragChanged, this, &ParamSlider::altDragChanged);
+    connect(m_slider, &ValueSlider::pressedChanged, this, &ParamSlider::pressedChanged);
     connect(m_slider, &ValueSlider::resetRequested, this, [this] {
         m_slider->setValue(m_default);
         refresh();
@@ -295,6 +306,11 @@ void ParamSlider::setLogarithmic(bool logarithmic)
 void ParamSlider::setExponent(double exponent)
 {
     m_slider->setExponent(exponent);
+}
+
+void ParamSlider::setOrigin(double origin)
+{
+    m_slider->setOrigin(origin);
 }
 
 void ParamSlider::setRange(double low, double high)

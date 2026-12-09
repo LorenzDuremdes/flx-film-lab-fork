@@ -1,5 +1,6 @@
 #include "GpuGraph.h"
 #include "DepthMap.h"
+#include "FocusField.h"
 #include "PsfAtlas.h"
 
 #include <algorithm>
@@ -8,25 +9,45 @@
 QRhiTexture *GpuGraph::depthPlane(const RenderSetup &s, const LensBlock &lens, QSize size)
 {
     const bool mapped = s.depth && lens.depth.x > 0.5f;
+    // The picture's focus masks travel in the same texture, as two more
+    // values beside each pixel's depth: the kernels read them at the pixel
+    // they read the depth at, through the sampler they already have.
+    const bool masked = s.focusField && lens.masks.x > 0.5f;
     const uint64_t map = mapped ? s.depth->id : 0;
+    const uint64_t masks = masked ? s.focusField->id : 0;
     // the box of the frame these passes run over (lens.frame: the frame's size, the box's origin)
-    const QRect box = mapped ? QRect(QPoint(int(lens.frame.z), int(lens.frame.w)), size) : QRect(0, 0, 1, 1);
-    if (m_depthPlane && m_depthPlaneMap == map && m_depthPlaneBox == box)
+    const QRect box = mapped || masked ? QRect(QPoint(int(lens.frame.z), int(lens.frame.w)), size) : QRect(0, 0, 1, 1);
+    if (m_depthPlane && m_depthPlaneMap == map && m_depthPlaneMasks == masks && m_depthPlaneBox == box)
         return m_depthPlane;
-    m_depthPlane = texture(QRhiTexture::R16, box.size(), false);
+    // QRhi has no four-channel 16-bit format: with masks the plane is float,
+    // which holds the map's 16-bit depths exactly.
+    m_depthPlane = texture(masked ? QRhiTexture::RGBA32F : QRhiTexture::R16, box.size(), false);
     m_depthPlaneMap = map;
+    m_depthPlaneMasks = masks;
     m_depthPlaneBox = box;
+    std::vector<uint16_t> plane;
     if (mapped) {
-        const std::vector<uint16_t> plane = s.depth->plane(int(lens.frame.x), int(lens.frame.y), box.x(), box.y(),
-                                                           box.width(), box.height());
-        upload(m_depthPlane, plane.data(), plane.size() * sizeof(uint16_t));
+        plane = s.depth->plane(int(lens.frame.x), int(lens.frame.y), box.x(), box.y(), box.width(), box.height());
         const auto [least, most] = std::minmax_element(plane.begin(), plane.end());
         m_depthPlaneLeast = plane.empty() ? 0 : *least;
         m_depthPlaneMost = plane.empty() ? 65535 : *most;
     } else {
+        m_depthPlaneLeast = m_depthPlaneMost = 0;
+    }
+    if (masked) {
+        // depth as the 16-bit plane reads in a kernel (0 to 1), the masks'
+        // gain, their offset, and a value nothing reads
+        std::vector<float> both(size_t(box.width()) * box.height() * 4, 0.0f);
+        for (size_t i = 0; i < plane.size(); ++i)
+            both[i * 4] = float(plane[i]) / 65535.0f;
+        s.focusField->plane(int(lens.frame.x), int(lens.frame.y), box.x(), box.y(), box.width(), box.height(),
+                            both.data(), 4);
+        upload(m_depthPlane, both.data(), both.size() * sizeof(float));
+    } else if (mapped) {
+        upload(m_depthPlane, plane.data(), plane.size() * sizeof(uint16_t));
+    } else {
         const uint16_t none = 0;
         upload(m_depthPlane, &none, sizeof none);
-        m_depthPlaneLeast = m_depthPlaneMost = 0;
     }
     return m_depthPlane;
 }
@@ -111,6 +132,8 @@ int SliceReach::margin(int gather) const
 QRhiTexture *GpuGraph::lensBokeh(const RenderSetup &s, const LensBlock &lens, QRhiTexture *source,
                                  QRhiTexture *destination, QRhiTexture *scratch)
 {
+    // a picture with focus masks runs the kernels compiled with MASKS (CMakeLists.txt)
+    const bool focusMasks = s.focusField && lens.masks.x > 0.5f;
     const QSize size = source->pixelSize();
     QRhiTexture *depthMap = depthPlane(s, lens, size);
     const Vec4 empty{};
@@ -147,13 +170,13 @@ QRhiTexture *GpuGraph::lensBokeh(const RenderSetup &s, const LensBlock &lens, QR
         // it keeps the sharp region out of the blur gathered around it.
         if (masked || lens.light.x != 0 || lens.light.w != 1) {
             levels[0] = scratch ? scratch : texture(QRhiTexture::RGBA32F, size, true);
-            pass("lens_highlights", {input(0, source), B::imageStore(1, kCompute, levels[0], 0),
+            pass(focusMasks ? "lens_highlights_masks" : "lens_highlights", {input(0, source), B::imageStore(1, kCompute, levels[0], 0),
                                      B::uniformBuffer(2, kCompute, uniform(lens)), depth(3)});
         } else {
             levels[0] = source;
         }
         reduce();
-        pass("lens_bokeh", {input(0, source), B::imageStore(1, kCompute, destination, 0),
+        pass(focusMasks ? "lens_bokeh_masks" : "lens_bokeh", {input(0, source), B::imageStore(1, kCompute, destination, 0),
                             B::uniformBuffer(2, kCompute, uniform(lens)), level(0), level(1), level(2),
                             level(3), level(4), level(5), B::bufferLoad(9, kCompute, atlas), level(6), level(7),
                             depth(12)});
@@ -229,7 +252,7 @@ QRhiTexture *GpuGraph::lensBokeh(const RenderSetup &s, const LensBlock &lens, QR
     // What lies behind each blurred pixel: a slice holds that too, so the
     // blurred outline of something nearer lets it show through.
     QRhiTexture *hidden = texture(QRhiTexture::RGBA32F, size, true);
-    pass("lens_behind", {input(0, source), B::imageStore(1, kCompute, hidden, 0),
+    pass(focusMasks ? "lens_behind_masks" : "lens_behind", {input(0, source), B::imageStore(1, kCompute, hidden, 0),
                          B::uniformBuffer(2, kCompute, uniform(reaching)), depth(3)});
 
     // blocks of 8 pixels on the whole frame's grid, from the one this box starts in
@@ -252,15 +275,15 @@ QRhiTexture *GpuGraph::lensBokeh(const RenderSetup &s, const LensBlock &lens, QR
         m_passSize = blocks;
         for (int step = 0; step < 4; ++step) {
             finding.depth.x = float(4 + step);
-            pass("lens_near", {B::sampledTexture(0, kCompute, step ? nearest[step - 1] : depthMap, m_linear),
+            pass(focusMasks ? "lens_near_masks" : "lens_near", {B::sampledTexture(0, kCompute, step ? nearest[step - 1] : depthMap, m_linear),
                                B::imageStore(1, kCompute, nearest[step], 0), B::uniformBuffer(2, kCompute, uniform(finding)),
                                depth(3), input(4, hidden)});
         }
         m_passSize = size;
-        pass("lens_slicelight", {input(0, source), B::imageStore(1, kCompute, levels[0], 0),
+        pass(focusMasks ? "lens_slicelight_masks" : "lens_slicelight", {input(0, source), B::imageStore(1, kCompute, levels[0], 0),
                                  B::uniformBuffer(2, kCompute, uniform(block)), depth(3), input(4, hidden)});
         reduce();
-        pass("lens_slice", {input(0, any ? drawn : source), B::imageStore(1, kCompute, next, 0),
+        pass(focusMasks ? "lens_slice_masks" : "lens_slice", {input(0, any ? drawn : source), B::imageStore(1, kCompute, next, 0),
                             B::uniformBuffer(2, kCompute, uniform(block)), level(0), level(1), level(2),
                             level(3), level(4), level(5), B::bufferLoad(9, kCompute, atlas), level(6), level(7),
                             depth(12), B::sampledTexture(13, kCompute, nearest[3], m_linear)});
@@ -275,6 +298,8 @@ QRhiTexture *GpuGraph::lensBokeh(const RenderSetup &s, const LensBlock &lens, QR
 QRhiTexture *GpuGraph::lensDiffraction(const RenderSetup &s, const LensBlock &lens, QRhiTexture *source,
                                        QRhiTexture *original)
 {
+    // a picture with focus masks runs the kernels compiled with MASKS (CMakeLists.txt)
+    const bool focusMasks = s.focusField && lens.masks.x > 0.5f;
     // Diffraction at the iris: the Airy pattern and the blade spikes,
     // gathered from a pyramid of the blurred light.
     LensDiffractionBlock diffraction = s.lensDiffraction;
@@ -294,7 +319,7 @@ QRhiTexture *GpuGraph::lensDiffraction(const RenderSetup &s, const LensBlock &le
     QRhiTexture *extra[8] = {source, source, source, source, source, source, source, source};
     if (diffraction.star.x > 0.5f) {
         extra[0] = texture(QRhiTexture::RGBA32F, source->pixelSize(), true);
-        pass("lens_starsource", {input(0, original), B::imageStore(1, kCompute, extra[0], 0),
+        pass(focusMasks ? "lens_starsource_masks" : "lens_starsource", {input(0, original), B::imageStore(1, kCompute, extra[0], 0),
                                  B::uniformBuffer(2, kCompute, uniform(diffraction)),
                                  B::uniformBuffer(3, kCompute, uniform(lens)),
                                  B::sampledTexture(4, kCompute, depthPlane(s, lens, source->pixelSize()), m_linear)});
@@ -343,7 +368,7 @@ QRhiTexture *GpuGraph::lensDiffraction(const RenderSetup &s, const LensBlock &le
         }
     }
     QRhiTexture *diffracted = texture(QRhiTexture::RGBA32F, source->pixelSize(), true);
-    pass("lens_diffraction", {B::sampledTexture(0, kCompute, source, m_linear),
+    pass(focusMasks ? "lens_diffraction_masks" : "lens_diffraction", {B::sampledTexture(0, kCompute, source, m_linear),
                               B::imageStore(1, kCompute, diffracted, 0),
                               B::uniformBuffer(2, kCompute, uniform(diffraction)),
                               B::sampledTexture(3, kCompute, pyramid[1], m_linear),
@@ -366,6 +391,8 @@ QRhiTexture *GpuGraph::lensDiffraction(const RenderSetup &s, const LensBlock &le
 
 QRhiTexture *GpuGraph::lensCharacter(const RenderSetup &s, const LensBlock &lens, QRhiTexture *source)
 {
+    // a picture with focus masks runs the kernels compiled with MASKS (CMakeLists.txt)
+    const bool focusMasks = s.focusField && lens.masks.x > 0.5f;
     // The lens's image-plane character, still before the film. The
     // local glare reads a level about a quarter of its radius per texel.
     LensCharacterBlock character = s.lensCharacter;
@@ -382,7 +409,7 @@ QRhiTexture *GpuGraph::lensCharacter(const RenderSetup &s, const LensBlock &lens
     }
     m_passSize = source->pixelSize();
     QRhiTexture *shaped = texture(QRhiTexture::RGBA32F, source->pixelSize(), true);
-    pass("lens_character", {input(0, source), B::imageStore(1, kCompute, shaped, 0),
+    pass(focusMasks ? "lens_character_masks" : "lens_character", {input(0, source), B::imageStore(1, kCompute, shaped, 0),
                             B::uniformBuffer(2, kCompute, uniform(character)),
                             B::sampledTexture(3, kCompute, glare, m_linear),
                             B::uniformBuffer(4, kCompute, uniform(lens)),

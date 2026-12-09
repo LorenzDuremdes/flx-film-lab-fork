@@ -149,6 +149,13 @@ Document::Document(const AppData &data, ImageLibrary &library, QObject *parent)
     if (std::find(sizes.begin(), sizes.end(), saved) != sizes.end())
         m_previewSize = saved;
     m_maskLinesHidden = appSettings().value("hideMaskLines", false).toBool();
+    m_brushSize = std::clamp(appSettings().value("focusBrushSize", 0.03).toDouble(), 0.002, 0.3);
+    m_brushFinds = appSettings().value("focusBrushFindsObject", true).toBool();
+    m_brushAutoMask = !m_brushFinds && appSettings().value("focusBrushAutoMask", false).toBool();
+    m_deblurTint = std::clamp(appSettings().value("deblurTint", 0).toInt(), 0, 3);
+    if (const QColor own(appSettings().value("deblurTintColour").toString()); own.isValid())
+        m_deblurTintColour = own;
+    m_tintShown = appSettings().value("tintFocusMasks", true).toBool();
     m_loupeMagnification = loupe::chosen();
     m_presets = m_presetStore.load();
     m_history = std::make_unique<EditHistory<Look>>(
@@ -169,7 +176,14 @@ Document::Document(const AppData &data, ImageLibrary &library, QObject *parent)
     connect(&m_recordTimer, &QTimer::timeout, this, [this] { recordCurrent(); });
     // the print kept for the sidebar once the frames have stopped coming
     // the depth model has arrived: a picture whose lens asks for a depth map gets it now
-    connect(&DepthModelDownload::model(), &DepthModelDownload::finished, this, [this] {
+    connect(&ModelDownload::model(), &ModelDownload::finished, this, [this] {
+        emit changed();
+        scheduleRender();
+    });
+    // the object model has arrived: strokes it could not answer without it are asked again
+    connect(&ModelDownload::objectModel(), &ModelDownload::finished, this, [this] {
+        m_objectsFailed.clear();
+        m_objectError.clear();
         emit changed();
         scheduleRender();
     });
@@ -224,6 +238,12 @@ Document::~Document()
     QMetaObject::invokeMethod(m_engineContext, [this] { m_engine.reset(); }, Qt::BlockingQueuedConnection);
     m_thread.quit();
     m_thread.wait();
+    // the object model's program goes with the app, without being heard from again
+    if (m_finder) {
+        m_finder->disconnect(this);
+        m_finder->kill();
+        m_finder->waitForFinished(2000);
+    }
     // A depth map still being made when the app quits is given up: its
     // program goes with the app, and the picture written for it would stay
     // in the temporary folder (72 MB for 24 megapixels).
@@ -736,6 +756,7 @@ void Document::put(const Look &look)
     Look pasted = look;
     pasted.recipe.gradients = m_edits.recipe.gradients;
     pasted.recipe.masks = m_edits.recipe.masks;
+    pasted.recipe.lens.masks = m_edits.recipe.lens.masks;
     pasted.recipe.gradients = m_edits.recipe.gradients;
     pasted.recipe.geometry = m_edits.recipe.geometry;
     pasted.recipe.shaped = m_edits.recipe.shaped;
@@ -897,6 +918,7 @@ void Document::scheduleRender()
     if (!m_loaded)
         return;
     considerDepthMap();
+    considerObjects();
     if (m_renderInFlight) {
         m_renderAgain = true;
         return;
@@ -1166,6 +1188,10 @@ void Document::setCropping(bool on)
     if (on == m_isCropping || (on && !m_loaded))
         return;
     m_isCropping = on;
+    if (on) {
+        m_brushing = false;
+        m_rangePicking = false;
+    }
     m_shapeBeforeCropping = on ? std::optional<FrameGeometry>(m_edits.recipe.geometry) : std::nullopt;
     if (!on)
         QTimer::singleShot(0, this, [this] { requestLoupe(); });
@@ -1290,11 +1316,58 @@ void Document::resetGeometry()
 
 // MARK: - Graduated exposure, dodge & burn
 
+void Document::holdFocusMaskTint(bool on)
+{
+    if (on == m_tintHeld)
+        return;
+    m_tintHeld = on;
+    // let go: the tint goes at once
+    m_tintPulse.stop();
+    emit tintChanged();
+}
+
+void Document::setFocusMaskTintShown(bool shown)
+{
+    if (shown == m_tintShown)
+        return;
+    m_tintShown = shown;
+    appSettings().setValue("tintFocusMasks", shown);
+    emit tintChanged();
+    emit changed();
+}
+
+void Document::pulseFocusMaskTint()
+{
+    if (!m_tintPulse.isSingleShot()) {
+        m_tintPulse.setSingleShot(true);
+        connect(&m_tintPulse, &QTimer::timeout, this, &Document::tintChanged);
+    }
+    // held, it stays until let go: a pulse would only make it flicker
+    if (m_tintHeld)
+        return;
+    const bool was = focusMaskTinted();
+    m_tintPulse.start(600);
+    if (!was)
+        emit tintChanged();
+}
+
 void Document::setSelected(const std::string &id)
 {
-    if (id == m_selected)
+    if (id == m_selected) {
+        // a click on the brush mask already chosen takes its brush up again
+        for (const FocusMask &m : m_edits.recipe.lens.masks)
+            if (m.id == id && m.shape == 3 && !m_brushing) {
+                m_brushing = true;
+                emit changed();
+            }
         return;
+    }
     m_selected = id;
+    m_rangePicking = false;
+    // a brush mask chosen is painted into: the brush is taken up again
+    for (const FocusMask &m : m_edits.recipe.lens.masks)
+        if (m.id == id && m.shape == 3)
+            m_brushing = true;
     if (!id.empty() && m_maskLinesHidden) {
         m_maskLinesHidden = false;
         appSettings().setValue("hideMaskLines", false);
@@ -1583,6 +1656,42 @@ void Document::removeMask(const std::string &id)
     setRecipe(r);
 }
 
+// A focus mask starts where a darkroom mask of its shape does, at the middle
+// of Deblur / blur, where it changes nothing until it is moved.
+void Document::addFocusMask(MaskShape shape)
+{
+    Recipe r = m_edits.recipe;
+    FocusMask m;
+    m.id = newIdentifier();
+    m.shape = int(shape);
+    const char *names[] = {"Polygon", "Oval", "Gradient"};
+    m.name = QStringLiteral("%1 %2").arg(QLatin1StringView(names[int(shape)])).arg(r.lens.masks.size() + 1).toStdString();
+    std::vector<PointD> points;
+    switch (shape) {
+    case MaskShape::Polygon: points = {{0.35, 0.35}, {0.65, 0.35}, {0.65, 0.65}, {0.35, 0.65}}; break;
+    case MaskShape::Oval: points = {{0.5, 0.5}, {0.72, 0.5}, {0.5, 0.72}}; break;
+    case MaskShape::Gradient: points = {{0.5, 0.1}, {0.5, 0.5}}; break;
+    }
+    for (const PointD &q : framePoints(points))
+        m.points.push_back({q.x, q.y});
+    r.lens.masks.push_back(m);
+    m_selected = m.id;
+    if (m_maskLinesHidden) {
+        m_maskLinesHidden = false;
+        appSettings().setValue("hideMaskLines", false);
+    }
+    setRecipe(r);
+}
+
+void Document::removeFocusMask(const std::string &id)
+{
+    Recipe r = m_edits.recipe;
+    std::erase_if(r.lens.masks, [&](const FocusMask &m) { return m.id == id; });
+    if (m_selected == id)
+        m_selected.clear();
+    setRecipe(r);
+}
+
 // MARK: - Resets
 
 // The Negative Exposure section: exposure, its meter, and white balance.
@@ -1712,6 +1821,11 @@ void Document::setLoupeOn(bool on)
         return;
     m_loupeOn = on;
     flxlog::line("loupe %s", on ? "on" : "off");
+    // the loupe takes the pointer: a brush or a range colour picker is put down
+    if (on) {
+        m_brushing = false;
+        m_rangePicking = false;
+    }
     if (on)
         syncLoupe();
     else
@@ -2298,6 +2412,7 @@ void Document::pasteSettingsToSelected()
         const Look before = edits(path);
         Look pasted = copied;
         pasted.recipe.masks = before.recipe.masks;
+        pasted.recipe.lens.masks = before.recipe.lens.masks;
         pasted.recipe.gradients = before.recipe.gradients;
         pasted.recipe.geometry = before.recipe.geometry;
         pasted.recipe.shaped = before.recipe.shaped;

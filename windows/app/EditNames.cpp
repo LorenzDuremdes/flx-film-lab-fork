@@ -106,6 +106,7 @@ std::vector<std::string> recipeChangeNames(const Recipe &a, const Recipe &b, Voc
     add(a.grainScale != b.grainScale, "Grain Size");
     add(a.glareEnabled != b.glareEnabled || a.glareAmount != b.glareAmount, "Glare");
     add(a.masks != b.masks, list(a.masks, b.masks, "Mask"));
+    add(a.lens.masks != b.lens.masks, list(a.lens.masks, b.lens.masks, "Focus Mask"));
     add(a.effects != b.effects, "Bloom & Glow");
     add(a.curves != b.curves, "Curves");
     add(a.scanFilm != b.scanFilm, "Print on Paper");

@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <cstdint>
 #include <optional>
 #include <string>
 #include <vector>
@@ -55,6 +56,112 @@ inline std::optional<LensSceneLight> measureLensSceneLight(const float *values, 
     for (int c = 0; c < 3; ++c) light.mean[c] = sum[c] / double(std::max<size_t>(counted, 1));
     return light;
 }
+
+// A focus mask: an area of the frame that takes its own share of the blur,
+// whatever the focus shape gives it there. Its outline is a darkroom mask's
+// (LocalMask in Recipe.h, drawn by MaskRasterizer): points in normalised
+// frame coordinates, a polygon smoothed through its points, an oval from its
+// centre and two axis ends, or a gradient from its first point, where it
+// counts in full, to its second, where it ends.
+//
+// The masks do not blur or sharpen anything themselves. They change the
+// share of the scene's blur each point gets, 0 in focus to 1 at the full
+// blur, before the lens draws it (FocusField.h): the focus shape's fall-off
+// first, then each mask in the order of the list moves that share by its
+// coverage and its Deblur / blur. One blur is drawn from the result, so two masks
+// that overlap never blur a point twice, and none can blur it beyond what
+// the scene has.
+struct FocusMaskPoint {
+    double x = 0, y = 0;
+    bool operator==(const FocusMaskPoint &) const = default;
+};
+// What the object model found for one stroke of an object mask: how much
+// each pixel of a small map of the whole frame (the focus field's size,
+// FocusField.h) belongs to the object, 0 to 255.
+struct FocusObject {
+    int width = 0, height = 0;
+    std::vector<uint8_t> values;
+    bool empty() const { return values.empty(); }
+    bool operator==(const FocusObject &) const = default;
+};
+// One stroke of a brush mask: the line the brush was drawn along (fractions
+// of the frame) and its radius (a fraction of the frame's short side).
+// Freehand, the stroke covers what the brush went over. With Auto Mask on,
+// only what the brush went over that has about the colour under the
+// brush's middle, joined to its line: it stops at edges. With Find object
+// on, it covers the thing it was drawn over, as the object model (SAM 2.1,
+// tools/depth) found it. Auto Mask's and Find object's areas are worked out
+// by the app and kept in `found`. A stroke drawn with Alt takes its area
+// off the mask.
+struct FocusBrushStroke {
+    std::vector<FocusMaskPoint> points;
+    double radius = 0.03;
+    bool subtract = false;
+    bool smart = false;    // Find object
+    bool autoMask = false;
+    FocusObject found;     // Find object and Auto Mask strokes only; empty until worked out
+    bool operator==(const FocusBrushStroke &) const = default;
+};
+// A colour a focus mask's range keeps (FocusMask::range): CIELAB of the
+// picture where it was picked, and that place (fractions of the frame).
+struct FocusRangeColour {
+    double l = 0, a = 0, b = 0;
+    double x = 0, y = 0;
+    // the colour as the print showed it where it was picked (0xRRGGBB), for its swatch; -1 unknown
+    int shown = -1;
+    bool operator==(const FocusRangeColour &) const = default;
+};
+
+struct FocusMask {
+    std::string id;
+    std::string name = "Mask";
+    int shape = 1;                 // 0 polygon, 1 oval, 2 gradient: MaskShape's order; 3 brush (strokes); 4 the whole frame (a range alone)
+    std::vector<FocusMaskPoint> points;
+    // A brush mask's strokes, in the order drawn: each adds to the area or
+    // (subtract) takes from it.
+    std::vector<FocusBrushStroke> strokes;
+    // Deblur / blur, -100 to 100 %: what the mask does to the share of the
+    // blur each point it covers gets. 0 (the start) changes nothing. Left
+    // draws the share toward 0, sharp, at -100 %; right draws it toward more
+    // blur, at 100 % as far as Respect focus area lets it (FocusField.h).
+    double amount = 0;
+    double feather = 0.04;         // sigma as a fraction of the short side; a gradient's own length is its softness
+    bool inverted = false;
+    bool enabled = true;
+    // For the blur side, 0 to 100 % each (FocusField.h):
+    // Respect focus area: at 100 % the focus shape's sharp area stays sharp
+    // under the mask; at 0 % the mask blurs it as much as anything else.
+    // Respect fall-off: at 100 % the blur a mask adds grows with the focus
+    // shape's fall-off, so the transition keeps its course; at 0 % everything
+    // past the sharp area gets the added blur alike.
+    double respectFocus = 100;
+    double respectFalloff = 100;
+    // Range, as Lightroom's range mask: the mask's area (after its feather
+    // and Invert) is kept only where the picture has about the picked
+    // colours (rangeColour) and/or lies in a band of lightness
+    // (rangeLuminance); both on, only where both hold.
+    bool rangeColour = false, rangeLuminance = false;
+    std::vector<FocusRangeColour> rangeColours;
+    // how far from the picked colours still counts, 0 to 100
+    double rangeAmount = 50;
+    // the band of lightness, CIELAB L* 0 to 100, and how softly it ends past either side
+    double rangeLow = 0, rangeHigh = 100, rangeSmooth = 10;
+    // What the range keeps, 0 to 255, at the focus field's size: worked out
+    // by the app from the picture (as-shot, upright, uncropped), like a
+    // brush stroke's Auto Mask, and kept in the sidecar. `rangeFor` names
+    // the settings it was made for; while it does not match them the range
+    // keeps everything.
+    FocusObject rangeArea;
+    std::string rangeFor;
+    bool ranged() const { return rangeColour || rangeLuminance; }
+    // Adaptive blur: at 100 % the mask blurs as much as the focus shape
+    // blurs its surroundings, the most blurred point within `searchRadius`
+    // pixels (of the full-size photo) outside its outline, instead of the
+    // most blurred point of the whole frame (FocusField.h).
+    bool adaptive = false;
+    double searchRadius = 100;
+    bool operator==(const FocusMask &) const = default;
+};
 
 struct LensSimulation {
     // Entire image is the default: with an optical profile the sharp area
@@ -120,6 +227,10 @@ struct LensSimulation {
     // grows with distance, in %.
     int sharpFrom = 0;
     double depthField = 0, depthRange = 100;
+    // Areas with their own share of the blur, applied in this order after
+    // the focus shape (FocusMask, above). They belong to the picture, as the
+    // focus point does: a lens preset keeps them.
+    std::vector<FocusMask> masks;
     // Percent of the profile's predicted relative illumination. Sidecars
     // written before this control existed read as 0 (see Recipe.cpp).
     double vignetting = 100;
@@ -330,7 +441,7 @@ struct LensControl {
     const char *unit, *help;
 };
 inline constexpr LensControl lensControls[] = {
-    {"lensAmount", "Amount", &LensSimulation::lensAmount, 0, 200, 0, " %", "Scale all characteristics of the lens below together, Vignetting included. 100% is the real lens as traced, 0% turns them off, 200% doubles them. Each characteristic's own gain is multiplied by this."},
+    {"lensAmount", "Amount", &LensSimulation::lensAmount, 0, 200, 0, " %", "Scale all characteristics of the lens below together, Vignetting included, and Diffraction stars above. 100% is the real lens as traced, 0% turns them off, 200% doubles them. Each characteristic's own gain is multiplied by this."},
     {"bokehGain", "Bokeh", &LensSimulation::bokehGain, 0, 200, 0, " %", "Scale the size of the lens's out-of-focus blur. 100% is the real lens at this aperture and distance; lower values blur less, higher values more. The shape of the blur still follows the lens."},
     {"offAxisGain", "Off-axis aberrations", &LensSimulation::offAxisGain, 0, 200, 0, " %", "Scale how much the blur changes toward the corners: coma, astigmatism, cat-eye clipping and the swirl they produce. 100% follows the lens; 0% gives the whole frame the blur of the centre; higher values move the corner blur further inward."},
     {"focusGain", "Softness in focus", &LensSimulation::focusGain, 0, 200, 0, " %", "Scale the blur the lens's aberrations give a point in focus: the sharpness or softness of the sharp area, such as a fast lens's glow wide open or a soft-focus lens's halo. 100% is the traced lens at this aperture; lower values keep more of the photograph's own detail and micro-contrast, 0% leaves it exactly as photographed while the lens's other characteristics still apply; 200% doubles the spread. Out-of-focus blur is unchanged. Only with Apply lens to Entire image."},
@@ -553,6 +664,7 @@ inline void applyLensPreset(LensSimulation &l, int index)
     l.sharpFrom = saved.sharpFrom;
     l.depthField = saved.depthField;
     l.depthRange = saved.depthRange;
+    l.masks = saved.masks;
     // The highlight strength is the photographer's choice, not part of a look.
     // Preset EV values below apply in advanced mode.
     l.advancedHighlights = saved.advancedHighlights;

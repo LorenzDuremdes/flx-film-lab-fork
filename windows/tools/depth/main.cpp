@@ -16,12 +16,28 @@
 //   seconds <load> <run> <map>
 // A failure writes what failed to standard error and returns 1.
 //
+// With --find-objects it runs the object model instead (ObjectFinder.h),
+// and keeps running for one picture's strokes:
+//
+//   flx-depth --find-objects --encoder encoder.onnx --decoder decoder.onnx [--cpu]
+//
+// It reads one command a line from standard input and answers each with a
+// line on standard output:
+//   image <frame.ppm>                          -> ready <seconds> | error <what>
+//   find <width> <height> <n> <x y label> x n <out.pgm>
+//                                              -> found <score> <seconds> | error <what>
+//   quit
+// A find's points are fractions of the frame (labels as in ObjectFinder.h);
+// its answer is an 8-bit PGM (P5) of width x height: how likely each pixel
+// is the object, 0 to 255 (soft at the edges). The paths come last on their line and may hold blanks.
+//
 // The model is MoGe-2 (Wang et al., MIT licence) as its authors exported it
 // to ONNX: inputs `image` (1 x 3 x height x width, RGB 0..1, each side a
 // multiple of 14) and `num_tokens`; outputs `points` (the scene's point at
 // each pixel), `mask` (where there is a surface) and `metric_scale`.
 
 #include "DepthPipeline.h"
+#include "ObjectFinder.h"
 
 #include <onnxruntime_cxx_api.h>
 #ifdef _WIN32
@@ -34,6 +50,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <sstream>
 #include <string>
 
 namespace {
@@ -116,13 +133,15 @@ double since(std::chrono::steady_clock::time_point then)
 
 struct Options {
     Path model, image, out;
+    Path encoder, decoder;
+    bool findObjects = false;
     int longSide = 1036;
     int64_t tokens = 2500;
     bool cpu = false;
 };
 
 // A session on the graphics card through DirectML where there is one, else on the processor.
-Ort::Session openModel(Ort::Env &env, const Options &options, std::string &provider)
+Ort::Session openModel(Ort::Env &env, const Options &options, std::string &provider, const Path &file)
 {
 #ifdef _WIN32
     if (!options.cpu) {
@@ -133,7 +152,7 @@ Ort::Session openModel(Ort::Env &env, const Options &options, std::string &provi
             onCard.SetExecutionMode(ExecutionMode::ORT_SEQUENTIAL);
             onCard.SetGraphOptimizationLevel(GraphOptimizationLevel::ORT_ENABLE_ALL);
             Ort::ThrowOnError(OrtSessionOptionsAppendExecutionProvider_DML(onCard, 0));
-            Ort::Session session(env, options.model.c_str(), onCard);
+            Ort::Session session(env, file.c_str(), onCard);
             provider = "DirectML";
             return session;
         } catch (const std::exception &e) {
@@ -144,7 +163,7 @@ Ort::Session openModel(Ort::Env &env, const Options &options, std::string &provi
     Ort::SessionOptions onProcessor;
     onProcessor.SetGraphOptimizationLevel(GraphOptimizationLevel::ORT_ENABLE_ALL);
     provider = "CPU";
-    return Ort::Session(env, options.model.c_str(), onProcessor);
+    return Ort::Session(env, file.c_str(), onProcessor);
 }
 
 // The model's reading of `picture`.
@@ -211,7 +230,7 @@ int work(const Options &options)
     Ort::Env env(ORT_LOGGING_LEVEL_ERROR, "flx-depth");
     auto clock = std::chrono::steady_clock::now();
     std::string provider;
-    Ort::Session session = openModel(env, options, provider);
+    Ort::Session session = openModel(env, options, provider, options.model);
     const double loading = since(clock);
     std::cout << "provider " << provider << std::endl;
 
@@ -229,6 +248,89 @@ int work(const Options &options)
     return 0;
 }
 
+void writeObject(const Path &path, const std::vector<float> &object, int width, int height)
+{
+    std::vector<uint8_t> bytes(object.size());
+    for (size_t i = 0; i < object.size(); ++i)
+        bytes[i] = uint8_t(std::clamp(std::lround(object[i] * 255.0), 0L, 255L));
+    std::ofstream out(path, std::ios::binary | std::ios::trunc);
+    out << "P5\n" << width << ' ' << height << "\n255\n";
+    out.write(reinterpret_cast<const char *>(bytes.data()), std::streamsize(bytes.size()));
+    out.close();
+    if (!out)
+        throw std::runtime_error("the object cannot be written");
+}
+
+// The path at the end of a command's line, as UTF-8.
+Path pathFrom(const std::string &rest)
+{
+    std::string text = rest;
+    while (!text.empty() && (text.front() == ' ' || text.front() == '\t'))
+        text.erase(text.begin());
+    while (!text.empty() && (text.back() == '\r' || text.back() == ' '))
+        text.pop_back();
+    if (text.empty())
+        throw std::runtime_error("no file named");
+    return Path(std::u8string(text.begin(), text.end()));
+}
+
+int findObjects(const Options &options)
+{
+    Ort::Env env(ORT_LOGGING_LEVEL_ERROR, "flx-depth");
+    auto clock = std::chrono::steady_clock::now();
+    std::string provider;
+    Ort::Session encoder = openModel(env, options, provider, options.encoder);
+    std::string decoderProvider;
+    Ort::Session decoder = openModel(env, options, decoderProvider, options.decoder);
+    std::cout << "provider " << provider << "\nloaded " << since(clock) << std::endl;
+    objectfinder::Reading reading;
+    std::string line;
+    while (std::getline(std::cin, line)) {
+        // a byte order mark before the first line (PowerShell's pipe writes one)
+        if (line.rfind("\xEF\xBB\xBF", 0) == 0)
+            line.erase(0, 3);
+        std::istringstream words(line);
+        std::string command;
+        words >> command;
+        try {
+            if (command == "quit") {
+                break;
+            } else if (command == "image") {
+                std::string rest;
+                std::getline(words, rest);
+                clock = std::chrono::steady_clock::now();
+                const Picture picture = readPicture(pathFrom(rest));
+                reading = objectfinder::read(encoder, picture.rgb, picture.width, picture.height);
+                std::cout << "ready " << since(clock) << std::endl;
+            } else if (command == "find") {
+                int width = 0, height = 0, count = 0;
+                words >> width >> height >> count;
+                if (!words || width < 1 || height < 1 || width > 8192 || height > 8192 || count < 1 || count > 256)
+                    throw std::runtime_error("find <width> <height> <n> <x y label> x n <out.pgm>");
+                std::vector<objectfinder::Point> prompt(static_cast<size_t>(count));
+                for (objectfinder::Point &p : prompt)
+                    words >> p.x >> p.y >> p.label;
+                if (!words)
+                    throw std::runtime_error("the prompt's points are cut short");
+                std::string rest;
+                std::getline(words, rest);
+                clock = std::chrono::steady_clock::now();
+                double score = 0;
+                const std::vector<float> object = objectfinder::find(decoder, reading, prompt, width, height, score);
+                writeObject(pathFrom(rest), object, width, height);
+                std::cout << "found " << score << ' ' << since(clock) << std::endl;
+            } else if (!command.empty()) {
+                throw std::runtime_error("a command flx-depth does not know");
+            }
+        } catch (const std::exception &e) {
+            std::string what = e.what();
+            std::replace(what.begin(), what.end(), '\n', ' ');
+            std::cout << "error " << what << std::endl;
+        }
+    }
+    return 0;
+}
+
 template <typename Char>
 int start(int argc, Char **argv)
 {
@@ -241,6 +343,12 @@ int start(int argc, Char **argv)
         for (int i = 1; i < argc; ++i) {
             if (is(i, "--cpu")) {
                 options.cpu = true;
+            } else if (is(i, "--find-objects")) {
+                options.findObjects = true;
+            } else if (i + 1 < argc && is(i, "--encoder")) {
+                options.encoder = Path(argv[++i]);
+            } else if (i + 1 < argc && is(i, "--decoder")) {
+                options.decoder = Path(argv[++i]);
             } else if (i + 1 >= argc) {
                 throw std::runtime_error("flx-depth --model model.onnx --image frame.ppm --out depth.pgm [--long-side 1036] [--tokens 2500] [--cpu]");
             } else if (is(i, "--model")) {
@@ -256,6 +364,11 @@ int start(int argc, Char **argv)
             } else {
                 throw std::runtime_error("an option flx-depth does not know");
             }
+        }
+        if (options.findObjects) {
+            if (options.encoder.empty() || options.decoder.empty())
+                throw std::runtime_error("flx-depth --find-objects --encoder encoder.onnx --decoder decoder.onnx [--cpu]");
+            return findObjects(options);
         }
         if (options.model.empty() || options.image.empty() || options.out.empty())
             throw std::runtime_error("flx-depth --model model.onnx --image frame.ppm --out depth.pgm [--long-side 1036] [--tokens 2500] [--cpu]");

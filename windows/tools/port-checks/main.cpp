@@ -506,6 +506,14 @@ void nameChecks()
     e.processingTemperature = 35.0;
     check(joined(recipeChangeNames(d, e, Vocabulary::Photographic, false)) == "Processing Temperature",
           "the processing temperature");
+    Recipe f = e;
+    f.lens.masks.push_back(FocusMask{});
+    Recipe g = f;
+    g.lens.masks[0].amount = 40;
+    check(joined(recipeChangeNames(e, f, Vocabulary::Photographic, false)) == "Add Focus Mask" &&
+          joined(recipeChangeNames(f, g, Vocabulary::Photographic, false)) == "Focus Mask" &&
+          joined(recipeChangeNames(g, e, Vocabulary::Photographic, false)) == "Delete Focus Mask",
+          "adding, changing and deleting a focus mask");
 }
 
 // A clip export's compression, as tests/motion checks the Mac's: ProRes's
@@ -1172,6 +1180,423 @@ static void lensGuideChecks()
         const FocusMap zoned(shaped, 600, 400, 0.5);
         check(zoned.at(0.95, 0.5, 0.7) == 0 && zoned.at(0.95, 0.5, 0.26) == 0 && zoned.at(0.95, 0.5, 0) == -1,
               "Focus depth widens the clear part of the focus map");
+    }
+    // The focus masks (FocusField.h): each moves the blur's share by its
+    // coverage and its Deblur / blur, one after another.
+    {
+        LensSimulation shaped;
+        shaped.cx = 50; shaped.cy = 50; shaped.size = 20; shaped.falloff = 50; shaped.aspect = 1; shaped.mode = 0;
+        shaped.profileId = "profile";
+        shaped.signedDefocus = -1;
+        const FocusMap plain(shaped, 600, 400, 0);
+        check(!FocusField::of({}, 600, 400), "without focus masks there is no field");
+        FocusMask oval;
+        oval.id = "a";
+        oval.shape = 1;
+        oval.points = {{0.875, 0.5}, {0.95, 0.5}, {0.875, 0.7}};   // centre and two axis ends: at the right, outside the focus shape
+        oval.feather = 0;
+        check(oval.amount == 0 && oval.respectFocus == 100 && oval.respectFalloff == 100,
+              "a new focus mask starts neutral and respects the focus area and its fall-off");
+        check(!FocusField::of({oval}, 600, 400) || FocusField::of({oval}, 600, 400)->apply(0.3, 0.875, 0.5) == 0.3,
+              "a neutral focus mask changes nothing");
+        oval.amount = -100;
+        oval.enabled = false;
+        check(!FocusField::of({oval}, 600, 400), "a focus mask switched off leaves no field");
+        oval.enabled = true;
+        const auto sharp = FocusField::of({oval}, 600, 400);
+        check(sharp && sharp->width == 1024 && sharp->height == 683, "the field is 1024 along the frame's long edge");
+        check(FocusField::of({oval}, 6000, 4000) == sharp, "the preview and the export read one field");
+        const FocusMap masked(shaped, 600, 400, 0, sharp.get());
+        check(plain.at(0.875, 0.5, 0) == -1 && masked.at(0.875, 0.5, 0) == 0, "a mask at Deblur 100 % is sharp inside");
+        bool same = true;
+        for (double fy = 0.05; fy < 1; fy += 0.1)
+            for (double fx = 0.05; fx < 0.75; fx += 0.05)
+                same = same && masked.at(fx, fy, 0) == plain.at(fx, fy, 0);
+        check(same, "outside a mask the focus shape's blur is untouched");
+        // a blurring mask goes no further than the focus shape blurs the frame
+        {
+            LensSimulation wide = shaped;
+            wide.falloff = 476;
+            const FocusMap open(wide, 600, 400, 0);
+            const double most = open.largestShare();
+            check(plain.largestShare() == 1 && most > 0.05 && most < 0.9 && std::abs(open.at(1, 1, 0) + most) < 1e-9,
+                  "the largest share of the blur is the frame's most blurred point");
+            FocusMask blur = oval;
+            blur.amount = 100;
+            blur.respectFocus = 0;
+            const auto all = FocusField::of({blur}, 600, 400);
+            blur.respectFocus = 100;
+            const auto along = FocusField::of({blur}, 600, 400);
+            const FocusMap toAll(wide, 600, 400, 0, all.get()), toAlong(wide, 600, 400, 0, along.get());
+            check(std::abs(toAll.at(0.875, 0.5, 0) + most) < 1e-6 && toAlong.at(0.875, 0.5, 0) >= -most - 1e-9 &&
+                      toAlong.at(0.875, 0.5, 0) < open.at(0.875, 0.5, 0),
+                  "a mask at Blur 100 % blurs as much as the frame's most blurred point, never more");
+            // Adaptive blur: as much as the most blurred point within its search radius outside it
+            FocusMask near = oval;
+            near.points = {{0.65, 0.5}, {0.69, 0.5}, {0.65, 0.56}};   // just outside the focus shape, early in the fall-off
+            near.amount = 100;
+            near.respectFocus = 0;
+            near.adaptive = true;
+            near.searchRadius = 30;                                  // of a 600 px wide photo
+            const FocusSurround around = FocusSurround::of(wide, 600);
+            const auto adapted = FocusField::of({near}, 600, 400, {}, around);
+            const FocusMap toNear(wide, 600, 400, 0, adapted.get());
+            double ring = 0;
+            for (double a = 0; a < 6.2832; a += 0.01)   // the search reaches 54 px from the centre, 57 to be safe
+                ring = std::max(ring, open.shapeShare(0.65 + std::cos(a) * 0.095, 0.5 + std::sin(a) * 0.095 * 1.5));
+            const double got = -toNear.at(0.65, 0.5, 0);
+            check(got > open.shapeShare(0.65, 0.5) && got < most * 0.9 && got <= ring + 1e-6 && got > ring * 0.7,
+                  "an adaptive mask at Blur 100 % blurs as its surroundings do, less than the frame's most blurred point");
+            near.adaptive = false;
+            const auto plainNear = FocusField::of({near}, 600, 400, {}, around);
+            check(std::abs(FocusMap(wide, 600, 400, 0, plainNear.get()).at(0.65, 0.5, 0) + most) < 1e-6,
+                  "without Adaptive blur the same mask goes to the frame's most blurred point");
+        }
+        // a feathered mask changes nothing at all beyond its feather, and all of it well inside
+        {
+            FocusMask soft = oval;
+            soft.feather = 0.04;
+            soft.points = {{0.2, 0.3}, {0.32, 0.3}, {0.2, 0.48}};
+            const auto field = FocusField::make({soft}, 4928, 3264);
+            bool untouched = true;
+            for (int y = 0; y < field->height; ++y)
+                for (int x = 0; x < field->width; ++x)
+                    if ((x + 0.5) / field->width > 0.6 || (y + 0.5) / field->height > 0.8)
+                        untouched = untouched && field->gain[size_t(y) * field->width + x] == 1 &&
+                                    field->offset[size_t(y) * field->width + x] == 0 &&
+                                    field->outside[size_t(y) * field->width + x] == 0;
+            check(untouched && field->apply(1, 0.2, 0.3) == 0,
+                  "a feathered mask is exactly none far outside its outline and exactly all at its middle");
+        }
+        // a brush mask: freehand strokes add and take away, Find object strokes cover what was found
+        {
+            FocusMask brush;
+            brush.id = "b";
+            brush.shape = 3;
+            brush.amount = -100;
+            brush.feather = 0;
+            FocusBrushStroke line;
+            line.points = {{0.1, 0.2}, {0.4, 0.2}};
+            line.radius = 0.05;
+            brush.strokes = {line};
+            const std::vector<float> area = FocusField::brushCoverage(brush, 300, 200);
+            auto at = [&](const std::vector<float> &a, double fx, double fy) {
+                return a[size_t(fy * 200) * 300 + size_t(fx * 300)];
+            };
+            check(at(area, 0.25, 0.2) == 1 && at(area, 0.25, 0.3) == 0 && at(area, 0.45, 0.2) == 0,
+                  "a freehand stroke covers what the brush went over and nothing beyond its radius");
+            FocusBrushStroke away = line;
+            away.points = {{0.25, 0.2}};
+            away.subtract = true;
+            brush.strokes.push_back(away);
+            const std::vector<float> less = FocusField::brushCoverage(brush, 300, 200);
+            check(at(less, 0.25, 0.2) == 0 && at(less, 0.12, 0.2) == 1, "a stroke drawn with Alt takes its area away");
+            FocusBrushStroke object;
+            object.points = {{0.7, 0.7}};
+            object.smart = true;
+            brush.strokes = {object};
+            const std::vector<float> waiting = FocusField::brushCoverage(brush, 300, 200);
+            check(*std::max_element(waiting.begin(), waiting.end()) == 0,
+                  "a Find object stroke covers nothing until the object model has answered");
+            int fw = 0, fh = 0;
+            FocusField::fieldSizeOf(600, 400, fw, fh);
+            brush.strokes[0].found.width = fw;
+            brush.strokes[0].found.height = fh;
+            brush.strokes[0].found.values.assign(size_t(fw) * fh, 0);
+            for (int y = fh / 2; y < fh; ++y)
+                for (int x = fw / 2; x < fw; ++x)
+                    brush.strokes[0].found.values[size_t(y) * fw + x] = 255;
+            const auto field = FocusField::of({brush}, 600, 400);
+            check(field && field->apply(1, 0.8, 0.8) == 0 && field->apply(1, 0.2, 0.2) == 1,
+                  "a brush mask deblurs what its found object covers and leaves the rest");
+            Recipe kept;
+            kept.lens.enabled = true;
+            brush.strokes.push_back(line);
+            brush.strokes.push_back(away);
+            FocusBrushStroke edge = line;
+            edge.autoMask = true;
+            edge.found = brush.strokes[0].found;
+            brush.strokes.push_back(edge);
+            kept.lens.masks = {brush};
+            check(recipeFromJson(recipeToJson(kept)).lens.masks == kept.lens.masks,
+                  "a brush mask's strokes and found objects are remembered in sidecars");
+        }
+        // a range keeps a mask only on the picked colour and/or a band of lightness
+        {
+            const int rw = 40, rh = 20;
+            std::vector<float> lab(size_t(rw) * rh * 3);
+            for (int y = 0; y < rh; ++y)
+                for (int x = 0; x < rw; ++x) {
+                    float *v = &lab[(size_t(y) * rw + x) * 3];
+                    // left: a light beige, right: a dark green
+                    v[0] = x < rw / 2 ? 85.0f : 35.0f;
+                    v[1] = x < rw / 2 ? 4.0f : -30.0f;
+                    v[2] = x < rw / 2 ? 25.0f : 30.0f;
+                }
+            FocusMask ranged;
+            ranged.id = "r";
+            ranged.shape = 1;
+            ranged.amount = -100;
+            ranged.feather = 0.01;
+            ranged.points = {{0.5, 0.5}, {1.5, 0.5}, {0.5, 1.5}};   // over the whole frame
+            ranged.rangeColour = true;
+            ranged.rangeColours = {{80, 5, 22, 0.2, 0.5}};          // a shade of the beige
+            const FocusObject kept = FocusField::rangeOf(ranged, lab, rw, rh);
+            check(kept.values[5] == 255 && kept.values[rw - 5] == 0,
+                  "a colour range keeps the picked colour, in shade too, and drops another");
+            ranged.rangeColour = false;
+            ranged.rangeLuminance = true;
+            ranged.rangeLow = 50;
+            ranged.rangeSmooth = 10;
+            const FocusObject light = FocusField::rangeOf(ranged, lab, rw, rh);
+            check(light.values[5] == 255 && light.values[rw - 5] == 0, "a lightness range keeps only its band");
+            ranged.rangeArea = light;
+            const auto before = FocusField::maskArea(ranged, rw, rh);
+            check(before[5] > 0.99f && before[rw - 5] > 0.99f, "a range whose area is not made yet keeps everything");
+            ranged.rangeFor = FocusField::rangeKey(ranged);
+            const auto after = FocusField::maskArea(ranged, rw, rh);
+            const auto field = FocusField::of({ranged}, 600, 300);
+            check(after[5] > 0.99f && after[rw - 5] < 0.01f && field && field->apply(1, 0.1, 0.5) == 0
+                      && field->apply(1, 0.9, 0.5) == 1,
+                  "a mask with a made range deblurs only where its range keeps it");
+            Recipe saved;
+            saved.lens.enabled = true;
+            ranged.rangeColour = true;
+            ranged.rangeColours = {{80, 5, 22, 0.2, 0.5}, {60, 10, 30, 0.25, 0.4}};
+            ranged.rangeFor = FocusField::rangeKey(ranged);
+            saved.lens.masks = {ranged};
+            check(recipeFromJson(recipeToJson(saved)).lens.masks == saved.lens.masks,
+                  "a mask's range, its colours and what it keeps are remembered in sidecars");
+            FocusMask whole;
+            whole.id = "w";
+            whole.shape = 4;
+            whole.amount = -100;
+            whole.rangeColour = true;
+            const auto none = FocusField::maskArea(whole, rw, rh);
+            check(*std::max_element(none.begin(), none.end()) == 0, "a colour mask covers nothing before a colour is picked");
+            whole.rangeColours = {{80, 5, 22, 0.2, 0.5}};
+            whole.rangeArea = FocusField::rangeOf(whole, lab, rw, rh);
+            whole.rangeFor = FocusField::rangeKey(whole);
+            const auto every = FocusField::of({whole}, 600, 300);
+            check(every && every->apply(1, 0.1, 0.5) == 0 && every->apply(1, 0.9, 0.5) == 1,
+                  "a colour mask covers every part of the frame with the picked colour and nothing else");
+            FocusBrushStroke narrow;
+            narrow.points = {{0.1, 0.2}, {0.1, 0.8}};
+            narrow.radius = 0.15;
+            whole.feather = 0;
+            whole.strokes = {narrow};
+            const auto painted = FocusField::of({whole}, 600, 300);
+            check(painted && painted->apply(1, 0.1, 0.5) == 0 && painted->apply(1, 0.4, 0.5) == 1
+                      && painted->apply(1, 0.9, 0.5) == 1,
+                  "brush strokes narrow a colour mask to where they went");
+            saved.lens.masks = {whole};
+            check(recipeFromJson(recipeToJson(saved)).lens.masks == saved.lens.masks,
+                  "a colour mask is remembered in sidecars");
+        }
+        oval.points = {{0.5, 0.5}, {0.6, 0.5}, {0.5, 0.7}};     // over the focus shape's sharp middle
+        auto root = [](double k) { return std::pow(k, 1 / focusMaskCurve); };
+        auto share = [](double q) { return std::pow(std::clamp(q, 0.0, 1.0), focusMaskCurve); };
+        // Deblur: the share's root drawn toward 0 by the amount
+        oval.amount = -40;
+        const auto part = FocusField::of({oval}, 600, 400);
+        check(part->apply(0, 0.5, 0.5) == 0 && std::abs(part->apply(1, 0.5, 0.5) - share(0.6)) < 1e-6 &&
+                  std::abs(part->apply(0.3, 0.5, 0.5) - share(0.6 * root(0.3))) < 1e-6,
+              "a deblurring mask takes its amount off the share, on the progressive scale");
+        // Blur, Respect fall-off 0 %: everything past the sharp area toward the full blur alike
+        {
+            FocusMask blur = oval;
+            blur.amount = 100;
+            blur.respectFalloff = 0;
+            const auto even = FocusField::of({blur}, 600, 400);
+            const FocusMap added(shaped, 600, 400, 0, even.get());
+            check(plain.at(0.5, 0.5, 0) == 0 && added.at(0.5, 0.5, 0) == 0 && even->apply(0, 0.5, 0.5) == 0,
+                  "a blurring mask keeps the focus shape's sharp area sharp");
+            check(std::abs(even->apply(0.02, 0.5, 0.5) - 1) < 1e-6 && std::abs(even->apply(0.3, 0.5, 0.5) - 1) < 1e-6,
+                  "at Respect fall-off 0 % all past the sharp area gets the full blur");
+            blur.amount = 50;
+            const auto half = FocusField::of({blur}, 600, 400);
+            check(std::abs(half->apply(0.3, 0.5, 0.5) - share(0.5 * root(0.3) + 0.5)) < 1e-6,
+                  "at Blur 50 % halfway toward it");
+            // Respect fall-off 100 %: the share made steeper, so the added blur follows the fall-off
+            blur.amount = 100;
+            blur.respectFalloff = 100;
+            const auto steep = FocusField::of({blur}, 600, 400);
+            check(steep->apply(0, 0.5, 0.5) == 0 &&
+                      std::abs(steep->apply(0.01, 0.5, 0.5) - share(focusMaskSteeper * root(0.01))) < 1e-6 &&
+                      steep->apply(0.01, 0.5, 0.5) > 0.01 && steep->apply(0.3, 0.5, 0.5) == 1,
+                  "at Respect fall-off 100 % the added blur grows with the focus fall-off");
+            blur.respectFalloff = 50;
+            const auto between = FocusField::of({blur}, 600, 400);
+            const double q = root(0.01), edge = FocusField::outsideFocusArea(q);
+            check(std::abs(between->apply(0.01, 0.5, 0.5) - share(0.5 * focusMaskSteeper * q + 0.5 * edge)) < 1e-6,
+                  "between the two the target is their mix");
+            // Respect focus area 0 %: the sharp area is blurred too, whatever the fall-off
+            blur.respectFocus = 0;
+            const auto into = FocusField::of({blur}, 600, 400);
+            blur.amount = 50;
+            const auto halfInto = FocusField::of({blur}, 600, 400);
+            check(into->apply(0, 0.5, 0.5) == 1 && into->apply(0.3, 0.5, 0.5) == 1 &&
+                      std::abs(halfInto->apply(0, 0.5, 0.5) - share(0.5)) < 1e-6,
+                  "at Respect focus area 0 % a blurring mask blurs the sharp area as well");
+            blur.respectFocus = 100;
+            // a neutral mask over a deblurring one leaves it as it was
+            FocusMask neutral = oval;
+            neutral.id = "n";
+            neutral.amount = 0;
+            const auto under = FocusField::of({oval, neutral}, 600, 400);
+            check(under->gain == part->gain && under->offset == part->offset && under->outside == part->outside,
+                  "a mask at the middle changes nothing, also over another");
+        }
+        // two feathered masks over each other: where each covers half, a
+        // quarter of the blur stays, and nothing ever exceeds the scene's blur
+        FocusMask left = oval, right = oval;
+        left.id = "l"; right.id = "r";
+        left.amount = right.amount = -100;
+        left.feather = right.feather = 0.05;
+        left.points = {{0.35, 0.5}, {0.5, 0.5}, {0.35, 0.8}};
+        right.points = {{0.65, 0.5}, {0.5, 0.5}, {0.65, 0.8}};
+        const auto one = FocusField::of({left}, 600, 400), other = FocusField::of({right}, 600, 400);
+        const auto both = FocusField::of({left, right}, 600, 400), swapped = FocusField::of({right, left}, 600, 400);
+        double worst = 0, order = 0, least = 1, most = 0;
+        for (int i = 0; i < both->width * both->height; ++i) {
+            worst = std::max(worst, double(std::abs(both->gain[i] - one->gain[i] * other->gain[i])));
+            order = std::max(order, double(std::abs(both->gain[i] - swapped->gain[i])));
+            least = std::min(least, double(both->gain[i]));
+            most = std::max(most, double(both->gain[i] + both->offset[i] + both->outside[i]));
+        }
+        // on the masks' progressive scale (focusMaskCurve): half the coverage leaves 0.5^2.5 of the blur
+        const double seam = std::pow(one->apply(1, 0.5, 0.5), 1 / focusMaskCurve);
+        check(std::abs(seam - 0.5) < 0.05 &&
+              std::abs(std::pow(both->apply(1, 0.5, 0.5), 1 / focusMaskCurve) - seam * seam) < 0.01,
+              "where two sharp masks each cover half, each halves what the other leaves");
+        check(std::abs(one->apply(1, 0.5, 0.5) - std::pow(seam, 2.5)) < 1e-9 && one->apply(1, 0.5, 0.5) < 0.22,
+              "across a feather the blur falls fast at first: half the coverage leaves under a quarter of it");
+        check(worst < 1e-6 && order < 1e-6 && least >= 0 && most <= 1 + 1e-6,
+              "overlapping masks never count twice: the share stays between none and all of the blur");
+        FocusMask more = left, less = right;
+        more.amount = less.amount = 100;
+        more.respectFalloff = less.respectFalloff = 0;
+        const auto doubled = FocusField::of({more, less}, 600, 400);
+        double over = 0;
+        for (int i = 0; i < doubled->width * doubled->height; ++i)
+            over = std::max(over, double(doubled->gain[i] + doubled->offset[i] + doubled->outside[i]));
+        check(over <= 1 + 1e-6 && doubled->apply(1, 0.5, 0.5) > 1 - 1e-6 && doubled->apply(1, 0.5, 0.5) <= 1,
+              "two masks adding blur over each other stop at the scene's full blur");
+        // A mask is drawn on the picture the lens shows; the blur is made before the lens's
+        // distortion moves the picture. The field the blur reads holds each mask where the
+        // lens will show it (FocusWarp): a barrel of 4.3 % at Distortion 200 %.
+        {
+            FocusWarp warp;
+            for (int i = 0; i <= 8; ++i)
+                warp.nodes.push_back({i / 8.0, -0.043 * (i / 8.0) * (i / 8.0)});
+            warp.gain = 2;
+            warp.fill = 1 - 2 * 0.043;
+            FocusMask soft = oval;
+            soft.amount = -100;
+            soft.feather = 0.01;
+            soft.points = {{0.2, 0.3}, {0.32, 0.3}, {0.2, 0.48}};
+            const auto drawn = FocusField::of({soft}, 4928, 3264);
+            check(FocusField::of({soft}, 4928, 3264, FocusWarp{}) == drawn, "without distortion the blur reads the field as drawn");
+            for (const bool fades : {false, true}) {
+                // Fading in outside the focus shape, a warp of twice the lens's own folds the
+                // picture over at the shape's edge (two places show one point); at the lens's
+                // own distortion every point is shown once.
+                warp.fades = fades;
+                warp.gain = fades ? 1 : 2;
+                warp.fill = 1 - warp.gain * 0.043;
+                warp.shape = shaped;
+                warp.shape.depthRange = 0;
+                const auto read = FocusField::of({soft}, 4928, 3264, warp);
+                double back = 0, apart = 0, moved = 0;
+                for (double fy = 0.06; fy < 1; fy += 0.11) {
+                    for (double fx = 0.04; fx < 1; fx += 0.07) {
+                        // the lens shows at (fx, fy) what the blurred picture holds at (x, y)
+                        double x = fx * 4928, y = fy * 3264;
+                        FocusField::source(warp, 4928, 3264, x, y);
+                        moved = std::max(moved, std::hypot(x - fx * 4928, y - fy * 3264));
+                        double sx = x, sy = y;
+                        FocusField::shown(warp, 4928, 3264, sx, sy);
+                        back = std::max(back, std::hypot(sx - fx * 4928, sy - fy * 3264));
+                        apart = std::max(apart, std::abs(read->apply(1, x / 4928, y / 3264) - drawn->apply(1, fx, fy)));
+                    }
+                }
+                check(moved > (fades ? 30 : 60) && back < 0.05, fades ? "the fading warp is undone to a twentieth of a pixel"
+                                                        : "the warp is undone to a twentieth of a pixel");
+                check(read != drawn && apart < 0.02, fades ? "with a fading warp a mask acts where it was drawn"
+                                                             : "through the lens's distortion a mask acts where it was drawn");
+            }
+        }
+        // a later mask wins over an earlier one where both cover fully
+        more.points = less.points = {{0.5, 0.5}, {0.7, 0.5}, {0.5, 0.7}};
+        more.feather = less.feather = 0;
+        less.amount = -100;
+        check(FocusField::of({more, less}, 600, 400)->apply(0.5, 0.5, 0.5) == 0 &&
+              FocusField::of({less, more}, 600, 400)->apply(0.5, 0.5, 0.5) == 1,
+              "where two masks cover fully the later one in the list decides");
+        // what a render's pixels read (GpuGraph::depthPlane) is the field the focus map reads
+        std::vector<float> plane(size_t(64) * 48 * 4);
+        both->plane(6000, 4000, 2900, 1900, 64, 48, plane.data(), 4);
+        double apart = 0;
+        for (int y = 0; y < 48; ++y)
+            for (int x = 0; x < 64; ++x) {
+                const float *p = &plane[(size_t(y) * 64 + x) * 4];
+                const double k = 0.7;
+                const double q = std::pow(k, 1 / focusMaskCurve);
+                const double here = p[1] == 1 && p[2] == 0 && p[3] == 0 ? k
+                    : std::pow(std::clamp(p[1] * q + p[2] + p[3] * FocusField::outsideFocusArea(q), 0.0, 1.0), focusMaskCurve);
+                apart = std::max(apart, std::abs(here - both->apply(k, (2900 + x + 0.5) / 6000, (1900 + y + 0.5) / 4000)));
+            }
+        check(apart < 1e-6, "a render's tile reads the same field as the focus map");
+        // with a depth map the mask scales the scene's own defocus
+        shaped.depthRange = 100;
+        shaped.depthField = 0;
+        FocusMask aside = oval;
+        aside.points = {{0.875, 0.5}, {0.95, 0.5}, {0.875, 0.7}};   // outside the focus shape, at its full blur
+        const auto scaled = FocusField::of({aside}, 600, 400);
+        const FocusMap deep(shaped, 600, 400, 0.5, scaled.get());
+        check(std::abs(deep.at(0.875, 0.5, 0) + share(0.6)) < 1e-6 && deep.at(0.875, 0.5, 0.5) == 0,
+              "with a depth map a mask scales the scene's defocus and keeps the focus's depth sharp");
+        // sidecars
+        Recipe saved;
+        saved.lens = shaped;
+        saved.lens.enabled = true;
+        saved.lens.masks = {left, right, more};
+        saved.lens.masks[1].inverted = true;
+        saved.lens.masks[1].amount = 25;
+        saved.lens.masks[1].respectFocus = 70;
+        saved.lens.masks[1].respectFalloff = 40;
+        saved.lens.masks[2].enabled = false;
+        saved.lens.masks[2].shape = 2;
+        saved.lens.masks[2].name = "Foreground";
+        const Recipe restored = recipeFromJson(recipeToJson(saved));
+        check(restored.lens.masks == saved.lens.masks, "focus masks are remembered in sidecars");
+        // masks saved with Blur and Keep focus area sharp, before Deblur / blur
+        {
+            QJsonObject json = recipeToJson(saved), lens = json.value("lensSimulation").toObject();
+            QJsonArray list = lens.value("focusMasks").toArray();
+            QJsonObject kept = list[0].toObject(), set = list[1].toObject();
+            for (QJsonObject *o : {&kept, &set}) {
+                o->remove("amount");
+                o->remove("respectFocus");
+                o->remove("respectFalloff");
+                o->insert("blur", 40);
+            }
+            kept.insert("keepFocusArea", true);
+            set.insert("keepFocusArea", false);
+            list[0] = kept;
+            list[1] = set;
+            lens.insert("focusMasks", list);
+            json.insert("lensSimulation", lens);
+            const Recipe old = recipeFromJson(json);
+            const double r40 = std::pow(0.4, 1 / 2.5);
+            check(std::abs(old.lens.masks[0].amount + 100 * (1 - r40)) < 1e-9 && old.lens.masks[0].respectFocus == 100 &&
+                      old.lens.masks[0].respectFalloff == 100 && std::abs(old.lens.masks[1].amount - (200 * r40 - 100)) < 1e-9 &&
+                      old.lens.masks[1].respectFocus == 0 && old.lens.masks[1].respectFalloff == 0,
+                  "older focus masks open with their Blur on the Deblur / blur scale");
+        }
+        check(recipeFromJson(recipeToJson(Recipe{})).lens.masks.empty() &&
+              !recipeToJson(saved).value("lensSimulation").toObject().value("focusMasks").toArray().isEmpty(),
+              "an edit without focus masks writes none");
     }
     // From the depth model's output to the map (tools/depth/DepthPipeline.h):
     // a wall 2 m away on the left, one 8 m away on the right, sky above.

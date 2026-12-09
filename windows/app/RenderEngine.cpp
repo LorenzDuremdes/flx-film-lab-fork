@@ -9,6 +9,8 @@
 #include "GpuError.h"
 #include "DebugLog.h"
 #include "DepthMap.h"
+#include "FocusField.h"
+#include "FocusMap.h"
 #include "DepthSwitch.h"
 #include "Provenance.h"
 #include "AppleRendering.h"
@@ -150,6 +152,8 @@ std::string lensKey(const RenderSetup &s)
     add(&atlas, sizeof atlas);
     const uint64_t depth = s.depth ? s.depth->id : 0;
     add(&depth, sizeof depth);
+    const uint64_t masks = s.focusField ? s.focusField->id : 0;
+    add(&masks, sizeof masks);
     return key;
 }
 
@@ -543,6 +547,38 @@ BuiltSetup RenderEngine::setupFor(const Recipe &resolved, int width, int height,
             built.setup.depth = depth;
             built.setup.lens.depth = {1, float(resolved.lens.depthRange / 100), focus,
                                       float(resolved.lens.depthField / 200)};
+        }
+    }
+    // Focus masks: areas with their own share of the blur, laid over the
+    // focus shape's fall-off before the depth and the lens count (FocusField.h).
+    // Not where the lens has no focus shape: the Custom Lens's blur over the
+    // whole frame, and a profile with its out-of-focus blur off.
+    if (resolved.lens.active()) {
+        const float mode = built.setup.lens.mask.z;
+        if (!(mode > 1.5f && mode < 2.5f) && mode < 4.5f) {
+            // The masks lie where they were drawn on the picture the lens
+            // shows; its distortion moves the picture after the blur.
+            FocusWarp warp;
+            const LensCharacterBlock &character = built.setup.lensCharacter;
+            if (built.setup.lensCharacterActive && character.gains.x != 0 && character.geometry.z > 0 &&
+                !resolved.lens.masks.empty()) {
+                for (int i = 0; i < int(character.geometry.z) && i < 16; ++i)
+                    warp.nodes.push_back({character.nodes[i].x, character.nodes[i].y});
+                warp.gain = character.gains.x;
+                warp.fill = character.geometry.y;
+                warp.fades = mode < 1.5f;
+                if (warp.fades) {
+                    warp.shape = resolved.lens;
+                    warp.shape.masks.clear();
+                }
+            }
+            if (const auto field = FocusField::of(resolved.lens.masks, width, height, warp,
+                                                    FocusSurround::of(resolved.lens, std::max(m_fullLongEdge, double(std::max(width, height)))))) {
+                built.setup.focusField = field;
+                // a blurring mask goes as far as the focus shape blurs the frame, no further
+                const double ceiling = FocusMap(resolved.lens, width, height, 0).largestShare();
+                built.setup.lens.masks = {1, float(ceiling), 0, 0};
+            }
         }
     }
     // What an export or the loupe draws the blur at, for checking it against
