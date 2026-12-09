@@ -182,7 +182,7 @@ private:
     bool m_expanded;
 };
 
-// One panel open at a time (Settings, General): a section of `panel` opened
+// Single-panel mode (Settings, General): a section of `panel` opened
 // by its header closes the panel's other sections, its header staying where
 // it was clicked. A section's own disclosures (Colour crossover, More) open
 // and close inside it and close nothing.

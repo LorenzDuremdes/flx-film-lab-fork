@@ -212,7 +212,7 @@ QWidget *SettingsDialog::buildGeneral()
         setOnePanelAtATime(on);
         emit panelsChanged();
     });
-    interface->addRow(QStringLiteral("One panel at a time"), m_onePanel);
+    interface->addRow(QStringLiteral("Single-panel mode"), m_onePanel);
     interface->addUnder(explanation(QStringLiteral(
         "Opening a section of the inspector closes the other sections, so only one is open. A section's own parts, "
         "such as Colour crossover, open inside it and close nothing. A number beside a section's name counts its "

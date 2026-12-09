@@ -553,7 +553,7 @@ Section::Section(const QString &title, const QString &subtitle, bool expanded, Q
     });
 }
 
-// MARK: - One panel at a time
+// MARK: - Single-panel mode
 
 namespace {
 

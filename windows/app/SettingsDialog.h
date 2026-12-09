@@ -86,7 +86,7 @@ signals:
     void filmsChanged();
     // the inspector shows Render in tiles again
     void exportChanged();
-    // One panel at a time turned on or off
+    // Single-panel mode turned on or off
     void panelsChanged();
 
 protected:
