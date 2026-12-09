@@ -332,6 +332,11 @@ void draw(QPainter &p, Icon which, const QColor &ink)
         fill(tip);
         break;
     }
+    case Icon::Grid:
+        for (qreal y : {5.0, 13.0})
+            for (qreal x : {5.0, 13.0})
+                p.drawRoundedRect(QRectF(x, y, 6, 6), 1.3, 1.3);
+        break;
     case Icon::UpDown:
         p.drawPolyline(QPolygonF({QPointF(8, 9.6), QPointF(12, 5.6), QPointF(16, 9.6)}));
         p.drawPolyline(QPolygonF({QPointF(8, 14.4), QPointF(12, 18.4), QPointF(16, 14.4)}));
@@ -431,7 +436,8 @@ QImage sheet(int size, qreal scale)
                         Icon::Crop,       Icon::Original,    Icon::Loupe,        Icon::Export,       Icon::Pick,
                         Icon::Picked,     Icon::Reject,      Icon::RotateLeft,   Icon::RotateRight,  Icon::FlipAcross,
                         Icon::FlipUpDown, Icon::Level,       Icon::SwapAspect,   Icon::Gradient,     Icon::Oval,
-                        Icon::Polygon,    Icon::More,        Icon::UpDown,       Icon::Brush};
+                        Icon::Polygon,    Icon::More,        Icon::UpDown,       Icon::Brush,
+                        Icon::Grid};
     const int pad = size / 2;
     int width = pad;
     for (Icon i : all)

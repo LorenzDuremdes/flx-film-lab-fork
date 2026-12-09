@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.21)
 # the Mac release this port matches, and the fork's own release on it as a fourth number
-project(flx_film_lab_win VERSION 2.2.0.6 LANGUAGES C CXX)
+project(flx_film_lab_win VERSION 2.3.0.7 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -382,7 +382,9 @@ set(APP_SOURCES
     app/FolderBrowser.cpp
     app/Thumbnails.cpp
     app/FolderSidebar.cpp
+    app/FolderGrid.cpp
     app/SettingsDialog.cpp
+    app/UpdateCheck.cpp
     app/SelfTest.cpp
     app/DisplayColour.cpp
     app/DepthModel.cpp
