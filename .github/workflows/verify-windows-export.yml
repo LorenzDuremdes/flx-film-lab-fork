@@ -10,11 +10,11 @@ jobs:
     # Visual Studio 2026 and its clang-cl, as the port is developed with.
     runs-on: windows-2025-vs2026
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
         with:
           submodules: true
 
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: ffmpeg
           run-id: 46739391703
@@ -99,7 +99,7 @@ jobs:
               Set-Content -NoNewline -Encoding ascii "$($_.FullName).sha256"
           }
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: windows
           path: |
