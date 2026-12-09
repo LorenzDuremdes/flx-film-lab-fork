@@ -215,6 +215,16 @@ QWidget *SettingsDialog::buildGeneral()
     interface->addUnder(explanation(QStringLiteral(
         "The Stills sliders. Photographic uses the names Capture One and Lightroom use, where positive always means "
         "brighter. Darkroom shows the underlying print controls. Either way the tooltip names the other.")));
+    m_onePanel = new Switch;
+    connect(m_onePanel, &QAbstractButton::clicked, this, [this](bool on) {
+        setOnePanelAtATime(on);
+        emit panelsChanged();
+    });
+    interface->addRow(QStringLiteral("Single-panel mode"), m_onePanel);
+    interface->addUnder(explanation(QStringLiteral(
+        "Opening a section of the inspector closes the other sections, so only one is open. A section's own parts, "
+        "such as Colour crossover, open inside it and close nothing. A number beside a section's name counts its "
+        "settings that differ from how a new picture opens, with or without this.")));
     layout->addWidget(interface);
 
     layout->addSpacing(8);
@@ -677,6 +687,7 @@ void SettingsDialog::refresh()
     m_preview->setCurrentIndex(m_preview->findData(m_doc.previewSize()));
     m_sidecars->setChecked(m_doc.library().savesSidecars());
     m_hoverPreview->setChecked(previewsStockOnHover());
+    m_onePanel->setChecked(onePanelAtATime());
     const int space = m_outputSpace->findData(QString::fromStdString(defaultOutputColorSpace()));
     m_outputSpace->setCurrentIndex(space >= 0 ? space : 0);
     m_tiles->setChecked(renderInTiles());

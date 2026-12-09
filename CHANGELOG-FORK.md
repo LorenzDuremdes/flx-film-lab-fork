@@ -24,6 +24,7 @@ Lens blur that can follow the scene's depth (experimental), and an optical profi
 - **The preview draws the lens as the export does.** A bright point near the centre of the frame no longer loses its light (in the preview a mirror lens kept 15 % of it), a medium-sized disc is no longer a four-armed pinwheel, and a small spot is no longer a third larger than in the export.
 - **Shorter tooltips, full text with Alt.**
 - **Lens Emulation.** The lens is now called Lens Emulation in the README and docs (was Lens Simulation): the traced lenses reproduce their patent prescriptions rather than imitate a look. The app's panel stays **Lens**.
+- **Single-panel mode,** and a count of changed settings beside each section's name.
 
 ### Details
 
@@ -88,6 +89,11 @@ Lens blur that can follow the scene's depth (experimental), and an optical profi
 - **The original texts unchanged.** A long tooltip from the original app (over about two lines, more than one sentence) shows its first sentence on hover and the whole text, word for word, with Alt. A slider's *Double-click the slider to reset* and its other vocabulary's name are in the full text only.
 
 - **Wider tooltip lines.** A tooltip is as wide as its text, up to about 70 characters a line. Before, Qt chose the width and broke one sentence over three short lines.
+
+#### Inspector panels
+
+- **Single-panel mode.** Settings > General > Interface > *Single-panel mode* (off by default): opening a section of the inspector closes the other sections, and the opened header stays where it was clicked. A section's own parts (Colour crossover, More) open inside it and close nothing. Stills and Motion.
+- **Changed settings per section.** A number in the accent beside a Stills section's name counts its settings that differ from how a new picture opens on the film in use: one per slider, switch or menu; an Auto and its slider count once; a gradient or dodge & burn mask once while it is on; a curve once per channel that is not straight. No number while everything is at its starting value.
 
 ## 2.2.0.6 (2026-12-07)
 

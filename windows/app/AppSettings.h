@@ -69,6 +69,10 @@ struct ExportSize {
 // menu closes (on by default); off, only choosing one changes the picture.
 bool previewsStockOnHover();
 void setPreviewsStockOnHover(bool enabled);
+// Single-panel mode (Settings, General): one inspector section open at a time: opening one
+// closes the others, as Lightroom's solo mode. Off by default.
+bool onePanelAtATime();
+void setOnePanelAtATime(bool enabled);
 bool renderInTiles();
 void setRenderInTiles(bool enabled);
 // The output colour space every picture gets as settings come to it from

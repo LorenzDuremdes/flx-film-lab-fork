@@ -6,9 +6,12 @@
 
 #include "Vocabulary.h"
 #include "LensSimulation.h"
+#include "PanelChanges.h"
 #include "PsfAtlas.h"
 
 #include <QScrollArea>
+
+#include <array>
 
 #include <functional>
 #include <vector>
@@ -51,6 +54,7 @@ private:
     // each focus mask's row in the Lens panel, to scroll to (Document::revealFocusMask)
     std::map<std::string, QPointer<QWidget>> m_focusMaskRows;
     void refresh();
+    void showChangeCounts();
     void edit(const std::function<void(Recipe &)> &change);
 
     // A slider presented by a ControlSpec, stored as the physical value.
@@ -97,4 +101,7 @@ private:
     QWidget *m_content;
     std::vector<SpecBinding> m_specs;
     std::vector<std::function<void()>> m_refreshers;    // each control's own
+    std::array<Section *, kPanelCount> m_panels{};      // in InspectorPanel's order
+    // The lens the chosen optical profile opens with (buildLens).
+    std::function<LensSimulation(const Recipe &)> m_lensStart;
 };

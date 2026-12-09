@@ -90,6 +90,8 @@ signals:
     void exportChanged();
     // the picture renders again, with or without its depth map
     void experimentsChanged();
+    // Single-panel mode turned on or off
+    void panelsChanged();
 
 protected:
     void showEvent(QShowEvent *) override;
@@ -108,6 +110,7 @@ private:
     QComboBox *m_names, *m_preview;
     Switch *m_sidecars;
     Switch *m_hoverPreview;
+    Switch *m_onePanel;
     QComboBox *m_outputSpace;
     Switch *m_tiles;
     Switch *m_depthBlur;

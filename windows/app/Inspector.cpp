@@ -18,6 +18,8 @@
 #include "AppSettings.h"
 #include "CurvesView.h"
 #include "Document.h"
+#include "PanelChanges.h"
+#include "SetupBuilder.h"
 #include "Theme.h"
 #include "Tooltips.h"
 #include "LensHelp.h"
@@ -199,19 +201,28 @@ Inspector::Inspector(Document &document, QWidget *parent)
     viewport()->setAutoFillBackground(true);
     viewport()->setPalette(p);
 
-    buildCrop();
-    buildLens();
-    buildStocks();
-    buildExposure();
-    buildGradients();
-    buildPrint();
-    buildShadowsHighlights();
-    buildColour();
-    buildMasks();
-    buildEffects();
-    buildFilmCharacter();
-    buildOutput();
+    // each section as it is built, to show its count of changed settings
+    const auto build = [this](InspectorPanel panel, void (Inspector::*builder)()) {
+        (this->*builder)();
+        const auto sections = m_content->findChildren<Section *>(Qt::FindDirectChildrenOnly);
+        m_panels[size_t(panel)] = sections.isEmpty() ? nullptr : sections.last();
+    };
+    build(InspectorPanel::Crop, &Inspector::buildCrop);
+    build(InspectorPanel::Lens, &Inspector::buildLens);
+    build(InspectorPanel::FilmAndPaper, &Inspector::buildStocks);
+    build(InspectorPanel::Exposure, &Inspector::buildExposure);
+    build(InspectorPanel::Gradients, &Inspector::buildGradients);
+    build(InspectorPanel::Print, &Inspector::buildPrint);
+    build(InspectorPanel::ShadowsHighlights, &Inspector::buildShadowsHighlights);
+    build(InspectorPanel::Colour, &Inspector::buildColour);
+    build(InspectorPanel::DodgeAndBurn, &Inspector::buildMasks);
+    build(InspectorPanel::BloomAndGlow, &Inspector::buildEffects);
+    build(InspectorPanel::FilmCharacter, &Inspector::buildFilmCharacter);
+    build(InspectorPanel::Output, &Inspector::buildOutput);
     layout->addStretch(1);
+    keepOneSectionOpen(this);
+    if (onePanelAtATime())
+        closeAllButOneSection(this);
 
     connect(&m_doc, &Document::changed, this, &Inspector::refresh);
     refresh();
@@ -237,6 +248,35 @@ void Inspector::refresh()
     }
     for (const auto &refresh : m_refreshers)
         refresh();
+    showChangeCounts();
+}
+
+// Each section's count of settings that differ from how a new picture opens
+// on this film (PanelChanges).
+void Inspector::showChangeCounts()
+{
+    const Recipe &r = m_doc.recipe();
+    PanelReference reference;
+    reference.look.recipe = startingRecipe(m_doc.packs(), r.filmStock, defaultPaperSetting());
+    // the output colour space a new picture gets (Settings, Export), as Document's withDefaultOutputSpace
+    const std::string space = defaultOutputColorSpace();
+    const auto &spaces = m_doc.packs().outputColorSpaces();
+    if (!space.empty() && std::find(spaces.begin(), spaces.end(), space) != spaces.end())
+        reference.look.recipe.outputColorSpace = space;
+    reference.film = startingRecipe(m_doc.packs(), defaultFilmSetting(), defaultPaperSetting()).filmStock;
+    reference.lens = m_lensStart ? m_lensStart(r) : LensSimulation{};
+    reference.printsOnPaper = m_doc.printsOnPaper();
+    const ProfilePack *film = m_doc.filmPack();
+    reference.startsOnPaper = !(film ? film->isViewedDirectly(std::nullopt) : false);
+    Look now;
+    now.recipe = r;
+    now.whiteBalance = m_doc.whiteBalance();
+    now.customTemperature = m_doc.customTemperature();
+    now.customTint = m_doc.customTint();
+    const auto counts = changedSettings(now, reference);
+    for (int i = 0; i < kPanelCount; ++i)
+        if (m_panels[size_t(i)])
+            m_panels[size_t(i)]->setChangeCount(counts[size_t(i)]);
 }
 
 ParamSlider *Inspector::specSlider(const std::function<ControlSpec()> &spec, std::function<double()> physical,
@@ -484,6 +524,17 @@ void Inspector::buildLens()
                 r.lens.enabled = true;
             }
         }
+    };
+    // the lens a profile opens with from Custom Lens, which its count of
+    // changed settings starts from
+    m_lensStart = [applyProfile](const Recipe &r) {
+        if (r.lens.profileId.empty())
+            return LensSimulation{};
+        Recipe start;
+        start.filmFormat = r.filmFormat;
+        start.lens.format = r.lens.format;
+        applyProfile(start, QString::fromStdString(r.lens.profileId));
+        return start.lens;
     };
     auto chooseProfile = [this, applyProfile](QString id) { edit([&](Recipe &r) { applyProfile(r, id); }); };
     connect(picker,&Choice::chosen,this,[chooseProfile](const QVariant &v) { chooseProfile(v.toString()); });

@@ -288,6 +288,12 @@ SettingsDialog *MainWindow::showSettings()
             m_doc.depthExperimentSwitched();
             m_inspector->showExperiments();
         });
+        connect(m_settings, &SettingsDialog::panelsChanged, this, [this] {
+            if (onePanelAtATime()) {
+                closeAllButOneSection(m_inspector);
+                closeAllButOneSection(m_motionInspector);
+            }
+        });
         connect(m_settings, &SettingsDialog::filmsChanged, this, [this] {
             m_inspector->listFilms();
             m_motionInspector->listFilms();

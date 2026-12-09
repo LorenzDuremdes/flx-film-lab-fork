@@ -361,6 +361,7 @@ set(APP_SOURCES
     app/Icons.cpp
     app/CurvesView.cpp
     app/Inspector.cpp
+    app/PanelChanges.cpp
     app/Canvas.cpp
     app/MainWindow.cpp
     app/Document.cpp
