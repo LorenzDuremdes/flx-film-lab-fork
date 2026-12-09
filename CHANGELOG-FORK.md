@@ -5,10 +5,12 @@
 ### In short
 
 - **Feather along object** for focus masks: the feather runs along the masked object instead of in all directions, and a thin object keeps its full mask.
+- **Feather on gradient focus masks**, so two opposite gradients blend more smoothly.
 
 ### Details
 
 - **Feather along object** (brush, Colour, Lightness, Oval and Outline focus masks, under *Feather*). On, the feather runs only outward from the mask, over picture whose colour is close to the masked area's (four colours of the area, CIE76), and fades over *Feather* measured along that way; where the picture differs, or across a sharp colour edge, it stops within a few pixels. The masked area itself stays at full strength: with the plain Feather a twig 3 to 4 focus-map pixels thick kept only about half its mask (Deblur -100 % worked as about -50 %). *Object tolerance* (0 to 100, default 25) sets how unlike the area a pixel may be: higher spreads further, also into a background of a similar colour. Worked out from the picture as shot at twice the focus map's size, off the screen's thread (about 0.15 s on a 2048-pixel map), and kept in the sidecar like a range; until it is ready the plain Feather applies. Invert and Range act on the result. A Colour or Lightness mask now has *Feather* too, which acts on its brush strokes or along the object.
+- **Feather on gradient focus masks.** Softens the gradient's ends: the fade starts before its first line and runs on past its second instead of changing course at both, so two opposite gradients blend into each other more smoothly. 0, the start, leaves gradients as they were.
 
 ## 2.3.0.1 (2026-12-09)
 

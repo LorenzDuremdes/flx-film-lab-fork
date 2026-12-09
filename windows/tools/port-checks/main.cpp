@@ -1744,6 +1744,27 @@ static void lensGuideChecks()
             gradient.shape = 2;
             check(FocusField::featherKey(gradient).empty() && !FocusField::featherAlongReady(gradient),
                   "a gradient has no Feather along object");
+            // a gradient's Feather: from the middle down, full at y 0.4, none at 0.6
+            FocusMask ramp;
+            ramp.id = "ramp";
+            ramp.shape = 2;
+            ramp.amount = 100;
+            ramp.points = {{0.5, 0.4}, {0.5, 0.6}};
+            const std::vector<float> hard = FocusField::maskArea(ramp, bw, bh);
+            const auto row = [&](const std::vector<float> &a, double fy) { return at(a, bw / 2, int(fy * bh)); };
+            ramp.gradientFeather = 0.05;
+            const std::vector<float> softened = FocusField::maskArea(ramp, bw, bh);
+            check(row(hard, 0.38) == 1.0f && row(hard, 0.62) == 0.0f && row(softened, 0.38) < 0.995f
+                      && row(softened, 0.62) > 0.005f && std::abs(row(softened, 0.5) - row(hard, 0.5)) < 0.02f
+                      && row(softened, 0.1) > 0.999f && row(softened, 0.9) < 0.001f,
+                  "a gradient's Feather fades it in before its first line and out past its second");
+            ramp.inverted = true;
+            const std::vector<float> flipped = FocusField::maskArea(ramp, bw, bh);
+            check(std::abs(row(flipped, 0.62) + row(softened, 0.62) - 1) < 1e-6f, "an inverted gradient's Feather is its mirror");
+            Recipe ramps;
+            ramps.lens.enabled = true;
+            ramps.lens.masks = {ramp};
+            check(recipeFromJson(recipeToJson(ramps)).lens.masks == ramps.lens.masks, "a gradient's Feather is remembered in sidecars");
         }
         oval.points = {{0.5, 0.5}, {0.6, 0.5}, {0.5, 0.7}};     // over the focus shape's sharp middle
         auto root = [](double k) { return std::pow(k, 1 / focusMaskCurve); };

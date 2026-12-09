@@ -244,7 +244,17 @@ std::vector<float> FocusField::maskArea(const FocusMask &mask, int width, int he
             geometry.points.push_back({p.x, p.y});
         geometry.feather = std::max(mask.feather, 1.0 / std::max(std::min(width, height), 1));
         geometry.inverted = mask.inverted;
-        coverage = maskraster::coverage(geometry, width, height);
+        if (mask.shape == 2 && mask.gradientFeather > 0) {
+            // the ramp softened before Invert (maskraster leaves a gradient's alone)
+            geometry.inverted = false;
+            coverage = maskraster::coverage(geometry, width, height);
+            maskraster::feather(coverage, width, height, float(mask.gradientFeather * std::min(width, height)));
+            if (mask.inverted)
+                for (float &c : coverage)
+                    c = 1 - c;
+        } else {
+            coverage = maskraster::coverage(geometry, width, height);
+        }
     }
     if (mask.ranged() && mask.rangeFor == rangeKey(mask) && !mask.rangeArea.empty()) {
         const std::vector<float> kept = rangeKept(mask, width, height);

@@ -126,6 +126,11 @@ struct FocusMask {
     // blur, at 100 % as far as Respect focus area lets it (FocusField.h).
     double amount = 0;
     double feather = 0.04;         // sigma as a fraction of the short side; a gradient's own length is its softness
+    // A gradient's Feather: its ramp (full at the first point, none at the
+    // second) softened further by this sigma, a fraction of the short side,
+    // so that its ends fade in and out instead of starting at a line. 0, the
+    // start and what gradients had before, leaves the ramp as it is.
+    double gradientFeather = 0;
     // Feather along object (not for a gradient): the feather runs only
     // outward, over picture that looks like the masked area, and fades with
     // the distance measured along it instead of in all directions; the area

@@ -310,6 +310,8 @@ Recipe recipeFromJson(const QJsonObject &o)
                 m.strokes.push_back(std::move(stroke));
         }
         read(j, "feather", m.feather);
+        read(j, "gradientFeather", m.gradientFeather);
+        m.gradientFeather = std::clamp(m.gradientFeather, 0.0, 0.25);
         read(j, "featherAlong", m.featherAlong);
         read(j, "objectTolerance", m.objectTolerance);
         m.objectTolerance = std::clamp(m.objectTolerance, 0.0, 100.0);
@@ -634,6 +636,8 @@ QJsonObject recipeToJson(const Recipe &r)
                                               {"enabled", m.enabled}};
                 if (!strokes.isEmpty())
                     mask.insert("strokes", strokes);
+                if (m.gradientFeather > 0)
+                    mask.insert("gradientFeather", m.gradientFeather);
                 if (m.featherAlong || m.objectTolerance != FocusMask{}.objectTolerance) {
                     mask.insert("featherAlong", m.featherAlong);
                     mask.insert("objectTolerance", m.objectTolerance);

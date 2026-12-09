@@ -2915,7 +2915,17 @@ void Inspector::buildFocusMasks(QVBoxLayout *body)
                         });
                         row->layout()->addWidget(ratio);
                     }
-                    if (m.shape != int(MaskShape::Gradient)) {
+                    if (m.shape == int(MaskShape::Gradient)) {
+                        feather = new ParamSlider(QStringLiteral("Feather"), 0, 0.25, 0, 3);
+                        feather->setHelp(QStringLiteral(
+                            "Softens the gradient's ends, as a fraction of the frame's short side. At 0 the gradient "
+                            "starts at its first line and ends at its second, with a visible change of course at "
+                            "both. Higher: the fade starts before the first line and runs on past the second, so two "
+                            "opposite gradients blend into each other more smoothly."));
+                        connect(feather, &ParamSlider::valueChanged, this,
+                                [change](double v) { change([&](FocusMask &x) { x.gradientFeather = v; }); });
+                        row->layout()->addWidget(feather);
+                    } else {
                         feather = new ParamSlider(QStringLiteral("Feather"), 0, 0.25, 0.04, 3);
                         feather->setHelp(QStringLiteral(
                             "How wide the mask's edge fades, as a fraction of the frame's short side. Lower: a harder "
@@ -3003,7 +3013,9 @@ void Inspector::buildFocusMasks(QVBoxLayout *body)
                                                              : QString());
                             pickedNote->setVisible(!pickedNote->text().isEmpty());
                             useSurroundings->setVisible(picked);
-                            if (feather) {
+                            if (feather && x.shape == int(MaskShape::Gradient)) {
+                                feather->setValue(x.gradientFeather);
+                            } else if (feather) {
                                 feather->setValue(x.feather);
                                 // a colour or lightness mask's Feather acts on its strokes or along the object
                                 feather->setEnabled(x.shape != 4 || x.featherAlong || !x.strokes.empty());
