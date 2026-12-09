@@ -26,6 +26,7 @@ class QRhi;
 class FilmRenderer;
 class TiledLensJob;
 class GpuDecoder;
+struct DepthMap;
 
 // Where the app's data is: the film packs, Apple's colour per camera,
 // Lensfun's lens database and RawSpeed's camera list.
@@ -95,6 +96,11 @@ public:
     };
     // The picture `key` names, decoded at its size. Throws std::runtime_error.
     DecodedPicture decode(const DecodeKey &key);
+    // The photograph's focal length in 35 mm terms, for judging the depth
+    // model's distances (Document::makeDepthMap): the file's own, else its
+    // focal length times the camera's crop factor as Lensfun has it (Canon
+    // writes none); 0 where neither is known.
+    double focal35Of(const DecodedPicture &picture) const;
     // Hold `picture`, decoded from `path`; every cached reading belonged to
     // the last one. Throws std::runtime_error.
     Source setPicture(DecodedPicture &&picture, const QString &path);
@@ -186,7 +192,13 @@ private:
     // only the ones whose geometry moved: dragging a mask's exposure or
     // contrast reweights coverages already drawn.
     void updateMasks(const std::vector<LocalMask> &masks);
-    BuiltSetup setupFor(const Recipe &resolved, int width, int height, const std::string &fileName, bool finalQuality = true);
+    // `picture` is the picture's path: its name seeds the grain, and its depth
+    // map is found by the whole path (DepthSwitch.h).
+    BuiltSetup setupFor(const Recipe &resolved, int width, int height, const std::string &picture, bool finalQuality = true);
+    // This picture's depth map, if it has one, and the last read.
+    std::shared_ptr<const DepthMap> depthMapFor(const std::string &picture);
+    // The scene's focus distance from that map, in metres, where it gives them and sets the blur; else 0.
+    double sceneFocusMetres(const LensSimulation &l, const std::string &picture);
 
     AppData m_data;
     std::unique_ptr<QRhi> m_rhi;
@@ -207,12 +219,13 @@ private:
     // it (RenderSetup::Part): with margins that add up every kernel's radius
     // that reaches into it, the box at most `most` pixels a side. Its screen
     // image, its linear print, each where asked for, `window` alone.
-    void printPart(PartRenderer &part, const Dump &full, const std::string &fileName, const Recipe &resolved,
+    void printPart(PartRenderer &part, const Dump &full, const std::string &picture, const Recipe &resolved,
                    const QRect &window, int most, std::vector<uint8_t> *display, std::vector<float> *linear,
                    const RenderSetup *film = nullptr);
     // the loupe's: the frame at full size, and its renderer
     Dump m_full;
     std::string m_fullFileName;
+    std::string m_fullPath;                 // that picture's path, for its depth map
     std::optional<DecodeKey> m_fullKey;     // the decode m_full is
     RawMosaic m_fullMosaic;                 // what its file says, its data released
     PartRenderer m_loupe;
@@ -232,7 +245,6 @@ private:
     // for the log: the last part's box, and whether its pixels were uploaded
     QRect m_partBox;
     bool m_partUploaded = false;
-    std::string m_fileName;             // the grain's seed
     double m_focal35 = 0;
     // How Original renders the picture (AppleRendering), which Lens only
     // follows: Apple's exposure for it, the decode's, whether it is a DNG and

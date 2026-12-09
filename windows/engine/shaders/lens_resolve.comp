@@ -1,0 +1,20 @@
+#version 440
+layout(local_size_x=16, local_size_y=16) in;
+// The depth slices of lens_bokeh.comp (SLICE) laid together. `drawn` holds
+// their light added up and in alpha how much of each pixel they cover: all
+// of it where a surface fills the pixel's blur, less along the outline of
+// something sharp, whose far side one picture does not show. The light is
+// brought to the whole pixel, as if what is hidden looked like what is seen
+// beside it. The picture's own alpha stays.
+layout(binding=0) uniform sampler2D drawn;
+layout(binding=1, rgba32f) uniform writeonly image2D dst;
+layout(binding=3) uniform sampler2D picture;
+
+void main() {
+    ivec2 id = ivec2(gl_GlobalInvocationID.xy);
+    if (any(greaterThanEqual(id, imageSize(dst)))) return;
+    vec4 light = texelFetch(drawn, id, 0);
+    vec4 own = texelFetch(picture, id, 0);
+    // a pixel no slice reached keeps the picture's light
+    imageStore(dst, id, vec4((light.rgb + 0.0001 * own.rgb) / (light.a + 0.0001), own.a));
+}

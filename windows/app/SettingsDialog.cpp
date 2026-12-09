@@ -251,6 +251,22 @@ QWidget *SettingsDialog::buildGeneral()
         "always kept in the app's library too; of the two, the newer counts.")));
     layout->addWidget(library);
 
+    // Work that is not finished, off unless turned on here.
+    layout->addSpacing(8);
+    layout->addWidget(heading(QStringLiteral("Experimental")));
+    auto *experimental = new Group;
+    m_depthBlur = new Switch;
+    connect(m_depthBlur, &QAbstractButton::clicked, this, [this](bool on) { chooseDepthBlur(on); });
+    experimental->addRow(QStringLiteral("Lens blur from a depth map"), m_depthBlur);
+    experimental->addUnder(explanation(QStringLiteral(
+        "Adds Sharp area from: Focus shape and depth map to the Lens panel. The blur then follows a depth map that "
+        "a depth model (MoGe-2, a 1.3 GB download, run on this computer) estimates from the picture. Not finished "
+        "and often not right visually: the model misplaces outlines and thin or fine things (hair, twigs, fences, "
+        "glass), which shows as hard or stepped edges, halos and bands in the blur, and pictures render more "
+        "slowly. Off, a picture set to use its depth map renders with the focus shape alone and keeps that "
+        "setting for when this is on again.")));
+    layout->addWidget(experimental);
+
     return page;
 }
 
@@ -519,6 +535,13 @@ void SettingsDialog::chooseDefaultOutputColorSpace(const std::string &space)
     refresh();
 }
 
+void SettingsDialog::chooseDepthBlur(bool on)
+{
+    setDepthBlurExperiment(on);
+    refresh();
+    emit experimentsChanged();
+}
+
 void SettingsDialog::chooseRenderInTiles(bool on)
 {
     setRenderInTiles(on);
@@ -644,6 +667,7 @@ void SettingsDialog::refresh()
     const int space = m_outputSpace->findData(QString::fromStdString(defaultOutputColorSpace()));
     m_outputSpace->setCurrentIndex(space >= 0 ? space : 0);
     m_tiles->setChecked(renderInTiles());
+    m_depthBlur->setChecked(depthBlurExperiment());
     const ExportComment comment = exportComment();
     m_commentEditedWith->setChecked(comment.editedWith);
     m_commentFilm->setChecked(comment.film);

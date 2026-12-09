@@ -26,8 +26,11 @@ layout(binding=7) uniform sampler2D level5;
 // The lens stage's own block (lens_bokeh.comp): the focus mask, the blur
 // radius and the highlight boost.
 layout(std140, binding=8) uniform Optics {
-    vec4 frame, focus, mask, aperture, profile, field, light, effects, shading, character, outer;
+    vec4 frame, focus, mask, aperture, profile, field, light, effects, shading, character, outer, depth;
 } o;
+// The scene's inverse depth at each pixel of this tile, 0 at infinity; a
+// single texel where the focus shape alone sets the defocus (depth.x 0).
+layout(binding=17) uniform sampler2D depthMap;
 // The extra light of the clipped lamp cores in focus (lens_starsource.comp)
 // and its pyramid.
 layout(binding=9) uniform sampler2D extra0;
@@ -63,6 +66,12 @@ float fallOff(vec2 pixel, float shape) {
     if (span <= 0.000001) return 1.0;
     return smoothstep(0.0, 1.0, (1.0 - 1.0 / inner) / span);
 }
+// The signed defocus from the depth map, as in lens_bokeh.comp.
+float depthDefocus(vec2 pixel) {
+    vec2 uv = (pixel - o.frame.zw) / vec2(textureSize(depthMap, 0));
+    float s = clamp((textureLod(depthMap, uv, 0.0).r / o.depth.z - 1.0) * o.depth.y, -1.0, 1.0);
+    return o.depth.w > 0.0 ? s * smoothstep(o.depth.w, 2.0 * o.depth.w, abs(s)) : s;
+}
 // Same focus mask as lens_bokeh.comp; keep the two in step.
 float defocus(vec2 pixel) {
     if (o.mask.z > 1.5 && o.mask.z < 2.5) return 1.0; // global
@@ -70,6 +79,9 @@ float defocus(vec2 pixel) {
     float shape = o.mask.z > 2.5 ? o.mask.z - 3.0 : o.mask.z;
     float f = fallOff(pixel, shape);
     if (o.mask.w > 0.5) f = 1.0 - f;
+    // With a depth map the focus shape still keeps its inside sharp; beyond
+    // its fall-off the depth alone sets the blur.
+    if (o.depth.x > 0.5) f *= abs(depthDefocus(pixel));
     vec2 offAxis = (pixel - 0.5 * o.frame.xy) / (0.5 * length(o.frame.xy));
     return clamp(f + o.field.z * min(length(offAxis), 1.0) * f * (1.0-f), 0.0, 1.0);
 }

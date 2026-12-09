@@ -5,6 +5,7 @@ Based on FLX Film Lab 2.2.0. This fork adds to Windows Stills:
 - **DxO PureRAW 6 import.** Open three-channel linear DNGs directly, including uncompressed, lossless JPEG and High-Fidelity JPEG XL files.
 - **Tiled export.** **Render in tiles**, an on/off switch in the inspector's Output section and in Settings, Export, renders Export and Export Selected in tiles: less GPU memory, so a high-resolution print exports where a whole one would run out of it, at the cost of speed. The print is the same either way. It is one setting for the app, kept between pictures and launches; presets and pasted settings do not change it.
 - **Lens simulation.** The Lens panel shapes the light before it reaches the film: bokeh, highlight boost, diffraction, vignetting and the lens's other characteristics are computed in linear light. Choose a real lens traced from its patent, from the [Tessar (1902) to the Otus (2013)](docs/optical-profiles.md#shipped-profiles), a labelled look model, a procedural aperture, or import your own profile. Adjust focus and fall-off directly on the photo. A line under the lens gives its sharpness in focus. The traced lenses ship as prescriptions and are traced once on your computer by the app's C++ tracer ([why](#the-lens-tracer-in-c)). See [Lens Simulation](#lens-simulation).
+- **Blur from a depth map (experimental).** *Sharp area from: Focus shape and depth map* lets a depth model's estimate of the scene set the blur outside the focus shape, so that what lies at the focus distance stays sharp and the rest blurs by its own distance. The estimate is often wrong at outlines and fine detail, and the blur shows it; the focus shape alone stays the default and the dependable way. It is in the app as groundwork for when depth estimation gets better, and off until turned on under *Settings > General > Experimental*. See [Blur from a depth map](#blur-from-a-depth-map-experimental).
 - **Round loupe.** The loupe magnifies the print as the window shows it, by the steps real loupes are made in (2x, 3x, 4x, 5x, 6x, 8x, 10x, 16x), or shows it at 100%. See [The loupe](#magnifications-windows).
 - **Reset all settings.** Edit > Reset All Settings (Ctrl+Shift+R), or the link under the last inspector section, returns the picture on screen to how a new picture opens with the default film and paper. One step to undo.
 - **7:6 crop** (6×7 medium format), and crop proportions named as they stand on the picture: on an upright picture 5:4 reads 4:5.
@@ -76,6 +77,27 @@ The Custom Lens has no in-focus rendering: it always blurs outside the focus mas
 
 On the photo, dragging the centre moves the shape, dragging an outline scales it, and dragging a dot along the outline turns it (toward or away from the centre it stretches that axis). The turn starts only after the pointer has moved 20 pixels along the outline, so a resize that wanders sideways does not turn the shape; Shift snaps to 15°.
  Light from the sharp subject is kept out of the blur gathered around it, so bright edges do not leave a halo in the background.
+
+### Blur from a depth map (experimental)
+
+**This part is experimental.** The depth map is a model's estimate of the scene from the one picture, and it is often imperfect: outlines lie a few pixels off, thin and fine things (twigs, hair, fences, things behind glass) are merged with what lies behind them, and the blur then shows hard or stepped edges, bands or patches that the focus shape alone does not have. It also renders more slowly. It is built as groundwork for when depth estimation is better; for a picture that has to be right, use the focus shape, which stays the default.
+
+It is hidden until **Lens blur from a depth map** is turned on under *Settings > General > Experimental*. Off, the Lens panel offers neither *Sharp area from* nor the model's download, no depth map is made, and a picture set to use its depth map renders with the focus shape alone; its setting is kept for when the switch is on again. For a test run the command line's `--experimental-depth` turns it on, and so does the test switch `FLX_DEPTH_DIR`.
+
+**Sharp area from**, above Focus radius, chooses what sets the sharp area:
+
+- **Focus shape** (the default): the shape drawn on the photo, as described above.
+- **Focus shape and depth map (experimental)**: inside the focus shape the picture stays sharp as before. Outside it the depth map sets the blur: what lies at the distance of the focus point (the shape's centre dot) stays sharp, and everything else blurs by how far in front of or behind that distance it lies, each with the lens's own spot for that side and distance. Over Focus fall-off the blur grows from none to what the depth gives. A shape drawn around the subject keeps all of it sharp where the map is off; a small Focus radius leaves the blur to the depth alone. Background / foreground is not shown: the map says what lies behind and in front.
+
+Under it, while the depth map sets the blur:
+
+- **Focus depth** (0 to 100%) keeps everything within that distance of the focus fully sharp, for a subject that is deep itself. Higher values keep more in front of and behind the focus sharp; the far background does not change.
+- **Depth range** (10 to 400%) is how much the scene's depth counts. At 100% the blur is the lens's own for the distances the map gives; lower values blur what lies in front of and behind the focus less, higher values more.
+- **Show focus map** (also *View > Focus Map*, **F**) shows what the lens keeps sharp before any blur is drawn: the picture in grey, blue behind the focus and orange in front of it. It is the quickest way to see where the map is wrong.
+
+The map is made the first time a picture asks for it and kept. The depth model (MoGe-2, MIT licence, 1.3 GB) is an optional download offered in the Lens panel; it runs on this computer's graphics card and no picture leaves the computer. Where the map gives distances in metres the focus distance is the scene's own and Profile focus distance is not shown; a picture through a long lens (from 200 mm in 35 mm terms) gets a map without metres, and Profile focus distance sets the distance. *Make the depth map again* makes the map anew after an update.
+
+The blur is drawn in depth slices, from the nearest to the furthest, each blurred on its own. Known limits: content hidden behind a blurred foreground has to be made up; each pixel has one depth, so hair and other half-transparent edges cannot be right; a very large blur (limited by *Maximum radius*) is slow and can show steps at outlines.
 
 ### Lens character
 

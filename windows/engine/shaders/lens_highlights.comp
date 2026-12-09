@@ -3,8 +3,15 @@ layout(local_size_x=16, local_size_y=16) in;
 layout(binding=0) uniform sampler2D src;
 layout(binding=1, rgba32f) uniform writeonly image2D dst;
 layout(std140, binding=2) uniform Optics {
-    vec4 frame, focus, mask, aperture, profile, field, light, effects, shading, character, outer;
+    vec4 frame, focus, mask, aperture, profile, field, light, effects, shading, character, outer, depth, slice;
 } u;
+// The scene's inverse depth at each pixel of this tile, 0 at infinity; a
+// single texel where the focus shape alone sets the defocus (depth.x 0).
+layout(binding=3) uniform sampler2D depthMap;
+#ifdef SLICE
+// What lies behind each pixel and its defocus (lens_behind.comp).
+layout(binding=4) uniform sampler2D behindMap;
+#endif
 
 vec2 turn(vec2 p, float angle) {
     float c = cos(angle), s = sin(angle);
@@ -34,13 +41,28 @@ float fallOff(vec2 pixel, float shape) {
     if (span <= 0.000001) return 1.0;
     return smoothstep(0.0, 1.0, (1.0 - 1.0 / inner) / span);
 }
+// The signed defocus from the depth map, as in lens_bokeh.comp.
+float depthDefocus(vec2 pixel) {
+    vec2 uv = (pixel - u.frame.zw) / vec2(textureSize(depthMap, 0));
+    float s = clamp((textureLod(depthMap, uv, 0.0).r / u.depth.z - 1.0) * u.depth.y, -1.0, 1.0);
+    return u.depth.w > 0.0 ? s * smoothstep(u.depth.w, 2.0 * u.depth.w, abs(s)) : s;
+}
 // Same focus mask as lens_bokeh.comp; keep the two in step.
+// Set by defocus(): -1 behind the focus, 1 in front of it.
+float side = 1.0;
 float defocus(vec2 pixel, float fieldRadius) {
     if (u.mask.z > 1.5 && u.mask.z < 2.5) return 1.0; // global
     if (u.mask.z > 4.5) return 0.0;                   // in focus everywhere
     float shape = u.mask.z > 2.5 ? u.mask.z - 3.0 : u.mask.z;
     float f = fallOff(pixel, shape);
     if (u.mask.w > 0.5) f = 1.0 - f;
+    // With a depth map the focus shape still keeps its inside sharp; beyond
+    // its fall-off the depth alone sets the blur.
+    if (u.depth.x > 0.5) {
+        float s = depthDefocus(pixel);
+        side = s < 0.0 ? -1.0 : 1.0;
+        f *= abs(s);
+    }
     return clamp(f + u.field.z * fieldRadius * f * (1.0-f), 0.0, 1.0);
 }
 
@@ -62,6 +84,31 @@ void main() {
     vec2 pixel = vec2(p) + 0.5 + u.frame.zw;
     vec2 offAxis = (pixel - 0.5 * u.frame.xy) / (0.5 * length(u.frame.xy));
     float f = defocus(pixel, min(length(offAxis), 1.0));
+#ifdef SLICE
+    // A slice of the scene's depth (lens_bokeh.comp) holds what lies within
+    // its own range of defocus: slice.x up to slice.y on its side of the
+    // focus, slice.z -1 behind and 1 in front; the slice at the focus
+    // (slice.z 0) both sides up to slice.y. It also holds what lies in that
+    // range behind a nearer point, which shows through along that point's
+    // blurred outline.
+    bool held = u.slice.z == 0.0 ? f < u.slice.y : side * u.slice.z > 0.0 && f >= u.slice.x && f < u.slice.y;
+    if (!held) {
+        // Only behind a point that is clearly nearer than the slice, by
+        // lens_near.comp's `beside`. A point of the neighbouring slice may
+        // belong to a surface that runs on into this one: where a dark
+        // fruit passed the slices' shared limit a few pixels inside its
+        // outline, the nearer slice left the pixels along that cut partly
+        // open, as at any cut, and this slice filled them with the light
+        // wall it held behind the fruit's rim as much as with the fruit
+        // itself, a pale band inside the fruit.
+        if (side * f < (u.slice.z < -0.5 ? -u.slice.x / 1.5 : 1.5 * u.slice.y)) { imageStore(dst, p, vec4(0.0)); return; }
+        vec4 behind = texelFetch(behindMap, p, 0);
+        f = abs(behind.a);
+        held = behind.a > -1.5 && (u.slice.z == 0.0 ? f < u.slice.y : behind.a * u.slice.z > 0.0 && f >= u.slice.x && f < u.slice.y);
+        if (!held) { imageStore(dst, p, vec4(0.0)); return; }
+        colour.rgb = behind.rgb;
+    }
+#endif
     float blurred = u.effects.y > 0.0 ? f * clamp(u.character.y, 0.0, 1.0) : f;
     float y = dot(colour.rgb, vec3(0.2627, 0.6780, 0.0593)); // working Rec.2020
     float selection = smoothstep(u.light.y, u.light.z, y);
@@ -69,7 +116,20 @@ void main() {
     vec3 highlight = mix(vec3(y), colour.rgb, mix(1.0, u.light.w, blurred)) * exp2(u.light.x * blurred);
     vec3 rgb = mix(colour.rgb, highlight, selection);
     // Only a plain focus mask (mode 0 or 1) premultiplies; see lens_bokeh.comp.
-    if (u.mask.z > 1.5) { imageStore(dst, p, vec4(rgb, 1.0)); return; }
+    if (u.mask.z > 1.5 && u.depth.x < 1.5) { imageStore(dst, p, vec4(rgb, 1.0)); return; }
+    // from where the blur counts in full, as lens_bokeh.comp's fullBlurAt
     float alpha = smoothstep(0.0, 0.12, f);
+    if (u.depth.x > 0.5)
+        alpha = smoothstep(0.0, clamp(3.0 / max(u.aperture.x * (u.effects.y > 0.0 ? max(u.character.w, 1.0) : 1.0), 0.001), 0.0005,
+                                      u.effects.y > 0.0 ? 0.12 / clamp(u.character.y, 0.0001, 1.0) : 0.12), f);
+    // With a depth map, sharp and blurred things lie side by side all over
+    // the frame. Entire image draws the sharp ones through the in-focus PSF,
+    // which needs their light, so they keep a 256th of their weight: enough
+    // to read them back exactly, too little to glow into the blur around.
+    if (u.mask.z > 1.5 && u.depth.x < 2.5) alpha = max(alpha, 1.0 / 256.0);
+#ifdef SLICE
+    // all of what the slice holds: the gather counts every tap alike
+    alpha = 1.0;
+#endif
     imageStore(dst, p, vec4(rgb * alpha, alpha));
 }

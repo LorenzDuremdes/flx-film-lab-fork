@@ -1,4 +1,6 @@
 #include "Inspector.h"
+#include "DepthModel.h"
+#include "DepthSwitch.h"
 #include "PsfAtlas.h"
 #include <QApplication>
 #include <QFileDialog>
@@ -270,6 +272,12 @@ void Inspector::buildLens()
         lastFile = file;
     });
     auto *body = section->body();
+    // Sharp area from the focus shape and the depth map, for a picture that
+    // has one (DepthSwitch.h): outside the shape the map sets the blur.
+    auto depthSetsBlur = [this] {
+        const auto &l = m_doc.recipe().lens;
+        return l.sharpFrom == 1 && l.usesFocusMask() && !depthMapFile(m_doc.filePath()).isEmpty();
+    };
     auto toggleLens = [&](const char *name, bool LensSimulation::*member) {
         auto *row = new ToggleRow(QString::fromUtf8(name));
         body->addWidget(row);
@@ -303,6 +311,19 @@ void Inspector::buildLens()
     auto defaultAperture = [this, apertureLimit](const PsfInfo &p) {
         return lensMatchingAperture(m_doc.photoAperture(), m_doc.photoWidestAperture(), m_doc.photoSmallestAperture(),
                                     p.apertureMin, std::max(apertureLimit(p), p.apertureMin));
+    };
+    // The focus distance a profile starts at on this photograph: its nearest
+    // traced one, further away for a photograph through a longer lens
+    // (lensDefaultFocus).
+    auto defaultFocus = [this](const PsfInfo &p) {
+        const auto &resolved = m_doc.resolvedRecipe();
+        return lensDefaultFocus(p.focusMin, p.diagonalMm, p.focalLengthMm, resolved ? resolved->lens.photoFocal35 : 0.0);
+    };
+    // The scene's own focus distance, in metres, where the depth map gives
+    // real distances and sets the blur (the renderer reads it); else 0.
+    auto sceneFocus = [this, depthSetsBlur] {
+        const auto &resolved = m_doc.resolvedRecipe();
+        return depthSetsBlur() && resolved ? resolved->lens.sceneFocusMetres : 0.0;
     };
     auto choice = [&](const char *name, int LensSimulation::*member, const QStringList &names) {
         auto *row = new Choice(QString::fromUtf8(name));
@@ -389,7 +410,7 @@ void Inspector::buildLens()
     populate();
     // what choosing a profile does to the edit; hovering it in the menu
     // shows the same on a copy
-    auto applyProfile = [profiles,defaultAperture,apertureLimit](Recipe &r, const QString &id) {
+    auto applyProfile = [profiles,defaultAperture,defaultFocus,apertureLimit](Recipe &r, const QString &id) {
         {
             const PsfInfo *before = nullptr;
             for (const auto &p : *profiles) if (p.id == QString::fromStdString(r.lens.profileId)) before = &p;
@@ -399,7 +420,7 @@ void Inspector::buildLens()
                 if (!before) {
                     // From Custom Lens: the photograph's aperture, the profile's own defaults.
                     r.lens.apertureF = defaultAperture(p);
-                    r.lens.focusMetres = p.focusMin;
+                    r.lens.focusMetres = defaultFocus(p);
                     r.lens.pupilShading = p.defaultPupilShading;
                     r.lens.vignetting = LensSimulation{}.vignetting;
                 } else {
@@ -410,6 +431,8 @@ void Inspector::buildLens()
                     // its place in the lens's focus range the same way (on a
                     // log scale): at close focus stays at close focus, so going
                     // back and forth between lenses returns to where you were.
+                    // A distance beyond what the lens was traced at is the
+                    // scene's own and stays as set.
                     const double limit = apertureLimit(p);
                     if (before->apertureMin < beforeLimit && p.apertureMin < limit) {
                         const double t = std::clamp(std::log(r.lens.apertureF / before->apertureMin) /
@@ -421,7 +444,9 @@ void Inspector::buildLens()
                     } else {
                         r.lens.apertureF = p.apertureMin; // a fixed aperture
                     }
-                    if (before->focusMin < before->focusMax && p.focusMin < p.focusMax) {
+                    if (r.lens.focusMetres > before->focusMax) {
+                        r.lens.focusMetres = std::max(r.lens.focusMetres, p.focusMin);
+                    } else if (before->focusMin < before->focusMax && p.focusMin < p.focusMax) {
                         const double t = std::clamp(std::log(r.lens.focusMetres / before->focusMin) /
                                                     std::log(before->focusMax / before->focusMin), 0.0, 1.0);
                         r.lens.focusMetres = p.focusMin * std::pow(p.focusMax / p.focusMin, t);
@@ -575,7 +600,153 @@ void Inspector::buildLens()
         info->setToolTip(p ? p->source.toHtmlEscaped() + "<br>" + p->license.toHtmlEscaped() +
                              "<br>" + p->assumptions.toHtmlEscaped() : QString());
     });
+    // Where the picture stays sharp is set first when working on a picture,
+    // so its controls come first, right under the choice of lens and ahead of
+    // the lens's character; the rest keep the order of lensControls.
+    const auto setsSharpArea = [](const LensControl &p) {
+        return p.member == &LensSimulation::size || p.member == &LensSimulation::falloff ||
+               p.member == &LensSimulation::signedDefocus || p.member == &LensSimulation::depthField ||
+               p.member == &LensSimulation::depthRange || p.member == &LensSimulation::aspect ||
+               p.member == &LensSimulation::angle || p.member == &LensSimulation::falloffAspect ||
+               p.member == &LensSimulation::falloffAngle;
+    };
+    // Profile focus distance sets how large the blur is at every depth, so
+    // it sits with them, above the depth map's own sliders: the distance is
+    // set first, and Depth range only adjusts what it gives.
+    const auto focusDistance = [](const LensControl &p) { return p.member == &LensSimulation::focusMetres; };
+    std::vector<const LensControl *> ordered;
     for (const LensControl &p : lensControls) {
+        if (p.member == &LensSimulation::depthField)
+            for (const LensControl &q : lensControls)
+                if (focusDistance(q)) ordered.push_back(&q);
+        if (setsSharpArea(p)) ordered.push_back(&p);
+    }
+    for (const LensControl &p : lensControls)
+        if (!setsSharpArea(p) && !focusDistance(p)) ordered.push_back(&p);
+    for (const LensControl *control : ordered) {
+        const LensControl &p = *control;
+        if (p.member == &LensSimulation::size) {
+            auto *heading = new QLabel(QStringLiteral("Sharp area"));
+            heading->setFont(theme::panelLabel());
+            heading->setToolTip(QStringLiteral("Where the picture stays sharp and how the blur grows around it: the "
+                                               "focus shape drawn on the picture, and with a depth map the scene's "
+                                               "depth beside it."));
+            body->addWidget(heading);
+            m_refreshers.push_back([this, heading] { heading->setVisible(m_doc.recipe().lens.usesFocusMask()); });
+            // What sets the sharp area, offered for a picture that has a depth map or can be given one.
+            auto *from = new Choice(QStringLiteral("Sharp area from"));
+            from->addItem(QStringLiteral("Focus shape"), 0);
+            from->addItem(QStringLiteral("Focus shape and depth map (experimental)"), 1);
+            from->setHelp(QStringLiteral(
+                "What decides which parts of the picture stay sharp. Focus shape: the ellipse or band drawn on the "
+                "picture, with Focus radius and Focus fall-off; everything outside it blurs by the same amount, "
+                "set by Background / foreground. Focus shape and depth map (experimental): inside the focus shape the picture "
+                "stays sharp as before; outside it the picture's depth map sets the blur. What lies at the distance "
+                "of the focus point (the shape's centre dot) stays sharp there too, and everything else blurs by how "
+                "far in front of or behind that distance it lies. Over Focus fall-off the blur grows from none to "
+                "what the depth gives. A small Focus radius leaves the blur to the depth alone; a shape drawn around "
+                "the subject keeps all of it sharp where the depth map is off. How large the blur is at a distance "
+                "follows the lens: a wider Profile aperture, a larger Lens format and a closer focus distance blur "
+                "more. With a depth map that gives distances in metres the focus distance is the scene's own, and "
+                "Profile focus distance is not shown. The map is made the first time a picture asks for it, by a "
+                "depth model on the graphics card in a few seconds, and kept; a picture taken through a long lens "
+                "(from 200 mm in 35 mm terms) gets a map without metres, because the model misjudges those "
+                "distances. Experimental: the map is the model's estimate from this one picture. It is often off "
+                "at outlines and at thin or fine things (twigs, hair, fences, glass), where the blur can then show "
+                "hard or stepped edges and bands, and the picture renders more slowly. The focus shape alone is the "
+                "dependable way."));
+            body->addWidget(from);
+            // Said in the panel too while the depth map sets the blur: the
+            // choice's own text is cut short at the panel's width.
+            auto *trialNote = ::note(QStringLiteral(
+                "Experimental. The depth is a model's estimate from this one picture: outlines, thin things and "
+                "fine detail are often placed wrong, which shows as hard or stepped edges in the blur, and the "
+                "picture renders more slowly. Show focus map shows what the map makes of the picture."));
+            body->addWidget(trialNote);
+            connect(from, &Choice::chosen, this, [this](const QVariant &v) {
+                edit([&](Recipe &r) {
+                    r.lens.sharpFrom = v.toInt();
+                    r.lens.preset = 8;
+                });
+            });
+            // Without the depth model there is no depth map to choose: its
+            // download is offered here, where the choice would be.
+            auto *modelNote = ::note(QString());
+            body->addWidget(modelNote);
+            auto *modelGet = new LinkButton(QStringLiteral("Download the depth model (1.3 GB)"));
+            body->addWidget(modelGet);
+            auto *modelStop = new LinkButton(QStringLiteral("Stop the download"));
+            body->addWidget(modelStop);
+            connect(modelGet, &QPushButton::clicked, this, [] { DepthModelDownload::model().start(); });
+            connect(modelStop, &QPushButton::clicked, this, [] { DepthModelDownload::model().cancel(); });
+            connect(&DepthModelDownload::model(), &DepthModelDownload::changed, this, &Inspector::refresh);
+            m_refreshers.push_back([this, modelNote, modelGet, modelStop] {
+                const auto &l = m_doc.recipe().lens;
+                const DepthModelDownload &download = DepthModelDownload::model();
+                // no flx-depth beside the app: a build without it, which cannot use the model either
+                const bool missing = QFileInfo(depthRunnerFile()).isFile() && !QFileInfo(depthModelFile()).isFile();
+                const bool shown = depthBlurOn() && l.usesFocusMask() && m_doc.hasImage() && missing
+                                   && depthMapFile(m_doc.filePath()).isEmpty();
+                QString text;
+                if (download.active())
+                    text = download.fraction() >= 0
+                        ? QStringLiteral("Downloading the depth model: %1% of %2 GB. It is taken up where it stopped "
+                                         "if it is broken off.")
+                              .arg(qRound(download.fraction() * 100))
+                              .arg(double(download.totalBytes()) / (1024.0 * 1024 * 1024), 0, 'f', 2)
+                        : QStringLiteral("Downloading the depth model.");
+                else
+                    text = (download.error().isEmpty() ? QString() : download.error() + QStringLiteral(". "))
+                           + QStringLiteral("Experimental: with the depth model the blur can follow the scene's depth. What lies "
+                                            "at the focus point's distance stays sharp and the rest blurs by how far "
+                                            "in front of or behind it lies. The model (MoGe-2, 1.3 GB) is downloaded "
+                                            "once from its authors' repository on huggingface.co and runs on this "
+                                            "computer's graphics card; no picture leaves the computer.");
+                modelNote->setText(text);
+                modelNote->setVisible(shown);
+                modelGet->setVisible(shown && !download.active());
+                modelStop->setVisible(shown && download.active());
+            });
+            // The depth map is made the first time a picture's lens asks for
+            // it (Document::makeDepthMap), which takes some seconds: what
+            // goes on meanwhile, and what went wrong if it did.
+            auto *depthNote = ::note(QString());
+            body->addWidget(depthNote);
+            auto *depthAgain = new LinkButton(QStringLiteral("Try the depth map again"));
+            body->addWidget(depthAgain);
+            connect(depthAgain, &QPushButton::clicked, this, [this] { m_doc.makeDepthMap(); });
+            m_refreshers.push_back([this, from, trialNote, depthNote, depthAgain] {
+                const auto &l = m_doc.recipe().lens;
+                const bool has = !depthMapFile(m_doc.filePath()).isEmpty();
+                const bool offered = l.usesFocusMask() && m_doc.hasImage() && (has || depthMapsCanBeMade());
+                from->setVisible(offered);
+                from->setCurrent(l.sharpFrom);
+                const bool wanted = offered && l.sharpFrom == 1;
+                trialNote->setVisible(wanted);
+                const bool asked = wanted && !has;
+                // a map the app made itself can be made again, after a newer
+                // build or model; one from FLX_DEPTH_DIR is not the app's
+                const bool own = wanted && has && depthMapsCanBeMade()
+                                 && QFileInfo(depthMapFile(m_doc.filePath())) == QFileInfo(madeDepthMapFile(m_doc.filePath()));
+                const bool making = m_doc.depthMapBeingMade();
+                const QString error = m_doc.depthMapError();
+                QString text;
+                if (asked && making)
+                    text = QStringLiteral("Making this picture's depth map, once; it is kept for the next time. Until "
+                                          "it is ready the focus shape alone sets the blur.");
+                else if (own && making)
+                    text = QStringLiteral("Making this picture's depth map again. Until it is ready the present map "
+                                          "sets the blur.");
+                else if (asked && !error.isEmpty())
+                    text = QStringLiteral("No depth map: %1. The focus shape alone sets the blur.").arg(error);
+                else if (own && !error.isEmpty())
+                    text = QStringLiteral("The depth map was not made again: %1. The present map sets the blur.").arg(error);
+                depthNote->setText(text);
+                depthNote->setVisible(!text.isEmpty());
+                depthAgain->setText(own ? QStringLiteral("Make the depth map again") : QStringLiteral("Try the depth map again"));
+                depthAgain->setVisible(!making && (own || (asked && !error.isEmpty())));
+            });
+        }
         if (p.member == &LensSimulation::radius)
             choice("Aperture shape", &LensSimulation::shape, {"Round", "Polygonal"});
         if (p.member == &LensSimulation::cx || p.member == &LensSimulation::cy) continue;
@@ -767,8 +938,13 @@ void Inspector::buildLens()
         // Focus fall-off and Background / foreground shape the blur around
         // Focus radius, so they sit under it.
         if (p.member == &LensSimulation::falloff || p.member == &LensSimulation::signedDefocus) row->setSubItem(true);
+        // the depth map's own sliders sit there too, while a map sets the blur
+        if (p.member == &LensSimulation::depthField || p.member == &LensSimulation::depthRange) row->setSubItem(true);
+        if (p.member == &LensSimulation::depthRange) row->setLogarithmic(true);
         // every stop as wide as the next
         if (p.member == &LensSimulation::apertureF) row->setLogarithmic(true);
+        // from close focus to the far distance, each doubling as wide as the next
+        if (p.member == &LensSimulation::focusMetres) row->setLogarithmic(true);
         // Large radii reach past the corners; the track keeps small ones precise.
         if (p.member == &LensSimulation::size || p.member == &LensSimulation::falloff) row->setLogarithmic(true);
         // The blur radius grows linearly with Blur strength, but the track
@@ -791,6 +967,20 @@ void Inspector::buildLens()
             choice("Focus mask shape", &LensSimulation::mode, {"Elliptical", "Linear"});
             toggleLens("Invert focus mask", &LensSimulation::inverted);
             toggleLens("Show focus mask guides", &LensSimulation::guides);
+            // a way of looking at the picture, not part of the edit
+            auto *focusMap = new ToggleRow(QStringLiteral("Show focus map"));
+            focusMap->setHelp(QStringLiteral(
+                "Lay a map over the picture of what the lens keeps sharp (F): the picture in grey, untinted where it is "
+                "sharp, blue where it lies behind the focus and orange in front of it, stronger the further out of focus. With a "
+                "depth map it shows everything at the focus point's depth, and where the map is wrong, before any "
+                "blur is drawn. With the focus shape alone the tint follows the shape's fall-off. Not part of the "
+                "picture or the export."));
+            body->addWidget(focusMap);
+            connect(focusMap, &ToggleRow::toggled, this, [this](bool on) { m_doc.setFocusMapShown(on); });
+            m_refreshers.push_back([this, focusMap] {
+                focusMap->setVisible(m_doc.recipe().lens.usesFocusMask());
+                focusMap->setChecked(m_doc.focusMapShown());
+            });
         }
         connect(row, &ParamSlider::valueChanged, this, [this, member = p.member, selected, apertureLimit](double v) {
             if (const PsfInfo *profile = selected(); profile && member == &LensSimulation::apertureF)
@@ -801,7 +991,7 @@ void Inspector::buildLens()
                 r.lens.preset = 8;
             });
         });
-        m_refreshers.push_back([this, row, note, member = p.member, baseHelp = p.help, selected, defaultAperture, apertureLimit] {
+        m_refreshers.push_back([this, row, note, member = p.member, baseHelp = p.help, selected, defaultAperture, defaultFocus, sceneFocus, apertureLimit, depthSetsBlur] {
             const LensSimulation &l = m_doc.recipe().lens;
             const auto *profile = selected();
             const bool characterControl = member == &LensSimulation::lensAmount || member == &LensSimulation::bokehGain ||
@@ -829,21 +1019,42 @@ void Inspector::buildLens()
                                      member == &LensSimulation::highlightThreshold;
             const bool starControl = member == &LensSimulation::starGain || member == &LensSimulation::starThreshold;
             const bool blurControl = member == &LensSimulation::amount || member == &LensSimulation::radius;
+            // The depth map's sliders while it sets the blur outside the focus
+            // shape. It knows what lies behind and in front, and how far, so
+            // Background / foreground gives way to it.
+            const bool depthControl = member == &LensSimulation::depthField || member == &LensSimulation::depthRange;
+            const bool shapeControl = member == &LensSimulation::signedDefocus;
+            const bool byDepth = (depthControl || shapeControl) && depthSetsBlur();
+            // A depth map that gives real distances knows where the focus
+            // lies: Profile focus distance gives way to it.
+            const bool sceneDistance = member == &LensSimulation::focusMetres && sceneFocus() > 0;
             row->setVisible((!ringControl || (profile && profile->softFocusRing)) && (!profileControl || profile) && (!customControl || !profile) &&
                             (!maskControl || l.usesFocusMask()) &&
                             (!outerControl || (l.usesFocusMask() && !l.falloffLocked)) && (!advancedLight || l.advancedHighlights) &&
                             (!simpleLight || !l.advancedHighlights) && (!blurControl || !profile || l.advancedBlur) &&
-                            (!starControl || l.stars));
+                            (!starControl || l.stars) &&
+                            (!depthControl || byDepth) && (!shapeControl || !byDepth) && !sceneDistance);
             if (profile && (member == &LensSimulation::apertureF || member == &LensSimulation::focusMetres)) {
                 const bool f = member == &LensSimulation::apertureF;
                 const double lo = f ? profile->apertureMin : profile->focusMin;
-                double hi = f ? profile->apertureMax : profile->focusMax;
-                if (f) hi = apertureLimit(*profile);
+                // The focus distance reaches beyond the profile's traced
+                // ones: the blur shrinks with the distance (lensBlurScale).
+                const double hi = f ? apertureLimit(*profile) : std::max(profile->focusMax, lensFocusFar);
                 row->setRange(lo, std::max(lo + 0.001, hi));
                 row->setEnabled(lo < hi);
-                row->setDefault(f ? defaultAperture(*profile) : profile->focusMin);
+                row->setDefault(f ? defaultAperture(*profile) : defaultFocus(*profile));
             }
             if (profile && member == &LensSimulation::signedDefocus) row->setEnabled(!l.characterOnly());
+            if (member == &LensSimulation::focusMetres) {
+                QString help = QString::fromUtf8(baseHelp);
+                if (depthSetsBlur())
+                    help += QStringLiteral(" With a depth map without metres this is the distance to the focus point, and "
+                                           "it sets how large the blur is at every depth: set it to the real distance "
+                                           "first, and use Depth range only to make the scene's depth count for more or "
+                                           "less than that. Too short a distance blurs everything off the focus far "
+                                           "more than the real lens would.");
+                row->setHelp(help);
+            }
             if (profile && member == &LensSimulation::vignetting) {
                 // Name the lens's own prediction so 100% has a concrete meaning.
                 const QString id = QString::fromStdString(l.profileId);
@@ -936,11 +1147,15 @@ QString Inspector::lensNote(double LensSimulation::*member, const PsfInfo &profi
     if (const auto &resolved = m_doc.resolvedRecipe()) {
         l.photoFocal35 = resolved->lens.photoFocal35;
         l.photoShortEdgePx = resolved->lens.photoShortEdgePx;
+        l.sceneFocusMetres = resolved->lens.sceneFocusMetres;
     }
+    // Sharp area from the focus shape and the depth map, for a picture that has one.
+    const bool byDepth = l.sharpFrom == 1 && l.usesFocusMask() && !depthMapFile(m_doc.filePath()).isEmpty();
+    if (!byDepth) l.sceneFocusMetres = 0;
     // A lens still being traced has no values yet; the GUI does not wait for it.
     if (!psf::isReady(QString::fromStdString(l.profileId)))
         return member ? QString() : QStringLiteral("Tracing this lens from its prescription; its values follow.");
-    const auto slice = psf::slice(QString::fromStdString(l.profileId), l.apertureF, l.focusMetres, l.softFocus / 100);
+    const auto slice = psf::slice(QString::fromStdString(l.profileId), l.apertureF, l.focusDistance(), l.softFocus / 100);
     if (!slice || slice->data.empty()) return {};
     const LensCharacter &c = slice->character;
     double frameLong = r.frameLongMM(), frameShort = r.frameShortMM();
@@ -996,7 +1211,7 @@ QString Inspector::lensNote(double LensSimulation::*member, const PsfInfo &profi
         auto setWorking = [&] {
             double focal = slice->focalLengthMm * formatDiagonal / std::max(slice->diagonalMm, 1e-6);
             if (l.photoFocal35 > 0) focal = l.photoFocal35 * formatDiagonal / std::hypot(36.0, 24.0);
-            const double distance = l.focusMetres * 1000;
+            const double distance = l.focusDistance() * 1000;
             working = l.apertureF * (1 + (distance > focal * 1.01 ? focal / (distance - focal) : 0)) * diffractionGain;
         };
         if (diffraction) setWorking();
@@ -1098,26 +1313,53 @@ QString Inspector::lensNote(double LensSimulation::*member, const PsfInfo &profi
         return QStringLiteral("Estimated sharpness: %1\t%2\t%3").arg(verdict, value, detail.join(QLatin1Char('\n')));
     }
     const double gain = l.characterGain(member);
-    if (member == &LensSimulation::bokehGain) {
-        if (std::abs(l.signedDefocus) < 1e-6) return QStringLiteral("Background / foreground is 0: no defocus blur.");
-        const double b = std::max(gain, 0.01);
-        const double support = axisSupport(l.signedDefocus * std::min(b, 1.0));
-        const double scale = lensBlurScale(l, slice->diagonalMm, slice->focalLengthMm, slice->apertureMax, frameLong,
-                                           frameShort, int(frameLong * 100), int(frameShort * 100));
+    // The out-of-focus blur's diameter at the centre, % of the long edge, and
+    // whether Maximum radius limits it. With a depth map each point has its
+    // own defocus: this is the far background's, a point at infinity, as
+    // Depth range scales it.
+    const auto blurDiameter = [&](bool &limited) {
+        const double b = std::max(l.characterGain(&LensSimulation::bokehGain), 0.01);
+        const double defocus = byDepth ? -std::min(l.depthRange / 100, 1.0) : l.signedDefocus;
+        const double support = axisSupport(defocus * std::min(b, 1.0));
+        const double scale = lensBlurScale(l, slice->diagonalMm, slice->focalLengthMm, slice->apertureMax, slice->focusMin,
+                                           slice->focusMax, frameLong, frameShort, int(frameLong * 100), int(frameShort * 100));
         const double projected = slice->supportPerDiagonal * std::hypot(frameLong, frameShort) / frameLong * scale * 100;
+        // Maximum radius is the largest blur drawn (SetupBuilder, lens_bokeh).
         const double cap = (l.physical() ? LensSimulation::simpleRadiusCap : l.radius) * l.strength() / 100;
-        const double unit = std::min(cap, projected * l.strength() / 100) * std::max(b, 1.0);
+        const double wanted = projected * l.strength() / 100 * support;
+        limited = cap < wanted;
+        return 2 * std::min(cap, wanted) * std::max(b, 1.0);
+    };
+    if (member == &LensSimulation::bokehGain) {
+        if (!byDepth && std::abs(l.signedDefocus) < 1e-6) return QStringLiteral("Background / foreground is 0: no defocus blur.");
+        bool limited = false;
+        const double diameter = blurDiameter(limited);
         QString text = QStringLiteral("%1 blur at the centre: Ø %2% of the long edge")
-                           .arg(l.signedDefocus < 0 ? QStringLiteral("Background") : QStringLiteral("Foreground"))
-                           .arg(pct(2 * unit * support));
-        if (cap < projected * l.strength() / 100) text += QStringLiteral(" (limited by Maximum radius)");
-        return text + QStringLiteral(".");
+                           .arg(byDepth ? QStringLiteral("Far background")
+                                        : l.signedDefocus < 0 ? QStringLiteral("Background") : QStringLiteral("Foreground"))
+                           .arg(pct(diameter));
+        if (limited) text += QStringLiteral(" (limited by Maximum radius)");
+        text += QStringLiteral(".");
+        if (l.sceneFocusMetres > 0)
+            text += QStringLiteral(" Focus at %1 m, from the depth map.").arg(num(l.sceneFocusMetres, 3));
+        return text;
+    }
+    // A depth map without metres (a long lens) leaves the distance to this
+    // slider, and with it the size of the blur at every depth: said here, so
+    // the distance is set before Depth range is reached for.
+    if (member == &LensSimulation::focusMetres && byDepth && !(l.sceneFocusMetres > 0) && !l.characterOnly()) {
+        bool limited = false;
+        const double diameter = blurDiameter(limited);
+        return QStringLiteral("This picture's depth map gives no metres: set the distance to the focus point here. "
+                              "Far background blur at %1 m: Ø %2% of the long edge%3.")
+            .arg(num(l.focusMetres, 3), pct(diameter),
+                 limited ? QStringLiteral(" (limited by Maximum radius)") : QString());
     }
     if (member == &LensSimulation::diffractionGain) {
         const double formatDiagonal = lensFormatDiagonal(l, slice->diagonalMm, frameLong, frameShort);
         double focal = slice->focalLengthMm * formatDiagonal / std::max(slice->diagonalMm, 1e-6);
         if (l.photoFocal35 > 0) focal = l.photoFocal35 * formatDiagonal / std::hypot(36.0, 24.0);
-        const double distance = l.focusMetres * 1000;
+        const double distance = l.focusDistance() * 1000;
         const double m = distance > focal * 1.01 ? focal / (distance - focal) : 0;
         const double airy = 2.44 * 0.58756 * l.apertureF * (1 + m) * gain; // diameter, um, green
         return QStringLiteral("Airy disc Ø %1 µm at f/%2 on this format: %3% of the diagonal.")

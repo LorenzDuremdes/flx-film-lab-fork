@@ -17,6 +17,7 @@ set(ENGINE_SOURCES
     engine/Filters.cpp
     engine/GpuGraph.cpp
     engine/LensPasses.cpp
+    engine/DepthMap.cpp
     engine/FilmRenderer.cpp
     engine/PsfAtlas.cpp
     engine/LensTracer.cpp
@@ -47,6 +48,9 @@ set(ENGINE_KERNELS
     engine/shaders/lens_highlights.comp
     engine/shaders/lens_reduce.comp
     engine/shaders/lens_bokeh.comp
+    engine/shaders/lens_near.comp
+    engine/shaders/lens_behind.comp
+    engine/shaders/lens_resolve.comp
     engine/shaders/lens_diffraction.comp
     engine/shaders/lens_starsource.comp
     engine/shaders/lens_starscale.comp
@@ -147,6 +151,25 @@ function(flx_profiles target)
               engine/data/lens-profiles/09-sonnar.flxpsf)
 endfunction()
 
+# The lens's depth slices (GpuGraph::lensBokeh) are lens_bokeh.comp and
+# lens_highlights.comp compiled a second time, with SLICE, as the kernels
+# lens_slice and lens_slicelight. As one kernel with the focus shape's own
+# gather, fxc took over 30 s on lens_bokeh: past the limit qsb gives fxc,
+# after which qsb stores the HLSL source and Direct3D compiles the kernel
+# when the first lens frame is drawn, half a minute at every start.
+function(flx_lens_slices target)
+    qt_add_shaders(${target} "${target}_lens_slices"
+        NOGLSL
+        HLSL 50
+        ${FLX_PRECOMPILE}
+        MSL 12
+        PREFIX "/shaders"
+        DEFINES SLICE
+        FILES engine/shaders/lens_bokeh.comp engine/shaders/lens_highlights.comp
+        OUTPUTS lens_slice.comp.qsb lens_slicelight.comp.qsb
+    )
+endfunction()
+
 function(flx_tool name main)
     qt_add_executable(${name} ${main} ${ENGINE_SOURCES})
     flx_profiles(${name})
@@ -163,6 +186,7 @@ function(flx_tool name main)
         PREFIX "/shaders"
         FILES ${ENGINE_KERNELS}
     )
+    flx_lens_slices(${name})
 endfunction()
 
 flx_tool(flxport-render tools/port-render/main.cpp)
@@ -171,7 +195,7 @@ flx_tool(flxport-lut tools/port-lut/main.cpp)
 flx_tool(flxport-checks tools/port-checks/main.cpp)
 # the undo steps' names are the app's (EditNames)
 target_sources(flxport-checks PRIVATE app/EditNames.cpp app/Vocabulary.cpp app/Presets.cpp)
-target_include_directories(flxport-checks PRIVATE app)
+target_include_directories(flxport-checks PRIVATE app tools/depth)
 
 # The optical profile generator (tools/optics/generate.py) in C++, engine/
 # LensTracer: --check traces every lens of tools/optics/designs.json and
@@ -273,6 +297,9 @@ flx_tool(flxport-motion tools/port-motion/main.cpp)
 target_sources(flxport-motion PRIVATE ${MOTION_SOURCES})
 target_link_libraries(flxport-motion PRIVATE flx_ffmpeg)
 flx_tool(flxport-export tools/port-export/main.cpp)
+
+# flx-depth, the depth model's runner (tools/depth)
+include(cmake/DepthRunner.cmake)
 target_sources(flxport-export PRIVATE ${MOTION_SOURCES})
 target_link_libraries(flxport-export PRIVATE flx_ffmpeg)
 # the library's records hold clips' looks too (ImageLibrary), in the Mac's form
@@ -313,6 +340,7 @@ set(APP_SOURCES
     app/SettingsDialog.cpp
     app/SelfTest.cpp
     app/DisplayColour.cpp
+    app/DepthModel.cpp
 )
 qt_add_executable(FLXFilmLab ${APP_SOURCES} ${ENGINE_SOURCES} ${MOTION_SOURCES}
     engine/RawUnpackRawSpeed.cpp engine/RawUnpackLibRaw.cpp engine/LinearDngJxl.cpp engine/RawDecoder.cpp engine/RawDetail.cpp
@@ -346,6 +374,7 @@ qt_add_shaders(FLXFilmLab "FLXFilmLab_kernels"
     PREFIX "/shaders"
     FILES ${ENGINE_KERNELS} ${RAW_KERNELS}
 )
+flx_lens_slices(FLXFilmLab)
 # The Mac app's tree, the release the port follows: mac/, the submodule, in
 # the port's own repository; the repository's root, beside windows/, in the
 # public one (as tools/mac-reference/mac-tree.sh finds it).

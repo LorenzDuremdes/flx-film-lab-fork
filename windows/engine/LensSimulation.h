@@ -114,6 +114,12 @@ struct LensSimulation {
     double diffusion = 0;
     std::string profileId; // empty selects procedural Custom Lens
     double apertureF = 4, focusMetres = 1.5, signedDefocus = -0.5, pupilShading = 0;
+    // What sets the sharp area: 0 the focus shape, 1 the focus shape and,
+    // outside it, the picture's depth map where it has one. With the depth map: how
+    // far around the focus distance nothing blurs, and how fast the blur
+    // grows with distance, in %.
+    int sharpFrom = 0;
+    double depthField = 0, depthRange = 100;
     // Percent of the profile's predicted relative illumination. Sidecars
     // written before this control existed read as 0 (see Recipe.cpp).
     double vignetting = 100;
@@ -163,6 +169,14 @@ struct LensSimulation {
     // The photograph's focal length in 35 mm terms, from its metadata; 0
     // where the file has none. Set by the renderer; never saved.
     double photoFocal35 = 0;
+    // The distance the scene's focus lies at, in metres, where the picture's
+    // depth map gives real distances and sets the blur (Sharp area from the
+    // focus shape and the depth map); 0 otherwise. It stands in for Profile
+    // focus distance. Set by the renderer; never saved.
+    double sceneFocusMetres = 0;
+    // The distance the lens is focused at: the scene's where a depth map
+    // knows it, else Profile focus distance.
+    double focusDistance() const { return sceneFocusMetres > 0 ? sceneFocusMetres : focusMetres; }
     // The photograph's exposure from its metadata: shutter in seconds, ISO
     // and f-number; 0 where the file has none. Set by the renderer; never
     // saved. Diffraction stars use them to estimate how far a lamp lay above
@@ -330,7 +344,7 @@ inline constexpr LensControl lensControls[] = {
     {"vignetting", "Vignetting", &LensSimulation::vignetting, 0, 200, 0, " %", "Darken the frame toward the corners as the lens predicts at this aperture. 100% follows the profile, 0% turns it off, 200% doubles the falloff in stops. It also applies to sharp areas. Amount scales it too."},
     {"softFocus", "Soft focus", &LensSimulation::softFocus, 0, 100, 0, " %", "Turn the lens's soft-focus ring. It widens an air space inside the lens, which adds spherical aberration: a glow of out-of-focus light spreads around a sharp core, wider and brighter at larger apertures and almost gone when stopped down to f/5.6 and smaller. 0% is the ring's sharp position, 100% its softest; the lens refocuses with the ring as the real one does. Traced at four ring positions, interpolated between them. On the Varisoft 0% is the ring at 0 (sharp), 33% at 1, 67% at 2 and 100% at 3, the softest."},
     {"apertureF", "Profile aperture", &LensSimulation::apertureF, 0.1, 512, 2, " f/N", "Set the lens's f-number. Lower numbers open the aperture: more blur and usually darker corners. Higher numbers stop it down: less blur. A profile and a preset start at the same place in this lens's range as the photograph's f-number has in the camera lens's range, in stops, as the raw file gives that range (f/22 where it gives no smallest aperture)."},
-    {"focusMetres", "Profile focus distance", &LensSimulation::focusMetres, 0.001, 1000000, 3, " m", "Set the subject distance the optical profile is focused at, in metres. Closer distances usually give more blur at the same aperture, farther distances less."},
+    {"focusMetres", "Profile focus distance", &LensSimulation::focusMetres, 0.001, 1000000, 3, " m", "Set the distance the lens is focused at, in metres. Closer gives more blur at the same aperture, farther less. Beyond the distances the profile was traced at, the blur shrinks in proportion to the distance."},
     {"pupilShading", "Pupil shading", &LensSimulation::pupilShading, 0, 100, 0, " %", "Darken the image where the profile predicts that the lens blocks incoming light. Higher values darken more; 0% turns it off."},
     {"amount", "Blur strength", &LensSimulation::amount, 0, 100, 1, " %", "Scale the spread of out-of-focus light. Higher values blur more; at zero no blur is applied. The blur radius grows in proportion, but the slider gives most of its length to low values for subtle blur: 1% sits at about a sixth of the track, 18% at the middle. With Custom Lens the preview uses a lighter blur with softer bokeh edges; the export and the 100% loupe use full quality."},
     {"highlightBoost", "Highlight boost", &LensSimulation::highlightBoost, 0, 400, 0, " %", "Estimate the light the sensor clipped and add it back before the lens spreads it. A clipped lamp or reflection was brighter in the scene than the raw records; film would still separate it on its shoulder and spread its full light as bokeh and halation. The true brightness cannot be measured after clipping, so the lift is estimated from the picture: highlights at least 2.5 stops above the median are raised, at 100 % to about three stops above it. Higher values assume brighter lights (up to +4 EV); lower values stay closer to the raw; 0 %, the default, turns it off. The boost shows where the lens spreads the light, in the blur: the focus area keeps its highlights as recorded, and the boost grows with the blur toward its full value where the blur is full (with an optical profile also with Bokeh up to 100 %). Threshold below sets which highlights count. Turn on Advanced highlight controls for exact EV, threshold and knee."},
@@ -342,6 +356,8 @@ inline constexpr LensControl lensControls[] = {
     {"size", "Focus radius", &LensSimulation::size, 0.5, 400, 1, " %", "Set the size of the sharp region, as a share of the short image edge. Higher values enlarge it, lower values shrink it; above about 90% it reaches past the corners, so only Focus fall-off decides how soft the edges become. Drag its outline on the picture to resize both axes together."},
     {"falloff", "Focus fall-off", &LensSimulation::falloff, 1, 1000, 0, " %", "Set the distance from the focus boundary to full blur, as a share of Focus radius. Higher values give a gradual transition, lower values an abrupt one. With the outer outline beyond the frame the edges get only part of the blur. Drag the outer outline on the picture, or an outer dot outward or inward; drag an outer dot along the outline to rotate."},
     {"signedDefocus", "Background / foreground", &LensSimulation::signedDefocus, -1, 1, 2, "", "Choose where the blur outside the sharp region lies. Negative places it behind the subject, positive in front. The further from zero, the stronger the defocus. At -0.5, the default, the background lies at twice the focus distance; at -1 it is at infinity. The slider skips the band between -0.1 and 0.1: at zero the background would lie at the focus distance and nothing outside the sharp region would blur."},
+    {"depthField", "Focus depth", &LensSimulation::depthField, 0, 100, 0, " %", "With a depth map, outside the focus shape: how far in front of and behind the focus distance the picture stays fully sharp. Higher values keep more of the subject sharp, such as the sides of a round subject or a face from nose to ears; lower values start the blur closer to the focus distance. At 0% the blur follows the depth alone. At 100% everything from two thirds of the focus distance to twice the focus distance stays sharp. Beyond twice this depth the blur is as large as without it, so the far background does not change."},
+    {"depthRange", "Depth range", &LensSimulation::depthRange, 10, 400, 0, " %", "With a depth map: how much the scene's depth counts for the blur. At 100% the blur is the lens's own at this aperture, format and focus distance for the distances the depth map gives. Lower values blur what lies in front of and behind the focus less, as if the scene were shallower: for a lens used for its character more than for a thin depth of field, such as a long lens. Higher values blur it more, as if the scene were deeper. With a depth map that gives distances in metres, the focus distance is the scene's own, read at the focus point; without metres it is Profile focus distance, above, which is set to the real distance first."},
     {"aspect", "Focus aspect ratio", &LensSimulation::aspect, 0.1, 10, 2, "", "Change the width of the focus region relative to its height. Above 1 it is wider, below 1 taller. Drag an inner dot to adjust one axis."},
     {"angle", "Focus rotation", &LensSimulation::angle, -180, 180, 0, "°", "Rotate the focus ellipse or linear band around its centre. On the picture, drag an inner dot along the outline: past a short distance it turns the shape, following the pointer (Shift: 15° steps)."},
     {"falloffAspect", "Fall-off aspect ratio", &LensSimulation::falloffAspect, 0.1, 10, 2, "", "With the fall-off unlocked: the width of its outer boundary relative to its height. Above 1 it is wider, below 1 taller; with a round focus area, an oval fall-off blurs sooner above and below than at the sides. Drag an outer dot outward or inward."},
@@ -400,9 +416,12 @@ inline double fittedDiagonal(double frameLong, double frameShort, int width, int
 // photograph's focal length known, the lens is also matched to its field of
 // view: at the same f-number and distance, blur relative to the frame goes
 // with the square of the focal length. Above the profile's largest sampled
-// f-number the blur shrinks as 1/N.
+// f-number the blur shrinks as 1/N. Beyond the focus distances the profile
+// was traced at (`sampledNearM` to `sampledFarM`) the blur of a point at a
+// given defocus goes with one over the distance: half at twice the farthest.
 inline double lensBlurScale(const LensSimulation &l, double designDiagonalMm, double designFocalMm,
-                            double sampledMaxF, double frameLong, double frameShort, int width, int height)
+                            double sampledMaxF, double sampledNearM, double sampledFarM,
+                            double frameLong, double frameShort, int width, int height)
 {
     if (designDiagonalMm <= 0) return 1;
     double scale = 1;
@@ -420,7 +439,29 @@ inline double lensBlurScale(const LensSimulation &l, double designDiagonalMm, do
         scale *= ratio * ratio;
     }
     if (sampledMaxF > 0 && l.apertureF > sampledMaxF) scale *= sampledMaxF / l.apertureF;
+    const double distance = l.focusDistance();
+    if (distance > 0 && sampledFarM > 0 && distance > sampledFarM) scale *= sampledFarM / distance;
+    if (distance > 0 && sampledNearM > 0 && distance < sampledNearM) scale *= sampledNearM / distance;
     return scale;
+}
+// The farthest Profile focus distance offers, in metres. Profiles are traced
+// at a few distances a lens of their focal length is used at; a photograph
+// through a longer lens, or of something far away, is focused well beyond.
+inline constexpr double lensFocusFar = 1000;
+// The focus distance a profile starts at on this photograph: its nearest
+// traced one, moved out with the photograph's focal length over the
+// design's, so the subject fills the frame as it does for the profile's own
+// lens there. A 450 mm photograph through a 75 mm profile traced from 1.5 m
+// starts at 9 m, not at a distance no one photographs from with that lens.
+inline double lensDefaultFocus(double sampledNearM, double designDiagonalMm, double designFocalMm, double photoFocal35)
+{
+    if (designDiagonalMm <= 0 || designFocalMm <= 0 || photoFocal35 <= 0) return sampledNearM;
+    const double design35 = designFocalMm * std::hypot(36.0, 24.0) / designDiagonalMm;
+    if (photoFocal35 <= design35 || sampledNearM <= 0) return sampledNearM;
+    // two significant digits: 9.0 m, not 9.001
+    const double distance = sampledNearM * photoFocal35 / design35;
+    const double step = std::pow(10.0, std::floor(std::log10(distance)) - 1);
+    return std::clamp(std::round(distance / step) * step, sampledNearM, lensFocusFar);
 }
 // The in-focus (aberration) scale of the profile relative to its design:
 // independent of Lens format, which scales the whole lens with the frame,
@@ -509,6 +550,9 @@ inline void applyLensPreset(LensSimulation &l, int index)
     l.falloffMode = saved.falloffMode;
     l.falloffAspect = saved.falloffAspect;
     l.falloffAngle = saved.falloffAngle;
+    l.sharpFrom = saved.sharpFrom;
+    l.depthField = saved.depthField;
+    l.depthRange = saved.depthRange;
     // The highlight strength is the photographer's choice, not part of a look.
     // Preset EV values below apply in advanced mode.
     l.advancedHighlights = saved.advancedHighlights;

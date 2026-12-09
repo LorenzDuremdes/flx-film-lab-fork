@@ -79,6 +79,11 @@ void setDefaultOutputColorSpace(const std::string &space);
 ExportSize exportSize();
 void setExportSize(const ExportSize &size);
 
+// Settings, General, Experimental: the lens blur following a depth map the
+// app makes of the picture (DepthSwitch.h). Off unless turned on.
+bool depthBlurExperiment();
+void setDepthBlurExperiment(bool enabled);
+
 // What an exported picture's or clip's comment names (Settings, General; the
 // Mac's ExportComment), under the Mac's names: all three unless set.
 ExportComment exportComment();

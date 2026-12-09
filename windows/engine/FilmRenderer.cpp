@@ -1,4 +1,5 @@
 #include "FilmRenderer.h"
+#include "DepthMap.h"
 #include "PsfAtlas.h"
 #include "GpuError.h"
 
@@ -143,6 +144,7 @@ uint64_t FilmRenderer::filmKey(const RenderSetup &s) const
     h.value(s.lensOnly);
     h.value(s.lensOnlyBlock);
     if (s.atlas) h.bytes(s.atlas->data.data(), s.atlas->data.size()*sizeof(Vec4));
+    h.value(s.depth ? s.depth->id : uint64_t(0));
     h.bytes(s.gradients.data(), s.gradients.size() * sizeof(Vec4));
     h.value(s.develop);
     h.floats(s.curves.floats);

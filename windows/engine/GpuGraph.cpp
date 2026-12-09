@@ -75,6 +75,7 @@ void GpuGraph::beginLayout()
     for (auto &c : m_bindingsCache)
         c.used = false;
     m_storageNext = m_uniformNext = m_textureNext = 0;
+    m_depthPlane = nullptr;
     m_batch = m_pending ? m_pending : m_rhi->nextResourceUpdateBatch();
     m_pending = nullptr;
 }

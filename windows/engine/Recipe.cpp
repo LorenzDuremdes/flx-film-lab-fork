@@ -275,6 +275,7 @@ Recipe recipeFromJson(const QJsonObject &o)
     read(lens, "addBlur", r.lens.addBlur);
     read(lens, "falloffLocked", r.lens.falloffLocked);
     r.lens.falloffMode = std::clamp(lens.value("falloffShape").toInt(), 0, 1);
+    r.lens.sharpFrom = std::clamp(lens.value("sharpAreaFrom").toInt(), 0, 1);
     // Edits from before the lens format keep their Blur strength, Maximum
     // radius and the profile's own format.
     if (!lens.isEmpty() && !lens.contains("advancedBlur")) {
@@ -457,6 +458,7 @@ QJsonObject recipeToJson(const Recipe &r)
     LensSimulation saved = r.lens;
     saved.scene.reset();
     saved.photoFocal35 = 0;
+    saved.sceneFocusMetres = 0;
     saved.photoShutter = saved.photoIso = saved.photoFNumber = 0;
     saved.photoWidestAperture = saved.photoSensorDiagonalMm = 0;
     saved.printContrastRatio = 0;
@@ -469,6 +471,7 @@ QJsonObject recipeToJson(const Recipe &r)
                          {"addBlur", r.lens.addBlur},
                          {"falloffLocked", r.lens.falloffLocked},
                          {"falloffShape", r.lens.falloffMode},
+                         {"sharpAreaFrom", r.lens.sharpFrom},
                          {"advancedBlur", r.lens.advancedBlur},
                          {"advancedBlurSet", r.lens.advancedBlurSet},
                          {"advancedHighlightsSet", r.lens.advancedHighlightsSet}};

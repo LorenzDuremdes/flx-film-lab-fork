@@ -2,8 +2,10 @@
 
 #include "Setup.h"
 
+#include <QRect>
 #include <rhi/qrhi.h>
 
+#include <cstdint>
 #include <cstdio>
 #include <map>
 #include <memory>
@@ -29,6 +31,24 @@ inline void noteTexture(const char *what, QSize size, QRhiTexture::Format format
     if (on && mb >= 10)
         std::fprintf(stderr, "texture %s %dx%d %.0f MB\n", what, size.width(), size.height(), mb);
 }
+
+// The blur drawn in depth slices (GpuGraph::lensBokeh): whether a setup draws
+// it, how far it spreads, and how far around a pixel its passes read, so that
+// a part of a frame or a tile is made with all that its pixels depend on.
+struct SliceReach {
+    bool slices = false;    // a depth map beside a focus shape: the blur is drawn in depth slices
+    bool profile = false;   // through an optical profile, else the Custom Lens's disc
+    double reach = 0;       // the blur's radius at full defocus, in pixels
+    double slope = 0;       // the radius a unit of defocus adds near the focus: more than reach where
+                            // Maximum radius stops an optical profile's blur before full defocus
+    double spot = 0;        // the widest spot a point in focus has through a profile
+    double squeeze = 1;     // the longer of an anamorphic blur's axes, in radii
+    double widest = 0;      // the largest blur drawn: lens_near.comp's aperture.y
+    double frame = 1;       // the whole frame's long edge, in pixels
+    // the pixels around a pixel that its blur depends on, where the gather alone reads `gather`
+    int margin(int gather) const;
+};
+SliceReach sliceReach(const RenderSetup &s, const LensBlock &lens);
 
 class GpuGraph
 {
@@ -66,6 +86,10 @@ protected:
     // a kernel run once a pixel of m_passSize
     void pass(const char *kernel, std::initializer_list<B> bindings);
 
+    // The depth map's box under a lens pass of this size, for the kernels'
+    // depthMap; a single texel where the focus shape sets the defocus. One
+    // upload serves a layout's lens passes over the same box.
+    QRhiTexture *depthPlane(const RenderSetup &s, const LensBlock &lens, QSize size);
     QRhiTexture *lensBokeh(const RenderSetup &s, const LensBlock &lens, QRhiTexture *source,
                            QRhiTexture *destination, QRhiTexture *scratch = nullptr);
     QRhiTexture *lensDiffraction(const RenderSetup &s, const LensBlock &lens, QRhiTexture *source, QRhiTexture *original);
@@ -93,6 +117,10 @@ protected:
     QRhiSampler *m_nearest = nullptr, *m_linear = nullptr;
     QRhiResourceUpdateBatch *m_batch = nullptr;     // during a layout
     QSize m_passSize;                               // what the passes laid out next run over
+    QRhiTexture *m_depthPlane = nullptr;            // this layout's (depthPlane), with what it holds
+    uint64_t m_depthPlaneMap = 0;
+    QRect m_depthPlaneBox;
+    uint16_t m_depthPlaneLeast = 0, m_depthPlaneMost = 0;   // the furthest and the nearest value it holds
     std::vector<Pass> m_passes;
     std::vector<std::unique_ptr<QRhiResource>> m_kept; // the kernels, their layouts, the samplers
 

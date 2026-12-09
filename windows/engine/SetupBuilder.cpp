@@ -148,7 +148,7 @@ void fillLensDiffraction(RenderSetup &s, const LensSimulation &l, const PsfSlice
     const double pitch = formatDiagonalMm / diagonalPx; // mm per pixel
     double focal = atlas.focalLengthMm * formatDiagonalMm / std::max(atlas.diagonalMm, 1e-6);
     if (l.photoFocal35 > 0) focal = l.photoFocal35 * formatDiagonalMm / std::hypot(36.0, 24.0);
-    const double distance = l.focusMetres * 1000;
+    const double distance = l.focusDistance() * 1000;
     const double magnification = distance > focal * 1.01 ? focal / (distance - focal) : 0;
     const double N = l.apertureF * (1 + magnification);
     const double unit = 587.56e-6 * N / pitch; // px per lambda N in green
@@ -572,7 +572,7 @@ BuiltSetup SetupBuilder::build(const Recipe &recipe, float exposureEV, int width
         s.lens.light = {float(l.boostEV()), float(std::exp2(l.thresholdEV() - l.kneeEV() / 2)),
                         float(std::exp2(l.thresholdEV() + l.kneeEV() / 2)), float(l.boostSaturation() / 100)};
         s.lens.effects.x = float(l.diffusion / 100);
-        s.atlas = psf::slice(QString::fromStdString(l.profileId), l.apertureF, l.focusMetres, l.softFocus / 100);
+        s.atlas = psf::slice(QString::fromStdString(l.profileId), l.apertureF, l.focusDistance(), l.softFocus / 100);
         if (s.atlas) {
             s.lens.effects = {0, float(s.atlas->taps), float(l.signedDefocus), float(l.pupilShading / 100)};
             // Entire image keeps the focus mask with a profile: 3 or 4 tell the
@@ -586,11 +586,21 @@ BuiltSetup SetupBuilder::build(const Recipe &recipe, float exposureEV, int width
             // The profile's lens scaled to the chosen format (LensFormat):
             // relative to the frame, the blur grows with the diagonal.
             const double scale = lensBlurScale(l, s.atlas->diagonalMm, s.atlas->focalLengthMm, s.atlas->apertureMax,
-                                               frameLong, frameShort, width, height);
+                                               s.atlas->focusMin, s.atlas->focusMax, frameLong, frameShort, width, height);
             const double projected = s.atlas->supportPerDiagonal * std::hypot(double(width),double(height)) * scale;
             // Bokeh scales the physical blur like the lens's other characteristics.
             const double bokeh = std::max(l.characterGain(&LensSimulation::bokehGain), 0.01);
-            s.lens.aperture.x = float(std::min(l.pixels(width,height), projected*l.strength()/100) * bokeh);
+            // Maximum radius is the largest blur drawn, not a scale: a lens
+            // whose blur at full defocus would be larger keeps its real blur
+            // wherever that is smaller (a stopped-down aperture, a point near
+            // the focus) and stops growing at the maximum. character.w is how
+            // many times larger the lens's unit is than the one in aperture.x.
+            // As a scale it hid the aperture and the focus distance of a long
+            // lens: both changed a blur that was then set back to the maximum.
+            const double wanted = projected * l.strength() / 100;
+            const double unit = std::min(l.pixels(width, height), wanted);
+            s.lens.aperture.x = float(unit * bokeh);
+            s.lens.character.w = unit > 0 && wanted > unit ? float(wanted / unit) : 1.0f;
             s.lens.field = {}; // aberrations follow the traced profile
             s.lens.character.x = float(l.characterGain(&LensSimulation::offAxisGain));
             s.lens.character.y = float(bokeh);

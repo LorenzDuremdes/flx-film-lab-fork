@@ -98,6 +98,9 @@ public:
     int previewSize() const { return m_previewSize; }
     // `keep`: kept between launches, as the inspector's choice is
     void setPreviewSize(int pixels, bool keep = true);
+    // Settings turned the depth map's experiment on or off (DepthSwitch.h):
+    // the picture rendered again, with its map or without.
+    void depthExperimentSwitched();
     static const std::vector<int> &previewSizes();
 
     bool hasImage() const { return m_loaded.has_value(); }
@@ -199,6 +202,24 @@ public:
     // preference, kept between sessions.
     bool maskLinesHidden() const { return m_maskLinesHidden; }
     void setMaskLinesHidden(bool hidden);
+    // The focus map over the picture (Canvas): what the lens keeps sharp and
+    // how far the rest lies out of focus. A way of looking, not kept.
+    bool focusMapShown() const { return m_focusMapShown; }
+    void setFocusMapShown(bool shown);
+    // MARK: the depth map
+    // The picture on screen's depth map (DepthSwitch.h): made by flx-depth
+    // with the depth model the first time its lens is given Sharp area from
+    // the focus shape and the depth map, from the picture's original at its
+    // full size (depthMapLongEdge 0), and kept in the app's data folder. A map
+    // of 2560 pixels, enlarged to the picture, drew slanted edges in the blur
+    // as stair steps. One is made at a time; the print follows the focus shape
+    // alone until it is there.
+    static constexpr int depthMapLongEdge = 0;
+    bool depthMapBeingMade() const { return !m_depthMaking.isEmpty() && m_depthMaking == m_file; }
+    // why the picture on screen's could not be made; empty when it could, or was not tried
+    QString depthMapError() const { return !m_file.isEmpty() && m_depthFailed == m_file ? m_depthError : QString(); }
+    // Make it, again where there is one.
+    void makeDepthMap();
     void setSelected(const std::string &id);
     void addGradient(bool oval = false);
     void addMask(MaskShape shape);
@@ -348,6 +369,11 @@ private:
     // the edits are about to change: the history's step opens on them as they are
     void edited() { m_history->note([this] { return m_edits; }); }
     void scheduleRender();
+    // the lens asks for a depth map the picture on screen does not have yet: make it
+    void considerDepthMap();
+    void runDepthModel(const QString &picture, const QString &frame, double focal35, const QString &error);
+    void finishDepthMap(const QString &picture, const QString &frame, const QString &map, const QString &said,
+                        double focal35, const QString &error);
     // the picture held at full size for the loupe as the image on screen
     // decodes, read again when it decodes otherwise
     void syncLoupe();
@@ -491,6 +517,9 @@ private:
     QString m_originalDecoding;                 // the path whose original is on its way
     std::string m_selected;
     bool m_maskLinesHidden = false;
+    bool m_focusMapShown = false;
+    // the picture whose depth map is being made, the one whose map failed last, and why
+    QString m_depthMaking, m_depthFailed, m_depthError;
 
     ImageLibrary &m_library;
     FolderBrowser m_browser;

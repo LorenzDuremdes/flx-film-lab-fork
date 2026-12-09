@@ -43,6 +43,7 @@ struct PsfSlice {
     double diagonalMm = 0; // the image diagonal the profile was designed for
     double focalLengthMm = 0, apertureMax = 0; // the design's focal length; its largest sampled f-number
     double apertureMin = 0; // its widest sampled f-number
+    double focusMin = 0, focusMax = 0; // the nearest and farthest focus distance it was traced at, m
     // Corner illumination relative to the centre at this aperture and focus,
     // in stops (negative or zero). Each field cell's .y holds the curve.
     double cornerEV = 0;
@@ -53,6 +54,7 @@ struct PsfInfo {
     QString description; // release year and what the lens is known for; may be empty
     double apertureMin = 0, apertureMax = 0, focusMin = 0, focusMax = 0, defaultPupilShading = 0;
     double diagonalMm = 0; // the image diagonal the profile was designed for
+    double focalLengthMm = 0; // the design's focal length
     bool softFocusRing = false; // traced at several soft-focus ring positions (softFocus axis)
     LensCharacter character;
 };

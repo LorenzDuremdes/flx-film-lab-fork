@@ -21,7 +21,10 @@
 #include "AppSettings.h"
 #include "ExportRecovery.h"
 #include "ImageLibrary.h"
+#include "DepthMap.h"
+#include "DepthPipeline.h"
 #include "Diffraction.h"
+#include "FocusMap.h"
 #include "LensGuides.h"
 #include "Filters.h"
 #include "HEVCLevels.h"
@@ -309,6 +312,23 @@ void instantChecks(PackLibrary &packs)
                   bokehOnly.setup.lens.mask.z < 1.5 && bokehOnly.setup.lens.aperture.x > 0,
               "Outside the focus area keeps the lens's characteristics around the sharp area, without the "
               "stars' extra light");
+        // Maximum radius limits the blur drawn; it is not a scale that hides
+        // the aperture and the focus distance of a long lens.
+        // On its own design format the Varisoft's largest blur is 7% of the
+        // diagonal, below the maximum of 12% of the long edge.
+        Recipe native = night;
+        native.lens.format = "native";
+        check(builder.build(native, 0, 3000, 2400).setup.lens.character.w == 1,
+              "a blur below Maximum radius is the lens's own");
+        Recipe tele = night;
+        tele.lens.photoFocal35 = 2000;
+        const BuiltSetup capped = builder.build(tele, 0, 3000, 2400);
+        tele.lens.focusMetres = 400;
+        const BuiltSetup far = builder.build(tele, 0, 3000, 2400);
+        check(std::abs(capped.setup.lens.aperture.x - 3000 * LensSimulation::simpleRadiusCap / 100) < 0.01 &&
+                  capped.setup.lens.character.w > 1 && far.setup.lens.character.w < capped.setup.lens.character.w / 10,
+              "a long lens's blur stops at Maximum radius and still follows its focus distance: x" +
+                  std::to_string(capped.setup.lens.character.w) + " and x" + std::to_string(far.setup.lens.character.w));
     }
     {
         // The print contrast a Highlight boost that follows the print reads.
@@ -1059,6 +1079,52 @@ static void lensGuideChecks()
           "Entire image with an optical profile keeps the focus mask for its in-focus PSF");
     lens.profileId.clear();
     check(LensSimulation{}.signedDefocus == -0.5, "the default background lies at twice the focus distance");
+    {
+        // a depth map 4 by 2: near on its left half, ten times as far on its right
+        const DepthMap depth(4, 2, {60000, 60000, 6000, 6000, 60000, 60000, 6000, 6000});
+        using Plane = std::vector<uint16_t>;
+        check(depth.plane(4, 2, 1, 0, 2, 2) == Plane{60000, 6000, 60000, 6000},
+              "a depth map's box of a frame of its own size is its pixels");
+        check(depth.plane(4, 2, -1, 1, 2, 1) == Plane{60000, 60000} && depth.plane(4, 2, 3, 0, 2, 1) == Plane{6000, 6000},
+              "beyond the frame a depth map's edge repeats");
+        // one surface that slopes away
+        const DepthMap slope(4, 1, {40000, 42000, 44000, 46000});
+        check(depth.plane(2, 1, 0, 0, 2, 1) == Plane{60000, 6000} && slope.plane(2, 1, 0, 0, 2, 1) == Plane{41000, 45000},
+              "a smaller frame takes the mean of the depth map's pixels under each of its own");
+        check(slope.plane(8, 1, 0, 0, 8, 1) == Plane{40000, 40500, 41500, 42500, 43500, 44500, 45500, 46000},
+              "a larger frame reads between the depth map's pixels");
+        check(depth.plane(1, 1, 0, 0, 1, 1) == Plane{60000} &&
+                  depth.plane(8, 4, 0, 0, 8, 1) == Plane{60000, 60000, 60000, 60000, 6000, 6000, 6000, 6000},
+              "at any size a step in depth stays a step: a pixel over it takes one side, not a depth between the two");
+        {
+            // a step the map draws out over three pixels; a surface that slopes up to a step
+            const int w = 3000;
+            Plane soft(w), sloped(w);
+            for (int x = 0; x < w; ++x) {
+                soft[x] = x < 1499 ? 60000 : x == 1499 ? 48000 : x == 1500 ? 30000 : x == 1501 ? 14000 : 6000;
+                sloped[x] = x < 1500 ? uint16_t(30000 + 8 * x) : 6000;
+            }
+            const Plane crisp = crispDepthEdges(soft, w, 1);
+            check(crisp[1498] == 60000 && crisp[1499] == 60000 && crisp[1500] == 6000 && crisp[1501] == 6000 &&
+                      crispDepthEdges(crisp, w, 1) == crisp && crispDepthEdges(sloped, w, 1) == sloped,
+                  "a depth map's drawn-out step is made a single pixel wide when it is read, a slope is left alone");
+        }
+        check(std::abs(depth.focus(0.2, 0.5) - 60000 / 65535.0f) < 1e-6f &&
+                  std::abs(depth.focus(0.9, 0.5) - 6000 / 65535.0f) < 1e-6f,
+              "the depth in focus is the median around the focus point");
+        check(LensSimulation{}.depthField == 0 && LensSimulation{}.depthRange == 100 &&
+                  recipeFromJson({{"lensSimulation", QJsonObject{{"depthField", 40}, {"depthRange", 900}}}}).lens.depthField == 40 &&
+                  recipeFromJson({{"lensSimulation", QJsonObject{{"depthRange", 900}}}}).lens.depthRange == 400,
+              "Focus depth and Depth range start where the depth alone sets the blur, and are saved with the edit");
+        Recipe byDepth;
+        byDepth.lens.enabled = true;
+        byDepth.lens.sharpFrom = 1;
+        check(LensSimulation{}.sharpFrom == 0 && recipeFromJson(recipeToJson(byDepth)).lens.sharpFrom == 1 &&
+                  recipeFromJson({{"lensSimulation", QJsonObject{{"sharpAreaFrom", 7}}}}).lens.sharpFrom == 1,
+              "the sharp area comes from the focus shape unless the edit asks for the depth map too");
+        check(DepthMap(1, 1, {0}).focus(0.5, 0.5) > 0 && DepthMap(1, 1, {0}).id != depth.id,
+              "a focus at infinity keeps a depth to divide by, and every depth map has its own id");
+    }
     check(LensSimulation{}.wholeImage, "Apply lens to starts at Entire image");
     check(recipeFromJson({}).lens.wholeImage && !recipeFromJson({{"lensSimulation", QJsonObject{{"mode", 0}}}}).lens.wholeImage,
           "a new edit opens at Entire image, a saved Bokeh only stays Bokeh only");
@@ -1082,6 +1148,73 @@ static void lensGuideChecks()
     for (const LensControl &p : lensControls) {
         if (p.member != &LensSimulation::cx && p.member != &LensSimulation::cy)
             check(p.help && *p.help, "visible lens sliders describe their effect");
+    }
+    // The viewer's focus map works out the defocus as lens_bokeh.comp does.
+    {
+        LensSimulation shaped;
+        shaped.cx = 50; shaped.cy = 50; shaped.size = 20; shaped.falloff = 50; shaped.aspect = 1; shaped.mode = 0;
+        shaped.profileId = "profile";
+        shaped.signedDefocus = -1;
+        const FocusMap byShape(shaped, 600, 400, 0);
+        check(byShape.at(0.5, 0.5, 0) == 0 && byShape.at(0.6, 0.5, 0) == 0,
+              "the focus map is clear inside the focus shape");
+        check(byShape.at(0.95, 0.5, 0) == -1, "beyond the fall-off the focus map shows the full blur, behind the focus");
+        const double halfway = byShape.at(0.5 + 100.0 / 600, 0.5, 0);   // 1.25 radii out: half the fall-off
+        check(std::abs(halfway + 0.5) < 1e-9, "the focus map follows the fall-off's curve");
+        shaped.depthRange = 100;
+        shaped.depthField = 0;
+        const FocusMap byDepth(shaped, 600, 400, 0.5);
+        check(byDepth.at(0.95, 0.5, 0.5) == 0, "a point at the focus's depth is clear in the focus map");
+        check(byDepth.at(0.95, 0.5, 0) == -1 && byDepth.at(0.95, 0.5, 1) == 1,
+              "the focus map tells behind the focus from in front of it");
+        check(byDepth.at(0.5, 0.5, 0) == 0, "the focus shape's inside stays clear whatever the depth");
+        shaped.depthField = 100;    // nothing blurs within a defocus of 0.5
+        const FocusMap zoned(shaped, 600, 400, 0.5);
+        check(zoned.at(0.95, 0.5, 0.7) == 0 && zoned.at(0.95, 0.5, 0.26) == 0 && zoned.at(0.95, 0.5, 0) == -1,
+              "Focus depth widens the clear part of the focus map");
+    }
+    // From the depth model's output to the map (tools/depth/DepthPipeline.h):
+    // a wall 2 m away on the left, one 8 m away on the right, sky above.
+    {
+        using namespace depthmap;
+        int seenWidth = 0, seenHeight = 0;
+        modelSize(5184, 3456, 1036, seenWidth, seenHeight);
+        check(seenWidth == 1036 && seenHeight == 686, "the depth model sees a 3:2 picture at 1036 x 686");
+        const int w = 70, h = 42, width = 350, height = 210;
+        ModelOutput model{w, h, std::vector<float>(size_t(w) * h), std::vector<float>(size_t(w) * h, 1.0f), 2.0f};
+        for (int y = 0; y < h; ++y)
+            for (int x = 0; x < w; ++x) {
+                // times the scale of 2: 2 m and 8 m. The model's steps lie
+                // a pixel of its own, five of the picture's, beside the picture's edges.
+                model.z[size_t(y) * w + x] = x < 36 ? 1.0f : 4.0f;
+                if (y < 9) model.mask[size_t(y) * w + x] = 0;
+            }
+        std::vector<uint8_t> picture(size_t(width) * height * 3);
+        for (int y = 0; y < height; ++y)
+            for (int x = 0; x < width; ++x)
+                for (int c = 0; c < 3; ++c)
+                    picture[(size_t(y) * width + x) * 3 + c] = uint8_t(y < 40 ? 200 : x < 175 ? 40 + 30 * c : 150 - 20 * c);
+        const Map map = toMap(model, picture, width, height);
+        const auto at = [&](int x, int y) { return double(map.inverse[size_t(y) * width + x]); };
+        check(std::abs(at(60, 120) - 0.5) < 0.005 && std::abs(at(300, 120) - 0.125) < 0.002,
+              "the depth map holds one over each wall's distance in metres");
+        check(at(100, 10) == 0 && at(100, 80) > 0, "the sky lies at infinity in the depth map");
+        int ramp = 0;
+        for (int x = 0; x < width; ++x)
+            if (at(x, 120) < 0.5 - 0.02 && at(x, 120) > 0.125 + 0.03) ++ramp;
+        check(ramp == 0, "a step in depth is a single pixel wide in the depth map, not the model's blur");
+        check(at(174, 120) > 0.45 && at(175, 120) < 0.16 && at(100, 39) == 0 && at(100, 40) > 0.45,
+              "a step in depth lies on the picture's edge beside it, not where the model put it");
+        // the parts of it
+        std::vector<float> spike(21 * 21, 0.0f);
+        spike[10 * 21 + 10] = 1;
+        const std::vector<float> spread = extreme(spike, 21, 21, 3, true);
+        check(std::count(spread.begin(), spread.end(), 1.0f) == 33 && spread[10 * 21 + 13] == 1 && spread[7 * 21 + 12] == 0,
+              "the largest value is taken within a round reach");
+        std::vector<float> flat(40 * 30 * 3, 0.25f);
+        const std::vector<float> smaller = resize(flat, 40, 30, 3, 13, 7, areaTaps);
+        check(std::all_of(smaller.begin(), smaller.end(), [](float v) { return std::abs(v - 0.25f) < 1e-6f; }),
+              "reducing a picture for the depth model keeps its mean");
     }
 }
 
@@ -1471,15 +1604,30 @@ int main(int argc, char **argv)
                 LensSimulation scaled;
                 scaled.format = "native";
                 scaled.apertureF = 8;
-                check(lensBlurScale(scaled, 43.27, 135, 8, 36, 24, 6000, 4000) == 1, "the profile's own format and focal length keep the blur");
+                check(lensBlurScale(scaled, 43.27, 135, 8, 1.5, 4, 36, 24, 6000, 4000) == 1, "the profile's own format and focal length keep the blur");
                 scaled.photoFocal35 = 50;
                 const double focalRatio = 50 / (135 * std::hypot(36.0, 24.0) / 43.27);
-                check(std::abs(lensBlurScale(scaled, 43.27, 135, 8, 36, 24, 6000, 4000) - focalRatio * focalRatio) < 1e-9,
+                check(std::abs(lensBlurScale(scaled, 43.27, 135, 8, 1.5, 4, 36, 24, 6000, 4000) - focalRatio * focalRatio) < 1e-9,
                       "a wider photograph blurs less, with the square of the focal length");
                 scaled.photoFocal35 = 0;
                 scaled.apertureF = 32;
-                check(std::abs(lensBlurScale(scaled, 43.27, 135, 8, 36, 24, 6000, 4000) - 0.25) < 1e-9,
+                check(std::abs(lensBlurScale(scaled, 43.27, 135, 8, 1.5, 4, 36, 24, 6000, 4000) - 0.25) < 1e-9,
                       "beyond the profile's sampled f-numbers the blur shrinks as 1/N");
+                scaled.apertureF = 8;
+                scaled.focusMetres = 16;
+                check(std::abs(lensBlurScale(scaled, 43.27, 135, 8, 1.5, 4, 36, 24, 6000, 4000) - 0.25) < 1e-9,
+                      "beyond the profile's traced focus distances the blur shrinks with the distance");
+                scaled.focusMetres = 3;
+                check(lensBlurScale(scaled, 43.27, 135, 8, 1.5, 4, 36, 24, 6000, 4000) == 1,
+                      "within the traced focus distances the profile's own blur stands");
+                scaled.sceneFocusMetres = 40;
+                check(scaled.focusDistance() == 40 &&
+                      std::abs(lensBlurScale(scaled, 43.27, 135, 8, 1.5, 4, 36, 24, 6000, 4000) - 0.1) < 1e-9,
+                      "a depth map's own focus distance stands in for Profile focus distance");
+                scaled.sceneFocusMetres = 0;
+                check(std::abs(lensDefaultFocus(1.5, 43.27, 75, 450) - 9) < 1e-9 && lensDefaultFocus(1.5, 43.27, 75, 35) == 1.5 &&
+                      lensDefaultFocus(1.5, 43.27, 75, 0) == 1.5,
+                      "a profile starts focused where its subject fills a longer photograph's frame as its own");
                 check(lensApertureLimit(2, 8, std::hypot(245.0, 195.0)) == 64 && lensApertureLimit(2, 8, std::hypot(84.0, 56.0)) == 32 &&
                       lensApertureLimit(2, 8, std::hypot(36.0, 24.0)) == 22 && lensApertureLimit(8, 8, 300) == 8,
                       "lenses stop down as far as usual for their format; a fixed aperture stays fixed");
