@@ -1031,6 +1031,11 @@ void Inspector::buildLens()
         if (p.member == &LensSimulation::starGain || p.member == &LensSimulation::starThreshold ||
             p.member == &LensSimulation::highlightThreshold)
             row->setSubItem(true);
+        // Alt while dragging the boost's threshold (or the advanced one, or
+        // its knee) shows the highlights it selects
+        if (p.member == &LensSimulation::highlightThreshold || p.member == &LensSimulation::threshold ||
+            p.member == &LensSimulation::knee)
+            connect(row, &ParamSlider::altDragChanged, this, [this](bool on) { m_doc.setEffectMask(on ? 3 : 0, false); });
         // the unlocked fall-off's own aspect and rotation belong to it
         if (p.member == &LensSimulation::falloffAspect || p.member == &LensSimulation::falloffAngle) row->setSubItem(true);
         // Focus fall-off and Background / foreground shape the blur around

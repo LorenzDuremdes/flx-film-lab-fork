@@ -600,7 +600,11 @@ BuiltSetup RenderEngine::setupFor(const Recipe &resolved, int width, int height,
     }
     // the effects' sizes follow the frame, so the preview blooms as the export does
     built.setup.effects = effectsFor(resolved.effects, std::max(width, height));
-    if (resolved.effectMask != 0) {
+    if (resolved.effectMask == 3) {
+        // Highlight boost's mask view: FilmRenderer shows the lens's
+        // selection in place of the print
+        built.setup.effects.mask = 3;
+    } else if (resolved.effectMask != 0) {
         // the mask view: the effect's selection at its threshold and size,
         // whatever its Amount
         GlowLook look = resolved.effects.value_or(GlowLook::off());
