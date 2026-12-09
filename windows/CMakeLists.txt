@@ -9,6 +9,7 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 # QRhi is in Qt's private Gui module, which is what the warning would say.
 set(QT_NO_PRIVATE_MODULE_WARNING ON)
 find_package(Qt6 6.12.0 EXACT REQUIRED COMPONENTS Gui GuiPrivate ShaderTools Widgets Network Multimedia)
+include(cmake/QsbWithoutTimeout.cmake)
 qt_standard_project_setup()
 
 set(ENGINE_SOURCES
