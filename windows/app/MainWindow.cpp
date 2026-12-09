@@ -924,7 +924,7 @@ void MainWindow::savePresetDialog()
     layout->addWidget(heading);
     layout->addWidget(note(QStringLiteral(
         "Film, paper, print or light table, camera filter, every slider and auto, and white balance, to put on any "
-        "image later. Masks, gradients and the crop stay with their image.")));
+        "image later. Masks and gradients stay with their image, and so does the crop unless it is saved below.")));
     auto *name = new QLineEdit;
     const ProfilePack *film = m_doc.filmPack();
     name->setText(film ? QString::fromStdString(film->name) : QString());
@@ -942,6 +942,36 @@ void MainWindow::savePresetDialog()
         "that matches the photograph's own aperture, as choosing the lens does.")));
     aperture->setVisible(lens.enabled && !lens.profileId.empty());
     layout->addWidget(aperture);
+    // The crop: its proportions, orientation and rectangle, not the turns,
+    // mirror or levelling, which belong to each picture.
+    const FrameGeometry shape = m_doc.recipe().geometry;
+    const auto frame = m_doc.turnedFrame();
+    QString proportions = QString::fromStdString(cropAspectLabel(shape.aspect, frame && shape.isPortrait(*frame)));
+    if (shape.aspect == CropAspect::Custom)
+        proportions = QStringLiteral("%1:%2").arg(shape.customWidth, 0, 'g', 4).arg(shape.customHeight, 0, 'g', 4);
+    auto *crop = new QCheckBox(QStringLiteral("Save crop (%1)").arg(proportions));
+    crop->setChecked(false);
+    crop->setToolTip(QStringLiteral(
+        "On, the preset puts this crop on the picture it is applied to: the same proportions, the same share of "
+        "the frame, from the middle, shrunk where it does not fit. Off, each picture keeps its own crop. "
+        "Turns, mirroring and levelling always stay with the picture."));
+    crop->setVisible(frame && !shape.cropOnly().isIdentity());
+    layout->addWidget(crop);
+    auto *follow = new QCheckBox(QStringLiteral("Crop follows the picture's orientation"));
+    follow->setChecked(true);
+    follow->setToolTip(QStringLiteral(
+        "On, on a picture standing the other way than this one the crop stands the other way too (3:2 becomes "
+        "2:3), as a crop does now. Off, it keeps the orientation it was saved with on every picture: a "
+        "landscape crop stays landscape on an upright picture, and is then smaller."));
+    follow->setEnabled(false);
+    connect(crop, &QCheckBox::toggled, follow, &QWidget::setEnabled);
+    // under the crop's box, as a part of it
+    auto *indented = new QHBoxLayout;
+    indented->setContentsMargins(0, 0, 0, 0);
+    indented->addSpacing(20);
+    indented->addWidget(follow);
+    layout->addLayout(indented);
+    follow->setVisible(!crop->isHidden());
     auto *warning = new QLabel(QStringLiteral(" "));
     warning->setFont(theme::small());
     warning->setStyleSheet(QStringLiteral("color: #ff9f0a;"));
@@ -964,7 +994,8 @@ void MainWindow::savePresetDialog()
     update();
     dialog.setFixedWidth(380);
     if (dialog.exec() == QDialog::Accepted)
-        m_doc.savePreset(name->text(), !aperture->isHidden() && aperture->isChecked());
+        m_doc.savePreset(name->text(), !aperture->isHidden() && aperture->isChecked(),
+                         !crop->isHidden() && crop->isChecked(), follow->isChecked());
 }
 
 void MainWindow::openDialog()

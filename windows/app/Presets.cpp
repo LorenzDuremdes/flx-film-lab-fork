@@ -3,6 +3,7 @@
 #include <QCollator>
 #include <QDir>
 #include <QFile>
+#include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QSaveFile>
@@ -91,6 +92,14 @@ std::vector<PresetStore::File> PresetStore::files() const
                 p.look.customTemperature = o.value("customTemperature").toDouble();
                 p.look.customTint = o.value("customTint").toDouble();
                 p.keepsAperture = o.value("keepsProfileAperture").toBool();
+                // the crop, a key of this app's own the Mac's decoder passes over
+                const QJsonArray frame = o.value("cropFrame").toArray();
+                if (o.value("crop").isObject() && frame.size() == 2 && frame[0].toDouble() > 0
+                    && frame[1].toDouble() > 0) {
+                    p.crop = frameGeometryFromJson(o.value("crop").toObject()).cropOnly();
+                    p.cropFrame = {frame[0].toDouble(), frame[1].toDouble()};
+                    p.cropFollowsOrientation = o.value("cropFollowsOrientation").toBool(true);
+                }
                 f.preset = std::move(p);
             }
         }
@@ -135,6 +144,11 @@ void PresetStore::save(const Preset &preset) const
                         {"customTint", preset.look.customTint}};
     if (preset.keepsAperture)
         o.insert("keepsProfileAperture", true);
+    if (preset.crop && preset.cropFrame.x > 0 && preset.cropFrame.y > 0) {
+        o.insert("crop", frameGeometryToJson(preset.crop->cropOnly()));
+        o.insert("cropFrame", QJsonArray{preset.cropFrame.x, preset.cropFrame.y});
+        o.insert("cropFollowsOrientation", preset.cropFollowsOrientation);
+    }
     QString path;
     for (const File &f : files())
         if (f.preset && f.preset->name == preset.name)

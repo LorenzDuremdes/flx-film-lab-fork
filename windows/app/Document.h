@@ -149,7 +149,10 @@ public:
 
     const std::vector<Preset> &presets() const { return m_presets; }
     void reloadPresets();
-    void savePreset(const QString &name, bool keepsAperture = false);
+    // `keepsCrop`: the preset keeps this picture's crop too, standing the
+    // other way on a picture that does with `cropFollowsOrientation`.
+    void savePreset(const QString &name, bool keepsAperture = false, bool keepsCrop = false,
+                    bool cropFollowsOrientation = true);
     void applyPreset(const Preset &preset);
     void deletePreset(const QString &name);
     QString presetsFolder();
@@ -442,7 +445,8 @@ private:
     void finishDecode(std::shared_ptr<const DecodedPicture> picture, const QString &error, const DecodeKey &key,
                       int generation);
     void adopt(const RenderEngine::Source &source, const DecodeKey &key);
-    void put(const Look &look);
+    // `geometry`: the shape to take instead of the picture's own (a preset's crop)
+    void put(const Look &look, const std::optional<FrameGeometry> &geometry = std::nullopt);
     // a whole set of edits at once, decoded and rendered again as need be
     void restore(const Look &look);
     // the edits are about to change: the history's step opens on them as they are
