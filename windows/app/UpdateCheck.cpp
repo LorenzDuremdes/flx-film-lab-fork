@@ -212,7 +212,7 @@ std::optional<UpdateCheck::Release> UpdateCheck::parse(const QByteArray &json)
 
 QUrl UpdateCheck::latestUrl()
 {
-    return QUrl(QStringLiteral("https://api.github.com/repos/felixjablonka/flx-film-lab/releases/latest"));
+    return QUrl(QStringLiteral("https://api.github.com/repos/LorenzDuremdes/flx-film-lab-fork/releases/latest"));
 }
 
 // MARK: - The dialog

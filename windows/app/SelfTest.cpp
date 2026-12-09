@@ -1603,7 +1603,7 @@ void updateChecks(MainWindow &window)
     using Phase = UpdateCheck::Phase;
     std::printf("check for updates\n");
     const QByteArray answer = R"({"tag_name": "v2.10.0", "name": "FLX Film Lab 2.10.0", "draft": false,
-        "html_url": "https://github.com/felixjablonka/flx-film-lab/releases/tag/v2.10.0",
+        "html_url": "https://github.com/LorenzDuremdes/flx-film-lab-fork/releases/tag/v2.10.0",
         "body": "Version 2.10 adds things.\r\n\r\n### New\r\n- **A thing** that works.\r\n",
         "assets": [{"name": "FLX.Film.Lab.2.10.0.Setup.exe", "browser_download_url": "https://example.invalid/FLX.Film.Lab.2.10.0.Setup.exe"},
                    {"name": "FLX.Film.Lab.dmg", "browser_download_url": "https://example.invalid/FLX.Film.Lab.dmg"}]})";
