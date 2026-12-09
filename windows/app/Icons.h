@@ -44,6 +44,7 @@ enum class Icon {
     Polygon,        // Dodge & Burn's: a shape of straight sides, its corners marked
     More,           // a menu of more: three dots in a circle
     UpDown,         // a menu button's: a chevron up over one down
+    Brush,          // a brush focus mask's: a brush, its tip down to the left
 };
 
 // The icon in the toolbar's inks: light, brighter while on (unless

@@ -295,6 +295,8 @@ public:
     void setRangePicking(bool on);
     // `shown`: the print's colour on screen there (0xRRGGBB), for the swatch
     void pickRangeColour(double fx, double fy, bool add, int shown = -1);
+    // takes the selected mask's picked colour `index` out (-1: all of them), as a step to undo
+    void removeRangeColour(int index);
     // points given as fractions of the print on screen, in the frame's own
     // normalised coordinates, as masks and gradients keep them: a new one
     // starts on what the crop keeps, the way up the print stands

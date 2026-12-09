@@ -2414,14 +2414,21 @@ std::function<void()> Inspector::rangeControls(QLayout *layout, const std::strin
     auto *pick = new QCheckBox(QStringLiteral("Pick colours on the picture"));
     pick->setFont(theme::panelSmall());
     pick->setToolTip(QStringLiteral(
-        "While on, a click on the picture sets the colour the mask keeps. Shift + click adds a colour (up to 5). "
-        "Painting the brush is paused meanwhile. Escape or Return ends picking."));
+        "While on, a click on the picture sets the colour the mask keeps. Shift + click adds a colour (up to 5), "
+        "Alt + click on a colour's ring takes it out. Painting the brush is paused meanwhile. Escape or Return ends "
+        "picking."));
     connect(pick, &QCheckBox::toggled, this, [this](bool on) { m_doc.setRangePicking(on); });
     layout->addWidget(pick);
     auto *swatches = new QLabel;
     swatches->setFont(theme::panelSmall());
     swatches->setTextFormat(Qt::RichText);
+    swatches->setWordWrap(true);
     layout->addWidget(swatches);
+    auto *clearColours = new LinkButton(QStringLiteral("Clear colours"));
+    clearColours->setToolTip(QStringLiteral("Takes all picked colours out. Alt + click on a colour's ring on the "
+                                            "picture takes out that one alone."));
+    connect(clearColours, &QPushButton::clicked, this, [this] { m_doc.removeRangeColour(-1); });
+    layout->addWidget(clearColours);
     auto *amount = new ParamSlider(QStringLiteral("Colour range"), 0, 100, 50, 0);
     amount->setSubItem(true);
     amount->setHelp(QStringLiteral(
@@ -2446,19 +2453,19 @@ std::function<void()> Inspector::rangeControls(QLayout *layout, const std::strin
         layout->addWidget(s);
         return s;
     };
-    auto *low = lightness(QStringLiteral("Lightness from"), 0, 100,
-                          QStringLiteral("The darkest the mask keeps, as CIELAB lightness (0% black, 100% white). "
+    auto *low = lightness(QStringLiteral("Toe"), 0, 100,
+                          QStringLiteral("The darkest lightness the mask keeps (CIELAB, 0% black, 100% white). "
                                          "Higher: dark parts drop out."),
                           &FocusMask::rangeLow);
-    auto *high = lightness(QStringLiteral("Lightness to"), 100, 100,
-                           QStringLiteral("The lightest the mask keeps, as CIELAB lightness. Lower: light parts drop "
+    auto *high = lightness(QStringLiteral("Shoulder"), 100, 100,
+                           QStringLiteral("The lightest lightness the mask keeps (CIELAB). Lower: light parts drop "
                                           "out."),
                            &FocusMask::rangeHigh);
     auto *smooth = lightness(QStringLiteral("Smoothness"), 10, 50,
                              QStringLiteral("How far past either end the mask fades out, in lightness. Lower: a hard "
                                             "cut between kept and not. Higher: a gentle one."),
                              &FocusMask::rangeSmooth);
-    return [this, id, rangeLabel, range, pick, swatches, amount, low, high, smooth] {
+    return [this, id, rangeLabel, range, pick, swatches, clearColours, amount, low, high, smooth] {
         const FocusMask *m = nullptr;
         for (const FocusMask &x : m_doc.recipe().lens.masks)
             if (x.id == id)
@@ -2480,10 +2487,11 @@ std::function<void()> Inspector::rangeControls(QLayout *layout, const std::strin
             text = m_doc.rangePicking() ? QStringLiteral("Click on the picture to pick a colour.")
                                         : QStringLiteral("No colour picked. Turn on Pick colours on the picture.");
         else if (m_doc.rangePicking())
-            text += QStringLiteral("<br>Click: replace. Shift + click: add.");
+            text += QStringLiteral("<br>Click: replace. Shift + click: add. Alt + click on a ring: remove.");
         swatches->setText(text);
         pick->setVisible(m->rangeColour);
         swatches->setVisible(m->rangeColour);
+        clearColours->setVisible(m->rangeColour && !m->rangeColours.empty());
         amount->setVisible(m->rangeColour);
         amount->setValue(m->rangeAmount);
         for (ParamSlider *s : {low, high, smooth})
@@ -2594,8 +2602,7 @@ void Inspector::buildFocusMasks(QVBoxLayout *body)
         brushRow->addWidget(colour);
         auto *lightness = addButton(QStringLiteral("Lightness"));
         lightness->setToolTip(QStringLiteral(
-            "A mask of every part of the picture within a band of lightness, set with Lightness from, Lightness to "
-            "and Smoothness. Starts with the lighter half. To use lightness within another mask, use that mask's "
+            "A mask of every part of the picture within a band of lightness, set with Toe, Shoulder and Smoothness. Starts with the lighter half. To use lightness within another mask, use that mask's "
             "own Range instead."));
         connect(lightness, &QPushButton::clicked, this, [this] { m_doc.addRangeMask(true); });
         brushRow->addWidget(lightness);
@@ -2647,6 +2654,30 @@ void Inspector::buildFocusMasks(QVBoxLayout *body)
                 head->addWidget(enabled);
                 head->addWidget(name);
                 head->addStretch(1);
+                // a mask painted with the brush (or a colour or lightness mask narrowed by it): the brush taken up or put down
+                if (m.shape == 3 || m.shape == 4) {
+                    auto *paint = new QToolButton;
+                    paint->setIcon(icons::icon(icons::Icon::Brush));
+                    paint->setIconSize(QSize(theme::px(14), theme::px(14)));
+                    paint->setCheckable(true);
+                    paint->setChecked(selected && m_doc.brushing());
+                    paint->setAutoRaise(true);
+                    paint->setCursor(Qt::PointingHandCursor);
+                    paint->setToolTip(m.shape == 3
+                                          ? QStringLiteral("Paint into this mask on the picture (on or off). Alt while "
+                                                           "painting takes away.")
+                                          : QStringLiteral("Paint where this mask applies: with strokes, it keeps its "
+                                                           "colour or lightness only where you painted. Alt takes away."));
+                    connect(paint, &QToolButton::clicked, this, [this, id](bool on) {
+                        m_doc.setSelected(id);
+                        m_doc.setBrushing(on);
+                    });
+                    head->addWidget(paint);
+                    rowRefreshers->push_back([this, id, paint] {
+                        const QSignalBlocker block(paint);
+                        paint->setChecked(m_doc.selected() == id && m_doc.brushing());
+                    });
+                }
                 head->addWidget(remove);
                 row->layout()->addLayout(head);
                 auto change = [this, id](const std::function<void(FocusMask &)> &with) {
@@ -2739,7 +2770,7 @@ void Inspector::buildFocusMasks(QVBoxLayout *body)
                     invert->setToolTip(QStringLiteral("The mask acts outside its outline instead of inside it."));
                     connect(invert, &QCheckBox::toggled, this, [change](bool on) { change([&](FocusMask &x) { x.inverted = on; }); });
                     row->layout()->addWidget(invert);
-                    if (m.shape == 3)
+                    if (m.shape == 3 || m.shape == 4)
                         rowRefreshers->push_back(brushControls(row->layout(), id));
                     rowRefreshers->push_back(rangeControls(row->layout(), id));
                 }

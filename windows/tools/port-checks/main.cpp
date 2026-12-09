@@ -1380,6 +1380,15 @@ static void lensGuideChecks()
             const auto every = FocusField::of({whole}, 600, 300);
             check(every && every->apply(1, 0.1, 0.5) == 0 && every->apply(1, 0.9, 0.5) == 1,
                   "a colour mask covers every part of the frame with the picked colour and nothing else");
+            FocusBrushStroke narrow;
+            narrow.points = {{0.1, 0.2}, {0.1, 0.8}};
+            narrow.radius = 0.15;
+            whole.feather = 0;
+            whole.strokes = {narrow};
+            const auto painted = FocusField::of({whole}, 600, 300);
+            check(painted && painted->apply(1, 0.1, 0.5) == 0 && painted->apply(1, 0.4, 0.5) == 1
+                      && painted->apply(1, 0.9, 0.5) == 1,
+                  "brush strokes narrow a colour mask to where they went");
             saved.lens.masks = {whole};
             check(recipeFromJson(recipeToJson(saved)).lens.masks == saved.lens.masks,
                   "a colour mask is remembered in sidecars");

@@ -145,16 +145,25 @@ std::vector<float> FocusField::maskArea(const FocusMask &mask, int width, int he
     if (mask.shape == 3) {
         coverage = brushArea(mask, width, height);
     } else if (mask.shape == 4) {
-        // the whole frame: what its range keeps is the mask (inverted, what it drops)
+        // the whole frame, or where its brush strokes went when it has any:
+        // what its range keeps there is the mask (inverted, the rest)
         coverage.assign(size_t(std::max(width, 0)) * std::max(height, 0), 1.0f);
+        if (!mask.strokes.empty()) {
+            FocusMask painted = mask;
+            painted.inverted = false;
+            coverage = brushArea(painted, width, height);
+        }
         if (mask.ranged() && mask.rangeFor == rangeKey(mask) && !mask.rangeArea.empty()) {
             const std::vector<float> kept = rangeKept(mask, width, height);
             for (size_t i = 0; i < coverage.size() && i < kept.size(); ++i)
-                coverage[i] = mask.inverted ? 1 - kept[i] : kept[i];
-            return coverage;
+                coverage[i] *= kept[i];
+        } else {
+            // nothing picked yet: the mask covers nothing
+            std::fill(coverage.begin(), coverage.end(), 0.0f);
         }
-        // nothing picked yet: the mask covers nothing
-        std::fill(coverage.begin(), coverage.end(), 0.0f);
+        if (mask.inverted)
+            for (float &c : coverage)
+                c = 1 - c;
         return coverage;
     } else {
         // An outline is filled pixel by pixel of this small map: without a

@@ -442,6 +442,27 @@ void Canvas::mousePressEvent(QMouseEvent *e)
     }
     // picking a focus mask's range colour: the click takes the colour there; Shift adds it
     if (m_doc.rangePicking() && !m_doc.isCropping() && e->button() == Qt::LeftButton && !m_doc.displayImage().isNull()) {
+        // Alt + click on a picked colour's ring takes that colour out
+        if (e->modifiers() & Qt::AltModifier) {
+            for (const FocusMask &m : m_doc.recipe().lens.masks) {
+                if (m.id != m_doc.selected())
+                    continue;
+                int nearest = -1;
+                double best = 16;
+                for (size_t i = 0; i < m.rangeColours.size(); ++i) {
+                    const QPointF v = toView({m.rangeColours[i].x, m.rangeColours[i].y});
+                    const double d = std::hypot(v.x() - e->position().x(), v.y() - e->position().y());
+                    if (d < best) {
+                        best = d;
+                        nearest = int(i);
+                    }
+                }
+                if (nearest >= 0)
+                    m_doc.removeRangeColour(nearest);
+            }
+            update();
+            return;
+        }
         const PointD at = fromView(e->position());
         // the print's colour there as the screen shows it, for the swatch
         int shown = -1;
@@ -1831,7 +1852,7 @@ void Canvas::paintBrush(QPainter &p)
         return;
     const FocusMask *mask = nullptr;
     for (const FocusMask &m : m_doc.recipe().lens.masks)
-        if (m.id == m_doc.selected() && (m.shape == 3 || rangeShown(m)) && (m.enabled || painting))
+        if (m.id == m_doc.selected() && (m.shape == 3 || m.shape == 4 || rangeShown(m)) && (m.enabled || painting))
             mask = &m;
     if (!mask)
         return;

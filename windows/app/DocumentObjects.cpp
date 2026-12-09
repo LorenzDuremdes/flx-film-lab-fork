@@ -358,6 +358,27 @@ void Document::pickRangeColour(double fx, double fy, bool add, int shown)
     considerObjects();
 }
 
+void Document::removeRangeColour(int index)
+{
+    Recipe r = m_edits.recipe;
+    bool changed = false;
+    for (FocusMask &m : r.lens.masks) {
+        if (m.id != m_selected)
+            continue;
+        if (index < 0 && !m.rangeColours.empty()) {
+            m.rangeColours.clear();
+            changed = true;
+        } else if (index >= 0 && index < int(m.rangeColours.size())) {
+            m.rangeColours.erase(m.rangeColours.begin() + index);
+            changed = true;
+        }
+    }
+    if (!changed)
+        return;
+    m_history->named(index < 0 ? "Clear Range Colours" : "Remove Range Colour", [&] { setRecipe(r); });
+    considerObjects();
+}
+
 bool Document::objectsCanBeFound()
 {
     return QFileInfo(depthRunnerFile()).isFile() && !objectModel().encoder.isEmpty();
@@ -420,7 +441,7 @@ bool Document::brushing() const
         return false;
     for (const FocusMask &m : m_edits.recipe.lens.masks)
         if (m.id == m_selected)
-            return m.shape == 3;
+            return m.shape == 3 || m.shape == 4;
     return false;
 }
 
@@ -552,7 +573,7 @@ void Document::addBrushStroke(const std::string &id, FocusBrushStroke stroke)
     Recipe r = m_edits.recipe;
     bool found = false;
     for (FocusMask &m : r.lens.masks) {
-        if (m.id == id && m.shape == 3) {
+        if (m.id == id && (m.shape == 3 || m.shape == 4)) {
             m.strokes.push_back(stroke);
             found = true;
         }
@@ -600,7 +621,7 @@ void Document::considerObjects()
                 }
             }
         }
-        if (m.shape != 3)
+        if (m.shape != 3 && m.shape != 4)
             continue;
         for (FocusBrushStroke &stroke : m.strokes) {
             if (stroke.autoMask && !stroke.smart && stroke.found.empty()) {
