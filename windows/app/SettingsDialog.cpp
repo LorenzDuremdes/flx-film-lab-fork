@@ -5,6 +5,7 @@
 #include "Document.h"
 #include "ImageLibrary.h"
 #include "SetupBuilder.h"
+#include "UpdateCheck.h"
 #include "Widgets.h"
 
 #include <QCheckBox>
@@ -13,6 +14,7 @@
 #include <QGridLayout>
 #include <QHBoxLayout>
 #include <QLabel>
+#include <QLocale>
 #include <QPushButton>
 #include <QRadioButton>
 #include <QScrollArea>
@@ -45,6 +47,14 @@ QLabel *explanation(const QString &text)
     QPalette p = label->palette();
     p.setColor(QPalette::WindowText, theme::secondary());
     label->setPalette(p);
+    return label;
+}
+
+// A short explanation under a setting, its full text on hover.
+QLabel *explanation(const QString &text, const QString &full)
+{
+    QLabel *label = explanation(text);
+    label->setToolTip(full);
     return label;
 }
 
@@ -207,6 +217,16 @@ QWidget *SettingsDialog::buildGeneral()
     interface->addUnder(explanation(QStringLiteral(
         "The Stills sliders. Photographic uses the names Capture One and Lightroom use, where positive always means "
         "brighter. Darkroom shows the underlying print controls. Either way the tooltip names the other.")));
+    m_onePanel = new Switch;
+    connect(m_onePanel, &QAbstractButton::clicked, this, [this](bool on) {
+        setOnePanelAtATime(on);
+        emit panelsChanged();
+    });
+    interface->addRow(QStringLiteral("Single-panel mode"), m_onePanel);
+    interface->addUnder(explanation(QStringLiteral(
+        "Opening a section of the inspector closes the other sections, so only one is open. A section's own parts, "
+        "such as Colour crossover, open inside it and close nothing. A number beside a section's name counts its "
+        "settings that differ from how a new picture opens, with or without this.")));
     layout->addWidget(interface);
 
     layout->addSpacing(8);
@@ -234,6 +254,8 @@ QWidget *SettingsDialog::buildGeneral()
     connect(m_hoverPreview, &QAbstractButton::clicked, this, [](bool on) { setPreviewsStockOnHover(on); });
     preview->addRow(QStringLiteral("Preview films, papers and lenses on hover"), m_hoverPreview);
     preview->addUnder(explanation(QStringLiteral(
+        "Shows the film or paper under the pointer on the picture while its menu is open. Turn off if hovering "
+        "feels slow."), QStringLiteral(
         "While the Film or Paper menu is open, the film or paper under the pointer is shown on the picture; it is "
         "applied only when you click it, and the picture returns to the current one when the menu closes. Each "
         "one hovered is rendered, so turn this off if hovering feels slow on this computer.")));
@@ -250,6 +272,22 @@ QWidget *SettingsDialog::buildGeneral()
         "DSC_0871.NEF.flx, which travels with the folder to another drive, another PC or the Mac app. They are "
         "always kept in the app's library too; of the two, the newer counts.")));
     layout->addWidget(library);
+
+    // Work that is not finished, off unless turned on here.
+    layout->addSpacing(8);
+    layout->addWidget(heading(QStringLiteral("Experimental")));
+    auto *experimental = new Group;
+    m_depthBlur = new Switch;
+    connect(m_depthBlur, &QAbstractButton::clicked, this, [this](bool on) { chooseDepthBlur(on); });
+    experimental->addRow(QStringLiteral("Lens blur from a depth map"), m_depthBlur);
+    experimental->addUnder(explanation(QStringLiteral(
+        "Adds Sharp area from: Focus shape and depth map to the Lens panel. The blur then follows a depth map that "
+        "a depth model (MoGe-2, a 1.3 GB download, run on this computer) estimates from the picture. Not finished "
+        "and often not right visually: the model misplaces outlines and thin or fine things (hair, twigs, fences, "
+        "glass), which shows as hard or stepped edges, halos and bands in the blur, and pictures render more "
+        "slowly. Off, a picture set to use its depth map renders with the focus shape alone and keeps that "
+        "setting for when this is on again.")));
+    layout->addWidget(experimental);
 
     return page;
 }
@@ -274,6 +312,8 @@ QWidget *SettingsDialog::buildExport()
     });
     stills->addRow(QStringLiteral("Output colour space"), m_outputSpace);
     stills->addUnder(explanation(QStringLiteral(
+        "Put on a picture whenever settings come to it: a new picture, a preset, pasted settings and Reset All. "
+        "Each picture's own keeps the one it has."), QStringLiteral(
         "The colour space a picture is printed and exported in, put on it whenever settings come to it: a picture "
         "opening with no settings of its own, a preset, pasted settings and Reset All. It overrides the one a "
         "preset or copied picture brings. The Output section still changes it for the picture on screen. Each "
@@ -282,6 +322,7 @@ QWidget *SettingsDialog::buildExport()
     connect(m_tiles, &QAbstractButton::clicked, this, [this](bool on) { chooseRenderInTiles(on); });
     stills->addRow(QStringLiteral("Render in tiles"), m_tiles);
     stills->addUnder(explanation(QStringLiteral(
+        "Less GPU memory, so a large print still exports, but slower. The print is the same."), QStringLiteral(
         "Export and Export Selected render a still in tiles: less GPU memory, so a large print exports where a "
         "whole one would run out of it, and slower. The print is the same either way. The same setting as in the "
         "Output section: kept for every picture, and no preset or pasted settings change it.")));
@@ -312,6 +353,30 @@ QWidget *SettingsDialog::buildExport()
     m_commentExample = explanation(QString());
     comment->addUnder(m_commentExample);
     layout->addWidget(comment);
+
+    layout->addSpacing(8);
+    layout->addWidget(heading(QStringLiteral("Updates")));
+    auto *updates = new Group;
+    m_checkUpdates = new Switch;
+    connect(m_checkUpdates, &QAbstractButton::clicked, this, [](bool on) { UpdateCheck::shared().setAutomatic(on); });
+    updates->addRow(QStringLiteral("Check for updates once a week"), m_checkUpdates);
+    auto *checked = new QWidget;
+    auto *row = new QHBoxLayout(checked);
+    row->setContentsMargins(0, 0, 0, 0);
+    m_lastCheck = explanation(QString());
+    m_checkNow = new QPushButton(QStringLiteral("Check Now"));
+    connect(m_checkNow, &QPushButton::clicked, this, [] { UpdateCheck::shared().checkNow(); });
+    row->addWidget(m_lastCheck, 1);
+    row->addWidget(m_checkNow);
+    updates->addUnder(checked);
+    updates->addUnder(explanation(QStringLiteral(
+        "FLX Film Lab asks GitHub whether a newer version has been released, and offers to download it. It sends "
+        "nothing but its version number, and installs nothing itself.")));
+    layout->addWidget(updates);
+    connect(&UpdateCheck::shared(), &UpdateCheck::lastCheckChanged, this, [this] { refresh(); });
+    connect(&UpdateCheck::shared(), &UpdateCheck::stateChanged, this, [this] {
+        m_checkNow->setEnabled(UpdateCheck::shared().state().phase != UpdateCheck::Phase::Checking);
+    });
     layout->addStretch(1);
     return page;
 }
@@ -519,6 +584,13 @@ void SettingsDialog::chooseDefaultOutputColorSpace(const std::string &space)
     refresh();
 }
 
+void SettingsDialog::chooseDepthBlur(bool on)
+{
+    setDepthBlurExperiment(on);
+    refresh();
+    emit experimentsChanged();
+}
+
 void SettingsDialog::chooseRenderInTiles(bool on)
 {
     setRenderInTiles(on);
@@ -641,9 +713,11 @@ void SettingsDialog::refresh()
     m_preview->setCurrentIndex(m_preview->findData(m_doc.previewSize()));
     m_sidecars->setChecked(m_doc.library().savesSidecars());
     m_hoverPreview->setChecked(previewsStockOnHover());
+    m_onePanel->setChecked(onePanelAtATime());
     const int space = m_outputSpace->findData(QString::fromStdString(defaultOutputColorSpace()));
     m_outputSpace->setCurrentIndex(space >= 0 ? space : 0);
     m_tiles->setChecked(renderInTiles());
+    m_depthBlur->setChecked(depthBlurExperiment());
     const ExportComment comment = exportComment();
     m_commentEditedWith->setChecked(comment.editedWith);
     m_commentFilm->setChecked(comment.film);
@@ -652,6 +726,11 @@ void SettingsDialog::refresh()
     m_commentLens->setChecked(comment.lens);
     m_commentExample->setText(commentExampleText());
     m_monitor->setText(monitorText());
+    m_checkUpdates->setChecked(UpdateCheck::shared().automatic());
+    const std::optional<QDateTime> last = UpdateCheck::shared().lastCheck();
+    m_lastCheck->setText(last ? QStringLiteral("Last checked %1.")
+                                    .arg(QLocale().toString(last->toLocalTime(), QStringLiteral("d MMMM yyyy, HH:mm")))
+                              : QStringLiteral("Not checked yet."));
 
     // the defaults as a picture would start with them
     const Recipe start = startingRecipe(m_doc.packs(), defaultFilmSetting(), defaultPaperSetting());

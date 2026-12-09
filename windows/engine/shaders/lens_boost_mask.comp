@@ -1,0 +1,31 @@
+#version 440
+// Highlight boost's selection shown on its own, white where a highlight is
+// selected (the Alt-drag mask view of its Threshold), measured on the
+// picture before the lens as lens_highlights.comp measures it: the knee
+// from light.y to light.z on working Rec.2020 luminance. Written as grey
+// linear light, so the screen's encoding shows the selection's value as its
+// brightness (as effects_mask.comp does for Bloom and Glow).
+
+layout(local_size_x = 16, local_size_y = 16) in;
+
+layout(binding = 0) uniform sampler2D src;              // linear Rec.2020, before the lens
+layout(binding = 1, rgba32f) uniform writeonly image2D dst;
+layout(std140, binding = 2) uniform Boost {
+    vec4 light;            // x: boost EV, y and z: the knee's linear bounds, w: saturation
+} u;
+
+float decode1(float c)
+{
+    c = clamp(c, 0.0, 1.0);
+    return c <= 0.04045 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4);
+}
+
+void main()
+{
+    ivec2 p = ivec2(gl_GlobalInvocationID.xy);
+    if (any(greaterThanEqual(p, imageSize(dst)))) return;
+    vec3 colour = texelFetch(src, p, 0).rgb;
+    float y = dot(colour, vec3(0.2627, 0.6780, 0.0593));
+    float selection = smoothstep(u.light.y, u.light.z, y);
+    imageStore(dst, p, vec4(vec3(decode1(selection)), 1.0));
+}

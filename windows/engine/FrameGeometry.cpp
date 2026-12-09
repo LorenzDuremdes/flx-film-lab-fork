@@ -302,6 +302,57 @@ FrameGeometry FrameGeometry::upright() const
     return g;
 }
 
+FrameGeometry FrameGeometry::cropOnly() const
+{
+    FrameGeometry g;
+    g.crop = crop;
+    g.aspect = aspect;
+    g.portrait = portrait;
+    g.customWidth = customWidth;
+    g.customHeight = customHeight;
+    return g;
+}
+
+void FrameGeometry::takeCrop(const FrameGeometry &saved, PointD savedFrame, bool followOrientation, PointD frame)
+{
+    aspect = saved.aspect;
+    customWidth = saved.customWidth;
+    customHeight = saved.customHeight;
+    portrait = saved.portrait;
+    crop.reset();
+    const bool across = (savedFrame.y > savedFrame.x) != (frame.y > frame.x);
+    if (followOrientation) {
+        if (across) {
+            std::swap(customWidth, customHeight);
+            if (portrait)
+                portrait = !*portrait;
+        }
+    } else if (aspect != CropAspect::Custom && aspect != CropAspect::Free) {
+        // pinned, so that it no longer follows the frame
+        portrait = saved.isPortrait(savedFrame);
+    }
+    if (!saved.crop || !(saved.crop->w > 0 && saved.crop->h > 0) || !(savedFrame.x > 0 && savedFrame.y > 0)
+        || !(frame.x > 0 && frame.y > 0))
+        return; // the largest centred crop of the proportions
+    const RectD c = *saved.crop;
+    const bool turned = followOrientation && across;
+    std::optional<double> r = ratio(frame);
+    if (!r) {
+        // free: the shape as drawn, in pixels
+        const double drawn = c.w * savedFrame.x / (c.h * savedFrame.y);
+        r = turned ? 1 / drawn : drawn;
+    }
+    // always from the middle: only the size and proportions come along
+    const PointD centre{frame.x / 2, frame.y / 2};
+    const double area = c.w * c.h * frame.x * frame.y;
+    const double width = std::sqrt(area * *r), height = std::sqrt(area / *r);
+    RectD rect{centre.x - width / 2, centre.y - height / 2, width, height};
+    const RectD largest = largestCentred(*r, frame, straighten);
+    if (rect.w > largest.w)
+        rect = rect.scaled(largest.w / rect.w, centre);
+    setCrop(fitted(rect, frame), frame);
+}
+
 // MARK: - JSON
 
 QJsonObject frameGeometryToJson(const FrameGeometry &g)

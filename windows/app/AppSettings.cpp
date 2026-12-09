@@ -1,5 +1,6 @@
 #include "AppSettings.h"
 
+#include "DepthSwitch.h"
 #include "Packs.h"
 
 #include <QCoreApplication>
@@ -143,6 +144,27 @@ bool previewsStockOnHover()
 void setPreviewsStockOnHover(bool enabled)
 {
     appSettings().setValue("hoverPreview", enabled);
+}
+
+bool depthBlurExperiment()
+{
+    return appSettings().value("experimentalDepthBlur", false).toBool();
+}
+
+void setDepthBlurExperiment(bool enabled)
+{
+    appSettings().setValue("experimentalDepthBlur", enabled);
+    depthBlurSwitch() = enabled;
+}
+
+bool onePanelAtATime()
+{
+    return appSettings().value("onePanelAtATime", false).toBool();
+}
+
+void setOnePanelAtATime(bool enabled)
+{
+    appSettings().setValue("onePanelAtATime", enabled);
 }
 
 bool renderInTiles()

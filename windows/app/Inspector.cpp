@@ -1,8 +1,14 @@
 #include "Inspector.h"
+#include "DepthModel.h"
+#include "DepthSwitch.h"
 #include "PsfAtlas.h"
+#include <QColorDialog>
+#include <QComboBox>
+#include "LensSpot.h"
 #include <QApplication>
 #include <QFileDialog>
 #include <QPointer>
+#include <QTimer>
 #include <QProgressBar>
 #include <QHash>
 #include <QLocale>
@@ -12,7 +18,11 @@
 #include "AppSettings.h"
 #include "CurvesView.h"
 #include "Document.h"
+#include "PanelChanges.h"
+#include "SetupBuilder.h"
 #include "Theme.h"
+#include "Tooltips.h"
+#include "LensHelp.h"
 #include "Widgets.h"
 
 #include <QCheckBox>
@@ -36,6 +46,7 @@
 #include <tuple>
 
 namespace {
+
 
 // A gradient's or a mask's row: its switch, its name, a delete button, and
 // under them, while it is selected, its controls. A click on the row selects it.
@@ -162,6 +173,16 @@ QString filterFactor(float factor)
 Inspector::Inspector(Document &document, QWidget *parent)
     : QScrollArea(parent), m_doc(document)
 {
+    // a mask chosen on the picture (its right-click menu): its row scrolled
+    // into view, once the panel has rebuilt its rows for the new selection
+    connect(&m_doc, &Document::focusMaskRevealed, this, [this](const std::string &id) {
+        QTimer::singleShot(30, this, [this, id] {
+            const auto at = m_focusMaskRows.find(id);
+            if (at != m_focusMaskRows.end() && at->second)
+                ensureWidgetVisible(at->second, 0, theme::px(60));
+        });
+    });
+
     m_vocabulary = appSettings().value("vocabulary").toString() == QStringLiteral("Darkroom") ? Vocabulary::Darkroom
                                                                                              : Vocabulary::Photographic;
     m_content = new QWidget;
@@ -180,19 +201,28 @@ Inspector::Inspector(Document &document, QWidget *parent)
     viewport()->setAutoFillBackground(true);
     viewport()->setPalette(p);
 
-    buildCrop();
-    buildLens();
-    buildStocks();
-    buildExposure();
-    buildGradients();
-    buildPrint();
-    buildShadowsHighlights();
-    buildColour();
-    buildMasks();
-    buildEffects();
-    buildFilmCharacter();
-    buildOutput();
+    // each section as it is built, to show its count of changed settings
+    const auto build = [this](InspectorPanel panel, void (Inspector::*builder)()) {
+        (this->*builder)();
+        const auto sections = m_content->findChildren<Section *>(Qt::FindDirectChildrenOnly);
+        m_panels[size_t(panel)] = sections.isEmpty() ? nullptr : sections.last();
+    };
+    build(InspectorPanel::Crop, &Inspector::buildCrop);
+    build(InspectorPanel::Lens, &Inspector::buildLens);
+    build(InspectorPanel::FilmAndPaper, &Inspector::buildStocks);
+    build(InspectorPanel::Exposure, &Inspector::buildExposure);
+    build(InspectorPanel::Gradients, &Inspector::buildGradients);
+    build(InspectorPanel::Print, &Inspector::buildPrint);
+    build(InspectorPanel::ShadowsHighlights, &Inspector::buildShadowsHighlights);
+    build(InspectorPanel::Colour, &Inspector::buildColour);
+    build(InspectorPanel::DodgeAndBurn, &Inspector::buildMasks);
+    build(InspectorPanel::BloomAndGlow, &Inspector::buildEffects);
+    build(InspectorPanel::FilmCharacter, &Inspector::buildFilmCharacter);
+    build(InspectorPanel::Output, &Inspector::buildOutput);
     layout->addStretch(1);
+    keepOneSectionOpen(this);
+    if (onePanelAtATime())
+        closeAllButOneSection(this);
 
     connect(&m_doc, &Document::changed, this, &Inspector::refresh);
     refresh();
@@ -218,6 +248,35 @@ void Inspector::refresh()
     }
     for (const auto &refresh : m_refreshers)
         refresh();
+    showChangeCounts();
+}
+
+// Each section's count of settings that differ from how a new picture opens
+// on this film (PanelChanges).
+void Inspector::showChangeCounts()
+{
+    const Recipe &r = m_doc.recipe();
+    PanelReference reference;
+    reference.look.recipe = startingRecipe(m_doc.packs(), r.filmStock, defaultPaperSetting());
+    // the output colour space a new picture gets (Settings, Export), as Document's withDefaultOutputSpace
+    const std::string space = defaultOutputColorSpace();
+    const auto &spaces = m_doc.packs().outputColorSpaces();
+    if (!space.empty() && std::find(spaces.begin(), spaces.end(), space) != spaces.end())
+        reference.look.recipe.outputColorSpace = space;
+    reference.film = startingRecipe(m_doc.packs(), defaultFilmSetting(), defaultPaperSetting()).filmStock;
+    reference.lens = m_lensStart ? m_lensStart(r) : LensSimulation{};
+    reference.printsOnPaper = m_doc.printsOnPaper();
+    const ProfilePack *film = m_doc.filmPack();
+    reference.startsOnPaper = !(film ? film->isViewedDirectly(std::nullopt) : false);
+    Look now;
+    now.recipe = r;
+    now.whiteBalance = m_doc.whiteBalance();
+    now.customTemperature = m_doc.customTemperature();
+    now.customTint = m_doc.customTint();
+    const auto counts = changedSettings(now, reference);
+    for (int i = 0; i < kPanelCount; ++i)
+        if (m_panels[size_t(i)])
+            m_panels[size_t(i)]->setChangeCount(counts[size_t(i)]);
 }
 
 ParamSlider *Inspector::specSlider(const std::function<ControlSpec()> &spec, std::function<double()> physical,
@@ -256,7 +315,11 @@ ToggleRow *Inspector::toggle(const QString &title, bool Recipe::*value, const QS
 void Inspector::buildLens()
 {
     auto *section = new Section(QStringLiteral("Lens"),
-        QStringLiteral("Shape light before it reaches the film: defocus blur, bokeh and vignetting. Drag the focus guides on the picture to place the sharp area. With Custom Lens the preview draws bokeh edges softer while editing; the export and the 100% loupe show full quality."), false);
+        QStringLiteral("Shape light before it reaches the film: defocus blur, bokeh and vignetting."), false);
+    section->setSubtitleHelp(tips::text(
+        QStringLiteral("Drag the focus guides on the picture to place the sharp area."),
+        QStringLiteral("Drag the focus guides on the picture to place the sharp area. With Custom Lens the preview "
+                       "draws bokeh edges softer while editing; the export and the 100% loupe show full quality.")));
     m_content->layout()->addWidget(section);
     // Opened whenever the lens comes on, from a photo's own settings, a preset
     // or a pasted look as much as from its switch, so a lens in use is never
@@ -270,6 +333,12 @@ void Inspector::buildLens()
         lastFile = file;
     });
     auto *body = section->body();
+    // Sharp area from the focus shape and the depth map, for a picture that
+    // has one (DepthSwitch.h): outside the shape the map sets the blur.
+    auto depthSetsBlur = [this] {
+        const auto &l = m_doc.recipe().lens;
+        return l.sharpFrom == 1 && l.usesFocusMask() && !depthMapFile(m_doc.filePath()).isEmpty();
+    };
     auto toggleLens = [&](const char *name, bool LensSimulation::*member) {
         auto *row = new ToggleRow(QString::fromUtf8(name));
         body->addWidget(row);
@@ -304,6 +373,19 @@ void Inspector::buildLens()
         return lensMatchingAperture(m_doc.photoAperture(), m_doc.photoWidestAperture(), m_doc.photoSmallestAperture(),
                                     p.apertureMin, std::max(apertureLimit(p), p.apertureMin));
     };
+    // The focus distance a profile starts at on this photograph: its nearest
+    // traced one, further away for a photograph through a longer lens
+    // (lensDefaultFocus).
+    auto defaultFocus = [this](const PsfInfo &p) {
+        const auto &resolved = m_doc.resolvedRecipe();
+        return lensDefaultFocus(p.focusMin, p.diagonalMm, p.focalLengthMm, resolved ? resolved->lens.photoFocal35 : 0.0);
+    };
+    // The scene's own focus distance, in metres, where the depth map gives
+    // real distances and sets the blur (the renderer reads it); else 0.
+    auto sceneFocus = [this, depthSetsBlur] {
+        const auto &resolved = m_doc.resolvedRecipe();
+        return depthSetsBlur() && resolved ? resolved->lens.sceneFocusMetres : 0.0;
+    };
     auto choice = [&](const char *name, int LensSimulation::*member, const QStringList &names) {
         auto *row = new Choice(QString::fromUtf8(name));
         for (int i = 0; i < names.size(); ++i) row->addItem(names[i], i);
@@ -324,19 +406,23 @@ void Inspector::buildLens()
     };
     toggleLens("Enable lens", &LensSimulation::enabled);
     auto *lensOnly = new ToggleRow(QStringLiteral("Lens only, no film or paper"));
-    lensOnly->setHelp(QStringLiteral(
+    lensOnly->setHelp(tips::text(QStringLiteral(
+        "Shows and exports the lens alone: no film, paper, grain or print effects. For a lens-only TIFF to finish "
+        "elsewhere."), QStringLiteral(
         "Show and export the picture with only the lens applied, rendered as Original (\\) shows the file: a raw "
         "file with the camera's default rendering, a TIFF or JPEG with its own tones. Film, paper, grain, halation, "
         "Bloom & Glow, the curves, dodge & burn and graduated exposure are left out; the crop and Output's colour "
         "space still apply, and Exposure set by hand moves the picture in stops (Auto exposure counts as 0). For "
-        "seeing what the lens alone does, or exporting a lens-only TIFF to finish elsewhere."));
+        "seeing what the lens alone does, or exporting a lens-only TIFF to finish elsewhere.")));
     body->addWidget(lensOnly);
     connect(lensOnly, &ToggleRow::toggled, this, [this](bool on) { edit([&](Recipe &r) { r.lensOnly = on; }); });
     m_refreshers.push_back([this, lensOnly] { lensOnly->setChecked(m_doc.recipe().lensOnly); });
     auto *scope = new Choice(QStringLiteral("Apply lens to"));
     scope->addItem(QStringLiteral("Entire image"), true);
     scope->addItem(QStringLiteral("Outside the focus area"), false);
-    scope->setHelp(QStringLiteral(
+    scope->setHelp(tips::text(QStringLiteral(
+        "Entire image: the lens over the whole frame, the sharp area drawn as the lens draws focus. Outside the "
+        "focus area: the sharp area stays as photographed."), QStringLiteral(
         "Outside the focus area leaves everything inside the focus radius exactly as it was and applies the lens "
         "around it: the blur and, with an optical profile, the lens's characteristics (distortion, lateral colour, "
         "diffraction and its stars, lens bloom, colour cast and vignetting), fading in over the fall-off. "
@@ -344,7 +430,7 @@ void Inspector::buildLens()
         "focus mask for where the "
         "blur goes, and also gives the sharp area the lens's in-focus rendering (its sharpness or softness, from "
         "the traced point spread) and applies the lens's characteristics to the whole frame. The Custom Lens has "
-        "no in-focus rendering and blurs outside the focus mask either way."));
+        "no in-focus rendering and blurs outside the focus mask either way.")));
     body->addWidget(scope);
     connect(scope, &Choice::chosen, this, [this](const QVariant &value) {
         edit([&](Recipe &r) { r.lens.wholeImage = value.toBool(); });
@@ -357,11 +443,13 @@ void Inspector::buildLens()
         scope->setVisible(!l.profileId.empty());
     });
     auto *addBlur = new ToggleRow(QStringLiteral("Out-of-focus blur"));
-    addBlur->setHelp(QStringLiteral(
+    addBlur->setHelp(tips::text(QStringLiteral(
+        "On: blurs what lies outside the focus area. Off: no blur, only the lens's in-focus rendering and "
+        "characteristics."), QStringLiteral(
         "On, the lens blurs what lies outside the focus area as it would out of focus. Off, it adds no blur: the "
         "whole frame gets the lens's in-focus rendering and its other characteristics (diffraction and its stars, "
         "distortion, lateral colour, lens bloom, colour cast and vignetting), as if everything were in focus. For a "
-        "photograph whose own bokeh is already strong enough. Only with an optical profile and Entire image."));
+        "photograph whose own bokeh is already strong enough. Only with an optical profile and Entire image.")));
     body->addWidget(addBlur);
     connect(addBlur, &ToggleRow::toggled, this, [this](bool on) { edit([&](Recipe &r) { r.lens.addBlur = on; }); });
     m_refreshers.push_back([this, addBlur] {
@@ -389,7 +477,7 @@ void Inspector::buildLens()
     populate();
     // what choosing a profile does to the edit; hovering it in the menu
     // shows the same on a copy
-    auto applyProfile = [profiles,defaultAperture,apertureLimit](Recipe &r, const QString &id) {
+    auto applyProfile = [profiles,defaultAperture,defaultFocus,apertureLimit](Recipe &r, const QString &id) {
         {
             const PsfInfo *before = nullptr;
             for (const auto &p : *profiles) if (p.id == QString::fromStdString(r.lens.profileId)) before = &p;
@@ -399,7 +487,7 @@ void Inspector::buildLens()
                 if (!before) {
                     // From Custom Lens: the photograph's aperture, the profile's own defaults.
                     r.lens.apertureF = defaultAperture(p);
-                    r.lens.focusMetres = p.focusMin;
+                    r.lens.focusMetres = defaultFocus(p);
                     r.lens.pupilShading = p.defaultPupilShading;
                     r.lens.vignetting = LensSimulation{}.vignetting;
                 } else {
@@ -410,6 +498,8 @@ void Inspector::buildLens()
                     // its place in the lens's focus range the same way (on a
                     // log scale): at close focus stays at close focus, so going
                     // back and forth between lenses returns to where you were.
+                    // A distance beyond what the lens was traced at is the
+                    // scene's own and stays as set.
                     const double limit = apertureLimit(p);
                     if (before->apertureMin < beforeLimit && p.apertureMin < limit) {
                         const double t = std::clamp(std::log(r.lens.apertureF / before->apertureMin) /
@@ -421,7 +511,9 @@ void Inspector::buildLens()
                     } else {
                         r.lens.apertureF = p.apertureMin; // a fixed aperture
                     }
-                    if (before->focusMin < before->focusMax && p.focusMin < p.focusMax) {
+                    if (r.lens.focusMetres > before->focusMax) {
+                        r.lens.focusMetres = std::max(r.lens.focusMetres, p.focusMin);
+                    } else if (before->focusMin < before->focusMax && p.focusMin < p.focusMax) {
                         const double t = std::clamp(std::log(r.lens.focusMetres / before->focusMin) /
                                                     std::log(before->focusMax / before->focusMin), 0.0, 1.0);
                         r.lens.focusMetres = p.focusMin * std::pow(p.focusMax / p.focusMin, t);
@@ -432,6 +524,17 @@ void Inspector::buildLens()
                 r.lens.enabled = true;
             }
         }
+    };
+    // the lens a profile opens with from Custom Lens, which its count of
+    // changed settings starts from
+    m_lensStart = [applyProfile](const Recipe &r) {
+        if (r.lens.profileId.empty())
+            return LensSimulation{};
+        Recipe start;
+        start.filmFormat = r.filmFormat;
+        start.lens.format = r.lens.format;
+        applyProfile(start, QString::fromStdString(r.lens.profileId));
+        return start.lens;
     };
     auto chooseProfile = [this, applyProfile](QString id) { edit([&](Recipe &r) { applyProfile(r, id); }); };
     connect(picker,&Choice::chosen,this,[chooseProfile](const QVariant &v) { chooseProfile(v.toString()); });
@@ -487,8 +590,8 @@ void Inspector::buildLens()
             tracing->setVisible(done < total);
             tracingBar->setVisible(done < total);
             if (done >= total) return;
-            tracing->setText(QStringLiteral("Tracing the built-in lenses from their prescriptions, once after an install "
-                                            "or update: %1 of %2, %3").arg(done + 1).arg(total).arg(name));
+            tracing->setText(QStringLiteral("Tracing the base lenses from their prescriptions, once after an install "
+                                            "or update (the others when first chosen): %1 of %2, %3").arg(done + 1).arg(total).arg(name));
             tracingBar->setRange(0, total);
             tracingBar->setValue(done);
         }, Qt::QueuedConnection);
@@ -518,7 +621,9 @@ void Inspector::buildLens()
     sharpnessDetail->setTextFormat(Qt::PlainText);
     sharpnessDetail->setStyleSheet(QStringLiteral("color: %1;").arg(theme::secondary().name()));
     sharpnessLayout->addWidget(sharpnessDetail);
-    sharpness->setToolTip(QStringLiteral(
+    sharpness->setToolTip(tips::text(QStringLiteral(
+        "Estimated sharpness in focus at the centre, as MTF50 in line pairs per picture height. Higher is sharper: "
+        "below 500 soft, above 1,500 very sharp."), QStringLiteral(
         "An estimate of how sharp the lens draws what is in focus, at the centre of the frame, at the current aperture and "
         "soft-focus position, from the traced in-focus spot.\n\n"
         "MTF50 is the finest pattern of lines the lens still renders at half its contrast. lp/ph is line pairs per "
@@ -526,7 +631,7 @@ void Inspector::buildLens()
         "across formats. lp/mm is the same on the film itself. Higher values are sharper.\n\n"
         "Below 500 lp/ph: soft. 500 to 1,000: moderately sharp. 1,000 to 1,500: sharp. Above 1,500: very sharp.\n\n"
         "With this photo's sensor: the lens and the photograph's own pixels together. A sensor records at most half "
-        "its pixel height in lp/ph. Film grain, Bayer demosaicing and an anti-aliasing filter are not counted."));
+        "its pixel height in lp/ph. Film grain, Bayer demosaicing and an anti-aliasing filter are not counted.")));
     body->addWidget(sharpness);
     m_refreshers.push_back([this, sharpness, sharpnessVerdict, sharpnessValue, sharpnessDetail, selected] {
         const auto *p = selected();
@@ -575,8 +680,163 @@ void Inspector::buildLens()
         info->setToolTip(p ? p->source.toHtmlEscaped() + "<br>" + p->license.toHtmlEscaped() +
                              "<br>" + p->assumptions.toHtmlEscaped() : QString());
     });
-    for (const LensControl &p : lensControls) {
-        if (p.member == &LensSimulation::radius)
+    // The controls in the order a photographer sets up a real lens: the
+    // format and aperture first, with the aperture's rotation and aspect
+    // ratio and the diffraction stars its blades draw right under it; then where the picture stays sharp (the
+    // focus distance with it, above the depth map's own sliders: the distance
+    // is set first, and Depth range only adjusts what it gives); then the
+    // lens's character, from what changes the picture most to what changes
+    // it least; then the blur's own limits, Highlight boost and the Custom
+    // Lens's aperture. A control missing from this list keeps the order of
+    // lensControls, at the end.
+    using LS = LensSimulation;
+    static constexpr double LensSimulation::*panelOrder[] = {
+        &LS::apertureF, &LS::rotation, &LS::squeeze, &LS::starGain, &LS::starThreshold,
+        &LS::size, &LS::falloff, &LS::signedDefocus, &LS::focusMetres, &LS::depthField, &LS::depthRange,
+        &LS::aspect, &LS::angle, &LS::falloffAspect, &LS::falloffAngle,
+        &LS::lensAmount, &LS::bokehGain, &LS::focusGain, &LS::offAxisGain, &LS::vignetting, &LS::pupilShading,
+        &LS::distortionGain, &LS::chromaticGain, &LS::glareGain, &LS::diffractionGain, &LS::castGain, &LS::softFocus,
+        &LS::amount, &LS::radius,
+        &LS::highlightBoost, &LS::highlightThreshold, &LS::boost, &LS::threshold, &LS::knee, &LS::saturation,
+        &LS::blades, &LS::curve, &LS::edge, &LS::center, &LS::soft, &LS::cat,
+        &LS::swirl, &LS::field, &LS::aberration, &LS::diffusion,
+    };
+    std::vector<const LensControl *> ordered;
+    for (double LensSimulation::*member : panelOrder)
+        for (const LensControl &p : lensControls)
+            if (p.member == member) ordered.push_back(&p);
+    for (const LensControl &p : lensControls)
+        if (std::find(std::begin(panelOrder), std::end(panelOrder), p.member) == std::end(panelOrder))
+            ordered.push_back(&p);
+    for (const LensControl *control : ordered) {
+        const LensControl &p = *control;
+        if (p.member == &LensSimulation::size) {
+            auto *heading = new QLabel(QStringLiteral("Sharp area"));
+            heading->setFont(theme::panelLabel());
+            heading->setToolTip(QStringLiteral("Where the picture stays sharp and how the blur grows around it: the "
+                                               "focus shape drawn on the picture, and with a depth map the scene's "
+                                               "depth beside it."));
+            body->addWidget(heading);
+            m_refreshers.push_back([this, heading] { heading->setVisible(m_doc.recipe().lens.usesFocusMask()); });
+            // the shape is chosen first, then sized and placed
+            choice("Focus mask shape", &LensSimulation::mode, {"Elliptical", "Linear"});
+            // the focus shape's lines and points on the picture, with the shape's own settings
+            toggleLens("Show radial mask guides", &LensSimulation::guides);
+            // What sets the sharp area, offered for a picture that has a depth map or can be given one.
+            auto *from = new Choice(QStringLiteral("Sharp area from"));
+            from->addItem(QStringLiteral("Focus shape"), 0);
+            from->addItem(QStringLiteral("Focus shape and depth map (experimental)"), 1);
+            from->setHelp(QStringLiteral(
+                "What decides which parts of the picture stay sharp. Focus shape: the ellipse or band drawn on the "
+                "picture, with Focus radius and Focus fall-off; everything outside it blurs by the same amount, "
+                "set by Background / foreground. Focus shape and depth map (experimental): inside the focus shape the picture "
+                "stays sharp as before; outside it the picture's depth map sets the blur. What lies at the distance "
+                "of the focus point (the shape's centre dot) stays sharp there too, and everything else blurs by how "
+                "far in front of or behind that distance it lies. Over Focus fall-off the blur grows from none to "
+                "what the depth gives. A small Focus radius leaves the blur to the depth alone; a shape drawn around "
+                "the subject keeps all of it sharp where the depth map is off. How large the blur is at a distance "
+                "follows the lens: a wider Profile aperture, a larger Lens format and a closer focus distance blur "
+                "more. With a depth map that gives distances in metres the focus distance is the scene's own, and "
+                "Profile focus distance is not shown. The map is made the first time a picture asks for it, by a "
+                "depth model on the graphics card in a few seconds, and kept; a picture taken through a long lens "
+                "(from 200 mm in 35 mm terms) gets a map without metres, because the model misjudges those "
+                "distances. Experimental: the map is the model's estimate from this one picture. It is often off "
+                "at outlines and at thin or fine things (twigs, hair, fences, glass), where the blur can then show "
+                "hard or stepped edges and bands, and the picture renders more slowly. The focus shape alone is the "
+                "dependable way."));
+            body->addWidget(from);
+            // Said in the panel too while the depth map sets the blur: the
+            // choice's own text is cut short at the panel's width.
+            auto *trialNote = ::note(QStringLiteral(
+                "Experimental. The depth is a model's estimate from this one picture: outlines, thin things and "
+                "fine detail are often placed wrong, which shows as hard or stepped edges in the blur, and the "
+                "picture renders more slowly. Show focus map shows what the map makes of the picture."));
+            body->addWidget(trialNote);
+            connect(from, &Choice::chosen, this, [this](const QVariant &v) {
+                edit([&](Recipe &r) {
+                    r.lens.sharpFrom = v.toInt();
+                    r.lens.preset = 8;
+                });
+            });
+            // Without the depth model there is no depth map to choose: its
+            // download is offered here, where the choice would be.
+            auto *modelNote = ::note(QString());
+            body->addWidget(modelNote);
+            auto *modelGet = new LinkButton(QStringLiteral("Download the depth model (1.3 GB)"));
+            body->addWidget(modelGet);
+            auto *modelStop = new LinkButton(QStringLiteral("Stop the download"));
+            body->addWidget(modelStop);
+            connect(modelGet, &QPushButton::clicked, this, [] { ModelDownload::model().start(); });
+            connect(modelStop, &QPushButton::clicked, this, [] { ModelDownload::model().cancel(); });
+            connect(&ModelDownload::model(), &ModelDownload::changed, this, &Inspector::refresh);
+            m_refreshers.push_back([this, modelNote, modelGet, modelStop] {
+                const auto &l = m_doc.recipe().lens;
+                const ModelDownload &download = ModelDownload::model();
+                // no flx-depth beside the app: a build without it, which cannot use the model either
+                const bool missing = QFileInfo(depthRunnerFile()).isFile() && !QFileInfo(depthModelFile()).isFile();
+                const bool shown = depthBlurOn() && l.usesFocusMask() && m_doc.hasImage() && missing
+                                   && depthMapFile(m_doc.filePath()).isEmpty();
+                QString text;
+                if (download.active())
+                    text = download.fraction() >= 0
+                        ? QStringLiteral("Downloading the depth model: %1% of %2 GB. It is taken up where it stopped "
+                                         "if it is broken off.")
+                              .arg(qRound(download.fraction() * 100))
+                              .arg(double(download.totalBytes()) / (1024.0 * 1024 * 1024), 0, 'f', 2)
+                        : QStringLiteral("Downloading the depth model.");
+                else
+                    text = (download.error().isEmpty() ? QString() : download.error() + QStringLiteral(". "))
+                           + QStringLiteral("Experimental: with the depth model the blur can follow the scene's depth. What lies "
+                                            "at the focus point's distance stays sharp and the rest blurs by how far "
+                                            "in front of or behind it lies. The model (MoGe-2, 1.3 GB) is downloaded "
+                                            "once from its authors' repository on huggingface.co and runs on this "
+                                            "computer's graphics card; no picture leaves the computer.");
+                modelNote->setText(text);
+                modelNote->setVisible(shown);
+                modelGet->setVisible(shown && !download.active());
+                modelStop->setVisible(shown && download.active());
+            });
+            // The depth map is made the first time a picture's lens asks for
+            // it (Document::makeDepthMap), which takes some seconds: what
+            // goes on meanwhile, and what went wrong if it did.
+            auto *depthNote = ::note(QString());
+            body->addWidget(depthNote);
+            auto *depthAgain = new LinkButton(QStringLiteral("Try the depth map again"));
+            body->addWidget(depthAgain);
+            connect(depthAgain, &QPushButton::clicked, this, [this] { m_doc.makeDepthMap(); });
+            m_refreshers.push_back([this, from, trialNote, depthNote, depthAgain] {
+                const auto &l = m_doc.recipe().lens;
+                const bool has = !depthMapFile(m_doc.filePath()).isEmpty();
+                const bool offered = l.usesFocusMask() && m_doc.hasImage() && (has || depthMapsCanBeMade());
+                from->setVisible(offered);
+                from->setCurrent(l.sharpFrom);
+                const bool wanted = offered && l.sharpFrom == 1;
+                trialNote->setVisible(wanted);
+                const bool asked = wanted && !has;
+                // a map the app made itself can be made again, after a newer
+                // build or model; one from FLX_DEPTH_DIR is not the app's
+                const bool own = wanted && has && depthMapsCanBeMade()
+                                 && QFileInfo(depthMapFile(m_doc.filePath())) == QFileInfo(madeDepthMapFile(m_doc.filePath()));
+                const bool making = m_doc.depthMapBeingMade();
+                const QString error = m_doc.depthMapError();
+                QString text;
+                if (asked && making)
+                    text = QStringLiteral("Making this picture's depth map, once; it is kept for the next time. Until "
+                                          "it is ready the focus shape alone sets the blur.");
+                else if (own && making)
+                    text = QStringLiteral("Making this picture's depth map again. Until it is ready the present map "
+                                          "sets the blur.");
+                else if (asked && !error.isEmpty())
+                    text = QStringLiteral("No depth map: %1. The focus shape alone sets the blur.").arg(error);
+                else if (own && !error.isEmpty())
+                    text = QStringLiteral("The depth map was not made again: %1. The present map sets the blur.").arg(error);
+                depthNote->setText(text);
+                depthNote->setVisible(!text.isEmpty());
+                depthAgain->setText(own ? QStringLiteral("Make the depth map again") : QStringLiteral("Try the depth map again"));
+                depthAgain->setVisible(!making && (own || (asked && !error.isEmpty())));
+            });
+        }
+        if (p.member == &LensSimulation::blades)
             choice("Aperture shape", &LensSimulation::shape, {"Round", "Polygonal"});
         if (p.member == &LensSimulation::cx || p.member == &LensSimulation::cy) continue;
         if (p.member == &LensSimulation::apertureF) {
@@ -585,10 +845,12 @@ void Inspector::buildLens()
             for (const LensFormat &f : lensFormats)
                 format->addItem(QString::fromUtf8(f.name), QString::fromUtf8(f.key));
             format->addItem(QStringLiteral("Profile's own design format"), QStringLiteral("native"));
-            format->setHelp(QStringLiteral(
+            format->setHelp(tips::text(QStringLiteral(
+                "The frame size the lens is used on; it follows the film format by default. A larger format blurs "
+                "more at the same f-number."), QStringLiteral(
                 "The frame the lens is used on. By default it follows the film format under Film & "
                 "Paper. The lens is scaled with the format so the picture keeps its framing, as an equivalent lens "
-                "would: at the same f-number and focus distance a larger format blurs more."));
+                "would: at the same f-number and focus distance a larger format blurs more.")));
             body->addWidget(format);
             connect(format, &Choice::chosen, this, [this](const QVariant &v) {
                 edit([&](Recipe &r) { r.lens.format = v.toString().toStdString(); });
@@ -633,10 +895,12 @@ void Inspector::buildLens()
         }
         if (p.member == &LensSimulation::highlightBoost) {
             auto *follows = new ToggleRow(QStringLiteral("Highlight boost follows film and paper"));
-            follows->setHelp(QStringLiteral(
+            follows->setHelp(tips::text(QStringLiteral(
+                "Scales the boost to the contrast of the film, paper and Contrast, so bokeh highlights stand out "
+                "about equally on every stock."), QStringLiteral(
                 "Scale the boost by how contrasty the film, paper and Contrast print compared with Portra 400 on "
                 "Endura, so bokeh highlights stand out about equally on every stock. Off, the boost is a fixed lift "
-                "in scene light."));
+                "in scene light.")));
             body->addWidget(follows);
             // what following the print does to this picture, shown while it is on
             auto *followsValue = new QLabel;
@@ -696,10 +960,12 @@ void Inspector::buildLens()
             // Stars are off until turned on here; their Strength and
             // Threshold show below while they are on.
             auto *stars = new ToggleRow(QStringLiteral("Diffraction stars"));
-            stars->setHelp(QStringLiteral(
+            stars->setHelp(tips::text(QStringLiteral(
+                "Spikes the iris blades diffract around bright lamps. Off by default; on shows their Strength and "
+                "Threshold."), QStringLiteral(
                 "Draw the spikes the iris blades diffract around bright lamps, with the light the raw file clipped. "
                 "Off by default: they add light around every lamp in focus, which a soft lens or a strong Highlight "
-                "boost can make too bright. Turn on to set their Strength and Threshold."));
+                "boost can make too bright. Turn on to set their Strength and Threshold.")));
             body->addWidget(stars);
             connect(stars, &ToggleRow::toggled, this, [this](bool on) {
                 edit([&](Recipe &r) { r.lens.stars = on; r.lens.preset = 8; });
@@ -713,12 +979,14 @@ void Inspector::buildLens()
         if (p.member == &LensSimulation::falloffAspect) {
             // right under Focus fall-off
             auto *lock = new ToggleRow(QStringLiteral("Lock fall-off to focus shape"));
-            lock->setHelp(QStringLiteral(
+            lock->setHelp(tips::text(QStringLiteral(
+                "Locked: the fall-off has the focus shape's shape and rotation. Unlocked: it gets its own, for "
+                "example an oval fall-off around a round sharp area."), QStringLiteral(
                 "The padlock: closed (locked), the fall-off's outer boundary is the focus shape grown by Focus fall-off: same shape, aspect "
                 "ratio and rotation. Open, it gets its own shape, aspect ratio and rotation, for example an oval "
                 "fall-off around a round sharp area, so the blur arrives sooner above and below than at the sides. "
                 "Its size still follows Focus fall-off. Unlocking starts from the current shape, so the picture does "
-                "not change; on the picture its outline is dashed."));
+                "not change; on the picture its outline is dashed.")));
             lock->setLockIcon(true);
             body->addWidget(lock);
             connect(lock, &ToggleRow::toggled, this, [this](bool on) {
@@ -735,10 +1003,11 @@ void Inspector::buildLens()
             auto *outerShape = new Choice(QStringLiteral("Fall-off shape"));
             outerShape->addItem(QStringLiteral("Elliptical"), 0);
             outerShape->addItem(QStringLiteral("Linear"), 1);
-            outerShape->setHelp(QStringLiteral(
+            outerShape->setHelp(tips::text(QStringLiteral(
+                "Shape of the unlocked fall-off: an ellipse, or a band between two parallel lines."), QStringLiteral(
                 "The outer boundary's own shape while the fall-off is unlocked: an ellipse, or a band whose blur "
                 "is full beyond two parallel lines. A linear fall-off around a round focus area blurs only above "
-                "and below it, the sides staying sharper."));
+                "and below it, the sides staying sharper.")));
             body->addWidget(outerShape);
             connect(outerShape, &Choice::chosen, this, [this](const QVariant &v) {
                 edit([&](Recipe &r) {
@@ -756,19 +1025,29 @@ void Inspector::buildLens()
         }
         auto *row = new ParamSlider(QString::fromUtf8(p.title), p.low, p.high, LensSimulation{}.*p.member,
                                     p.decimals, QString::fromUtf8(p.unit));
-        row->setHelp(QString::fromUtf8(p.help));
+        row->setHelp(lensTooltip(p.key, QString::fromUtf8(p.help)));
         // the stars' strength and threshold belong to Diffraction stars above
         // them, the boost's threshold to Highlight boost
         if (p.member == &LensSimulation::starGain || p.member == &LensSimulation::starThreshold ||
             p.member == &LensSimulation::highlightThreshold)
             row->setSubItem(true);
+        // Alt while dragging the boost's threshold (or the advanced one, or
+        // its knee) shows the highlights it selects
+        if (p.member == &LensSimulation::highlightThreshold || p.member == &LensSimulation::threshold ||
+            p.member == &LensSimulation::knee)
+            connect(row, &ParamSlider::altDragChanged, this, [this](bool on) { m_doc.setEffectMask(on ? 3 : 0, false); });
         // the unlocked fall-off's own aspect and rotation belong to it
         if (p.member == &LensSimulation::falloffAspect || p.member == &LensSimulation::falloffAngle) row->setSubItem(true);
         // Focus fall-off and Background / foreground shape the blur around
         // Focus radius, so they sit under it.
         if (p.member == &LensSimulation::falloff || p.member == &LensSimulation::signedDefocus) row->setSubItem(true);
+        // the depth map's own sliders sit there too, while a map sets the blur
+        if (p.member == &LensSimulation::depthField || p.member == &LensSimulation::depthRange) row->setSubItem(true);
+        if (p.member == &LensSimulation::depthRange) row->setLogarithmic(true);
         // every stop as wide as the next
         if (p.member == &LensSimulation::apertureF) row->setLogarithmic(true);
+        // from close focus to the far distance, each doubling as wide as the next
+        if (p.member == &LensSimulation::focusMetres) row->setLogarithmic(true);
         // Large radii reach past the corners; the track keeps small ones precise.
         if (p.member == &LensSimulation::size || p.member == &LensSimulation::falloff) row->setLogarithmic(true);
         // The blur radius grows linearly with Blur strength, but the track
@@ -788,9 +1067,22 @@ void Inspector::buildLens()
         note->setVisible(false);
         target->addWidget(note);
         if (p.member == &LensSimulation::angle) {
-            choice("Focus mask shape", &LensSimulation::mode, {"Elliptical", "Linear"});
             toggleLens("Invert focus mask", &LensSimulation::inverted);
-            toggleLens("Show focus mask guides", &LensSimulation::guides);
+            // a way of looking at the picture, not part of the edit
+            auto *focusMap = new ToggleRow(QStringLiteral("Show focus map"));
+            focusMap->setHelp(QStringLiteral(
+                "Lay a map over the picture of what the lens keeps sharp (F): the picture in grey, untinted where it is "
+                "sharp, blue where it lies behind the focus and orange in front of it, stronger the further out of focus. With a "
+                "depth map it shows everything at the focus point's depth, and where the map is wrong, before any "
+                "blur is drawn. With the focus shape alone the tint follows the shape's fall-off. Not part of the "
+                "picture or the export."));
+            body->addWidget(focusMap);
+            connect(focusMap, &ToggleRow::toggled, this, [this](bool on) { m_doc.setFocusMapShown(on); });
+            m_refreshers.push_back([this, focusMap] {
+                focusMap->setVisible(m_doc.recipe().lens.usesFocusMask());
+                focusMap->setChecked(m_doc.focusMapShown());
+            });
+            buildFocusMasks(body);
         }
         connect(row, &ParamSlider::valueChanged, this, [this, member = p.member, selected, apertureLimit](double v) {
             if (const PsfInfo *profile = selected(); profile && member == &LensSimulation::apertureF)
@@ -801,7 +1093,7 @@ void Inspector::buildLens()
                 r.lens.preset = 8;
             });
         });
-        m_refreshers.push_back([this, row, note, member = p.member, baseHelp = p.help, selected, defaultAperture, apertureLimit] {
+        m_refreshers.push_back([this, row, note, member = p.member, key = p.key, baseHelp = p.help, selected, defaultAperture, defaultFocus, sceneFocus, apertureLimit, depthSetsBlur] {
             const LensSimulation &l = m_doc.recipe().lens;
             const auto *profile = selected();
             const bool characterControl = member == &LensSimulation::lensAmount || member == &LensSimulation::bokehGain ||
@@ -829,21 +1121,46 @@ void Inspector::buildLens()
                                      member == &LensSimulation::highlightThreshold;
             const bool starControl = member == &LensSimulation::starGain || member == &LensSimulation::starThreshold;
             const bool blurControl = member == &LensSimulation::amount || member == &LensSimulation::radius;
+            // The depth map's sliders while it sets the blur outside the focus
+            // shape. It knows what lies behind and in front, and how far, so
+            // Background / foreground gives way to it.
+            const bool depthControl = member == &LensSimulation::depthField || member == &LensSimulation::depthRange;
+            const bool shapeControl = member == &LensSimulation::signedDefocus;
+            const bool byDepth = (depthControl || shapeControl) && depthSetsBlur();
+            // A depth map that gives real distances knows where the focus
+            // lies: Profile focus distance gives way to it.
+            const bool sceneDistance = member == &LensSimulation::focusMetres && sceneFocus() > 0;
             row->setVisible((!ringControl || (profile && profile->softFocusRing)) && (!profileControl || profile) && (!customControl || !profile) &&
                             (!maskControl || l.usesFocusMask()) &&
                             (!outerControl || (l.usesFocusMask() && !l.falloffLocked)) && (!advancedLight || l.advancedHighlights) &&
                             (!simpleLight || !l.advancedHighlights) && (!blurControl || !profile || l.advancedBlur) &&
-                            (!starControl || l.stars));
+                            (!starControl || l.stars) &&
+                            (!depthControl || byDepth) && (!shapeControl || !byDepth) && !sceneDistance);
+            // With an optical profile they shape the aperture set by Profile
+            // aperture, so they sit under it; the Custom Lens has no such
+            // slider and shows them at the top of the panel's sliders.
+            if (member == &LensSimulation::rotation || member == &LensSimulation::squeeze) row->setSubItem(profile != nullptr);
             if (profile && (member == &LensSimulation::apertureF || member == &LensSimulation::focusMetres)) {
                 const bool f = member == &LensSimulation::apertureF;
                 const double lo = f ? profile->apertureMin : profile->focusMin;
-                double hi = f ? profile->apertureMax : profile->focusMax;
-                if (f) hi = apertureLimit(*profile);
+                // The focus distance reaches beyond the profile's traced
+                // ones: the blur shrinks with the distance (lensBlurScale).
+                const double hi = f ? apertureLimit(*profile) : std::max(profile->focusMax, lensFocusFar);
                 row->setRange(lo, std::max(lo + 0.001, hi));
                 row->setEnabled(lo < hi);
-                row->setDefault(f ? defaultAperture(*profile) : profile->focusMin);
+                row->setDefault(f ? defaultAperture(*profile) : defaultFocus(*profile));
             }
             if (profile && member == &LensSimulation::signedDefocus) row->setEnabled(!l.characterOnly());
+            if (member == &LensSimulation::focusMetres) {
+                QString help = QString::fromUtf8(baseHelp);
+                if (depthSetsBlur())
+                    help += QStringLiteral(" With a depth map without metres this is the distance to the focus point, and "
+                                           "it sets how large the blur is at every depth: set it to the real distance "
+                                           "first, and use Depth range only to make the scene's depth count for more or "
+                                           "less than that. Too short a distance blurs everything off the focus far "
+                                           "more than the real lens would.");
+                row->setHelp(help);
+            }
             if (profile && member == &LensSimulation::vignetting) {
                 // Name the lens's own prediction so 100% has a concrete meaning.
                 const QString id = QString::fromStdString(l.profileId);
@@ -852,7 +1169,7 @@ void Inspector::buildLens()
                 if (slice) help += QStringLiteral(" At f/%1 this profile predicts %2 EV in the corners.")
                                        .arg(l.apertureF, 0, 'g', 3).arg(slice->cornerEV, 0, 'f', 2);
                 if (!l.wholeImage) help += QStringLiteral(" Outside the focus area it darkens only what lies around the sharp area.");
-                row->setHelp(help);
+                row->setHelp(lensTooltip(key, help));
             }
             // Each slider's default, the value a reset returns to and the dot
             // measures against, is the one the picture starts with here.
@@ -880,9 +1197,11 @@ void Inspector::buildLens()
                 const bool blurs = member != &LensSimulation::bokehGain || !l.characterOnly();
                 row->setEnabled(data && applies && blurs);
                 QString help = QString::fromUtf8(baseHelp);
-                if (!data) help += QStringLiteral(" This profile has no data for it, so it has no effect.");
-                else if (!blurs) help += QStringLiteral(" No effect while Out-of-focus blur is off.");
-                else if (!applies) help += QStringLiteral(" Applies only with Apply lens to Entire image.");
+                // why it has no effect, in the short text too; this lens's values in the full one
+                QString status;
+                if (!data) status = QStringLiteral("This profile has no data for it, so it has no effect.");
+                else if (!blurs) status = QStringLiteral("No effect while Out-of-focus blur is off.");
+                else if (!applies) status = QStringLiteral("Applies only with Apply lens to Entire image.");
                 else if (member == &LensSimulation::distortionGain)
                     help += QStringLiteral(" This lens: %1% in the corners.").arg(100 * c.distortion.back(), 0, 'f', 2);
                 else if (member == &LensSimulation::starGain)
@@ -899,7 +1218,7 @@ void Inspector::buildLens()
                 }
                 else if (member == &LensSimulation::glareGain)
                     help += QStringLiteral(" This lens: %1% of the light.").arg(100 * c.veilingGlare, 0, 'f', 2);
-                row->setHelp(help);
+                row->setHelp(lensTooltip(key, help, status));
             }
             if (advancedLight && member != &LensSimulation::saturation) {
                 // what the simple boost at 100 % does to this picture
@@ -936,12 +1255,28 @@ QString Inspector::lensNote(double LensSimulation::*member, const PsfInfo &profi
     if (const auto &resolved = m_doc.resolvedRecipe()) {
         l.photoFocal35 = resolved->lens.photoFocal35;
         l.photoShortEdgePx = resolved->lens.photoShortEdgePx;
+        l.sceneFocusMetres = resolved->lens.sceneFocusMetres;
     }
+    // Sharp area from the focus shape and the depth map, for a picture that has one.
+    const bool byDepth = l.sharpFrom == 1 && l.usesFocusMask() && !depthMapFile(m_doc.filePath()).isEmpty();
+    if (!byDepth) l.sceneFocusMetres = 0;
+    // A patent example slower than its name on the axis (designs.json
+    // axialLimit): said at the apertures it does not reach.
+    if (member == &LensSimulation::apertureF && profile.axialLimitF > 0 && l.apertureF < profile.axialLimitF - 1e-6)
+        return QStringLiteral("The patent example this lens is traced from passes its whole bundle on the axis only "
+                              "from about f/%1: at wider settings its outer rays are lost, so it draws about as f/%1 "
+                              "there, not as the setting says.")
+            .arg(profile.axialLimitF, 0, 'g', 3);
     // A lens still being traced has no values yet; the GUI does not wait for it.
     if (!psf::isReady(QString::fromStdString(l.profileId)))
         return member ? QString() : QStringLiteral("Tracing this lens from its prescription; its values follow.");
-    const auto slice = psf::slice(QString::fromStdString(l.profileId), l.apertureF, l.focusMetres, l.softFocus / 100);
-    if (!slice || slice->data.empty()) return {};
+    const auto slice = psf::slice(QString::fromStdString(l.profileId), l.apertureF, l.focusDistance(), l.softFocus / 100);
+    if (!slice || slice->data.empty()) {
+        // A lens that could not be traced says why, instead of drawing nothing.
+        const QString why = psf::traceError(QString::fromStdString(l.profileId));
+        if (member || why.isEmpty()) return {};
+        return QStringLiteral("This lens could not be traced or read\t\t%1").arg(why);
+    }
     const LensCharacter &c = slice->character;
     double frameLong = r.frameLongMM(), frameShort = r.frameShortMM();
     if (const ProfilePack *film = m_doc.filmPack()) std::tie(frameLong, frameShort) = film->frame(frameLong, frameShort);
@@ -996,7 +1331,7 @@ QString Inspector::lensNote(double LensSimulation::*member, const PsfInfo &profi
         auto setWorking = [&] {
             double focal = slice->focalLengthMm * formatDiagonal / std::max(slice->diagonalMm, 1e-6);
             if (l.photoFocal35 > 0) focal = l.photoFocal35 * formatDiagonal / std::hypot(36.0, 24.0);
-            const double distance = l.focusMetres * 1000;
+            const double distance = l.focusDistance() * 1000;
             working = l.apertureF * (1 + (distance > focal * 1.01 ? focal / (distance - focal) : 0)) * diffractionGain;
         };
         if (diffraction) setWorking();
@@ -1098,26 +1433,60 @@ QString Inspector::lensNote(double LensSimulation::*member, const PsfInfo &profi
         return QStringLiteral("Estimated sharpness: %1\t%2\t%3").arg(verdict, value, detail.join(QLatin1Char('\n')));
     }
     const double gain = l.characterGain(member);
-    if (member == &LensSimulation::bokehGain) {
-        if (std::abs(l.signedDefocus) < 1e-6) return QStringLiteral("Background / foreground is 0: no defocus blur.");
-        const double b = std::max(gain, 0.01);
-        const double support = axisSupport(l.signedDefocus * std::min(b, 1.0));
-        const double scale = lensBlurScale(l, slice->diagonalMm, slice->focalLengthMm, slice->apertureMax, frameLong,
-                                           frameShort, int(frameLong * 100), int(frameShort * 100));
-        const double projected = slice->supportPerDiagonal * std::hypot(frameLong, frameShort) / frameLong * scale * 100;
+    // The out-of-focus blur's diameter at the centre, % of the long edge, and
+    // whether Maximum radius limits it. With a depth map each point has its
+    // own defocus: this is the far background's, a point at infinity, as
+    // Depth range scales it.
+    const auto blurDiameter = [&](bool &limited) {
+        const double b = std::max(l.characterGain(&LensSimulation::bokehGain), 0.01);
+        const double defocus = byDepth ? -std::min(l.depthRange / 100, 1.0) : l.signedDefocus;
+        const double scale = lensBlurScale(l, slice->diagonalMm, slice->focalLengthMm, slice->apertureMax, slice->focusMin,
+                                           slice->focusMax, frameLong, frameShort, int(frameLong * 100), int(frameShort * 100));
+        const double perSupport = slice->supportPerDiagonal * std::hypot(frameLong, frameShort) / frameLong * 100;
+        // Maximum radius is the largest blur drawn (SetupBuilder, lens_bokeh).
         const double cap = (l.physical() ? LensSimulation::simpleRadiusCap : l.radius) * l.strength() / 100;
-        const double unit = std::min(cap, projected * l.strength() / 100) * std::max(b, 1.0);
+        const double wanted = perSupport * scale * l.strength() / 100;
+        // the spot lens_bokeh.comp draws (LensSpot, which flxlens-audit checks every lens with)
+        lensspot::Scales scales;
+        scales.sharp = perSupport * lensSharpScale(l, slice->diagonalMm, slice->focalLengthMm) *
+                       std::max(l.characterGain(&LensSimulation::focusGain), 1e-6);
+        scales.defocus = std::min(cap, wanted);
+        scales.over = wanted > scales.defocus && scales.defocus > 0 ? wanted / scales.defocus : 1;
+        scales.bokeh = b;
+        const lensspot::Spot spot = lensspot::spot(*slice, 0, std::abs(defocus), defocus < 0 ? -1 : 1, scales);
+        limited = spot.limited;
+        return 2 * spot.extent;
+    };
+    if (member == &LensSimulation::bokehGain) {
+        if (!byDepth && std::abs(l.signedDefocus) < 1e-6) return QStringLiteral("Background / foreground is 0: no defocus blur.");
+        bool limited = false;
+        const double diameter = blurDiameter(limited);
         QString text = QStringLiteral("%1 blur at the centre: Ø %2% of the long edge")
-                           .arg(l.signedDefocus < 0 ? QStringLiteral("Background") : QStringLiteral("Foreground"))
-                           .arg(pct(2 * unit * support));
-        if (cap < projected * l.strength() / 100) text += QStringLiteral(" (limited by Maximum radius)");
-        return text + QStringLiteral(".");
+                           .arg(byDepth ? QStringLiteral("Far background")
+                                        : l.signedDefocus < 0 ? QStringLiteral("Background") : QStringLiteral("Foreground"))
+                           .arg(pct(diameter));
+        if (limited) text += QStringLiteral(" (limited by Maximum radius)");
+        text += QStringLiteral(".");
+        if (l.sceneFocusMetres > 0)
+            text += QStringLiteral(" Focus at %1 m, from the depth map.").arg(num(l.sceneFocusMetres, 3));
+        return text;
+    }
+    // A depth map without metres (a long lens) leaves the distance to this
+    // slider, and with it the size of the blur at every depth: said here, so
+    // the distance is set before Depth range is reached for.
+    if (member == &LensSimulation::focusMetres && byDepth && !(l.sceneFocusMetres > 0) && !l.characterOnly()) {
+        bool limited = false;
+        const double diameter = blurDiameter(limited);
+        return QStringLiteral("This picture's depth map gives no metres: set the distance to the focus point here. "
+                              "Far background blur at %1 m: Ø %2% of the long edge%3.")
+            .arg(num(l.focusMetres, 3), pct(diameter),
+                 limited ? QStringLiteral(" (limited by Maximum radius)") : QString());
     }
     if (member == &LensSimulation::diffractionGain) {
         const double formatDiagonal = lensFormatDiagonal(l, slice->diagonalMm, frameLong, frameShort);
         double focal = slice->focalLengthMm * formatDiagonal / std::max(slice->diagonalMm, 1e-6);
         if (l.photoFocal35 > 0) focal = l.photoFocal35 * formatDiagonal / std::hypot(36.0, 24.0);
-        const double distance = l.focusMetres * 1000;
+        const double distance = l.focusDistance() * 1000;
         const double m = distance > focal * 1.01 ? focal / (distance - focal) : 0;
         const double airy = 2.44 * 0.58756 * l.apertureF * (1 + m) * gain; // diameter, um, green
         return QStringLiteral("Airy disc Ø %1 µm at f/%2 on this format: %3% of the diagonal.")
@@ -1214,10 +1583,12 @@ void Inspector::buildCrop()
     auto *aspect = new Choice({});
     for (CropAspect a : cropAspects())
         aspect->addItem(QString::fromStdString(cropAspectName(a)), int(a));
-    aspect->setHelp(QStringLiteral(
+    aspect->setHelp(tips::text(QStringLiteral(
+        "The crop's proportions. A fixed one follows the picture's orientation: 5:4 on a landscape picture is 4:5 "
+        "on an upright one."), QStringLiteral(
         "The crop's proportions. Original keeps the frame's own; Free has none. A fixed proportion follows the "
         "picture's orientation: 5:4 on a landscape picture is 4:5 on an upright one, the long side of the crop "
-        "along the long side of the picture. The button beside it stands the crop up or lays it down."));
+        "along the long side of the picture. The button beside it stands the crop up or lays it down.")));
     connect(aspect, &Choice::chosen, this, [this](const QVariant &v) { m_doc.setCropAspect(CropAspect(v.toInt())); });
     auto *swap = button(QString(), QStringLiteral("Stand the crop up, or lay it down."), icons::Icon::SwapAspect);
     connect(swap, &QToolButton::clicked, this, [this] { m_doc.swapCropOrientation(); });
@@ -1971,6 +2342,659 @@ void Inspector::buildColour()
     });
 }
 
+// MARK: - Focus masks
+
+// The list under the sharp area's controls: areas with their own share of the
+// lens's blur (FocusField.h), added, chosen and deleted as Dodge & Burn's
+// masks are, and drawn on the picture with the same handles.
+// The brush of the selected brush mask: painting on or off, its size, Find
+// object, and what the object model is doing.
+std::function<void()> Inspector::brushControls(QLayout *layout, const std::string &id)
+{
+    auto *paint = new QCheckBox(QStringLiteral("Paint on the picture"));
+    paint->setFont(theme::panelSmall());
+    paint->setToolTip(QStringLiteral(
+        "On: a drag on the picture paints a stroke into this mask, Alt while dragging takes away, Ctrl + wheel sizes "
+        "the brush. Off (or Escape, or Return): the brush is put down and the picture can be clicked and dragged as "
+        "usual."));
+    connect(paint, &QCheckBox::toggled, this, [this](bool on) { m_doc.setBrushing(on); });
+    layout->addWidget(paint);
+    auto *size = new ParamSlider(QStringLiteral("Brush size"), 0.2, 30, 3, 1, QStringLiteral("%"));
+    size->setSubItem(true);
+    size->setExponent(2);
+    size->setHelp(QStringLiteral(
+        "The brush's radius, in % of the frame's short side. A stroke keeps the size it was painted with."));
+    connect(size, &ParamSlider::valueChanged, this, [this](double v) { m_doc.setBrushSize(v / 100); });
+    layout->addWidget(size);
+    auto *autoMask = new QCheckBox(QStringLiteral("Auto Mask"));
+    autoMask->setFont(theme::panelSmall());
+    autoMask->setToolTip(QStringLiteral(
+        "On: a stroke covers only what has about the colour under the brush's middle and is joined to it, so it "
+        "stops at edges. Off: a stroke covers everything the brush went over. Turns Find object off."));
+    connect(autoMask, &QCheckBox::toggled, this, [this](bool on) { m_doc.setBrushAutoMask(on); });
+    layout->addWidget(autoMask);
+    auto *find = new QCheckBox(QStringLiteral("Find object"));
+    find->setFont(theme::panelSmall());
+    find->setToolTip(QStringLiteral(
+        "On: each stroke covers the thing it was drawn over, as the object model (SAM 2.1) finds it, with the "
+        "thing's own edge; paint roughly over the whole thing. Off: a stroke covers what the brush went over, "
+        "freehand. Turns Auto Mask off. Strokes keep how they were painted."));
+    connect(find, &QCheckBox::toggled, this, [this](bool on) { m_doc.setBrushFindsObject(on); });
+    layout->addWidget(find);
+    auto *status = note(QString());
+    status->setWordWrap(true);
+    layout->addWidget(status);
+    // Without the object model Find object has nothing to ask: its download
+    // is offered here (the installer's optional step fetches the same).
+    auto *modelGet = new LinkButton(QStringLiteral("Download the object model (805 MB)"));
+    layout->addWidget(modelGet);
+    auto *modelStop = new LinkButton(QStringLiteral("Stop the download"));
+    layout->addWidget(modelStop);
+    connect(modelGet, &QPushButton::clicked, this, [] { ModelDownload::objectModel().start(); });
+    connect(modelStop, &QPushButton::clicked, this, [] { ModelDownload::objectModel().cancel(); });
+    connect(&ModelDownload::objectModel(), &ModelDownload::changed, this, &Inspector::refresh, Qt::UniqueConnection);
+    auto *clear = new QPushButton(QStringLiteral("Clear strokes"));
+    clear->setFont(theme::panelSmall());
+    clear->setToolTip(QStringLiteral("Takes every stroke out of this mask; the mask stays."));
+    connect(clear, &QPushButton::clicked, this, [this, id] {
+        Recipe r = m_doc.recipe();
+        for (FocusMask &x : r.lens.masks)
+            if (x.id == id)
+                x.strokes.clear();
+        m_doc.setRecipe(r);
+    });
+    layout->addWidget(clear);
+    return [this, paint, size, autoMask, find, status, modelGet, modelStop, clear, id] {
+        bool there = false;
+        size_t strokes = 0;
+        for (const FocusMask &x : m_doc.recipe().lens.masks)
+            if (x.id == id) {
+                there = true;
+                strokes = x.strokes.size();
+            }
+        if (!there)
+            return;
+        {
+            const QSignalBlocker a(paint), b(find), c(autoMask);
+            paint->setChecked(m_doc.brushing());
+            autoMask->setChecked(m_doc.brushAutoMask());
+            find->setChecked(m_doc.brushFindsObject());
+        }
+        size->setValue(m_doc.brushSize() * 100);
+        clear->setEnabled(strokes > 0);
+        QString text;
+        const ModelDownload &download = ModelDownload::objectModel();
+        // no flx-depth beside the app: a build without it, which cannot use the model either
+        const bool offer = m_doc.brushFindsObject() && QFileInfo(depthRunnerFile()).isFile()
+                           && !Document::objectsCanBeFound();
+        if (offer && download.unpacking())
+            text = QStringLiteral("Unpacking the object model…");
+        else if (offer && download.active())
+            text = download.fraction() >= 0
+                ? QStringLiteral("Downloading the object model: %1% of %2 MB. It is taken up where it stopped if it "
+                                 "is broken off.")
+                      .arg(qRound(download.fraction() * 100))
+                      .arg(qRound(double(download.totalBytes()) / (1024.0 * 1024)))
+                : QStringLiteral("Downloading the object model.");
+        else if (offer)
+            text = (download.error().isEmpty() ? QString() : download.error() + QStringLiteral(". "))
+                   + QStringLiteral("Find object needs the object model (SAM 2.1, Hiera large; Meta, Apache 2.0). It "
+                                    "is downloaded once (805 MB) from huggingface.co and runs on this computer's "
+                                    "graphics card; no picture leaves the computer. Until then a stroke covers what "
+                                    "the brush went over.");
+        else if (m_doc.objectBeingFound())
+            text = QStringLiteral("Finding the object…");
+        else if (!m_doc.objectError().isEmpty())
+            text = QStringLiteral("No object found: ") + m_doc.objectError() + QLatin1Char('.');
+        status->setText(text);
+        status->setVisible(!text.isEmpty());
+        modelGet->setVisible(offer && !download.active());
+        modelStop->setVisible(offer && download.active() && !download.unpacking());
+    };
+}
+
+namespace {
+
+// 8-bit sRGB of a CIELAB (D65) colour, for a picked range colour's swatch.
+QColor fromLab(double l, double a, double b)
+{
+    const double fy = (l + 16) / 116, fx = fy + a / 500, fz = fy - b / 200;
+    const auto inverse = [](double t) { return t > 6.0 / 29 ? t * t * t : 3 * (6.0 / 29) * (6.0 / 29) * (t - 4.0 / 29); };
+    const double x = 0.95047 * inverse(fx), y = inverse(fy), z = 1.08883 * inverse(fz);
+    const double lin[3] = {3.2406 * x - 1.5372 * y - 0.4986 * z, -0.9689 * x + 1.8758 * y + 0.0415 * z,
+                           0.0557 * x - 0.2040 * y + 1.0570 * z};
+    int c[3];
+    for (int i = 0; i < 3; ++i) {
+        const double v = std::clamp(lin[i], 0.0, 1.0);
+        c[i] = int(std::lround(255 * (v <= 0.0031308 ? 12.92 * v : 1.055 * std::pow(v, 1 / 2.4) - 0.055)));
+    }
+    return QColor(c[0], c[1], c[2]);
+}
+
+} // namespace
+
+std::function<void()> Inspector::rangeControls(QLayout *layout, const std::string &id)
+{
+    auto change = [this, id](const std::function<void(FocusMask &)> &with) {
+        Recipe r = m_doc.recipe();
+        for (FocusMask &x : r.lens.masks)
+            if (x.id == id)
+                with(x);
+        m_doc.setRecipe(r);
+    };
+    auto *rangeRow = new QHBoxLayout;
+    rangeRow->setSpacing(theme::px(6));
+    auto *rangeLabel = new QLabel(QStringLiteral("Range"));
+    rangeLabel->setFont(theme::panelSmall());
+    auto *range = new QComboBox;
+    range->setFont(theme::panelSmall());
+    range->addItems({QStringLiteral("Off"), QStringLiteral("Colour"), QStringLiteral("Lightness"),
+                     QStringLiteral("Colour and lightness")});
+    range->setToolTip(QStringLiteral(
+        "Limits the mask to parts of the picture by colour, by lightness, or by both. Example: an oval over a "
+        "flower with Colour on its petals leaves the leaves between them out."));
+    rangeRow->addWidget(rangeLabel);
+    rangeRow->addWidget(range, 1);
+    if (auto *box = qobject_cast<QBoxLayout *>(layout))
+        box->addLayout(rangeRow);
+    connect(range, &QComboBox::currentIndexChanged, this, [this, change](int i) {
+        change([&](FocusMask &x) {
+            x.rangeColour = i == 1 || i == 3;
+            x.rangeLuminance = i == 2 || i == 3;
+        });
+        // a colour range without a colour yet: the next click picks one
+        if ((i == 1 || i == 3) && !m_doc.rangePicking()) {
+            bool none = true;
+            for (const FocusMask &x : m_doc.recipe().lens.masks)
+                if (x.id == m_doc.selected())
+                    none = x.rangeColours.empty();
+            if (none)
+                m_doc.setRangePicking(true);
+        }
+        if (i == 0 || i == 2)
+            m_doc.setRangePicking(false);
+    });
+    auto *pick = new QCheckBox(QStringLiteral("Pick colours on the picture"));
+    pick->setFont(theme::panelSmall());
+    pick->setToolTip(QStringLiteral(
+        "While on, a click on the picture sets the colour the mask keeps. Shift + click adds a colour (up to 5), "
+        "Alt + click on a colour's ring takes it out. Painting the brush is paused meanwhile. Escape or Return ends "
+        "picking."));
+    connect(pick, &QCheckBox::toggled, this, [this](bool on) { m_doc.setRangePicking(on); });
+    layout->addWidget(pick);
+    auto *swatches = new QLabel;
+    swatches->setFont(theme::panelSmall());
+    swatches->setTextFormat(Qt::RichText);
+    swatches->setWordWrap(true);
+    layout->addWidget(swatches);
+    auto *clearColours = new LinkButton(QStringLiteral("Clear colours"));
+    clearColours->setToolTip(QStringLiteral("Takes all picked colours out. Alt + click on a colour's ring on the "
+                                            "picture takes out that one alone."));
+    connect(clearColours, &QPushButton::clicked, this, [this] { m_doc.removeRangeColour(-1); });
+    layout->addWidget(clearColours);
+    auto *amount = new ParamSlider(QStringLiteral("Colour range"), 0, 100, 50, 0);
+    amount->setSubItem(true);
+    amount->setHelp(QStringLiteral(
+        "How much a colour may differ from the picked colours and still count. Lower: only nearly the same colour. "
+        "Higher: similar hues and shades too. Differences in lightness count half, so shaded parts of the same "
+        "colour stay in."));
+    connect(amount, &ParamSlider::valueChanged, this, [this, change](double v) {
+        change([&](FocusMask &x) { x.rangeAmount = v; });
+        m_doc.pulseFocusMaskTint();
+    });
+    connect(amount, &ParamSlider::pressedChanged, this, [doc = &m_doc](bool on) { doc->holdFocusMaskTint(on); });
+    layout->addWidget(amount);
+    // `flipped`: the slider shows 100 - the value (Toe: 100 % reaches black)
+    auto lightness = [&](const QString &title, double initial, double top, const QString &help, double FocusMask::*member,
+                         bool flipped = false) {
+        auto *s = new ParamSlider(title, 0, top, initial, 0, QStringLiteral("%"));
+        s->setSubItem(true);
+        s->setHelp(help);
+        connect(s, &ParamSlider::valueChanged, this, [this, change, member, flipped](double v) {
+            change([&](FocusMask &x) { x.*member = flipped ? 100 - v : v; });
+            m_doc.pulseFocusMaskTint();
+        });
+        connect(s, &ParamSlider::pressedChanged, this, [doc = &m_doc](bool on) { doc->holdFocusMaskTint(on); });
+        layout->addWidget(s);
+        return s;
+    };
+    auto *low = lightness(QStringLiteral("Toe"), 100, 100,
+                          QStringLiteral("How far into the dark end of the histogram the mask reaches. 100%: down to "
+                                         "black. Lower: the darkest parts drop out; at 0% only white is left."),
+                          &FocusMask::rangeLow, true);
+    auto *high = lightness(QStringLiteral("Shoulder"), 100, 100,
+                           QStringLiteral("How far into the light end of the histogram the mask reaches. 100%: up to "
+                                          "white. Lower: the lightest parts drop out; at 0% only black is left. Toe "
+                                          "and Shoulder both at 100%: the whole histogram."),
+                           &FocusMask::rangeHigh);
+    auto *smooth = lightness(QStringLiteral("Smoothness"), 10, 50,
+                             QStringLiteral("How far past either end the mask fades out, in lightness. Lower: a hard "
+                                            "cut between kept and not. Higher: a gentle one."),
+                             &FocusMask::rangeSmooth);
+    return [this, id, rangeLabel, range, pick, swatches, clearColours, amount, low, high, smooth] {
+        const FocusMask *m = nullptr;
+        for (const FocusMask &x : m_doc.recipe().lens.masks)
+            if (x.id == id)
+                m = &x;
+        if (!m)
+            return;
+        {
+            const QSignalBlocker a(range), b(pick);
+            range->setCurrentIndex(m->rangeColour ? (m->rangeLuminance ? 3 : 1) : m->rangeLuminance ? 2 : 0);
+            pick->setChecked(m_doc.rangePicking());
+        }
+        QString text;
+        for (const FocusRangeColour &c : m->rangeColours) {
+            const QColor swatch = c.shown >= 0 ? QColor::fromRgb(QRgb(c.shown)) : fromLab(c.l, c.a, c.b);
+            text += QStringLiteral("<span style=\"background-color:%1\">&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;</span>&nbsp;")
+                        .arg(swatch.name());
+        }
+        if (m->rangeColours.empty())
+            text = m_doc.rangePicking() ? QStringLiteral("Click on the picture to pick a colour.")
+                                        : QStringLiteral("No colour picked. Turn on Pick colours on the picture.");
+        else if (m_doc.rangePicking())
+            text += QStringLiteral("<br>Click: replace. Shift + click: add. Alt + click on a ring: remove.");
+        swatches->setText(text);
+        pick->setVisible(m->rangeColour);
+        swatches->setVisible(m->rangeColour);
+        clearColours->setVisible(m->rangeColour && !m->rangeColours.empty());
+        amount->setVisible(m->rangeColour);
+        amount->setValue(m->rangeAmount);
+        for (ParamSlider *s : {low, high, smooth})
+            s->setVisible(m->rangeLuminance);
+        low->setValue(100 - m->rangeLow);
+        high->setValue(m->rangeHigh);
+        smooth->setValue(m->rangeSmooth);
+        (void)rangeLabel;
+    };
+}
+
+void Inspector::buildFocusMasks(QVBoxLayout *body)
+{
+    auto *whole = new QWidget;
+    auto *wholeLayout = new QVBoxLayout(whole);
+    wholeLayout->setContentsMargins(0, theme::px(4), 0, 0);
+    wholeLayout->setSpacing(theme::px(2));
+    body->addWidget(whole);
+    auto *heading = new QLabel(QStringLiteral("Focus masks"));
+    heading->setFont(theme::panelLabel());
+    heading->setToolTip(QStringLiteral(
+        "Areas that make the blur the focus shape gives less (deblur) or more (blur), one after another in the order "
+        "of the list. Masks that overlap never count twice: two that keep a place sharp leave it sharp, two that blur "
+        "it stop at the scene's own blur. The lens draws one blur from the result. The selected mask's area is tinted "
+        "on the picture: white where it deblurs, red where it blurs. Show focus map (F) shows what stays sharp."));
+    wholeLayout->addWidget(heading);
+    auto *empty = note(QStringLiteral("Add a mask to keep a part sharp that the focus shape does not reach, or to "
+                                      "blur a part more than it does. Drag its points on the picture to place it."));
+    wholeLayout->addWidget(empty);
+    auto *rows = new QWidget;
+    auto *rowsLayout = new QVBoxLayout(rows);
+    rowsLayout->setContentsMargins(0, 0, 0, 0);
+    rowsLayout->setSpacing(theme::px(2));
+    wholeLayout->addWidget(rows);
+    auto *tint = new QCheckBox(QStringLiteral("Tint masks while editing"));
+    tint->setFont(theme::panelSmall());
+    tint->setToolTip(QStringLiteral(
+        "On: while a mask's slider, line or point is held with the mouse, its area is tinted on the picture, white "
+        "where it deblurs and red where it blurs. Off: never tinted. For all focus masks, kept between sessions."));
+    connect(tint, &QCheckBox::toggled, this, [this](bool on) { m_doc.setFocusMaskTintShown(on); });
+    // right under the heading, above the list: it is for all the masks
+    auto *tintLine = new QWidget;
+    auto *tintRow = new QHBoxLayout(tintLine);
+    tintRow->setContentsMargins(0, 0, 0, 0);
+    tintRow->setSpacing(theme::px(6));
+    tintRow->addWidget(tint);
+    tintRow->addStretch(1);
+    auto *deblurColour = new QComboBox;
+    deblurColour->setFont(theme::panelSmall());
+    deblurColour->addItems({QStringLiteral("Deblur: auto"), QStringLiteral("Deblur: white"),
+                            QStringLiteral("Deblur: black"), QStringLiteral("Deblur: colour…")});
+    deblurColour->setToolTip(QStringLiteral(
+        "The colour of a deblurring mask's tint. Auto: white, black where the area is mostly light. White, black, or "
+        "a colour you choose. Blurring masks are tinted red. Kept between sessions."));
+    connect(deblurColour, &QComboBox::activated, this, [this](int index) {
+        QColor colour;
+        if (index == 3) {
+            colour = QColorDialog::getColor(m_doc.deblurTintColour(), this, QStringLiteral("Deblur tint"));
+            if (!colour.isValid()) {
+                emit m_doc.changed();   // back to the choice before
+                return;
+            }
+        }
+        m_doc.setDeblurTint(index, colour);
+    });
+    tintRow->addWidget(deblurColour);
+    wholeLayout->insertWidget(wholeLayout->indexOf(heading) + 1, tintLine);
+    auto *adds = new QWidget;
+    auto *addsRow = new QHBoxLayout(adds);
+    addsRow->setContentsMargins(0, theme::px(4), 0, 0);
+    addsRow->setSpacing(theme::px(6));
+    for (const auto &[label, shape, icon, help] :
+         {std::tuple{QStringLiteral("Polygon"), MaskShape::Polygon, icons::Icon::Polygon,
+                     QStringLiteral("An outline through points you drag, with rounded corners: for a shape an oval does not fit.")},
+          std::tuple{QStringLiteral("Oval"), MaskShape::Oval, icons::Icon::Oval,
+                     QStringLiteral("An oval: drag its centre to move it, its two other points to size, stretch and turn it.")},
+          std::tuple{QStringLiteral("Gradient"), MaskShape::Gradient, icons::Icon::Gradient,
+                     QStringLiteral("A straight transition between two lines: full effect behind the first, none past the "
+                                    "second. The distance between them is its softness.")}}) {
+        auto *b = addButton(label, icon);
+        b->setToolTip(help);
+        connect(b, &QPushButton::clicked, this, [this, shape] { m_doc.addFocusMask(shape); });
+        addsRow->addWidget(b);
+    }
+    addsRow->addStretch(1);
+    auto *maskLines = linesButton(m_doc, this, m_refreshers);
+    addsRow->addWidget(maskLines);
+    wholeLayout->addWidget(adds);
+    // the brush on a row of its own: four buttons do not fit the panel's width
+    auto *brushes = new QWidget;
+    auto *brushRow = new QHBoxLayout(brushes);
+    brushRow->setContentsMargins(0, theme::px(2), 0, 0);
+    brushRow->setSpacing(theme::px(6));
+    {
+        auto *b = addButton(QStringLiteral("Brush"));
+        b->setToolTip(QStringLiteral(
+            "An area you paint on the picture. Freehand, it covers what the brush goes over; with Auto Mask it stops "
+            "at edges; with Find object the object model finds the thing a stroke was drawn over and covers that, edge "
+            "and all. Alt while painting takes away, Ctrl + wheel sizes the brush, Escape or Return puts it down."));
+        connect(b, &QPushButton::clicked, this, [this] { m_doc.addBrushMask(); });
+        brushRow->addWidget(b);
+        auto *colour = addButton(QStringLiteral("Colour"));
+        colour->setToolTip(QStringLiteral(
+            "A mask of every part of the picture with the colours you pick (and/or a band of lightness, under "
+            "Range). Click on the picture to pick, Shift + click to add a colour. To pick colours within another "
+            "mask, use that mask's own Range instead."));
+        connect(colour, &QPushButton::clicked, this, [this] { m_doc.addRangeMask(); });
+        brushRow->addWidget(colour);
+        auto *lightness = addButton(QStringLiteral("Lightness"));
+        lightness->setToolTip(QStringLiteral(
+            "A mask of every part of the picture within a band of lightness, set with Toe, Shoulder and Smoothness. Starts with the lighter half. To use lightness within another mask, use that mask's "
+            "own Range instead."));
+        connect(lightness, &QPushButton::clicked, this, [this] { m_doc.addRangeMask(true); });
+        brushRow->addWidget(lightness);
+    }
+    brushRow->addStretch(1);
+    wholeLayout->addWidget(brushes);
+
+    auto built = std::make_shared<QString>();
+    auto rowRefreshers = std::make_shared<std::vector<std::function<void()>>>();
+    m_refreshers.push_back([=, this] {
+        const LensSimulation &l = m_doc.recipe().lens;
+        whole->setVisible(l.usesFocusMask());
+        empty->setVisible(l.masks.empty());
+        maskLines->setVisible(!l.masks.empty());
+        tintLine->setVisible(!l.masks.empty());
+        {
+            const QSignalBlocker block(deblurColour);
+            deblurColour->setCurrentIndex(m_doc.deblurTint());
+            deblurColour->setEnabled(m_doc.focusMaskTintShown());
+        }
+        {
+            const QSignalBlocker block(tint);
+            tint->setChecked(m_doc.focusMaskTintShown());
+        }
+        QString signature = QString::fromStdString(m_doc.selected());
+        for (const FocusMask &m : l.masks)
+            signature += QLatin1Char('|') + QString::fromStdString(m.id);
+        if (signature != *built) {
+            *built = signature;
+            rowRefreshers->clear();
+            while (QLayoutItem *item = rowsLayout->takeAt(0)) {
+                delete item->widget();
+                delete item;
+            }
+            for (const FocusMask &m : l.masks) {
+                const std::string id = m.id;
+                const bool selected = id == m_doc.selected();
+                auto *row = new ItemRow(selected, [this, id] { m_doc.setSelected(id); });
+                m_focusMaskRows[id] = row;
+                auto *head = new QHBoxLayout;
+                head->setSpacing(theme::px(5));
+                auto *enabled = new QCheckBox;
+                enabled->setToolTip(QStringLiteral("Off: the mask stays in the list and does nothing."));
+                auto *name = new QLabel(QString::fromStdString(m.name));
+                QFont f = theme::panelLabel();
+                f.setWeight(selected ? QFont::DemiBold : QFont::Normal);
+                name->setFont(f);
+                auto *remove = deleteButton(QStringLiteral("Delete this focus mask."));
+                head->addWidget(enabled);
+                head->addWidget(name);
+                head->addStretch(1);
+                // a mask painted with the brush (or a colour or lightness mask narrowed by it): the brush taken up or put down
+                if (m.shape == 3 || m.shape == 4) {
+                    auto *paint = new QToolButton;
+                    paint->setIcon(icons::icon(icons::Icon::Brush));
+                    paint->setIconSize(QSize(theme::px(14), theme::px(14)));
+                    paint->setCheckable(true);
+                    paint->setChecked(selected && m_doc.brushing());
+                    paint->setAutoRaise(true);
+                    paint->setCursor(Qt::PointingHandCursor);
+                    paint->setToolTip(m.shape == 3
+                                          ? QStringLiteral("Paint into this mask on the picture (on or off). Alt while "
+                                                           "painting takes away.")
+                                          : QStringLiteral("Paint where this mask applies: with strokes, it keeps its "
+                                                           "colour or lightness only where you painted. Alt takes away."));
+                    connect(paint, &QToolButton::clicked, this, [this, id](bool on) {
+                        m_doc.setSelected(id);
+                        m_doc.setBrushing(on);
+                    });
+                    head->addWidget(paint);
+                    rowRefreshers->push_back([this, id, paint] {
+                        const QSignalBlocker block(paint);
+                        paint->setChecked(m_doc.selected() == id && m_doc.brushing());
+                    });
+                }
+                head->addWidget(remove);
+                row->layout()->addLayout(head);
+                auto change = [this, id](const std::function<void(FocusMask &)> &with) {
+                    Recipe r = m_doc.recipe();
+                    for (FocusMask &x : r.lens.masks)
+                        if (x.id == id)
+                            with(x);
+                    m_doc.setRecipe(r);
+                };
+                connect(enabled, &QCheckBox::toggled, this, [change](bool on) { change([&](FocusMask &x) { x.enabled = on; }); });
+                connect(remove, &QToolButton::clicked, this, [this, id] { m_doc.removeFocusMask(id); });
+                ParamSlider *blur = nullptr, *feather = nullptr, *respectFocus = nullptr, *respectFalloff = nullptr,
+                            *searchRadius = nullptr, *ratio = nullptr;
+                QCheckBox *invert = nullptr, *adaptive = nullptr, *pickBlur = nullptr;
+                QLabel *pickedNote = nullptr;
+                LinkButton *useSurroundings = nullptr;
+                if (selected) {
+                    blur = new ParamSlider(QStringLiteral("Deblur / blur"), -100, 100, 0, 0, QStringLiteral("%"));
+                    blur->setOrigin(0);
+                    blur->setHelp(QStringLiteral(
+                        "What the mask does to the blur of what it covers. The middle (0%) changes nothing. Left: "
+                        "less blur, sharp at -100%. Right: more blur, at 100% as much as the lens settings blur the "
+                        "most blurred point of the frame (or, with Adaptive blur, of the mask's surroundings or a picked point), never more, as far as Respect focus area allows. With a depth map it acts on the blur the depth gives each point."));
+                    connect(blur, &ParamSlider::valueChanged, this, [this, change](double v) {
+                        change([&](FocusMask &x) { x.amount = v; });
+                        m_doc.pulseFocusMaskTint();
+                    });
+                    connect(blur, &ParamSlider::pressedChanged, this, [doc = &m_doc](bool on) { doc->holdFocusMaskTint(on); });
+                    row->layout()->addWidget(blur);
+                    auto respectSlider = [&](const QString &title, const QString &help, double FocusMask::*member) {
+                        auto *s = new ParamSlider(title, 0, 100, 100, 0, QStringLiteral("%"));
+                        s->setSubItem(true);
+                        s->setHelp(help);
+                        connect(s, &ParamSlider::valueChanged, this, [this, change, member](double v) {
+                            change([&](FocusMask &x) { x.*member = v; });
+                            m_doc.pulseFocusMaskTint();
+                        });
+                        connect(s, &ParamSlider::pressedChanged, this, [doc = &m_doc](bool on) { doc->holdFocusMaskTint(on); });
+                        row->layout()->addWidget(s);
+                        return s;
+                    };
+                    respectFocus = respectSlider(
+                        QStringLiteral("Respect focus area"),
+                        QStringLiteral("For blur (right of the middle): how much the focus shape's sharp area is kept "
+                                       "sharp under the mask. Higher: the sharp area stays sharp, 100% wholly. Lower: "
+                                       "the mask blurs it too; at 0% as much as anything else it covers."),
+                        &FocusMask::respectFocus);
+                    respectFalloff = respectSlider(
+                        QStringLiteral("Respect fall-off"),
+                        QStringLiteral("For blur (right of the middle), past the sharp area: how much the added blur "
+                                       "follows the focus fall-off. Higher: it grows with the fall-off, so the "
+                                       "transition from sharp to blurred keeps its course. Lower: the fall-off counts "
+                                       "less; at 0% everything past the sharp area gets the same added blur. Has no "
+                                       "effect at Respect focus area 0%. With Adaptive deblur (left of the middle): "
+                                       "higher keeps more of the fall-off under the mask, so what lies further from "
+                                       "the focus stays more blurred, only less (at 100% and -100% a third of the "
+                                       "root, about 6% of the blur); at 0% the mask goes as sharp as its surroundings allow."),
+                        &FocusMask::respectFalloff);
+                    adaptive = new QCheckBox(m.amount < 0 ? QStringLiteral("Adaptive deblur") : QStringLiteral("Adaptive blur"));
+                    adaptive->setFont(theme::panelSmall());
+                    adaptive->setToolTip(QStringLiteral(
+                        "Adaptive blur (right of the middle). On: at 100% the mask blurs as much as its surroundings, "
+                        "the most blurred point the focus shape gives within Search radius outside its outline (or "
+                        "the picked point), so a mask near the sharp area blurs less. Off: at 100% as much as the most "
+                        "blurred point of the whole frame.\n"
+                        "Adaptive deblur (left of the middle). On: at -100% the mask's most blurred point comes down to "
+                        "the least blurred point within Search radius outside its outline (or the picked point), the "
+                        "rest of the mask in proportion, so it matches what surrounds it; Respect fall-off keeps "
+                        "part of the fall-off. Off: at -100% the mask is sharp."));
+                    connect(adaptive, &QCheckBox::toggled, this, [this, change](bool on) {
+                        change([&](FocusMask &x) { x.adaptive = on; });
+                        m_doc.pulseFocusMaskTint();
+                    });
+                    row->layout()->addWidget(adaptive);
+                    searchRadius = new ParamSlider(QStringLiteral("Search radius"), 1, 1000, 100, 0, QStringLiteral(" px"));
+                    searchRadius->setSubItem(true);
+                    searchRadius->setExponent(2);
+                    searchRadius->setHelp(QStringLiteral(
+                        "With Adaptive blur / deblur: how far outside the mask's outline, in pixels of the full-size "
+                        "photo, it looks for the blur it takes on. Higher: it reaches further out; blur then often finds "
+                        "more blurred parts and blurs more, deblur less blurred parts and sharpens more. Lower: only what "
+                        "lies right beside the mask counts. Not used while a point is picked."));
+                    connect(searchRadius, &ParamSlider::valueChanged, this,
+                            [change](double v) { change([&](FocusMask &x) { x.searchRadius = v; }); });
+                    connect(searchRadius, &ParamSlider::pressedChanged, this, [doc = &m_doc](bool on) { doc->holdFocusMaskTint(on); });
+                    row->layout()->addWidget(searchRadius);
+                    pickBlur = new QCheckBox(QStringLiteral("Pick blur on the picture"));
+                    pickBlur->setFont(theme::panelSmall());
+                    pickBlur->setToolTip(QStringLiteral(
+                        "While on, a click anywhere on the picture picks the point whose blur the mask takes: at "
+                        "+100% it blurs as much as the focus shape blurs that point, at -100% its most blurred point "
+                        "comes down to that point's blur. Turns Adaptive on and replaces Search radius. The blur is the "
+                        "focus shape's at that point, before masks and the depth map. Escape or Return ends picking."));
+                    connect(pickBlur, &QCheckBox::toggled, this, [this](bool on) { m_doc.setBlurPicking(on); });
+                    row->layout()->addWidget(pickBlur);
+                    pickedNote = new QLabel;
+                    pickedNote->setFont(theme::panelSmall());
+                    pickedNote->setWordWrap(true);
+                    row->layout()->addWidget(pickedNote);
+                    useSurroundings = new LinkButton(QStringLiteral("Use the surroundings instead"));
+                    useSurroundings->setToolTip(QStringLiteral(
+                        "Forgets the picked point: the mask takes its blur from its surroundings within Search radius "
+                        "again."));
+                    connect(useSurroundings, &QPushButton::clicked, this,
+                            [change](bool) { change([&](FocusMask &x) { x.fromPoint = false; }); });
+                    row->layout()->addWidget(useSurroundings);
+                    if (m.shape == int(MaskShape::Oval)) {
+                        ratio = new ParamSlider(QStringLiteral("Ratio"), 0.1, 10, 1, 2);
+                        ratio->setExponent(2);
+                        ratio->setHelp(QStringLiteral(
+                            "The oval's second axis over its first (the handle drawn first). 1: a circle. Higher: "
+                            "longer along the second axis. Lower: longer along the first. Setting it makes the two "
+                            "axes square to each other. Shift while dragging an axis handle keeps it."));
+                        connect(ratio, &ParamSlider::valueChanged, this, [this, change](double v) {
+                            const double aspect = m_doc.frameAspect();
+                            change([&](FocusMask &x) {
+                                if (x.points.size() < 3)
+                                    return;
+                                // in pixels of the frame: x scaled by its aspect
+                                const double ux = (x.points[1].x - x.points[0].x) * aspect, uy = x.points[1].y - x.points[0].y;
+                                const double vx = (x.points[2].x - x.points[0].x) * aspect, vy = x.points[2].y - x.points[0].y;
+                                if (std::hypot(ux, uy) < 1e-9)
+                                    return;
+                                const double side = ux * vy - uy * vx < 0 ? -1 : 1;
+                                x.points[2].x = x.points[0].x + side * -uy * v / aspect;
+                                x.points[2].y = x.points[0].y + side * ux * v;
+                            });
+                        });
+                        row->layout()->addWidget(ratio);
+                    }
+                    if (m.shape != int(MaskShape::Gradient) && m.shape != 4) {
+                        feather = new ParamSlider(QStringLiteral("Feather"), 0, 0.25, 0.04, 3);
+                        feather->setHelp(QStringLiteral(
+                            "How wide the mask's edge fades, as a fraction of the frame's short side. Lower: a harder "
+                            "edge, which can show as a line where sharp meets blurred; at 0 the edge is still about "
+                            "four thousandths of the frame's long side wide. Higher: a wider transition, which also "
+                            "reaches further inside and outside the outline."));
+                        connect(feather, &ParamSlider::valueChanged, this,
+                                [change](double v) { change([&](FocusMask &x) { x.feather = v; }); });
+                        row->layout()->addWidget(feather);
+                    }
+                    invert = new QCheckBox(QStringLiteral("Invert"));
+                    invert->setFont(theme::panelSmall());
+                    invert->setToolTip(QStringLiteral("The mask acts outside its outline instead of inside it."));
+                    connect(invert, &QCheckBox::toggled, this, [change](bool on) { change([&](FocusMask &x) { x.inverted = on; }); });
+                    row->layout()->addWidget(invert);
+                    if (m.shape == 3 || m.shape == 4)
+                        rowRefreshers->push_back(brushControls(row->layout(), id));
+                    rowRefreshers->push_back(rangeControls(row->layout(), id));
+                }
+                rowsLayout->addWidget(row);
+                // shown now: one added while its section is on screen was not
+                row->show();
+                rowRefreshers->push_back([this, id, enabled, blur, respectFocus, respectFalloff, adaptive, searchRadius, feather,
+                                          invert, pickBlur, pickedNote, useSurroundings, ratio] {
+                    for (const FocusMask &x : m_doc.recipe().lens.masks) {
+                        if (x.id != id)
+                            continue;
+                        const QSignalBlocker block(enabled);
+                        enabled->setChecked(x.enabled);
+                        if (blur) {
+                            blur->setValue(x.amount);
+                            respectFocus->setValue(x.respectFocus);
+                            respectFalloff->setValue(x.respectFalloff);
+                            // they act only on the blur side
+                            respectFocus->setEnabled(x.amount > 0);
+                            // ... and Respect fall-off on the deblur side under Adaptive deblur
+                            respectFalloff->setEnabled((x.amount > 0 && x.respectFocus > 0) || (x.amount < 0 && x.adaptive));
+                            {
+                                const QSignalBlocker blockAdaptive(adaptive);
+                                adaptive->setChecked(x.adaptive);
+                            }
+                            adaptive->setText(x.amount < 0 ? QStringLiteral("Adaptive deblur") : QStringLiteral("Adaptive blur"));
+                            adaptive->setEnabled(x.amount != 0);
+                            searchRadius->setValue(x.searchRadius);
+                            const bool picked = x.adaptive && x.fromPoint;
+                            searchRadius->setEnabled(x.amount != 0 && x.adaptive && !picked);
+                            {
+                                const QSignalBlocker blockPick(pickBlur);
+                                pickBlur->setChecked(m_doc.blurPicking() && m_doc.selected() == id);
+                            }
+                            pickBlur->setEnabled(x.amount != 0);
+                            pickedNote->setText(m_doc.blurPicking() && m_doc.selected() == id
+                                                    ? QStringLiteral("Click on the picture to pick the blur.")
+                                                    : picked ? QStringLiteral("Blur taken from the picked point (the ring with a cross).")
+                                                             : QString());
+                            pickedNote->setVisible(!pickedNote->text().isEmpty());
+                            useSurroundings->setVisible(picked);
+                            if (feather)
+                                feather->setValue(x.feather);
+                            if (ratio && x.points.size() >= 3) {
+                                const double aspect = m_doc.frameAspect();
+                                const double u = std::hypot((x.points[1].x - x.points[0].x) * aspect, x.points[1].y - x.points[0].y);
+                                const double v = std::hypot((x.points[2].x - x.points[0].x) * aspect, x.points[2].y - x.points[0].y);
+                                if (u > 1e-9) {
+                                    const QSignalBlocker blockRatio(ratio);
+                                    ratio->setValue(std::clamp(v / u, 0.1, 10.0));
+                                }
+                            }
+                            const QSignalBlocker blockInvert(invert);
+                            invert->setChecked(x.inverted);
+                        }
+                    }
+                });
+            }
+        }
+        for (const auto &refresh : *rowRefreshers)
+            refresh();
+    });
+}
+
 // MARK: - Dodge & Burn
 
 void Inspector::buildMasks()
@@ -2129,7 +3153,7 @@ void Inspector::buildEffects()
                              "fully selected, black not at all.")
             : QStringLiteral("Hold Alt while dragging to see the highlights it selects: white is fully selected, black "
                              "not at all.");
-        s->setHelp(help.isEmpty() ? mask : help + QLatin1Char(' ') + mask);
+        s->setHelp(help.isEmpty() ? mask : tips::withDetail(help, mask));
         connect(s, &ParamSlider::altDragChanged, this, [this, bloomValue, spread](bool on) {
             m_doc.setEffectMask(on ? (bloomValue ? 1 : 2) : 0, spread);
         });
@@ -2274,19 +3298,25 @@ void Inspector::buildFilmCharacter()
     body->addWidget(slider(QStringLiteral("Halation"), 0, 4, 1, 2, {}, &Recipe::halationAmount));
     body->addWidget(slider(QStringLiteral("Halation size"), 0.2, 4, 1, 2, {}, &Recipe::halationScale));
     auto *lampLight = slider(QStringLiteral("Lamp light"), 0, 200, 100, 0, QStringLiteral("%"), &Recipe::halationLamps,
+                           tips::text(QStringLiteral("How much of a clipped lamp's estimated real light the "
+                                                     "halation spreads. Higher gives a stronger red halo around "
+                                                     "lamps; 0% only what the raw recorded."),
                            QStringLiteral("How much of a clipped lamp's estimated real light the halation spreads. "
                                           "The raw clips a lamp far below its real brightness; 100% restores the "
                                           "estimate from the camera lens's halo, about 20-40 times what each clipped "
                                           "pixel recorded. Lower values give a weaker red halo around lamps, 0% only "
                                           "what the raw recorded; higher values a stronger one. Other highlights are "
-                                          "unaffected."));
+                                          "unaffected.")));
     lampLight->setSubItem(true);
     body->addWidget(lampLight);
     auto *lampThreshold = slider(QStringLiteral("Threshold"), 10, 95, 50, 0, QStringLiteral("%"), &Recipe::halationThreshold,
+                           tips::text(QStringLiteral("Which highlights count as lamps for Lamp light. Lower "
+                                                     "includes dimmer ones, such as lit windows; higher only the "
+                                                     "brightest lamp cores."),
                            QStringLiteral("How bright a highlight must be, as a share of the frame's brightest pixels, "
                                           "to count as a clipped lamp whose estimated light the halation spreads. Lower "
                                           "values include dimmer highlights such as reflections and lit windows; higher "
-                                          "values keep it to the brightest lamp cores."));
+                                          "values keep it to the brightest lamp cores.")));
     lampThreshold->setSubItem(true);
     body->addWidget(lampThreshold);
     auto *scatter = slider(QStringLiteral("Scatter"), 0, 4, 1, 2, {}, &Recipe::scatterAmount,
@@ -2349,10 +3379,12 @@ void Inspector::buildOutput()
                                           "inside it, moving chroma rather than clipping channels.")));
 
     auto *tiles = new ToggleRow(QStringLiteral("Render in tiles"));
-    tiles->setHelp(QStringLiteral(
+    tiles->setHelp(tips::text(QStringLiteral(
+        "Exports in tiles: less GPU memory, so a large print still exports, but slower. The print is the same."),
+        QStringLiteral(
         "Export and Export Selected render a still in tiles: less GPU memory, so a large print exports where a "
         "whole one would run out of it, and slower. The print is the same either way. Kept for every picture and "
-        "between launches; presets and pasted settings never change it. Also in Settings, Export."));
+        "between launches; presets and pasted settings never change it. Also in Settings, Export.")));
     connect(tiles, &ToggleRow::toggled, this, [this](bool on) {
         setRenderInTiles(on);
         refresh();
@@ -2366,10 +3398,12 @@ void Inspector::buildOutput()
 
     // every setting at once, after the last section
     auto *resetAll = new LinkButton(QStringLiteral("Reset all settings"));
-    resetAll->setToolTip(QStringLiteral(
+    resetAll->setToolTip(tips::text(QStringLiteral(
+        "Every setting of this picture back to how a new picture opens (Ctrl+Shift+R). Undo brings them back."),
+        QStringLiteral(
         "Every setting of this picture back to how a new picture opens with the default film and paper (Settings, "
         "Film & Paper): film, paper, every slider, lens, white balance, crop, masks and gradients (Ctrl+Shift+R). "
-        "Undo brings them back."));
+        "Undo brings them back.")));
     connect(resetAll, &QPushButton::clicked, this, [this] { m_doc.resetAll(); });
     auto *content = static_cast<QVBoxLayout *>(m_content->layout());
     content->addSpacing(theme::px(10));

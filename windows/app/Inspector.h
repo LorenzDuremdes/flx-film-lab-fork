@@ -1,10 +1,17 @@
 #pragma once
 
+#include <QPointer>
+
+#include <map>
+
 #include "Vocabulary.h"
 #include "LensSimulation.h"
+#include "PanelChanges.h"
 #include "PsfAtlas.h"
 
 #include <QScrollArea>
+
+#include <array>
 
 #include <functional>
 #include <vector>
@@ -20,6 +27,8 @@ class Segmented;
 class LinkButton;
 class QLabel;
 struct Recipe;
+
+class QVBoxLayout;
 
 // The controls beside the picture (InspectorView): sections for the film
 // and paper, the negative's exposure, the print, shadows and highlights,
@@ -38,9 +47,14 @@ public:
     void listFilms() { refresh(); }
     // Settings changed Render in tiles: its switch shown again.
     void showExportSettings() { refresh(); }
+    // Settings turned an experiment on or off: its controls shown or hidden.
+    void showExperiments() { refresh(); }
 
 private:
+    // each focus mask's row in the Lens panel, to scroll to (Document::revealFocusMask)
+    std::map<std::string, QPointer<QWidget>> m_focusMaskRows;
     void refresh();
+    void showChangeCounts();
     void edit(const std::function<void(Recipe &)> &change);
 
     // A slider presented by a ControlSpec, stored as the physical value.
@@ -61,6 +75,11 @@ private:
 
     void buildCrop();
     void buildLens();
+    void buildFocusMasks(QVBoxLayout *body);
+    std::function<void()> brushControls(QLayout *layout, const std::string &id);
+    // a focus mask's Range (colour and/or lightness): its controls in the
+    // mask's row, and what brings them up to date
+    std::function<void()> rangeControls(QLayout *layout, const std::string &id);
     // A line under a lens slider: what it does to the chosen lens now, in
     // physical terms (empty where there is nothing to show). With no member:
     // the lens's sharpness in focus as verdict, value and detail lines,
@@ -82,4 +101,7 @@ private:
     QWidget *m_content;
     std::vector<SpecBinding> m_specs;
     std::vector<std::function<void()>> m_refreshers;    // each control's own
+    std::array<Section *, kPanelCount> m_panels{};      // in InspectorPanel's order
+    // The lens the chosen optical profile opens with (buildLens).
+    std::function<LensSimulation(const Recipe &)> m_lensStart;
 };

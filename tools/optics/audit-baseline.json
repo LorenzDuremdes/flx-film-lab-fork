@@ -1,0 +1,468 @@
+{
+ "01-apodized-stf": {
+  "accepted": {},
+  "numbers": {
+   "axisPupil": 1,
+   "axisRmsStoppedUm": 0,
+   "cornerEVOpen": -0.07,
+   "cornerEVStopped": -0.07,
+   "fieldStep": 1,
+   "liveRays": 1,
+   "previewRays": 48,
+   "shrinksAwayFromFocus": 0,
+   "stoppingDarkens": 0,
+   "strayRay": 1.91,
+   "taps": 96,
+   "vignettingRises": 0,
+   "widerBlursLess": 0,
+   "widerBlursLessNearFocus": 0
+  }
+ },
+ "02-soap-bubble": {
+  "accepted": {},
+  "numbers": {
+   "axisPupil": 1,
+   "axisRmsStoppedUm": 0.9,
+   "cornerEVOpen": -0.13,
+   "cornerEVStopped": -0.13,
+   "fieldStep": 1,
+   "liveRays": 1,
+   "previewRays": 48,
+   "shrinksAwayFromFocus": 0,
+   "stoppingDarkens": 0,
+   "strayRay": 2.27,
+   "taps": 96,
+   "vignettingRises": 0,
+   "widerBlursLess": 0,
+   "widerBlursLessNearFocus": 0
+  }
+ },
+ "03-petzval": {
+  "accepted": {
+   "shrinksAwayFromFocus": "Legacy look model, no longer in the menu (only earlier edits use it); kept as it was.",
+   "fieldStep": "Legacy look model, no longer in the menu (only earlier edits use it); kept as it was."
+  },
+  "numbers": {
+   "axisPupil": 1,
+   "axisRmsStoppedUm": 0,
+   "cornerEVOpen": -0.41,
+   "cornerEVStopped": -0.22,
+   "fieldStep": 4.63,
+   "liveRays": 0.854,
+   "previewRays": 42,
+   "shrinksAwayFromFocus": 0.838,
+   "stoppingDarkens": 0,
+   "strayRay": 1.83,
+   "taps": 96,
+   "vignettingRises": 0,
+   "widerBlursLess": 0,
+   "widerBlursLessNearFocus": 0
+  }
+ },
+ "04-ultra-fast": {
+  "accepted": {},
+  "numbers": {
+   "axisPupil": 1,
+   "axisRmsStoppedUm": 0.7,
+   "cornerEVOpen": -1.65,
+   "cornerEVStopped": -0.69,
+   "fieldStep": 1.15,
+   "liveRays": 0.469,
+   "previewRays": 22,
+   "shrinksAwayFromFocus": 0,
+   "stoppingDarkens": 0,
+   "strayRay": 2.62,
+   "taps": 96,
+   "vignettingRises": 0,
+   "widerBlursLess": 0.015,
+   "widerBlursLessNearFocus": 0
+  }
+ },
+ "05-soft-focus": {
+  "accepted": {},
+  "numbers": {
+   "axisPupil": 1,
+   "axisRmsStoppedUm": 29.8,
+   "cornerEVOpen": -0.07,
+   "cornerEVStopped": -0.07,
+   "fieldStep": 1,
+   "liveRays": 1,
+   "previewRays": 48,
+   "shrinksAwayFromFocus": 0,
+   "stoppingDarkens": 0,
+   "strayRay": 3.28,
+   "taps": 96,
+   "vignettingRises": 0,
+   "widerBlursLess": 0,
+   "widerBlursLessNearFocus": 0
+  }
+ },
+ "06-modern-apo": {
+  "accepted": {},
+  "numbers": {
+   "axisPupil": 1,
+   "axisRmsStoppedUm": 0,
+   "cornerEVOpen": -0.18,
+   "cornerEVStopped": -0.18,
+   "fieldStep": 1,
+   "liveRays": 1,
+   "previewRays": 48,
+   "shrinksAwayFromFocus": 0,
+   "stoppingDarkens": 0,
+   "strayRay": 1.41,
+   "taps": 96,
+   "vignettingRises": 0,
+   "widerBlursLess": 0,
+   "widerBlursLessNearFocus": 0
+  }
+ },
+ "07-anamorphic": {
+  "accepted": {},
+  "numbers": {
+   "axisPupil": 1,
+   "axisRmsStoppedUm": 0,
+   "cornerEVOpen": -0.5,
+   "cornerEVStopped": -0.5,
+   "fieldStep": 1,
+   "liveRays": 1,
+   "previewRays": 48,
+   "shrinksAwayFromFocus": 0,
+   "stoppingDarkens": 0,
+   "strayRay": 1.66,
+   "taps": 96,
+   "vignettingRises": 0,
+   "widerBlursLess": 0,
+   "widerBlursLessNearFocus": 0
+  }
+ },
+ "08-mirror": {
+  "accepted": {
+   "axisPupil": "Legacy look model, no longer in the menu (only earlier edits use it); kept as it was. The secondary mirror blocks the centre of the bundle."
+  },
+  "numbers": {
+   "axisPupil": 0.729,
+   "axisRmsStoppedUm": 0,
+   "cornerEVOpen": -0.01,
+   "cornerEVStopped": -0.01,
+   "fieldStep": 1,
+   "liveRays": 0.729,
+   "previewRays": 34,
+   "shrinksAwayFromFocus": 0,
+   "stoppingDarkens": 0,
+   "strayRay": 1.25,
+   "taps": 96,
+   "vignettingRises": 0,
+   "widerBlursLess": 0,
+   "widerBlursLessNearFocus": 0
+  }
+ },
+ "09-sonnar": {
+  "accepted": {},
+  "numbers": {
+   "axisPupil": 1,
+   "axisRmsStoppedUm": 0.6,
+   "cornerEVOpen": -0.28,
+   "cornerEVStopped": -0.19,
+   "fieldStep": 1.1,
+   "liveRays": 0.958,
+   "previewRays": 46,
+   "shrinksAwayFromFocus": 0,
+   "stoppingDarkens": 0,
+   "strayRay": 3.12,
+   "taps": 96,
+   "vignettingRises": 0,
+   "widerBlursLess": 0,
+   "widerBlursLessNearFocus": 0
+  }
+ },
+ "10-tessar": {
+  "accepted": {
+   "shrinksAwayFromFocus": "Legacy look model, no longer in the menu (only earlier edits use it); kept as it was.",
+   "fieldStep": "Legacy look model, no longer in the menu (only earlier edits use it); kept as it was."
+  },
+  "numbers": {
+   "axisPupil": 0.969,
+   "axisRmsStoppedUm": 6.7,
+   "cornerEVOpen": -0.25,
+   "cornerEVStopped": -0.23,
+   "fieldStep": 2.13,
+   "liveRays": 0.953,
+   "previewRays": 30,
+   "shrinksAwayFromFocus": 0.534,
+   "stoppingDarkens": 0,
+   "strayRay": 2.03,
+   "taps": 64,
+   "vignettingRises": 0,
+   "widerBlursLess": 0,
+   "widerBlursLessNearFocus": 0
+  }
+ },
+ "1902-zeiss-tessar-75": {
+  "accepted": {
+   "shrinksAwayFromFocus": "Curved field: off the axis the sharpest plane lies in front of the focus, so toward the corner the foreground blur first shrinks to that plane and then grows, and neighbouring field positions differ by that dip. The lens's character; Lorenz approved its look.",
+   "fieldStep": "Curved field: off the axis the sharpest plane lies in front of the focus, so toward the corner the foreground blur first shrinks to that plane and then grows, and neighbouring field positions differ by that dip. The lens's character; Lorenz approved its look."
+  },
+  "numbers": {
+   "axisPupil": 0.969,
+   "axisRmsStoppedUm": 6.7,
+   "cornerEVOpen": -0.25,
+   "cornerEVStopped": -0.23,
+   "fieldStep": 2.13,
+   "liveRays": 0.953,
+   "previewRays": 30,
+   "shrinksAwayFromFocus": 0.528,
+   "stoppingDarkens": 0,
+   "strayRay": 2.08,
+   "taps": 64,
+   "vignettingRises": 0,
+   "widerBlursLess": 0,
+   "widerBlursLessNearFocus": 0
+  }
+ },
+ "1932-zeiss-sonnar-50": {
+  "accepted": {
+   "axisPupil": "KNOWN FAULT, kept by Lorenz's choice (2026-12-08): the patent example passes the whole axial bundle only to about f/1.8; rays beyond 85 % of the f/1.5 pupil do not reach the image. The name stays, with a note at the apertures it does not reach (designs.json axialLimit).",
+   "widerBlursLess": "Same cause as axisPupil: between f/1.5 and f/1.8 the atlas loses its outer rays, so f/1.5 and f/1.7 draw a smaller background blur than f/2 near the focus. Remains until the prescription is checked against the patent scan.",
+   "widerBlursLessNearFocus": "Same cause as axisPupil."
+  },
+  "numbers": {
+   "axisPupil": 0.703,
+   "axisRmsStoppedUm": 3.1,
+   "cornerEVOpen": -1.71,
+   "cornerEVStopped": -0.5,
+   "fieldStep": 1.33,
+   "liveRays": 0.273,
+   "previewRays": 11,
+   "shrinksAwayFromFocus": 0,
+   "stoppingDarkens": 0,
+   "strayRay": 4.27,
+   "taps": 128,
+   "vignettingRises": 0,
+   "widerBlursLess": 0.236,
+   "widerBlursLessNearFocus": 0.392
+  }
+ },
+ "1956-nikkor-n-50": {
+  "accepted": {
+   "axisPupil": "KNOWN FAULT, kept by Lorenz's choice (2026-12-08): the patent example passes the whole axial bundle only to about f/1.2. The name stays, with a note at the apertures it does not reach (designs.json axialLimit).",
+   "widerBlursLess": "Same cause as axisPupil, at the edge of the field: f/2 draws 11 % less blur than f/2.4 at three quarters out of focus.",
+   "widerBlursLessNearFocus": "Same cause as axisPupil, and the focus shift between apertures near the focus.",
+   "strayRay": "Wide open in the corner a few rays land far from the rest (coma flare of a f/1.1 design). The lens's character."
+  },
+  "numbers": {
+   "axisPupil": 0.828,
+   "axisRmsStoppedUm": 2.9,
+   "cornerEVOpen": -1.81,
+   "cornerEVStopped": -0.5,
+   "fieldStep": 1.38,
+   "liveRays": 0.266,
+   "previewRays": 12,
+   "shrinksAwayFromFocus": 0,
+   "stoppingDarkens": 0,
+   "strayRay": 4.67,
+   "taps": 128,
+   "vignettingRises": 0,
+   "widerBlursLess": 0.114,
+   "widerBlursLessNearFocus": 0.121
+  }
+ },
+ "1978-minolta-varisoft-85": {
+  "accepted": {
+   "widerBlursLessNearFocus": "Near the focus at the edge of the field: each aperture is focused at its own best focus (focus shift), and the soft-focus design's field curves; f/5.6 is 19 % less blurred than f/8 just outside the focus. The lens's character."
+  },
+  "numbers": {
+   "axisPupil": 0.906,
+   "axisRmsStoppedUm": 7.3,
+   "cornerEVOpen": -0.47,
+   "cornerEVStopped": -0.18,
+   "fieldStep": 1.41,
+   "liveRays": 0.727,
+   "previewRays": 25,
+   "shrinksAwayFromFocus": 0,
+   "stoppingDarkens": 0,
+   "strayRay": 4.44,
+   "taps": 128,
+   "vignettingRises": 0,
+   "widerBlursLess": 0,
+   "widerBlursLessNearFocus": 0.186
+  }
+ },
+ "1983-olympus-reflex-500": {
+  "accepted": {},
+  "numbers": {
+   "axisPupil": 0.951,
+   "axisRmsStoppedUm": 2.3,
+   "cornerEVOpen": -0.58,
+   "cornerEVStopped": -0.58,
+   "fieldStep": 1.12,
+   "liveRays": 0.391,
+   "previewRays": 14,
+   "shrinksAwayFromFocus": 0.025,
+   "stoppingDarkens": 0,
+   "strayRay": 1.41,
+   "taps": 128,
+   "vignettingRises": 0,
+   "widerBlursLess": 0,
+   "widerBlursLessNearFocus": 0
+  }
+ },
+ "1999-minolta-stf-135": {
+  "accepted": {},
+  "numbers": {
+   "axisPupil": 1,
+   "axisRmsStoppedUm": 0,
+   "cornerEVOpen": -0.07,
+   "cornerEVStopped": -0.07,
+   "fieldStep": 1,
+   "liveRays": 1,
+   "previewRays": 48,
+   "shrinksAwayFromFocus": 0,
+   "stoppingDarkens": 0,
+   "strayRay": 1.75,
+   "taps": 96,
+   "vignettingRises": 0,
+   "widerBlursLess": 0,
+   "widerBlursLessNearFocus": 0
+  }
+ },
+ "2013-zeiss-otus-55": {
+  "accepted": {},
+  "numbers": {
+   "axisPupil": 1,
+   "axisRmsStoppedUm": 0,
+   "cornerEVOpen": -0.42,
+   "cornerEVStopped": -0.42,
+   "fieldStep": 1,
+   "liveRays": 1,
+   "previewRays": 48,
+   "shrinksAwayFromFocus": 0,
+   "stoppingDarkens": 0,
+   "strayRay": 1.41,
+   "taps": 96,
+   "vignettingRises": 0,
+   "widerBlursLess": 0,
+   "widerBlursLessNearFocus": 0
+  }
+ },
+ "art-1-petzval": {
+  "accepted": {
+   "shrinksAwayFromFocus": "Petzval look model: its strongly curved field crosses the focus toward the corner (the swirl). The model's character.",
+   "fieldStep": "Petzval look model: the curved field's crossing changes the blur quickly toward the corner. The model's character."
+  },
+  "numbers": {
+   "axisPupil": 1,
+   "axisRmsStoppedUm": 0,
+   "cornerEVOpen": -0.41,
+   "cornerEVStopped": -0.22,
+   "fieldStep": 4.63,
+   "liveRays": 0.854,
+   "previewRays": 42,
+   "shrinksAwayFromFocus": 0.838,
+   "stoppingDarkens": 0,
+   "strayRay": 1.83,
+   "taps": 96,
+   "vignettingRises": 0,
+   "widerBlursLess": 0,
+   "widerBlursLessNearFocus": 0
+  }
+ },
+ "art-2-trioplan": {
+  "accepted": {},
+  "numbers": {
+   "axisPupil": 1,
+   "axisRmsStoppedUm": 0.9,
+   "cornerEVOpen": -0.13,
+   "cornerEVStopped": -0.13,
+   "fieldStep": 1,
+   "liveRays": 1,
+   "previewRays": 48,
+   "shrinksAwayFromFocus": 0,
+   "stoppingDarkens": 0,
+   "strayRay": 2.27,
+   "taps": 96,
+   "vignettingRises": 0,
+   "widerBlursLess": 0,
+   "widerBlursLessNearFocus": 0
+  }
+ },
+ "art-3-anamorphic": {
+  "accepted": {},
+  "numbers": {
+   "axisPupil": 1,
+   "axisRmsStoppedUm": 0,
+   "cornerEVOpen": -0.5,
+   "cornerEVStopped": -0.5,
+   "fieldStep": 1,
+   "liveRays": 1,
+   "previewRays": 48,
+   "shrinksAwayFromFocus": 0,
+   "stoppingDarkens": 0,
+   "strayRay": 1.66,
+   "taps": 96,
+   "vignettingRises": 0,
+   "widerBlursLess": 0,
+   "widerBlursLessNearFocus": 0
+  }
+ },
+ "crown-singlet": {
+  "accepted": {
+   "fieldStep": "Legacy look model, no longer in the menu (only earlier edits use it); kept as it was."
+  },
+  "numbers": {
+   "axisPupil": 1,
+   "axisRmsStoppedUm": 20.4,
+   "cornerEVOpen": -0.13,
+   "cornerEVStopped": -0.13,
+   "fieldStep": 1.89,
+   "liveRays": 1,
+   "previewRays": 32,
+   "shrinksAwayFromFocus": 0,
+   "stoppingDarkens": 0,
+   "strayRay": 2.61,
+   "taps": 64,
+   "vignettingRises": 0,
+   "widerBlursLess": 0,
+   "widerBlursLessNearFocus": 0
+  }
+ },
+ "litten-triplet": {
+  "accepted": {
+   "stoppingDarkens": "Legacy look model, no longer in the menu (only earlier edits use it); kept as it was."
+  },
+  "numbers": {
+   "axisPupil": 0.969,
+   "axisRmsStoppedUm": 8.3,
+   "cornerEVOpen": -0.2,
+   "cornerEVStopped": -0.24,
+   "fieldStep": 1.11,
+   "liveRays": 0.953,
+   "previewRays": 31,
+   "shrinksAwayFromFocus": 0,
+   "stoppingDarkens": 0.04,
+   "strayRay": 3.79,
+   "taps": 64,
+   "vignettingRises": 0,
+   "widerBlursLess": 0,
+   "widerBlursLessNearFocus": 0
+  }
+ },
+ "tronnier-50": {
+  "accepted": {},
+  "numbers": {
+   "axisPupil": 1,
+   "axisRmsStoppedUm": 0.5,
+   "cornerEVOpen": -0.32,
+   "cornerEVStopped": -0.36,
+   "fieldStep": 1.35,
+   "liveRays": 0.953,
+   "previewRays": 31,
+   "shrinksAwayFromFocus": 0.077,
+   "stoppingDarkens": 0.02,
+   "strayRay": 3.82,
+   "taps": 64,
+   "vignettingRises": 0,
+   "widerBlursLess": 0,
+   "widerBlursLessNearFocus": 0
+  }
+ }
+}

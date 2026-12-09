@@ -162,6 +162,11 @@ bool isActive(const LocalMask &mask)
 
 std::vector<float> coverage(const LocalMask &mask, int w, int h)
 {
+    return coverage(Geometry(mask), w, h);
+}
+
+std::vector<float> coverage(const Geometry &mask, int w, int h)
+{
     std::vector<float> alpha(size_t(w) * h, 0.0f);
     std::vector<PointD> points;
     for (const PointD &p : mask.points)
@@ -187,6 +192,12 @@ std::vector<float> coverage(const LocalMask &mask, int w, int h)
         for (float &a : alpha)
             a = 1 - a;
     return alpha;
+}
+
+void feather(std::vector<float> &coverage, int width, int height, float sigma)
+{
+    if (coverage.size() == size_t(width) * height)
+        boxBlur(coverage, width, height, sigma);
 }
 
 std::vector<float> combine(const std::vector<std::pair<const LocalMask *, const std::vector<float> *>> &coverages,

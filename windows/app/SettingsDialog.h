@@ -27,8 +27,8 @@ class Switch;
 // launches. What belongs to a picture, its output colour space among it,
 // stays in the inspector and travels with its settings and presets; Export
 // can put one colour space on every picture over them. Each change applies at
-// once; the window stays open beside the app's. Four tabs: General; Film &
-// Paper, what a picture opens with and how the paper follows the film; Films,
+// once; the window stays open beside the app's. Four tabs: General, with
+// Experimental for unfinished work; Film & Paper, what a picture opens with and how the paper follows the film; Films,
 // which the Film menu lists; and Export, how exports are made and what their
 // comment says.
 class SettingsDialog : public QDialog
@@ -53,6 +53,8 @@ public:
     // in tiles.
     void chooseDefaultOutputColorSpace(const std::string &space);
     void chooseRenderInTiles(bool on);
+    // Experimental: the lens blur following a depth map (DepthSwitch.h).
+    void chooseDepthBlur(bool on);
     // A film in the Film menu or left out; a group's films, every film with
     // an empty group.
     void chooseFilmShown(const std::string &stock, bool shown);
@@ -86,6 +88,10 @@ signals:
     void filmsChanged();
     // the inspector shows Render in tiles again
     void exportChanged();
+    // the picture renders again, with or without its depth map
+    void experimentsChanged();
+    // Single-panel mode turned on or off
+    void panelsChanged();
 
 protected:
     void showEvent(QShowEvent *) override;
@@ -104,11 +110,16 @@ private:
     QComboBox *m_names, *m_preview;
     Switch *m_sidecars;
     Switch *m_hoverPreview;
+    Switch *m_onePanel;
     QComboBox *m_outputSpace;
     Switch *m_tiles;
+    Switch *m_depthBlur;
     Switch *m_commentEditedWith, *m_commentFilm, *m_commentPaper, *m_commentFilter, *m_commentLens;
     QLabel *m_commentExample;
     QLabel *m_monitor;
+    Switch *m_checkUpdates;
+    QLabel *m_lastCheck;
+    QPushButton *m_checkNow;
     QRadioButton *m_carryLook, *m_defaultStocks, *m_followsFilm, *m_staysWithKind;
     StockPicker *m_defaultFilm, *m_defaultPaper;
     QWidget *m_defaultPaperRow;

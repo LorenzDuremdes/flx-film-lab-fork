@@ -43,17 +43,25 @@ struct PsfSlice {
     double diagonalMm = 0; // the image diagonal the profile was designed for
     double focalLengthMm = 0, apertureMax = 0; // the design's focal length; its largest sampled f-number
     double apertureMin = 0; // its widest sampled f-number
+    double focusMin = 0, focusMax = 0; // the nearest and farthest focus distance it was traced at, m
     // Corner illumination relative to the centre at this aperture and focus,
     // in stops (negative or zero). Each field cell's .y holds the curve.
     double cornerEV = 0;
     LensCharacter character;
+    // What `data` holds (contentHash): the same for the same profile,
+    // aperture, focus distance and soft focus whenever the slice was made.
+    uint64_t content = 0;
 };
 struct PsfInfo {
     QString id, name, category, attribution, source, license, assumptions;
     QString description; // release year and what the lens is known for; may be empty
     double apertureMin = 0, apertureMax = 0, focusMin = 0, focusMax = 0, defaultPupilShading = 0;
     double diagonalMm = 0; // the image diagonal the profile was designed for
+    double focalLengthMm = 0; // the design's focal length
     bool softFocusRing = false; // traced at several soft-focus ring positions (softFocus axis)
+    // A traced patent example that passes its whole axial bundle only from
+    // this f-number (designs.json axialLimit); 0 when it reaches its widest.
+    double axialLimitF = 0;
     LensCharacter character;
 };
 namespace psf {
@@ -66,12 +74,20 @@ QString importFile(const QString &path); // returns immutable content ID, throws
 // and kept in the lens cache. isReady: the profile can be read without
 // tracing (always true for shipped and imported atlases).
 bool isReady(const QString &id);
-// Traces every built-in lens not in the cache yet, one after another, on a
-// worker thread; returns how many it traces (0: nothing to do, progress is
-// never called). progress runs on that thread: before each lens with its
-// name, and once more with done == total at the end.
+// Traces the base lenses (designs.json "base": true) not in the cache yet,
+// one after another, on a worker thread; returns how many it traces (0:
+// nothing to do, progress is never called). progress runs on that thread:
+// before each lens with its name, and once more with done == total at the
+// end. Every other traced lens is traced when it is first chosen.
 int prepareBuiltins(std::function<void(int done, int total, const QString &name)> progress);
 // softFocus: the soft-focus ring, 0 sharp to 1 softest; ignored by profiles without one.
 // A built-in lens not traced yet is traced first, which takes a second or two.
 std::shared_ptr<const PsfSlice> slice(const QString &id, double aperture, double focusM, double softFocus = 1);
+// Why a lens could not be traced or read (empty: it could, or it was not
+// tried yet). slice() then returns nothing; the Lens panel shows this.
+QString traceError(const QString &id);
+// A slice of the profile in `bytes` (a .flxpsf), as slice() samples it, for
+// tools that check atlases outside the app's lens directories
+// (flxlens-audit). Throws on an invalid profile.
+std::shared_ptr<const PsfSlice> sliceOf(const QByteArray &bytes, double aperture, double focusM, double softFocus = 1);
 }

@@ -182,7 +182,8 @@ struct Recipe {
     bool lensOnly = false;
     // The mask view while a Bloom or Glow slider is dragged with Alt held:
     // 1 Bloom's selection, 2 Glow's, shown alone in place of the print;
-    // spread by the effect's Size when effectMaskSpread. Set only for the
+    // spread by the effect's Size when effectMaskSpread; 3 the lens's
+    // Highlight boost selection (its Threshold dragged with Alt). Set only for the
     // screen, never saved or exported.
     int effectMask = 0;
     bool effectMaskSpread = false;

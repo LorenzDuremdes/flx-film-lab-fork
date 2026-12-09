@@ -881,6 +881,8 @@ std::string generate(const Json &designJson, int threads)
     } else {
         variants.emplace_back(std::nullopt);
     }
+    // the soft-focus air space as the prescription gives it (generate.py's axial_gate checks there)
+    const double ownSpacing = soft ? designJson.at("surfaces").items[softSurface].items[1].toDouble() : 0;
     const Rows baseSurfaces = surfaces, baseUnobstructed = unobstructed;
     struct Variant { Rows surfaces, unobstructed; double vertex, focal; };
     std::vector<Variant> variantRows;
@@ -904,11 +906,12 @@ std::string generate(const Json &designJson, int threads)
         double support = 0;
         int least = 0;
         std::vector<std::array<double, 3>> rim;
+        std::vector<double> lost; // pupil radii of axial rays lost at the widest aperture (generate.py axial_gate)
     };
     std::vector<Node> nodes;
     for (size_t vi = 0; vi < variants.size(); ++vi)
         for (size_t fi = 0; fi < focus.size(); ++fi)
-            for (size_t ai = 0; ai < design.apertures.size(); ++ai) nodes.push_back({vi, fi, ai, {}, 0, taps, {}});
+            for (size_t ai = 0; ai < design.apertures.size(); ++ai) nodes.push_back({vi, fi, ai, {}, 0, taps, {}, {}});
 
     parallelFor(nodes.size(), threads, [&](size_t nodeIndex) {
         Node &node = nodes[nodeIndex];
@@ -957,9 +960,17 @@ std::string generate(const Json &designJson, int threads)
                     // sits on its own chief ray.
                     if (centred) chief = chiefs[wi];
                     int live = 0;
+                    // at the prescription's own spacing (generate.py)
+                    const bool gate = fno == design.apertures[0] && fields[fieldIndex] == 0 && signed_ == 0 && wi == 1 &&
+                                      (!variants[node.variant] || *variants[node.variant] == ownSpacing);
                     for (const auto &[u, w] : pupil) {
                         auto point = aim(u, w, wi, rows);
-                        if (!point) { node.raw.push_back({0, 0, 0}); continue; }
+                        if (!point) {
+                            node.raw.push_back({0, 0, 0});
+                            // a ray the central obstruction alone blocks is no loss
+                            if (gate && !aim(u, w, wi, variant.unobstructed)) node.lost.push_back(std::hypot(u, w));
+                            continue;
+                        }
                         const double x = point->x-chief.x, y = point->y-chief.y;
                         node.support = std::max(node.support, pyHypot(x, y));
                         node.raw.push_back({x, y, point->weighted ? point->weight : 1.0});
@@ -980,6 +991,38 @@ std::string generate(const Json &designJson, int threads)
         least = std::min(least, node.least);
         rim.insert(rim.end(), node.rim.begin(), node.rim.end());
         total += node.raw.size();
+    }
+    // The prescription gate, as generate.py's axial_gate: the whole axial
+    // bundle reaches the image at the widest aperture (2 % for rounding),
+    // or designs.json declares the speed the lens reaches (axialLimit).
+    {
+        double innermost = 2;
+        for (const Node &node : nodes)
+            for (double r : node.lost) innermost = std::min(innermost, r);
+        const double widest = design.apertures[0], reach = innermost <= 1 ? widest/innermost : widest;
+        const Json *declared = designJson.find("axialLimit");
+        const std::string name = designJson.at("name").text;
+        char text[64];
+        std::snprintf(text, sizeof text, "%.2f", reach);
+        if (reach <= widest*1.02) {
+            if (declared) throw std::runtime_error(name + ": declares axialLimit but reaches f/" + text + " on the axis");
+        } else {
+            const std::string message = name + ": at f/" + pythonRepr(widest) + " some axial rays (green) miss the image; "
+                                        "the prescription reaches about f/" + text + " on the axis";
+            if (!declared) throw std::runtime_error(message + ". Check it against the patent, or declare axialLimit {fNumber, reason}.");
+            const Json *reason = declared->find("reason");
+            const Json *limit = declared->find("fNumber");
+            bool blank = !reason || reason->kind != Json::String;
+            if (!blank) { blank = true; for (char c : reason->text) if (!std::isspace((unsigned char)c)) blank = false; }
+            if (blank || !limit || std::fabs(limit->toDouble()/reach-1) > .05)
+                throw std::runtime_error(message + "; declared axialLimit needs a reason and must lie within 5 %.");
+        }
+        if (const Json *m = designJson.find("minRays"); m && m->toDouble() < taps/4) {
+            const Json *why = designJson.find("minRaysReason");
+            bool blank = !why || why->kind != Json::String;
+            if (!blank) { blank = true; for (char c : why->text) if (!std::isspace((unsigned char)c)) blank = false; }
+            if (blank) throw std::runtime_error(name + ": minRays below " + std::to_string(taps/4) + " needs a minRaysReason");
+        }
     }
     const int minRays = designJson.has("minRays") ? int(designJson.at("minRays").toDouble()) : taps/4;
     if (least < minRays || support <= 0)

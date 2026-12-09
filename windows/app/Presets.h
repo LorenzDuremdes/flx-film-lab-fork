@@ -4,6 +4,7 @@
 
 #include <QString>
 
+#include <optional>
 #include <vector>
 
 // How the RAW is balanced before the film sees it (RawLoader.WhiteBalance).
@@ -34,6 +35,13 @@ struct Preset {
     // the optical profile opens at the aperture matching the photograph's
     // (lensMatchingAperture), as choosing the profile does.
     bool keepsAperture = false;
+    // The crop, when the preset keeps one (FrameGeometry::cropOnly), as drawn
+    // on a turned frame of `cropFrame` pixels. None leaves each picture's own.
+    std::optional<FrameGeometry> crop;
+    PointD cropFrame;
+    // On a picture standing the other way than `cropFrame`, the crop stands
+    // the other way too (FrameGeometry::takeCrop); off, it keeps its own.
+    bool cropFollowsOrientation = true;
 };
 
 // The presets on disk, one JSON file each in the Mac's form (Presets.swift),

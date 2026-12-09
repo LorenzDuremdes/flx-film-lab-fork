@@ -305,6 +305,30 @@ def lens_character(design, surfaces):
     return round(glare, 5), cast
 
 
+def axial_gate(design, lost, taps):
+    """The whole axial bundle must reach the image at the widest aperture.
+
+    A ray lost there means the prescription does not reach its stated speed:
+    a transcription error, or a patent example slower than its claim. The
+    lens is then refused, unless designs.json declares the reach it measures
+    (axialLimit: the f-number and why the lens keeps its name)."""
+    widest = design['apertures'][0]
+    declared = design.get('axialLimit')
+    # A rim ray the clear diameters clip is rounding (a patent states its
+    # speed to two digits): up to 2 % slower passes.
+    reach = widest/min(lost) if lost else widest
+    if reach <= widest*1.02:
+        if declared:
+            raise ValueError(f"{design['name']}: declares axialLimit but reaches f/{reach:.2f} on the axis")
+        return
+    message = (f"{design['name']}: at f/{widest} some axial rays (green) miss the image; "
+               f"the prescription reaches about f/{reach:.2f} on the axis")
+    if not declared:
+        raise ValueError(message+'. Check it against the patent, or declare axialLimit {fNumber, reason}.')
+    if not str(declared.get('reason', '')).strip() or abs(declared['fNumber']/reach-1) > .05:
+        raise ValueError(message+f"; declared axialLimit f/{declared.get('fNumber')} needs a reason and must lie within 5 %.")
+
+
 def generate(design):
     scale = design['scale']
     surfaces = [(r[0]*scale,r[1]*scale)+tuple(r[2:5])+tuple(r[5:]) for r in design['surfaces']]
@@ -335,6 +359,9 @@ def generate(design):
     unobstructed = [r[:5]+({k:v for k,v in options(r).items() if k != 'inner'},) if len(r) > 5 else r
                     for r in surfaces]
     raw, support, least = [], 0, taps
+    # The prescription gate: pupil radii of axial rays the widest aperture
+    # loses before the image (a central obstruction aside), per traced node.
+    lost = []
     # Profiles with character data keep only the blur in the PSF: distortion
     # and lateral colour are read from the chief rays and applied as a warp.
     centred, rim = 'coating' in design, []
@@ -400,16 +427,26 @@ def generate(design):
                                 # wavelength's PSF sits on its own chief ray.
                                 chief = chiefs[wave]
                             live = 0
+                            # at the prescription's own spacing: the clear diameters are sized
+                            # for it, and a soft-focus ring's other positions may clip the rim
+                            gate = (fno == design['apertures'][0] and field == 0 and signed == 0 and wave == WAVES[1] and
+                                    (thickness is None or thickness == design['surfaces'][soft['surface']][1]))
                             for u,w in pupil:
                                 point = aim(u,w,wave)
                                 if point is None:
                                     raw.append((0,0,0))
+                                    # a ray the central obstruction alone blocks is no loss
+                                    if gate and aim(u,w,wave,unobstructed) is None:
+                                        lost.append(math.hypot(u,w))
                                     continue
                                 x,y = point[0]-chief[0],point[1]-chief[1]
                                 support = max(support, math.hypot(x,y))
                                 raw.append((x,y,point[2] if len(point) > 2 else 1))
                                 live += 1
                             least = min(least,live)
+    axial_gate(design, lost, taps)
+    if 'minRays' in design and design['minRays'] < taps//4 and not str(design.get('minRaysReason', '')).strip():
+        raise ValueError(f"{design['name']}: minRays below {taps//4} needs a minRaysReason")
     if least < design.get('minRays', taps//4) or support <= 0:
         raise ValueError(f"{design['name']}: insufficient pupil coverage ({least}/{taps})")
     packed = b''.join(struct.pack('<hhH',round(32767*x/support),round(32767*y/support),
@@ -457,29 +494,60 @@ def generate(design):
     return profile
 
 
+MANIFEST = HERE/'atlas-manifest.json'
+
+
 def main():
+    """The atlases of the look models and fitted pupils (basis.py) ship with
+    the app and stay files in windows/engine/data/lens-profiles. The traced
+    lenses of designs.json ship as prescriptions; the app traces them. For
+    them only the SHA-256 of the expected atlas is kept, in
+    atlas-manifest.json, which flxlens-trace --check also reads."""
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--designs',type=Path,default=HERE/'designs.json')
-    parser.add_argument('--output',type=Path,default=HERE.parent.parent/'windows/engine/data/lens-profiles')
-    parser.add_argument('--check',action='store_true',help='verify committed profiles byte for byte')
+    parser.add_argument('--profiles',type=Path,default=HERE.parent.parent/'windows/engine/data/lens-profiles',
+                        help='the shipped atlases (basis.py)')
+    parser.add_argument('--output',type=Path,help='also write every atlas, traced ones included, to this directory')
+    parser.add_argument('--check',action='store_true',help='verify the shipped atlases byte for byte and the traced ones by the manifest')
+    parser.add_argument('ids',nargs='*',help='only these designs (default all)')
     args=parser.parse_args()
-    args.output.mkdir(parents=True,exist_ok=True)
-    candidates = ((key, generate(design)) for key,design in json.loads(args.designs.read_text(encoding='utf8')).items())
-    if args.designs.resolve() == (HERE/'designs.json').resolve():
+    own = args.designs.resolve() == (HERE/'designs.json').resolve()
+    designs = json.loads(args.designs.read_text(encoding='utf8'))
+    manifest = json.loads(MANIFEST.read_text(encoding='utf8')) if MANIFEST.exists() else {}
+    candidates = ((key, generate(design), True) for key,design in designs.items() if not args.ids or key in args.ids)
+    if own:
         from itertools import chain
-        candidates = chain(candidates, ((m.key, generate_family(m)) for m in FAMILIES),
-                           ((key or m.key, generate_family(m, meta)) for m,key,meta in RELEASES))
-    for key,profile in candidates:
+        candidates = chain(candidates, ((m.key, generate_family(m), False) for m in FAMILIES if not args.ids or m.key in args.ids),
+                           ((key or m.key, generate_family(m, meta), False) for m,key,meta in RELEASES
+                            if not args.ids or (key or m.key) in args.ids))
+    if args.output:
+        args.output.mkdir(parents=True,exist_ok=True)
+    failures = []
+    for key,profile,traced in candidates:
         if not re.fullmatch(r'[a-z0-9-]{1,60}',key):
             raise ValueError('Invalid design ID')
-        dest=args.output/(key+'.flxpsf')
         encoded=(json.dumps(profile,ensure_ascii=False,separators=(',',':'))+'\n').encode()
+        digest=hashlib.sha256(encoded).hexdigest()
+        dest=args.profiles/(key+'.flxpsf')
         if args.check:
-            if dest.read_bytes()!=encoded:
-                raise ValueError(f'Non-reproducible profile: {dest}')
+            if traced and own and manifest.get(key) != digest:
+                failures.append(f'{key}: SHA-256 {digest} differs from atlas-manifest.json ({manifest.get(key)})')
+            elif not traced and dest.read_bytes()!=encoded:
+                failures.append(f'Non-reproducible profile: {dest}')
+        elif traced:
+            if own:
+                manifest[key] = digest
         else:
             dest.write_bytes(encoded)
-        print(f"{key}: {profile['focalLengthMm']:.4f} mm, support {profile['supportMm']:.4f} mm")
+        if args.output:
+            (args.output/(key+'.flxpsf')).write_bytes(encoded)
+        print(f"{key}: {profile['focalLengthMm']:.4f} mm, support {profile['supportMm']:.4f} mm, sha256 {digest[:12]}")
+    if own and not args.check:
+        if not args.ids:
+            manifest = {k: v for k, v in manifest.items() if k in designs}
+        MANIFEST.write_text(json.dumps(dict(sorted(manifest.items())),indent=1)+'\n',encoding='utf8')
+    if failures:
+        raise SystemExit('\n'.join(failures))
 
 
 if __name__ == '__main__':

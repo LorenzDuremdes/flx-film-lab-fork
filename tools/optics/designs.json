@@ -278,6 +278,7 @@
   },
   "1902-zeiss-tessar-75": {
     "name": "Tessar 75 mm (1902)",
+    "base": true,
     "category": "patent-simulation",
     "source": "https://patents.google.com/patent/US721240A/en",
     "attribution": "Paul Rudolph, Carl Zeiss, US 721,240 (1903; German patent 1902), numerical example; FLX reconstruction",
@@ -360,6 +361,7 @@
   },
   "1932-zeiss-sonnar-50": {
     "name": "Sonnar 5 cm f/1.5 (1932)",
+    "base": true,
     "category": "patent-simulation",
     "source": "https://patents.google.com/patent/US1975678",
     "attribution": "Ludwig Bertele, Zeiss Ikon, US 1,975,678 (filed 1933, German priority 8 July 1932), numerical example; FLX reconstruction",
@@ -370,6 +372,11 @@
     "focalMm": 50,
     "fieldDegrees": 23.396501672,
     "minRays": 1,
+    "minRaysReason": "The patent example loses the outer axial rays at f/1.5 (axialLimit); the rims then cut the wide-open corner bundle to a few rays.",
+    "axialLimit": {
+      "fNumber": 1.78,
+      "reason": "Checked 2026-12-08 against the patent scan (US 1,975,678, table on page 1): every radius, thickness, index and Abbe number matches it. As printed, the example traces to f=96.96 instead of 100, and rays beyond 85 % of the f/1.5 pupil miss the image even without clear diameters, so on the axis it draws as about f/1.78. The name stays, with a note at the apertures it does not reach."
+    },
     "realAim": true,
     "bestFocus": true,
     "taps": 128,
@@ -495,6 +502,7 @@
   },
   "1956-nikkor-n-50": {
     "name": "Nikkor-N 5 cm f/1.1 (1956)",
+    "base": true,
     "category": "patent-simulation",
     "source": "https://patents.google.com/patent/US2828671A",
     "attribution": "Saburo Murakami, Nippon Kogaku, US 2,828,671 (1958, Japanese priority 10 April 1956), numerical example; FLX reconstruction",
@@ -509,6 +517,11 @@
     "taps": 128,
     "clearField": 0.35,
     "minRays": 8,
+    "minRaysReason": "The patent example loses the outer axial rays at f/1.1 (axialLimit); the rims then cut the wide-open corner bundle to a few rays.",
+    "axialLimit": {
+      "fNumber": 1.2,
+      "reason": "Checked 2026-12-08 against the patent scan (US 2,828,671, table in column 2): every radius, thickness, index and Abbe number matches it. As printed, rays beyond about 90 % of the f/1.1 pupil miss the image on the axis, so it draws as about f/1.2 there. The name stays, with a note at the apertures it does not reach."
+    },
     "apertures": [
       1.1,
       1.4,
@@ -665,6 +678,7 @@
   },
   "1978-minolta-varisoft-85": {
     "name": "Varisoft Rokkor 85 mm f/2.8 (1978)",
+    "base": true,
     "category": "patent-simulation",
     "source": "https://patents.google.com/patent/US4124276A/en",
     "attribution": "Yukio Okano, Akiyoshi Nakamura, Toshinobu Ogura, Minolta, US 4,124,276 (1978), embodiment 3; FLX reconstruction",
@@ -820,6 +834,7 @@
   },
   "1983-olympus-reflex-500": {
     "name": "Zuiko Reflex 500 mm f/8 (1983)",
+    "base": true,
     "category": "patent-simulation",
     "source": "https://patents.google.com/patent/US4188091",
     "attribution": "Toru Fujii, Olympus Optical, US 4,188,091 (1980, Japanese priority 22 April 1977), embodiment 1; FLX reconstruction",

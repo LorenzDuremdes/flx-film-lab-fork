@@ -887,6 +887,12 @@ float fillZoom(Distortion d, int w, int h)
 
 } // namespace
 
+float cameraCropFactor(const std::string &cameraMaker, const std::string &cameraModel, const std::string &lensfunDir)
+{
+    const LfCamera *camera = Lensfun::load(lensfunDir).camera(cameraMaker, cameraModel);
+    return camera ? camera->cropFactor : 0;
+}
+
 Distortion distortionFor(const std::string &rawPath, const LensInfo &lens, int w, int h, const std::string &lensfunDir,
                          bool cameraData)
 {

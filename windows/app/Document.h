@@ -9,12 +9,15 @@
 #include "RenderEngine.h"
 
 #include <QElapsedTimer>
+#include <QTimer>
 #include <QImage>
+#include <QColor>
 #include <QPointF>
 #include <QSize>
 #include <QObject>
 #include <QPointer>
 #include <QThread>
+#include <QProcess>
 #include <QTimer>
 
 #include <atomic>
@@ -98,9 +101,14 @@ public:
     int previewSize() const { return m_previewSize; }
     // `keep`: kept between launches, as the inspector's choice is
     void setPreviewSize(int pixels, bool keep = true);
+    // Settings turned the depth map's experiment on or off (DepthSwitch.h):
+    // the picture rendered again, with its map or without.
+    void depthExperimentSwitched();
     static const std::vector<int> &previewSizes();
 
     bool hasImage() const { return m_loaded.has_value(); }
+    // the frame's width over its height (upright, uncropped: where masks keep their points); 1.5 without a picture
+    double frameAspect() const { return m_loaded && m_loaded->height > 0 ? double(m_loaded->width) / m_loaded->height : 1.5; }
     // the f-number the picture on screen was taken at, as its file says; 0 where it does not
     double photoAperture() const { return m_loaded ? m_loaded->aperture : 0; }
     // The camera lens's f-number range at the focal length used; 0 where unknown.
@@ -143,7 +151,10 @@ public:
 
     const std::vector<Preset> &presets() const { return m_presets; }
     void reloadPresets();
-    void savePreset(const QString &name, bool keepsAperture = false);
+    // `keepsCrop`: the preset keeps this picture's crop too, standing the
+    // other way on a picture that does with `cropFollowsOrientation`.
+    void savePreset(const QString &name, bool keepsAperture = false, bool keepsCrop = false,
+                    bool cropFollowsOrientation = true);
     void applyPreset(const Preset &preset);
     void deletePreset(const QString &name);
     QString presetsFolder();
@@ -199,11 +210,107 @@ public:
     // preference, kept between sessions.
     bool maskLinesHidden() const { return m_maskLinesHidden; }
     void setMaskLinesHidden(bool hidden);
+    // The focus map over the picture (Canvas): what the lens keeps sharp and
+    // how far the rest lies out of focus. A way of looking, not kept.
+    bool focusMapShown() const { return m_focusMapShown; }
+    void setFocusMapShown(bool shown);
+    // The selected focus mask's area tinted on the canvas (Canvas::tintFocusMask):
+    // while a mouse button is held on one of its sliders or on its lines and
+    // points (or its menu is open), and for a moment after a change made
+    // otherwise (the keys, a reset). Gone as the button is let go. Not kept.
+    bool focusMaskTinted() const { return m_tintShown && (m_tintHeld || m_tintPulse.isActive() || rangePicking()); }
+    // Off: never tinted (the Lens panel's Tint masks while editing). A viewing
+    // preference, kept between sessions, for all focus masks.
+    bool focusMaskTintShown() const { return m_tintShown; }
+    void setFocusMaskTintShown(bool shown);
+    // The colour of a deblurring mask's tint: 0 automatic (white, black over a
+    // mostly light area), 1 white, 2 black, 3 a colour of one's own. Kept
+    // between sessions.
+    int deblurTint() const { return m_deblurTint; }
+    QColor deblurTintColour() const { return m_deblurTintColour; }
+    void setDeblurTint(int mode, const QColor &colour);
+    void holdFocusMaskTint(bool on);
+    void pulseFocusMaskTint();
+    // MARK: the depth map
+    // The picture on screen's depth map (DepthSwitch.h): made by flx-depth
+    // with the depth model the first time its lens is given Sharp area from
+    // the focus shape and the depth map, from the picture's original at its
+    // full size (depthMapLongEdge 0), and kept in the app's data folder. A map
+    // of 2560 pixels, enlarged to the picture, drew slanted edges in the blur
+    // as stair steps. One is made at a time; the print follows the focus shape
+    // alone until it is there.
+    static constexpr int depthMapLongEdge = 0;
+    bool depthMapBeingMade() const { return !m_depthMaking.isEmpty() && m_depthMaking == m_file; }
+    // why the picture on screen's could not be made; empty when it could, or was not tried
+    QString depthMapError() const { return !m_file.isEmpty() && m_depthFailed == m_file ? m_depthError : QString(); }
+    // Make it, again where there is one.
+    void makeDepthMap();
     void setSelected(const std::string &id);
     void addGradient(bool oval = false);
     void addMask(MaskShape shape);
     void removeGradient(const std::string &id);
     void removeMask(const std::string &id);
+    // A focus mask (LensSimulation::masks): an area with its own share of the
+    // lens's blur, drawn and dragged on the picture as a darkroom mask is.
+    void addFocusMask(MaskShape shape);
+    // selects the focus mask and has the Lens panel scroll to its row
+    void revealFocusMask(const std::string &id)
+    {
+        setSelected(id);
+        emit focusMaskRevealed(id);
+    }
+    void removeFocusMask(const std::string &id);
+    // MARK: brush masks and the object model (DocumentObjects.cpp)
+    // A focus mask painted with a brush (FocusMask shape 3). While brushing
+    // is on and a brush mask is selected, a drag on the picture paints a
+    // stroke into it (Canvas) instead of moving anything. The brush's size
+    // (a fraction of the frame's short side) and Find object are the tool's,
+    // kept between sessions, not the mask's.
+    void addBrushMask();
+    // A mask of the whole frame kept to a range alone (shape 4): every part
+    // of the picture with the picked colours (Lightroom's colour range mask).
+    // Starts with Range Colour on and picking on; `lightness`: with Range
+    // Lightness on instead, the lighter half of the picture (L* 50 to 100).
+    void addRangeMask(bool lightness = false);
+    bool brushing() const;
+    void setBrushing(bool on);
+    double brushSize() const { return m_brushSize; }
+    void setBrushSize(double size);
+    bool brushFindsObject() const { return m_brushFinds; }
+    void setBrushFindsObject(bool on);
+    // Auto Mask: a stroke stays on the colour under the brush's middle and
+    // stops at edges (worked out here, from the picture, without a model).
+    // It and Find object exclude each other.
+    bool brushAutoMask() const { return m_brushAutoMask; }
+    void setBrushAutoMask(bool on);
+    // One stroke more in the brush mask `id`, as one step to undo. A Find
+    // object stroke has the object model (flx-depth --find-objects, SAM 2.1)
+    // find the thing it was drawn over; until it answers the stroke covers
+    // nothing, and objectBeingFound() says so.
+    void addBrushStroke(const std::string &id, FocusBrushStroke stroke);
+    bool objectBeingFound() const { return !m_objectJobs.empty(); }
+    // why the last object could not be found; empty when it was
+    QString objectError() const { return m_objectError; }
+    // whether the object model and its program are there
+    static bool objectsCanBeFound();
+    // A focus mask's range (FocusMask::rangeColour, rangeLuminance): while
+    // picking is on for the selected mask, a click on the picture takes the
+    // colour there as the range's (Shift adds it to those picked, up to
+    // five) instead of moving anything. `fx`, `fy`: fractions of the frame,
+    // upright and uncropped. The range's area is worked out here from the
+    // picture (considerObjects), as Auto Mask's is.
+    bool rangePicking() const;
+    void setRangePicking(bool on);
+    // `shown`: the print's colour on screen there (0xRRGGBB), for the swatch
+    void pickRangeColour(double fx, double fy, bool add, int shown = -1);
+    // takes the selected mask's picked colour `index` out (-1: all of them), as a step to undo
+    // Picking a focus mask's blur (FocusMask::fromPoint): while on for the
+    // selected mask, a click on the picture sets the point whose blur the
+    // mask's Adaptive blur / deblur takes, turns Adaptive on and ends picking.
+    bool blurPicking() const;
+    void setBlurPicking(bool on);
+    void pickBlurPoint(double fx, double fy);
+    void removeRangeColour(int index);
     // points given as fractions of the print on screen, in the frame's own
     // normalised coordinates, as masks and gradients keep them: a new one
     // starts on what the crop keeps, the way up the print stands
@@ -274,6 +381,10 @@ public:
     {
         return m_lensFramePending && !m_lensFrameFailed ? std::max(m_lensFraction, 0.0) : -1;
     }
+    // That frame is made twice: first a draft, the lens drawn as the preview
+    // draws it, which takes far less time. Whether the draft is the one in
+    // the making.
+    bool loupeLensDrafting() const { return m_lensDrafting; }
     // for the log: the memory the app and the GPU hold now, as the engine sees it
     void logMemory();
     // reading the picture or printing the loupe's part: for the tests
@@ -299,6 +410,15 @@ public:
     // Paste Settings puts them on the one on screen: each keeps its own masks,
     // gradients and crop, and has the paste as a step of its own history.
     void pasteSettingsToSelected();
+    // Duplicate `paths`, or the picture on screen (Duplicates.h): for each, a
+    // new entry of the same file right after it and its other duplicates, the
+    // next number naming it, with its settings and flag as they are now. The
+    // picture on screen's duplicate opens.
+    void duplicate(std::vector<QString> paths = {});
+    // Delete duplicates, never a file: their settings, flags and histories go,
+    // kept in the library as deleted so no sidecar brings them back. A
+    // duplicate on screen gives way to its file.
+    void deleteDuplicates(const std::vector<QString> &paths);
     // Every picture selected but the rejects printed at full size into
     // `folder`, one after another, each with its own settings, or, never
     // opened, the look on screen with its autos as opening it would give it,
@@ -324,6 +444,10 @@ signals:
     void imageChanged();
     // A new picture under the loupe, or the loupe opened, moved or put away.
     void loupeChanged();
+    // focusMaskTinted() changed: only the canvas redraws
+    void tintChanged();
+    // the focus mask `id` is to be shown in the Lens panel (revealFocusMask)
+    void focusMaskRevealed(const std::string &id);
 
 private:
     struct Loaded {
@@ -342,17 +466,31 @@ private:
     void finishDecode(std::shared_ptr<const DecodedPicture> picture, const QString &error, const DecodeKey &key,
                       int generation);
     void adopt(const RenderEngine::Source &source, const DecodeKey &key);
-    void put(const Look &look);
+    // `geometry`: the shape to take instead of the picture's own (a preset's crop)
+    void put(const Look &look, const std::optional<FrameGeometry> &geometry = std::nullopt);
     // a whole set of edits at once, decoded and rendered again as need be
     void restore(const Look &look);
     // the edits are about to change: the history's step opens on them as they are
     void edited() { m_history->note([this] { return m_edits; }); }
     void scheduleRender();
+    // the lens asks for a depth map the picture on screen does not have yet: make it
+    void considerDepthMap();
+    // Find object strokes without what they cover yet: filled from what was
+    // found before, else asked of the object model, one at a time.
+    void considerObjects();
+    void pumpObjects();
+    void readObjectFrame(const QString &picture);
+    void finderSaid(const QString &line);
+    void objectFailed(const QString &why);
+    void runDepthModel(const QString &picture, const QString &frame, double focal35, const QString &error);
+    void finishDepthMap(const QString &picture, const QString &frame, const QString &map, const QString &said,
+                        double focal35, const QString &error);
     // the picture held at full size for the loupe as the image on screen
     // decodes, read again when it decodes otherwise
     void syncLoupe();
     void requestLoupe();
     void advanceLensFrame();
+    void refineLoupe();
     void closeLoupe();
     void finishRender(std::optional<RenderEngine::Output> output, const QString &error, int sourceID);
     // MARK: the folder
@@ -463,6 +601,13 @@ private:
     bool m_lensFramePending = false, m_lensStepInFlight = false, m_lensFrameFailed = false;
     bool m_lensFrameJustMade = false;           // the next part is the first from it
     double m_lensFraction = -1;
+    bool m_lensDrafting = false;                // the frame in the making is the draft
+    // Until that frame is made, a part is drawn with the lens as the preview
+    // draws it (a draft: an eighth of the blur's work), and once the loupe
+    // has rested a moment, the place under it as the export draws it.
+    bool m_loupeDrafted = false;                // the part shown is a draft
+    bool m_loupeRefining = false;               // the part asked for next is the export's
+    QTimer m_loupeRefine;                       // the loupe at rest that long
     QTimer m_lensTimer;                         // tries again while something else wants the GPU
     QElapsedTimer m_sinceLoupeMove;
     int m_logMoves = 0, m_logWaiting = 0;       // for the log: the loupe's moves since its last part
@@ -491,6 +636,53 @@ private:
     QString m_originalDecoding;                 // the path whose original is on its way
     std::string m_selected;
     bool m_maskLinesHidden = false;
+    bool m_tintHeld = false;
+    bool m_tintShown = true;
+    QTimer m_tintPulse;
+    bool m_focusMapShown = false;
+    // the picture whose depth map is being made, the one whose map failed last, and why
+    QString m_depthMaking, m_depthFailed, m_depthError;
+    // the brush (DocumentObjects.cpp)
+    bool m_brushing = false;
+    bool m_rangePicking = false;
+    bool m_blurPicking = false;
+    // a colour clicked before the picture was read for it: picked once it is
+    struct PendingPick {
+        std::string id;
+        double x = 0, y = 0;
+        bool add = false;
+        int shown = -1;
+    };
+    std::optional<PendingPick> m_pendingPick;
+    double m_brushSize = 0.03;
+    bool m_brushFinds = true;
+    bool m_brushAutoMask = false;
+    int m_deblurTint = 0;
+    QColor m_deblurTintColour = QColor(0, 200, 255);
+    // the picture on screen at the focus field's size, in CIELAB, for Auto Mask
+    struct AutoFrame {
+        QString picture;
+        int width = 0, height = 0;
+        std::vector<float> lab;
+    } m_autoFrame;
+    QString m_autoFrameComing;
+    void readAutoFrame(const QString &picture, int width, int height);
+    // The object model's program, kept running for the picture it has read.
+    struct ObjectJob {
+        QString picture, key;      // key: the picture and the stroke's line (objectKey)
+        FocusBrushStroke stroke;
+        int width = 0, height = 0; // the focus field's map of the frame
+    };
+    QProcess *m_finder = nullptr;
+    QByteArray m_finderOut;
+    enum class FinderState { Off, Starting, Idle, Reading, Finding } m_finderState = FinderState::Off;
+    QString m_finderPicture;                    // the picture the program has read
+    QString m_finderFrame;                      // the file the frame was written to
+    QSize m_finderFrameSize;
+    std::vector<ObjectJob> m_objectJobs;        // the one being found first
+    std::map<QString, FocusObject> m_objectsFound;
+    std::set<QString> m_objectsFailed;
+    QString m_objectError;
 
     ImageLibrary &m_library;
     FolderBrowser m_browser;

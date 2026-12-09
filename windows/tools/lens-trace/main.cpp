@@ -5,14 +5,18 @@
 //                 [--threads N] [DESIGN_ID ...]
 //
 // --designs   the prescriptions (default tools/optics/designs.json)
-// --profiles  the committed profiles (default windows/engine/data/lens-profiles)
-// --check     regenerate each design and require the committed bytes; exit 1
-//             on any difference
+// --manifest  the SHA-256 of each traced lens's atlas, as generate.py wrote it
+//             (default tools/optics/atlas-manifest.json)
+// --check     regenerate each design and require the manifest's SHA-256;
+//             exit 1 on any difference
 // --output    write the regenerated profiles to this directory
 // --threads   threads per lens (default: every core)
 // Without design IDs every design in the file is traced.
 
 #include "LensTracer.h"
+
+#include <QByteArray>
+#include <QCryptographicHash>
 
 #include <algorithm>
 #include <chrono>
@@ -37,7 +41,7 @@ std::string readAll(const std::filesystem::path &path)
 int main(int argc, char **argv)
 {
     std::filesystem::path designsPath = "tools/optics/designs.json";
-    std::filesystem::path profiles = "windows/engine/data/lens-profiles";
+    std::filesystem::path manifestPath = "tools/optics/atlas-manifest.json";
     std::filesystem::path output;
     bool check = false;
     int threads = 0;
@@ -49,7 +53,7 @@ int main(int argc, char **argv)
             return argv[++i];
         };
         if (arg == "--designs") designsPath = value();
-        else if (arg == "--profiles") profiles = value();
+        else if (arg == "--manifest") manifestPath = value();
         else if (arg == "--output") output = value();
         else if (arg == "--threads") threads = std::stoi(value());
         else if (arg == "--check") check = true;
@@ -62,6 +66,8 @@ int main(int argc, char **argv)
     }
     try {
         const auto all = lenstrace::designs(readAll(designsPath));
+        lenstrace::Json manifest;
+        if (check) manifest = lenstrace::parse(readAll(manifestPath));
         if (!output.empty()) std::filesystem::create_directories(output);
         int failures = 0, done = 0;
         double totalSeconds = 0;
@@ -74,16 +80,14 @@ int main(int argc, char **argv)
             ++done;
             std::string verdict;
             if (check) {
-                const std::string committed = readAll(profiles / (id + ".flxpsf"));
-                if (committed == bytes) {
+                const QByteArray digest =
+                    QCryptographicHash::hash(QByteArray::fromStdString(bytes), QCryptographicHash::Sha256).toHex();
+                const lenstrace::Json *expected = manifest.find(id);
+                if (expected && expected->text == digest.toStdString()) {
                     verdict = "identical";
                 } else {
-                    size_t at = 0;
-                    while (at < committed.size() && at < bytes.size() && committed[at] == bytes[at]) ++at;
-                    const size_t from = at > 60 ? at - 60 : 0;
-                    verdict = "DIFFERS at byte " + std::to_string(at) + " (" + std::to_string(bytes.size()) + " vs " +
-                              std::to_string(committed.size()) + " bytes)\n    C++:    ..." + bytes.substr(from, 120) +
-                              "\n    Python: ..." + committed.substr(from, 120);
+                    verdict = "DIFFERS: SHA-256 " + digest.toStdString() + ", manifest " +
+                              (expected ? expected->text : std::string("has no entry"));
                     ++failures;
                 }
             }
@@ -100,7 +104,7 @@ int main(int argc, char **argv)
             return 2;
         }
         std::printf("%d profile(s) in %.2f s%s\n", done, totalSeconds,
-                    check ? (failures ? (", " + std::to_string(failures) + " differ").c_str() : ", all identical to Python's")
+                    check ? (failures ? (", " + std::to_string(failures) + " differ").c_str() : ", all as atlas-manifest.json")
                           : "");
         return failures ? 1 : 0;
     } catch (const std::exception &error) {

@@ -1,4 +1,6 @@
 #include "FilmRenderer.h"
+#include "DepthMap.h"
+#include "FocusField.h"
 #include "PsfAtlas.h"
 #include "GpuError.h"
 
@@ -127,6 +129,11 @@ struct CountsBlock {
 } // namespace
 
 // Everything the film stage reads, from the exposure to the grain.
+// lens_boost_mask.comp's uniform
+struct BoostMaskBlock {
+    Vec4 light;
+};
+
 uint64_t FilmRenderer::filmKey(const RenderSetup &s) const
 {
     Hash h;
@@ -142,7 +149,11 @@ uint64_t FilmRenderer::filmKey(const RenderSetup &s) const
     h.value(s.lensDiffractionActive);
     h.value(s.lensOnly);
     h.value(s.lensOnlyBlock);
+    // Highlight boost's mask view replaces the film stage
+    h.value(s.effects.mask == 3);
     if (s.atlas) h.bytes(s.atlas->data.data(), s.atlas->data.size()*sizeof(Vec4));
+    h.value(s.depth ? s.depth->id : uint64_t(0));
+    h.value(s.focusField ? s.focusField->id : uint64_t(0));
     h.bytes(s.gradients.data(), s.gradients.size() * sizeof(Vec4));
     h.value(s.develop);
     h.floats(s.curves.floats);
@@ -505,8 +516,18 @@ void FilmRenderer::load(const RenderSetup &s)
     m_shapeU = uniform(s.shape);
     QRhiBuffer *encodeU = uniform(s.encode);
 
+    // Highlight boost's mask view (Alt on its Threshold): the selection of
+    // the picture before the lens, shown alone, shaped and encoded as Lens
+    // only's picture is below.
+    const bool boostMask = s.effects.mask == 3;
+    QRhiTexture *boostSelection = nullptr;
+    if (boostMask) {
+        boostSelection = texture(QRhiTexture::RGBA32F, m_size, true);
+        pass("lens_boost_mask", {input(0, source), B::imageStore(1, kCompute, boostSelection, 0),
+                                 B::uniformBuffer(2, kCompute, uniform(BoostMaskBlock{s.lens.light}))});
+    }
     // A profile's vignetting runs the stage even when Blur strength is zero.
-    if (s.lens.aperture.x > 0 || s.lens.shading.x > 0 || s.lensCharacterActive || s.lensDiffractionActive) {
+    if (!boostMask && (s.lens.aperture.x > 0 || s.lens.shading.x > 0 || s.lensCharacterActive || s.lensDiffractionActive)) {
         LensBlock lens = s.lens;
         if (s.part) {
             lens.frame.z = float(s.part->boxX);
@@ -521,10 +542,13 @@ void FilmRenderer::load(const RenderSetup &s)
     // Lens only: no film and no paper. The lens's picture rendered as Original
     // shows the file, then shaped and encoded as a print is; the film stage
     // ends with the rendering, and nothing of the print stage is kept.
-    if (s.lensOnly) {
-        QRhiTexture *rendered = texture(QRhiTexture::RGBA32F, m_size, true);
-        pass("lens_only", {input(0, source), B::imageStore(1, kCompute, rendered, 0),
-                           B::uniformBuffer(2, kCompute, uniform(s.lensOnlyBlock))});
+    if (s.lensOnly || boostMask) {
+        QRhiTexture *rendered = boostSelection;
+        if (!boostMask) {
+            rendered = texture(QRhiTexture::RGBA32F, m_size, true);
+            pass("lens_only", {input(0, source), B::imageStore(1, kCompute, rendered, 0),
+                               B::uniformBuffer(2, kCompute, uniform(s.lensOnlyBlock))});
+        }
         m_filmPasses = m_passes.size();
         m_filmKey = filmKey(s);
         m_layoutKeeps = false;

@@ -1,5 +1,7 @@
 #pragma once
 
+#include <optional>
+
 #include "Packs.h"
 
 #include <QAbstractButton>
@@ -16,6 +18,8 @@
 
 #include <functional>
 #include <utility>
+
+class QScrollArea;
 
 class QVBoxLayout;
 class QButtonGroup;
@@ -42,6 +46,9 @@ public:
     // the low end gets more of the track, for fine control of small values.
     // The arrow keys then move a hundredth of the track (Shift: a tenth).
     void setExponent(double exponent);
+    // The groove fills from this value to the thumb, not from the left end:
+    // for a slider whose middle is its neutral value.
+    void setOrigin(double origin);
     // Its size: the panels' text size when it was made (Theme), or `scale`
     // where it is not in a panel.
     void setScale(double scale);
@@ -53,6 +60,8 @@ signals:
     void resetRequested();
     // Dragged with Alt held, or no longer (a mask view while dragging)
     void altDragChanged(bool on);
+    // The mouse button held on it, or let go
+    void pressedChanged(bool on);
 
 protected:
     void paintEvent(QPaintEvent *) override;
@@ -74,6 +83,7 @@ private:
     double m_low = 0, m_high = 1, m_value = 0;
     bool m_logarithmic = false;
     double m_exponent = 1;
+    std::optional<double> m_origin;
     double m_scale;
     QColor m_tint;
     bool m_dragging = false;
@@ -92,6 +102,7 @@ public:
     void setDefault(double value);
     void setLogarithmic(bool logarithmic);  // ValueSlider::setLogarithmic
     void setExponent(double exponent);      // ValueSlider::setExponent
+    void setOrigin(double origin);          // ValueSlider::setOrigin
     void setValue(double value);    // no signal
     double value() const { return m_slider->value(); }
     void setHelp(const QString &help);
@@ -103,6 +114,8 @@ signals:
     void valueChanged(double value);
     // Its slider dragged with Alt held, or no longer (ValueSlider::altDragChanged)
     void altDragChanged(bool on);
+    // The mouse button held on its slider, or let go (ValueSlider::pressedChanged)
+    void pressedChanged(bool on);
 
 private:
     void refresh();
@@ -161,8 +174,17 @@ public:
     void setTitle(const QString &title);
     QString title() const;
     void setSubtitle(const QString &subtitle);
+    // a tooltip on the subtitle, for what a one-line subtitle leaves out
+    void setSubtitleHelp(const QString &help);
     void setExpanded(bool expanded);
     bool isExpanded() const { return m_expanded; }
+    // How many of the section's settings differ from how a new picture
+    // opens, shown in the accent beside the title; 0 shows nothing.
+    void setChangeCount(int count);
+
+signals:
+    // Opened with a click on its header (not by the app).
+    void openedByHeader();
 
 private:
     class Header;
@@ -172,6 +194,14 @@ private:
     QVBoxLayout *m_bodyLayout;
     bool m_expanded;
 };
+
+// Single-panel mode (Settings, General): a section of `panel` opened
+// by its header closes the panel's other sections, its header staying where
+// it was clicked. A section's own disclosures (Colour crossover, More) open
+// and close inside it and close nothing.
+void keepOneSectionOpen(QScrollArea *panel);
+// The setting turned on: the first open section of `panel` stays open.
+void closeAllButOneSection(QScrollArea *panel);
 
 // Three small sliders side by side, tinted, each named under it: the
 // per-layer trims (ChannelTrimRow) and the regional colour (CMYRow).

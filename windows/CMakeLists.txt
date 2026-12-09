@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.21)
 # the Mac release this port matches, and the fork's own release on it as a fourth number
-project(flx_film_lab_win VERSION 2.2.0.6 LANGUAGES C CXX)
+project(flx_film_lab_win VERSION 2.3.0.1 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -9,6 +9,7 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 # QRhi is in Qt's private Gui module, which is what the warning would say.
 set(QT_NO_PRIVATE_MODULE_WARNING ON)
 find_package(Qt6 6.12.0 EXACT REQUIRED COMPONENTS Gui GuiPrivate ShaderTools Widgets Network Multimedia)
+include(cmake/QsbWithoutTimeout.cmake)
 qt_standard_project_setup()
 
 set(ENGINE_SOURCES
@@ -17,8 +18,11 @@ set(ENGINE_SOURCES
     engine/Filters.cpp
     engine/GpuGraph.cpp
     engine/LensPasses.cpp
+    engine/DepthMap.cpp
+    engine/FocusField.cpp
     engine/FilmRenderer.cpp
     engine/PsfAtlas.cpp
+    engine/LensSpot.cpp
     engine/LensTracer.cpp
     engine/Diffraction.cpp
     engine/Packs.cpp
@@ -47,12 +51,16 @@ set(ENGINE_KERNELS
     engine/shaders/lens_highlights.comp
     engine/shaders/lens_reduce.comp
     engine/shaders/lens_bokeh.comp
+    engine/shaders/lens_near.comp
+    engine/shaders/lens_behind.comp
+    engine/shaders/lens_resolve.comp
     engine/shaders/lens_diffraction.comp
     engine/shaders/lens_starsource.comp
     engine/shaders/lens_starscale.comp
     engine/shaders/lens_starcentre.comp
     engine/shaders/lens_character.comp
     engine/shaders/lens_only.comp
+    engine/shaders/lens_boost_mask.comp
     engine/shaders/film_expose.comp
     engine/shaders/scatter_mix.comp
     engine/shaders/accumulate_scaled.comp
@@ -120,9 +128,9 @@ endfunction()
 
 function(flx_profiles target)
     # The traced lenses as prescriptions: PsfAtlas traces them on first use
-    # (engine/LensTracer) and keeps them in the lens cache. Their atlases in
-    # engine/data/lens-profiles stay in the repository as generate.py's
-    # reference for flxlens-trace --check, not in the app.
+    # (engine/LensTracer) and keeps them in the lens cache. Their atlases are
+    # not in the repository: tools/optics/atlas-manifest.json keeps each one's
+    # SHA-256, which generate.py --check and flxlens-trace --check require.
     qt_add_resources(${target} "${target}_designs" PREFIX "/lens-designs"
         BASE ${CMAKE_CURRENT_SOURCE_DIR}/../tools/optics
         FILES ${CMAKE_CURRENT_SOURCE_DIR}/../tools/optics/designs.json)
@@ -147,6 +155,55 @@ function(flx_profiles target)
               engine/data/lens-profiles/09-sonnar.flxpsf)
 endfunction()
 
+# The lens's depth slices (GpuGraph::lensBokeh) are lens_bokeh.comp and
+# lens_highlights.comp compiled a second time, with SLICE, as the kernels
+# lens_slice and lens_slicelight. As one kernel with the focus shape's own
+# gather, fxc took over 30 s on lens_bokeh: past the limit qsb gives fxc,
+# after which qsb stores the HLSL source and Direct3D compiles the kernel
+# when the first lens frame is drawn, half a minute at every start.
+function(flx_lens_slices target)
+    qt_add_shaders(${target} "${target}_lens_slices"
+        NOGLSL
+        HLSL 50
+        ${FLX_PRECOMPILE}
+        MSL 12
+        PREFIX "/shaders"
+        DEFINES SLICE
+        FILES engine/shaders/lens_bokeh.comp engine/shaders/lens_highlights.comp
+        OUTPUTS lens_slice.comp.qsb lens_slicelight.comp.qsb
+    )
+    # The kernels that work out how far a pixel is out of focus, compiled a
+    # second time with MASKS for a picture with focus masks (FocusField.h),
+    # and the two slice kernels with both (SLICE_MASKS defines the two). The
+    # kernels without MASKS are to the letter those of before, so a picture
+    # without masks is drawn to the bit as before: with the masks' code in
+    # the one kernel, fxc rounded the rest differently.
+    qt_add_shaders(${target} "${target}_lens_masks"
+        NOGLSL
+        HLSL 50
+        ${FLX_PRECOMPILE}
+        MSL 12
+        PREFIX "/shaders"
+        DEFINES MASKS
+        FILES engine/shaders/lens_highlights.comp engine/shaders/lens_bokeh.comp engine/shaders/lens_near.comp
+              engine/shaders/lens_behind.comp engine/shaders/lens_diffraction.comp engine/shaders/lens_starsource.comp
+              engine/shaders/lens_character.comp
+        OUTPUTS lens_highlights_masks.comp.qsb lens_bokeh_masks.comp.qsb lens_near_masks.comp.qsb
+                lens_behind_masks.comp.qsb lens_diffraction_masks.comp.qsb lens_starsource_masks.comp.qsb
+                lens_character_masks.comp.qsb
+    )
+    qt_add_shaders(${target} "${target}_lens_slices_masks"
+        NOGLSL
+        HLSL 50
+        ${FLX_PRECOMPILE}
+        MSL 12
+        PREFIX "/shaders"
+        DEFINES SLICE_MASKS
+        FILES engine/shaders/lens_bokeh.comp engine/shaders/lens_highlights.comp
+        OUTPUTS lens_slice_masks.comp.qsb lens_slicelight_masks.comp.qsb
+    )
+endfunction()
+
 function(flx_tool name main)
     qt_add_executable(${name} ${main} ${ENGINE_SOURCES})
     flx_profiles(${name})
@@ -163,6 +220,7 @@ function(flx_tool name main)
         PREFIX "/shaders"
         FILES ${ENGINE_KERNELS}
     )
+    flx_lens_slices(${name})
 endfunction()
 
 flx_tool(flxport-render tools/port-render/main.cpp)
@@ -171,16 +229,25 @@ flx_tool(flxport-lut tools/port-lut/main.cpp)
 flx_tool(flxport-checks tools/port-checks/main.cpp)
 # the undo steps' names are the app's (EditNames)
 target_sources(flxport-checks PRIVATE app/EditNames.cpp app/Vocabulary.cpp app/Presets.cpp)
-target_include_directories(flxport-checks PRIVATE app)
+target_include_directories(flxport-checks PRIVATE app tools/depth)
 
 # The optical profile generator (tools/optics/generate.py) in C++, engine/
 # LensTracer: --check traces every lens of tools/optics/designs.json and
-# requires the committed profiles' bytes.
+# requires the SHA-256 in tools/optics/atlas-manifest.json.
 qt_add_executable(flxlens-trace tools/lens-trace/main.cpp engine/LensTracer.cpp)
 set_target_properties(flxlens-trace PROPERTIES MACOSX_BUNDLE OFF WIN32_EXECUTABLE OFF)
 target_include_directories(flxlens-trace PRIVATE engine)
 target_link_libraries(flxlens-trace PRIVATE Qt6::Core)
 flx_rounding(flxlens-trace)
+
+# The per-lens render checks (docs/lens-checks.md): every lens's atlas through
+# PsfAtlas::sample and LensSpot (lens_bokeh.comp's spot sizing), against
+# tools/optics/audit-baseline.json.
+qt_add_executable(flxlens-audit tools/lens-audit/main.cpp engine/PsfAtlas.cpp engine/LensSpot.cpp engine/LensTracer.cpp)
+set_target_properties(flxlens-audit PROPERTIES MACOSX_BUNDLE OFF WIN32_EXECUTABLE OFF)
+target_include_directories(flxlens-audit PRIVATE engine)
+target_link_libraries(flxlens-audit PRIVATE Qt6::Core)
+flx_rounding(flxlens-audit)
 
 # The port's RAW decoder, against Apple's (tools/mac-reference/flxdecode).
 # On the CPU, and on the GPU with these kernels (GpuDecoder), as the film's.
@@ -273,6 +340,9 @@ flx_tool(flxport-motion tools/port-motion/main.cpp)
 target_sources(flxport-motion PRIVATE ${MOTION_SOURCES})
 target_link_libraries(flxport-motion PRIVATE flx_ffmpeg)
 flx_tool(flxport-export tools/port-export/main.cpp)
+
+# flx-depth, the depth model's runner (tools/depth)
+include(cmake/DepthRunner.cmake)
 target_sources(flxport-export PRIVATE ${MOTION_SOURCES})
 target_link_libraries(flxport-export PRIVATE flx_ffmpeg)
 # the library's records hold clips' looks too (ImageLibrary), in the Mac's form
@@ -288,12 +358,16 @@ set(APP_SOURCES
     app/Vocabulary.cpp
     app/Loupe.cpp
     app/Widgets.cpp
+    app/Tooltips.cpp
+    app/LensHelp.cpp
     app/Icons.cpp
     app/CurvesView.cpp
     app/Inspector.cpp
+    app/PanelChanges.cpp
     app/Canvas.cpp
     app/MainWindow.cpp
     app/Document.cpp
+    app/DocumentObjects.cpp
     app/EditNames.cpp
     app/Presets.cpp
     app/RenderEngine.cpp
@@ -310,9 +384,12 @@ set(APP_SOURCES
     app/FolderBrowser.cpp
     app/Thumbnails.cpp
     app/FolderSidebar.cpp
+    app/FolderGrid.cpp
     app/SettingsDialog.cpp
+    app/UpdateCheck.cpp
     app/SelfTest.cpp
     app/DisplayColour.cpp
+    app/DepthModel.cpp
 )
 qt_add_executable(FLXFilmLab ${APP_SOURCES} ${ENGINE_SOURCES} ${MOTION_SOURCES}
     engine/RawUnpackRawSpeed.cpp engine/RawUnpackLibRaw.cpp engine/LinearDngJxl.cpp engine/RawDecoder.cpp engine/RawDetail.cpp
@@ -346,6 +423,7 @@ qt_add_shaders(FLXFilmLab "FLXFilmLab_kernels"
     PREFIX "/shaders"
     FILES ${ENGINE_KERNELS} ${RAW_KERNELS}
 )
+flx_lens_slices(FLXFilmLab)
 # The Mac app's tree, the release the port follows: mac/, the submodule, in
 # the port's own repository; the repository's root, beside windows/, in the
 # public one (as tools/mac-reference/mac-tree.sh finds it).

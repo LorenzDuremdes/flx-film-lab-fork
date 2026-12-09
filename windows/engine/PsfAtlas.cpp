@@ -1,5 +1,6 @@
 #include "PsfAtlas.h"
 #include "LensTracer.h"
+#include "ContentHash.h"
 #include <QDateTime>
 #include <QFileInfo>
 #include <QHash>
@@ -99,8 +100,11 @@ Profile parse(const QByteArray &bytes, const QString &id) {
     require(p.azimuth.back()<360, "Azimuth nodes wrap at 360 degrees.");
     p.info.apertureMin=p.aperture.front(); p.info.apertureMax=p.aperture.back();
     p.info.diagonalMm=p.diagonalMm;
+    p.info.focalLengthMm=p.focalLengthMm;
     p.info.focusMin=p.focus.front(); p.info.focusMax=p.focus.back();
     p.info.defaultPupilShading = o.value("defaultPupilShading").toDouble(0);
+    // a traced patent example's declared axial reach (generate.py axial_gate)
+    p.info.axialLimitF = o.value("opticalDesign").toObject().value("axialLimit").toObject().value("fNumber").toDouble(0);
     require(!o.contains("defaultPupilShading") || (o.value("defaultPupilShading").isDouble() &&
             p.info.defaultPupilShading >= 0 && p.info.defaultPupilShading <= 100), "Invalid default pupil shading.");
     require(!o.contains("offsetFrame") || o.value("offsetFrame").isString(), "Invalid PSF offset frame.");
@@ -214,6 +218,7 @@ std::shared_ptr<const PsfSlice> sample(const Profile &p,double fno,double metres
     result->focalLengthMm=p.focalLengthMm;
     result->apertureMax=p.aperture.back();
     result->apertureMin=p.aperture.front();
+    result->focusMin=p.focus.front(); result->focusMax=p.focus.back();
     result->character=p.info.character;
     auto &data=result->data;
     const auto nf=p.field.size(), nd=p.defocus.size(), nw=p.wave.size();
@@ -316,6 +321,27 @@ std::shared_ptr<const PsfSlice> sample(const Profile &p,double fno,double metres
             }
         }
     }
+    // Each cell's spread in green after the step above (the RMS distance of
+    // its rays from their centroid, support units), one Vec4 per cell after
+    // the rays. The shader sizes a spot by it: rays mixed between two
+    // defocus nodes can cross, where a curved field or spherical aberration
+    // puts the nodes on either side of a focus, and the mixed spot then
+    // collapses far below both nodes.
+    {
+        const size_t rays0=bounds+na*nf*nd, cellSize=size_t(3*p.taps);
+        std::vector<Vec4> spreads(na*nf*nd);
+        for (size_t cell=0;cell<na*nf*nd;++cell) {
+            const Vec4 *r=data.data()+rays0+cell*cellSize+size_t(p.taps);
+            double m=0,x=0,y=0,q=0;
+            for (int i=0;i<p.taps;++i) {
+                if (r[i].z<=0) continue;
+                const double px=r[i].x/r[i].z, py=r[i].y/r[i].z;
+                m+=r[i].z; x+=r[i].z*px; y+=r[i].z*py; q+=r[i].z*(px*px+py*py);
+            }
+            spreads[cell].x=m>0 ? float(std::sqrt(std::max(q/m-(x*x+y*y)/(m*m),0.0))) : 0.0f;
+        }
+        data.insert(data.end(),spreads.begin(),spreads.end());
+    }
     // Each cell's transmission, the mean over the colours of its rays' mass,
     // in .w: Pupil shading reads it whole, also where the preview reads only
     // some of the rays.
@@ -360,6 +386,7 @@ std::shared_ptr<const PsfSlice> sample(const Profile &p,double fno,double metres
         }
     }
     result->cornerEV=std::log2(corner);
+    result->content=contentHash(result->data.data(),result->data.size()*sizeof(Vec4));
     return result;
 }
 
@@ -402,6 +429,12 @@ QString tracedPath(const QString &id, const BuiltinDesign &design) {
     return cacheDir() + "/" + id.mid(8) + "-" + design.hash + ".flxpsf";
 }
 std::mutex traceMutex;              // one trace at a time; it uses every core
+std::mutex errorMutex;
+QHash<QString, QString> traceErrors; // why a lens could not be traced or read
+void noteError(const QString &id, const QString &why) {
+    std::lock_guard lock(errorMutex);
+    if (why.isEmpty()) traceErrors.remove(id); else traceErrors[id] = why;
+}
 std::map<QString, QByteArray> tracedInMemory; // when the cache cannot be written
 bool isTracedLocked(const QString &id, const BuiltinDesign &design) {
     return tracedInMemory.count(id) || QFileInfo::exists(tracedPath(id, design));
@@ -462,7 +495,9 @@ PsfInfo designInfo(const QString &id, const BuiltinDesign &design) {
     info.apertureMin = apertures.front(); info.apertureMax = apertures.back();
     info.focusMin = focus.front(); info.focusMax = focus.back();
     info.diagonalMm = 2 * lenstrace::focalLengthMm(d) * std::tan(d.at("fieldDegrees").toDouble() * 0.0174532925199433);
+    info.focalLengthMm = lenstrace::focalLengthMm(d);
     info.softFocusRing = d.has("softFocus");
+    if (const auto *limit = d.find("axialLimit")) if (const auto *f = limit->find("fNumber")) info.axialLimitF = f->toDouble();
     return info;
 }
 // Parsed menu entries, so the menu reads each profile once per session and
@@ -557,15 +592,16 @@ bool psf::isReady(const QString &id) {
     return isTracedLocked(id, *design);
 }
 int psf::prepareBuiltins(std::function<void(int done, int total, const QString &name)> progress) {
-    // The menu's lenses first, then those only earlier edits use.
+    // Only the base lenses: with many lenses, tracing all at the first start
+    // took minutes. The rest is traced when first chosen (a second or two).
     std::vector<std::pair<QString, QString>> missing; // id, name
-    for (int legacyPass = 0; legacyPass < 2; ++legacyPass)
-        for (const auto &[stem, design] : builtinDesigns()) {
-            const QString id = "builtin:" + stem;
-            if (isLegacy(id) != bool(legacyPass) || psf::isReady(id)) continue;
-            const auto *name = design.json.find("name");
-            missing.emplace_back(id, name ? QString::fromStdString(name->text) : stem);
-        }
+    for (const auto &[stem, design] : builtinDesigns()) {
+        const QString id = "builtin:" + stem;
+        const auto *base = design.json.find("base");
+        if (!base || !base->truthy() || isLegacy(id) || psf::isReady(id)) continue;
+        const auto *name = design.json.find("name");
+        missing.emplace_back(id, name ? QString::fromStdString(name->text) : stem);
+    }
     if (missing.empty()) return 0;
     std::thread([missing, progress] {
         const int total = int(missing.size());
@@ -573,12 +609,16 @@ int psf::prepareBuiltins(std::function<void(int done, int total, const QString &
             if (progress) progress(i, total, missing[size_t(i)].second);
             // Trace, then read its menu entry once, so the menu needs no parse.
             const QString &id = missing[size_t(i)].first;
-            try { (void)tracedBytes(id, *designFor(id)); (void)infoFor(id); }
-            catch (const std::exception &) {}
+            try { (void)tracedBytes(id, *designFor(id)); (void)infoFor(id); noteError(id, {}); }
+            catch (const std::exception &error) { noteError(id, QString::fromUtf8(error.what())); }
         }
         if (progress) progress(total, total, QString());
     }).detach();
     return int(missing.size());
+}
+QString psf::traceError(const QString &id) {
+    std::lock_guard lock(errorMutex);
+    return traceErrors.value(id);
 }
 std::shared_ptr<const PsfSlice> psf::slice(const QString &id,double aperture,double focusM,double softFocus) {
     struct Cache {
@@ -593,11 +633,15 @@ std::shared_ptr<const PsfSlice> psf::slice(const QString &id,double aperture,dou
         try {
             auto p=parse(bytesFor(id),id);
             last={id,std::move(p),0,0,-1,{}};
-        } catch (const std::runtime_error &) { return {}; }
+            noteError(id,{});
+        } catch (const std::exception &error) { noteError(id,QString::fromUtf8(error.what())); return {}; }
     }
     if (!last.result || last.aperture!=aperture || last.focus!=focusM || last.soft!=softFocus) {
         last.result=sample(last.profile,aperture,focusM,softFocus);
         last.aperture=aperture; last.focus=focusM; last.soft=softFocus;
     }
     return last.result;
+}
+std::shared_ptr<const PsfSlice> psf::sliceOf(const QByteArray &bytes,double aperture,double focusM,double softFocus) {
+    return sample(parse(bytes,QStringLiteral("check")),aperture,focusM,softFocus);
 }

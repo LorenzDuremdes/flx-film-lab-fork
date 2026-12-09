@@ -1,0 +1,232 @@
+#version 440
+layout(local_size_x=16, local_size_y=16) in;
+// The blur a depth slice is drawn with at each pixel (lens_bokeh.comp
+// compiled with SLICE; GpuGraph::lensBokeh): for each block of 8 x 8 pixels
+// the defocus of the slice's nearest point, as far as that point's own blur
+// reaches. A blurred point spreads over what lies beside it, so the pixels
+// around it gather its slice too, at its defocus; every tap of that gather
+// then counts alike, which keeps the blur even.
+// Four steps, by depth.x: 4 takes each block's mean defocus of the points
+// the slice holds, from the depth map, the focus shape and what lies behind
+// nearer points (lens_behind.comp); 5 finds the nearest such block along the
+// rows and 6 along the columns; 7 evens the result out and counts how much of
+// the blur spot lies over points nearer than the slice.
+layout(binding=0) uniform sampler2D src;
+layout(binding=1, rgba32f) uniform writeonly image2D dst;
+layout(std140, binding=2) uniform Optics {
+#ifdef MASKS
+    vec4 frame, focus, mask, aperture, profile, field, light, effects, shading, character, outer, depth, slice, masks;
+#else
+    vec4 frame, focus, mask, aperture, profile, field, light, effects, shading, character, outer, depth, slice;
+#endif
+} u;
+// The scene's inverse depth at each pixel of this tile, 0 at infinity.
+layout(binding=3) uniform sampler2D depthMap;
+// What lies behind each pixel and its defocus (lens_behind.comp), for a slice.
+layout(binding=4) uniform sampler2D behindMap;
+const float block = 8.0;
+
+vec2 turn(vec2 p, float angle) {
+    float c = cos(angle), s = sin(angle);
+    return vec2(c*p.x-s*p.y, s*p.x+c*p.y);
+}
+// The focus shape and the depth's defocus, as in lens_bokeh.comp; keep them in step.
+float shapeDistance(vec2 rel, float angle, float aspect, float linear) {
+    vec2 d = turn(rel, -angle);
+    float axis = min(u.frame.x,u.frame.y) * u.focus.z;
+    vec2 axes = axis * vec2(sqrt(aspect), inversesqrt(aspect));
+    return linear > 0.5 ? abs(d.y / axes.y) : length(d / axes);
+}
+float fallOff(vec2 pixel, float shape) {
+    vec2 rel = pixel - u.frame.xy * u.focus.xy;
+    float inner = shapeDistance(rel, u.mask.x, u.focus.w, shape);
+    if (u.outer.w < 0.5) return smoothstep(1.0, 1.0 + u.mask.y, inner);
+    if (inner <= 1.0) return 0.0;
+    float outer = shapeDistance(rel, u.outer.x, u.outer.y, u.outer.z) / (1.0 + u.mask.y);
+    float span = 1.0 / max(outer, 0.000001) - 1.0 / inner;
+    if (span <= 0.000001) return 1.0;
+    return smoothstep(0.0, 1.0, (1.0 - 1.0 / inner) / span);
+}
+#ifdef MASKS
+// Focus masks, as in lens_bokeh.comp: only in the kernel compiled with MASKS.
+float maskedBlend = -1.0;
+float maskedShare(vec2 pixel, float f, float full) {
+    maskedBlend = -1.0;
+    if (u.masks.x < 0.5) return f;
+    // the pixel's own value, not one mixed from its neighbours: a tile and
+    // the whole frame then read the same numbers wherever the tile starts
+    ivec2 at = clamp(ivec2(floor(pixel - u.frame.zw)), ivec2(0), textureSize(depthMap, 0) - 1);
+    vec3 m = texelFetch(depthMap, at, 0).gba;
+    // under no mask: the share as it was
+    if (m.x == 1.0 && m.y == 0.0 && m.z == 0.0) return f;
+    // .a: the outside coefficient in 1023ths, and the ceiling's fixed part
+    // as its fraction (FocusField::plane)
+    float cap = fract(m.z) / 0.999;
+    // .g: the gain in 2048ths, and 1 - the ceiling's share of the point's own root as its fraction
+    float gainAt = m.x * 2048.0;
+    float capGain = 1.0 - fract(gainAt) / 0.999;
+    m.x = floor(gainAt) / 2048.0;
+    m.z = floor(m.z + 0.0005) / 1023.0;
+    float most = u.effects.y > 0.0 ? 1.0 / max(u.character.w, 1.0) : 1.0;
+    // on the progressive scale (FocusField.h, focusMaskCurve): the 2.5th root of each share
+    float root = pow(max(min(f, most) / most, 0.0), 0.4);
+    // blurring masks: past the focus shape's sharp area (FocusField.h, focusAreaEdge)
+    float edge = m.y + m.z * smoothstep(0.0, 0.05, root);
+    // a mask blurs at most as much as the focus shape does anywhere in the
+    // frame (masks.y, FocusMap::largestShare): its full blur is that share
+    float top = pow(max(min(u.masks.y * full, most) / most, 0.0), 0.4);
+    float own = m.x * root, added = edge * top;
+    float drawn = most * pow(clamp(own + added, 0.0, max(top * cap + capGain * root, root)), 2.5);
+    float rootPlain = pow(max(f, 0.0), 0.4), topPlain = pow(max(u.masks.y * full, 0.0), 0.4);
+    float plain = pow(clamp(m.x * rootPlain + edge * topPlain, 0.0, max(topPlain * cap + capGain * rootPlain, rootPlain)), 2.5);
+    float unit = u.aperture.x * (u.effects.y > 0.0 ? max(u.character.w, 1.0) : 1.0);
+    float ceiling = u.effects.y > 0.0 ? 0.12 / clamp(u.character.y, 0.0001, 1.0) : 0.12;
+    float wide = clamp(3.0 / max(unit, 0.001), 0.0005, ceiling);
+    maskedBlend = own + added > 0.0 ? (own * smoothstep(0.0, 0.12, f) + added) / (own + added) * smoothstep(0.0, wide, drawn) : 0.0;
+    return clamp(drawn + (plain - drawn) * smoothstep(0.9, 1.0, drawn / most), 0.0, 1.0);
+}
+#endif
+float depthDefocus(vec2 pixel) {
+    vec2 uv = (pixel - u.frame.zw) / vec2(textureSize(depthMap, 0));
+    float s = clamp((textureLod(depthMap, uv, 0.0).r / u.depth.z - 1.0) * u.depth.y, -1.0, 1.0);
+    return u.depth.w > 0.0 ? s * smoothstep(u.depth.w, 2.0 * u.depth.w, abs(s)) : s;
+}
+// A surface that runs from one slice into the next is cut where its defocus
+// passes the slices' shared limit. Each of the two is then gathered with its
+// own blur there, and only where both use the same radius do their shares of
+// a pixel add up to all of it: with the radius of each slice's own points,
+// the nearer slice was blurred a little further than the other filled in,
+// and what lies behind showed through the cut as a thin line (a light wall
+// through a dark fruit). So the radius is taken from the points up to
+// `beside` times past the slice's limits as well: near the cut both slices
+// then read the same points and get the same radius.
+const float beside = 1.5;
+// `pixel`'s defocus, negative behind the focus, and whether it counts for
+// the slice's radius. The slice at the focus (slice.z 0) holds both sides up
+// to slice.y; the others hold slice.x up to slice.y on their side, slice.z
+// -1 behind and 1 in front.
+bool inSlice(vec2 pixel, out float signedDefocus, out float nearer) {
+    float shape = u.mask.z > 2.5 ? u.mask.z - 3.0 : u.mask.z;
+    float f = fallOff(pixel, shape);
+    if (u.mask.w > 0.5) f = 1.0 - f;
+    float s = depthDefocus(pixel);
+    f *= abs(s);
+#ifdef MASKS
+    f = maskedShare(pixel, f, abs(s));
+#endif
+    vec2 offAxis = (pixel - 0.5 * u.frame.xy) / (0.5 * length(u.frame.xy));
+    f = clamp(f + u.field.z * min(length(offAxis), 1.0) * f * (1.0-f), 0.0, 1.0);
+    signedDefocus = s < 0.0 ? -f : f;
+    // Clearly in front of all the slice holds: a larger defocus in front of
+    // the focus, a smaller one behind it, and by more than `beside`, so
+    // that the nearer part of a surface the slice itself runs into does
+    // not count as something lying over it.
+    nearer = signedDefocus >= (u.slice.z < -0.5 ? -u.slice.x / beside : beside * u.slice.y) ? 1.0 : 0.0;
+    if (u.slice.z == 0.0 ? f < beside * u.slice.y
+                         : s * u.slice.z > 0.0 && f >= u.slice.x / beside && f < beside * u.slice.y) return true;
+    // Or what lies behind this pixel does, where the pixel itself is clearly
+    // nearer than the slice (lens_highlights.comp holds it only there).
+    if (nearer < 0.5) return false;
+    signedDefocus = texelFetch(behindMap, clamp(ivec2(pixel - u.frame.zw), ivec2(0), textureSize(behindMap, 0) - 1), 0).a;
+    f = abs(signedDefocus);
+    return signedDefocus > -1.5 && (u.slice.z == 0.0 ? f < beside * u.slice.y
+                                    : signedDefocus * u.slice.z > 0.0 && f >= u.slice.x / beside && f < beside * u.slice.y);
+}
+// How far a point this far out of focus spreads, in blocks: aperture.x is
+// the radius in pixels a unit of defocus adds and aperture.y the largest
+// drawn (less than aperture.x where Maximum radius limits the blur). A blur does not grow quite in proportion to the defocus: the disc's
+// soft rim, and an optical profile's aberrations near the focus, add to it.
+// aperture.z is how many times the proportional radius it can be and
+// aperture.w how many pixels more. A block and a half more covers the
+// blocks' own size. Too far only costs taps; too short cuts the blur off.
+float reach(float defocus) {
+    if (defocus <= 0.0) return 0.0;
+    return (min(u.aperture.z * defocus * u.aperture.x + u.aperture.w, u.aperture.y) + 1.5 * block) / block;
+}
+
+void main() {
+    ivec2 p = ivec2(gl_GlobalInvocationID.xy);
+    ivec2 size = imageSize(dst);
+    if (any(greaterThanEqual(p, size))) return;
+    // The blocks lie on the whole frame's grid, wherever this tile starts:
+    // every tile then finds the same reach for the pixels they share.
+    vec2 origin = floor(u.frame.zw / block) * block;
+    // r the defocus, negative behind the focus, by a, 1 where the block has
+    // one (so reading between blocks weighs them); g and b how many blocks
+    // away that point lies. In the end r is the defocus's size, b its side
+    // (-1 behind the focus, 1 in front) and g the share of the blur spot
+    // that lies over nearer points.
+    // The slice at the focus holds both sides. A mean of signed values
+    // came to nothing where a point in front of the focus stands against
+    // one as far behind it: both were drawn sharp along their outline,
+    // block by block, though each is as blurred there as anywhere else.
+    // So sizes are averaged, and the side is that of most of them.
+        vec4 found = vec4(0.0);
+        if (u.depth.x > 6.5) {
+            // Evened out over half the blur found here: where two things
+            // in one slice meet, the blur changes over that width instead
+            // of at their edge, which showed as a line along it. The width
+            // follows the value and not the slice, so that two slices that
+            // read the same points (`beside`) also even them out alike.
+            vec4 centre = texelFetch(src, p, 0);
+            if (centre.a <= 0.0) { imageStore(dst, p, vec4(0.0)); return; }
+            int span = max(int(ceil(0.5 * (reach(abs(centre.r)) - 1.5))), 0);
+            vec3 sum = vec3(0.0);
+            for (int y = -span; y <= span; ++y)
+                for (int x = -span; x <= span; ++x) {
+                    vec4 there = texelFetch(src, clamp(p + ivec2(x, y), ivec2(0), size - 1), 0);
+                    float w = there.a * (1.0 - length(vec2(x, y)) / float(span + 1));
+                    if (w > 0.0) sum += w * vec3(there.r, abs(there.r), 1.0);
+                }
+            if (sum.z <= 0.0) { imageStore(dst, p, vec4(0.0)); return; }
+            float evened = sum.y / sum.z;
+            // How much of the slice's blur spot here lies over points
+            // nearer than the slice: what of the slice those hide is not
+            // in the picture, and lens_bokeh.comp shares the pixel out over
+            // what they leave to be seen. Counted by block over the spot,
+            // a little wider than it is; past 12 blocks every other one.
+            float spot = (1.1 * min(evened * u.aperture.x, u.aperture.y) + 4.0) / block;
+            int far = int(ceil(spot)) + 1;
+            int stride = max((far + 11) / 12, 1);
+            vec2 hidden = vec2(0.0);
+            for (int y = -far; y <= far; y += stride)
+                for (int x = -far; x <= far; x += stride) {
+                    float w = clamp(spot + 0.5 - length(vec2(x, y)), 0.0, 1.0);
+                    if (w > 0.0) hidden += w * vec2(texelFetch(src, clamp(p + ivec2(x, y), ivec2(0), size - 1), 0).g, 1.0);
+                }
+            imageStore(dst, p, vec4(evened, hidden.x / max(hidden.y, 0.000001), sum.x < 0.0 ? -1.0 : 1.0, 1.0));
+            return;
+        }
+        if (u.depth.x < 4.5) {
+            float sum = 0.0, extent = 0.0, count = 0.0, inFront = 0.0;
+            // every pixel of the block: one left out is not drawn at all
+            for (int y = 0; y < 8; ++y)
+                for (int x = 0; x < 8; ++x) {
+                    float value, nearer;
+                    if (inSlice(origin + vec2(p) * block + vec2(x, y) + 0.5, value, nearer)) { sum += value; extent += abs(value); count += 1.0; }
+                    inFront += nearer;
+                }
+            found = vec4(count > 0.0 ? (sum < 0.0 ? -extent : extent) / count : 0.0, inFront / 64.0, 0.0, count > 0.0 ? 1.0 : 0.0);
+        } else {
+            bool rows = u.depth.x < 5.5;
+            ivec2 along = rows ? ivec2(1, 0) : ivec2(0, 1);
+            int span = int(ceil(reach(1.0)));
+            float best = 1.0e9;
+            for (int i = -span; i <= span; ++i) {
+                ivec2 q = p + i * along;
+                if (any(lessThan(q, ivec2(0))) || any(greaterThanEqual(q, size))) continue;
+                vec4 there = texelFetch(src, q, 0);
+                if (there.a <= 0.0) continue;
+                vec2 offset = rows ? vec2(float(i), 0.0) : vec2(there.g, float(i));
+                float distance = dot(offset, offset);
+                if (distance < best) { best = distance; found = vec4(there.r, offset, 1.0); }
+            }
+            // as far as that point's own blur reaches
+            if (!rows && found.a > 0.0 && sqrt(best) > reach(abs(found.r))) found = vec4(0.0);
+            // the block's own share of nearer points goes along: in b past
+            // the rows, where g is the way to the nearest block, then in g
+            vec4 own = texelFetch(src, p, 0);
+            found = rows ? vec4(found.rg, own.g, found.a) : vec4(found.r, own.b, 0.0, found.a);
+        }
+    imageStore(dst, p, found);
+}

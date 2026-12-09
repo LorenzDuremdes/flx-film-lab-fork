@@ -26,6 +26,7 @@ class QRhi;
 class FilmRenderer;
 class TiledLensJob;
 class GpuDecoder;
+struct DepthMap;
 
 // Where the app's data is: the film packs, Apple's colour per camera,
 // Lensfun's lens database and RawSpeed's camera list.
@@ -95,6 +96,11 @@ public:
     };
     // The picture `key` names, decoded at its size. Throws std::runtime_error.
     DecodedPicture decode(const DecodeKey &key);
+    // The photograph's focal length in 35 mm terms, for judging the depth
+    // model's distances (Document::makeDepthMap): the file's own, else its
+    // focal length times the camera's crop factor as Lensfun has it (Canon
+    // writes none); 0 where neither is known.
+    double focal35Of(const DecodedPicture &picture) const;
     // Hold `picture`, decoded from `path`; every cached reading belonged to
     // the last one. Throws std::runtime_error.
     Source setPicture(DecodedPicture &&picture, const QString &path);
@@ -150,19 +156,37 @@ public:
     // lie (at its edges they are not centred on `centre`) and to the print's
     // size, in its pixels.
     // With a lens, a part is printed from the frame through the lens where
-    // that is kept for the recipe's lens; where it is not, the lens is run
-    // for the part alone, which is slow, and `lensFramePending` is set: the
-    // frame is then made by advanceLoupeLens.
+    // that is kept for the recipe's lens (the settings as they are, or the
+    // ones before them: see m_lensBefore); where it is not, `lensFramePending`
+    // is set, the frame is made by advanceLoupeLens, and until then the lens
+    // is drawn for the part: with `draftParts` as the preview draws it (an
+    // eighth of the blur's work), from the draft frame once that is made;
+    // without, as the export draws it, for the part alone, which is slow.
+    // `lens`, where given, says which of these the part is.
+    enum class PartLens {
+        None,           // the recipe has no lens
+        Frame,          // from the frame through the lens, as the export draws it
+        DraftFrame,     // from the draft frame
+        DraftPart,      // the lens run for this part, as the preview draws it
+        Part            // the lens run for this part, as the export draws it
+    };
     QImage renderLoupe(const Recipe &recipe, QPointF centre, int width, int height, QRect *window = nullptr,
-                       QSize *print = nullptr, bool *lensFramePending = nullptr);
+                       QSize *print = nullptr, bool *lensFramePending = nullptr, bool draftParts = false,
+                       PartLens *lens = nullptr);
     // The frame held through the recipe's lens, whole, one tile further (a
     // tile takes some tenths of a second of the GPU): to call between other
     // work until it says Ready. Begun again when the lens's settings change.
+    // Where the lens blurs, a draft of the frame is made first, as the
+    // preview draws the lens: `draft` while that is the one being made,
+    // `draftMade` once when it is whole (the loupe's parts then come from it
+    // until the frame itself is Ready).
     // None: there is no lens, or no frame of the picture on screen is held.
     // Throws std::runtime_error.
     struct LensFrame {
         enum State { None, Working, Ready } state = None;
-        double fraction = 0;        // the share made, 0 to 1
+        double fraction = 0;        // the share made of the frame in the making, 0 to 1
+        bool draft = false;
+        bool draftMade = false;
     };
     LensFrame advanceLoupeLens(const Recipe &recipe);
 
@@ -186,7 +210,13 @@ private:
     // only the ones whose geometry moved: dragging a mask's exposure or
     // contrast reweights coverages already drawn.
     void updateMasks(const std::vector<LocalMask> &masks);
-    BuiltSetup setupFor(const Recipe &resolved, int width, int height, const std::string &fileName, bool finalQuality = true);
+    // `picture` is the picture's path: its name seeds the grain, and its depth
+    // map is found by the whole path (DepthSwitch.h).
+    BuiltSetup setupFor(const Recipe &resolved, int width, int height, const std::string &picture, bool finalQuality = true);
+    // This picture's depth map, if it has one, and the last read.
+    std::shared_ptr<const DepthMap> depthMapFor(const std::string &picture);
+    // The scene's focus distance from that map, in metres, where it gives them and sets the blur; else 0.
+    double sceneFocusMetres(const LensSimulation &l, const std::string &picture);
 
     AppData m_data;
     std::unique_ptr<QRhi> m_rhi;
@@ -207,32 +237,51 @@ private:
     // it (RenderSetup::Part): with margins that add up every kernel's radius
     // that reaches into it, the box at most `most` pixels a side. Its screen
     // image, its linear print, each where asked for, `window` alone.
-    void printPart(PartRenderer &part, const Dump &full, const std::string &fileName, const Recipe &resolved,
+    void printPart(PartRenderer &part, const Dump &full, const std::string &picture, const Recipe &resolved,
                    const QRect &window, int most, std::vector<uint8_t> *display, std::vector<float> *linear,
-                   const RenderSetup *film = nullptr);
+                   const RenderSetup *film = nullptr, bool draftLens = false);
     // the loupe's: the frame at full size, and its renderer
     Dump m_full;
     std::string m_fullFileName;
+    std::string m_fullPath;                 // that picture's path, for its depth map
     std::optional<DecodeKey> m_fullKey;     // the decode m_full is
     RawMosaic m_fullMosaic;                 // what its file says, its data released
     PartRenderer m_loupe;
-    // The loupe's frame through the lens, whole, kept while the lens's
-    // settings stay: each loupe part then prints only the film and paper
-    // around it, not the lens's whole reach. Made a tile at a time
-    // (advanceLoupeLens), `m_lensJob` what is made of it so far.
-    Dump m_loupeLensed;
-    std::string m_loupeLensKey, m_lensJobKey;
+    // The loupe's frames through the lens, whole, in host memory (16 bytes a
+    // pixel: 384 MB for 24 MP), from which each loupe part prints only the
+    // film and paper around it, not the lens's whole reach. Made a tile at a
+    // time (advanceLoupeLens), `m_lensJob` what is made of one so far.
+    //   m_lensNow: for the lens's settings as they are, once made.
+    //   m_lensBefore: the one made for the settings before those. Going back
+    //     to them (Ctrl+Z) and forth again (Ctrl+Y) changes the two over
+    //     instead of making either again.
+    //   m_lensDraft: the settings' frame as the preview draws the lens, made
+    //     first as it takes far less of the GPU; let go once the frame itself
+    //     is made.
+    // `key` is the lens the frame was made through (lensKey, as the export
+    // draws it; empty: no frame), `serial` tells the frames apart.
+    struct KeptLens {
+        std::string key;
+        Dump frame;
+        uint64_t serial = 0;
+    };
+    KeptLens m_lensNow, m_lensBefore, m_lensDraft;
+    uint64_t m_lensSerial = 0;
+    // The frame kept for this lens, if one is: m_lensNow, which the one from
+    // before becomes where it is that one's.
+    const KeptLens *keptLens(const std::string &key);
+    std::string m_lensJobKey;
+    bool m_lensJobDraft = false;
     std::unique_ptr<TiledLensJob> m_lensJob;
     QElapsedTimer m_lensJobClock;       // for the log: since the job began, and its work
     double m_lensJobWork = 0;
     QString m_picturePath;              // the preview's picture
     // the frame held at full size is the preview's picture's
     bool loupeFrameIsShown() const;
-    std::optional<bool> m_loupeFromLensed;  // which frame m_loupe's box holds
+    std::optional<uint64_t> m_loupeFrom;    // which frame m_loupe's box holds: a KeptLens's serial, 0 for m_full
     // for the log: the last part's box, and whether its pixels were uploaded
     QRect m_partBox;
     bool m_partUploaded = false;
-    std::string m_fileName;             // the grain's seed
     double m_focal35 = 0;
     // How Original renders the picture (AppleRendering), which Lens only
     // follows: Apple's exposure for it, the decode's, whether it is a DNG and

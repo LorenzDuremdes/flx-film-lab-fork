@@ -1,4 +1,7 @@
 #include "Document.h"
+#include "DepthModel.h"
+#include "DepthSwitch.h"
+#include "Duplicates.h"
 #include "EditNames.h"
 #include "Exif.h"
 #include "AppSettings.h"
@@ -15,7 +18,11 @@
 #include <QPainter>
 #include <QTransform>
 #include <QDir>
+#include <QFile>
 #include <QFileInfo>
+#include <QProcess>
+#include <QSaveFile>
+#include <QStandardPaths>
 #include <QtMath>
 #include <QTimer>
 
@@ -143,6 +150,13 @@ Document::Document(const AppData &data, ImageLibrary &library, QObject *parent)
     if (std::find(sizes.begin(), sizes.end(), saved) != sizes.end())
         m_previewSize = saved;
     m_maskLinesHidden = appSettings().value("hideMaskLines", false).toBool();
+    m_brushSize = std::clamp(appSettings().value("focusBrushSize", 0.03).toDouble(), 0.002, 0.3);
+    m_brushFinds = appSettings().value("focusBrushFindsObject", true).toBool();
+    m_brushAutoMask = !m_brushFinds && appSettings().value("focusBrushAutoMask", false).toBool();
+    m_deblurTint = std::clamp(appSettings().value("deblurTint", 0).toInt(), 0, 3);
+    if (const QColor own(appSettings().value("deblurTintColour").toString()); own.isValid())
+        m_deblurTintColour = own;
+    m_tintShown = appSettings().value("tintFocusMasks", true).toBool();
     m_loupeMagnification = loupe::chosen();
     m_presets = m_presetStore.load();
     m_history = std::make_unique<EditHistory<Look>>(
@@ -162,12 +176,27 @@ Document::Document(const AppData &data, ImageLibrary &library, QObject *parent)
     m_recordTimer.setInterval(800);
     connect(&m_recordTimer, &QTimer::timeout, this, [this] { recordCurrent(); });
     // the print kept for the sidebar once the frames have stopped coming
+    // the depth model has arrived: a picture whose lens asks for a depth map gets it now
+    connect(&ModelDownload::model(), &ModelDownload::finished, this, [this] {
+        emit changed();
+        scheduleRender();
+    });
+    // the object model has arrived: strokes it could not answer without it are asked again
+    connect(&ModelDownload::objectModel(), &ModelDownload::finished, this, [this] {
+        m_objectsFailed.clear();
+        m_objectError.clear();
+        emit changed();
+        scheduleRender();
+    });
     m_loupeIdle.setSingleShot(true);
     m_loupeIdle.setInterval(400);
     connect(&m_loupeIdle, &QTimer::timeout, this, [this] { requestLoupe(); });
     m_lensTimer.setSingleShot(true);
     m_lensTimer.setInterval(100);
     connect(&m_lensTimer, &QTimer::timeout, this, [this] { advanceLensFrame(); });
+    m_loupeRefine.setSingleShot(true);
+    m_loupeRefine.setInterval(300);
+    connect(&m_loupeRefine, &QTimer::timeout, this, [this] { refineLoupe(); });
     m_hoverTimer.setSingleShot(true);
     m_hoverTimer.setInterval(80);
     connect(&m_hoverTimer, &QTimer::timeout, this, [this] { showHoveredStock(); });
@@ -181,7 +210,7 @@ Document::Document(const AppData &data, ImageLibrary &library, QObject *parent)
             return;
         m_isBusy = true;
         if (!m_pending.isEmpty())
-            m_status = QStringLiteral("Opening %1…").arg(QFileInfo(m_pending).fileName());
+            m_status = QStringLiteral("Opening %1…").arg(duplicates::name(m_pending));
         emit changed();
     });
     m_renderSlowTimer.setSingleShot(true);
@@ -213,6 +242,26 @@ Document::~Document()
     QMetaObject::invokeMethod(m_engineContext, [this] { m_engine.reset(); }, Qt::BlockingQueuedConnection);
     m_thread.quit();
     m_thread.wait();
+    // the object model's program goes with the app, without being heard from again
+    if (m_finder) {
+        m_finder->disconnect(this);
+        m_finder->kill();
+        m_finder->waitForFinished(2000);
+    }
+    // A depth map still being made when the app quits is given up: its
+    // program goes with the app, and the picture written for it would stay
+    // in the temporary folder (72 MB for 24 megapixels).
+    if (!m_depthMaking.isEmpty()) {
+        for (QProcess *running : findChildren<QProcess *>(QStringLiteral("flx-depth"))) {
+            running->disconnect(this);
+            running->kill();
+            running->waitForFinished(3000);
+        }
+        const QDir temp(QStandardPaths::writableLocation(QStandardPaths::TempLocation));
+        const qint64 pid = QCoreApplication::applicationPid();
+        QFile::remove(temp.filePath(QStringLiteral("flx-depth-%1-frame.ppm").arg(pid)));
+        QFile::remove(temp.filePath(QStringLiteral("flx-depth-%1-map.pgm").arg(pid)));
+    }
 }
 
 template<typename F>
@@ -238,6 +287,14 @@ void Document::setPreviewSize(int pixels, bool keep)
         appSettings().setValue("previewSize", pixels);
     syncSource();
     emit changed();
+}
+
+void Document::depthExperimentSwitched()
+{
+    m_depthFailed.clear();
+    m_depthError.clear();
+    emit changed();
+    scheduleRender();
 }
 
 const ProfilePack *Document::filmPack()
@@ -360,7 +417,8 @@ DecodeKey Document::decodeKey(const QString &path)
     const Look e = edits(path);
     const ProfilePack *film = tryPack(*m_packs, e.recipe.filmStock);
     DecodeKey key;
-    key.path = path;
+    // a duplicate decodes as its file does, sharing the decode
+    key.path = duplicates::file(path);
     key.whiteBalance = decodeName(e.whiteBalance);
     key.reference = film && !film->referenceIlluminant.empty() ? film->referenceIlluminant : "D55";
     key.temperature = e.customTemperature;
@@ -386,6 +444,13 @@ void Document::syncSource()
             ++m_generation;
             m_requested.reset();
             m_isDecoding = false;
+        }
+        // A duplicate of the picture on screen, or the file of the duplicate
+        // on screen, decodes as it does: no decode, a switch.
+        if (target != m_file) {
+            const Loaded &l = *m_loaded;
+            adopt(RenderEngine::Source{l.sourceID, l.width, l.height, l.camera, l.focalLength, l.shutter, l.iso},
+                  key);
         }
         return;
     }
@@ -444,11 +509,11 @@ void Document::finishDecode(std::shared_ptr<const DecodedPicture> picture, const
     if (!picture) {
         m_requested.reset();
         m_isDecoding = false;
-        if (key.path == m_pending) {
+        if (!m_pending.isEmpty() && key.path == duplicates::file(m_pending)) {
             // a new file that won't open changes nothing
+            m_error = QStringLiteral("Could not open %1: %2").arg(duplicates::name(m_pending), error);
             m_pending.clear();
             m_browser.setCurrent(m_file);
-            m_error = QStringLiteral("Could not open %1: %2").arg(QFileInfo(key.path).fileName(), error);
             m_status = statusLine();
         } else {
             m_error = error;
@@ -491,7 +556,11 @@ void Document::adopt(const RenderEngine::Source &source, const DecodeKey &key)
         m_requested.reset();
         m_isDecoding = false;
     }
-    if (key.path != m_file) {
+    // What this decode is for: the picture opening, if it is of this file, a
+    // duplicate perhaps; else the one on screen, decoded again.
+    const QString item = !m_pending.isEmpty() && duplicates::file(m_pending) == key.path ? m_pending
+                         : !m_file.isEmpty() ? m_file : key.path;
+    if (item != m_file) {
         // switching images: the outgoing one's edits put away, the incoming
         // one's brought out, all at once
         if (!m_file.isEmpty()) {
@@ -499,7 +568,7 @@ void Document::adopt(const RenderEngine::Source &source, const DecodeKey &key)
             keepPrint(m_file);
         }
         EditHistory<Look>::Stacks steps;
-        if (const auto it = m_historyByImage.find(key.path); it != m_historyByImage.end()) {
+        if (const auto it = m_historyByImage.find(item); it != m_historyByImage.end()) {
             steps = std::move(it->second);
             m_historyByImage.erase(it);
         }
@@ -516,17 +585,17 @@ void Document::adopt(const RenderEngine::Source &source, const DecodeKey &key)
                 m_visited.erase(m_visited.begin(), old);
             }
         }
-        const Look incoming = edits(key.path);
-        if (!m_openedWith.count(key.path))
-            m_openedWith[key.path] = incoming;
+        const Look incoming = edits(item);
+        if (!m_openedWith.count(item))
+            m_openedWith[item] = incoming;
         m_applyingEdits = true;
         m_edits = incoming;
         m_isCropping = m_isLevelling = false;
         m_shapeBeforeCropping.reset();
         m_applyingEdits = false;
-        m_file = key.path;
-        m_browser.setCurrent(key.path);
-        if (m_pending == key.path)
+        m_file = item;
+        m_browser.setCurrent(item);
+        if (m_pending == item)
             m_pending.clear();
         m_firstFrameDue = true;
         m_sinceFrame.invalidate();
@@ -683,7 +752,7 @@ void Document::copySettings()
 {
     if (!canCopySettings())
         return;
-    m_copied.emplace(m_edits, QFileInfo(m_file).fileName());
+    m_copied.emplace(m_edits, duplicates::name(m_file));
     m_browser.setHasCopiedSettings(true);
     emit changed();
 }
@@ -697,16 +766,21 @@ void Document::pasteSettings()
 // Copied or saved settings onto the image on screen: film, paper, print or
 // light table, camera filter, every slider and auto, and white balance.
 // Masks, gradients and the crop belong to the frame they were made for.
-void Document::put(const Look &look)
+void Document::put(const Look &look, const std::optional<FrameGeometry> &geometry)
 {
     edited();
     Look pasted = look;
     pasted.recipe.gradients = m_edits.recipe.gradients;
     pasted.recipe.masks = m_edits.recipe.masks;
+    pasted.recipe.lens.masks = m_edits.recipe.lens.masks;
     pasted.recipe.gradients = m_edits.recipe.gradients;
     pasted.recipe.geometry = m_edits.recipe.geometry;
     pasted.recipe.shaped = m_edits.recipe.shaped;
     withDefaultOutputSpace(pasted.recipe, *m_packs);
+    if (geometry) {
+        pasted.recipe.geometry = *geometry;
+        pasted.recipe.shaped = !geometry->isIdentity();
+    }
 
     m_applyingEdits = true;
     m_edits = pasted;
@@ -735,13 +809,21 @@ void Document::reloadPresets()
     emit changed();
 }
 
-void Document::savePreset(const QString &name, bool keepsAperture)
+void Document::savePreset(const QString &name, bool keepsAperture, bool keepsCrop, bool cropFollowsOrientation)
 {
     const QString trimmed = name.trimmed();
     if (!canCopySettings() || trimmed.isEmpty())
         return;
+    Preset preset{trimmed, m_edits, keepsAperture};
+    if (keepsCrop) {
+        if (const auto frame = turnedFrame()) {
+            preset.crop = m_edits.recipe.geometry.cropOnly();
+            preset.cropFrame = *frame;
+            preset.cropFollowsOrientation = cropFollowsOrientation;
+        }
+    }
     try {
-        m_presetStore.save({trimmed, m_edits, keepsAperture});
+        m_presetStore.save(preset);
     } catch (const std::exception &e) {
         m_error = QStringLiteral("Could not save the preset %1: %2").arg(trimmed, QString::fromUtf8(e.what()));
     }
@@ -781,7 +863,15 @@ void Document::applyPreset(const Preset &preset)
                                                       p.apertureMin, std::max(limit, p.apertureMin));
             }
     }
-    m_history->named("Apply Preset", [&] { put(look); });
+    // A preset's crop, put on this picture's turned frame; its turns, mirror
+    // and levelling stay.
+    std::optional<FrameGeometry> geometry;
+    if (preset.crop)
+        if (const auto frame = turnedFrame()) {
+            geometry = m_edits.recipe.geometry;
+            geometry->takeCrop(*preset.crop, preset.cropFrame, preset.cropFollowsOrientation, *frame);
+        }
+    m_history->named("Apply Preset", [&] { put(look, geometry); });
 }
 
 void Document::deletePreset(const QString &name)
@@ -863,6 +953,8 @@ void Document::scheduleRender()
 {
     if (!m_loaded)
         return;
+    considerDepthMap();
+    considerObjects();
     if (m_renderInFlight) {
         m_renderAgain = true;
         return;
@@ -1132,6 +1224,11 @@ void Document::setCropping(bool on)
     if (on == m_isCropping || (on && !m_loaded))
         return;
     m_isCropping = on;
+    if (on) {
+        m_brushing = false;
+        m_rangePicking = false;
+        m_blurPicking = false;
+    }
     m_shapeBeforeCropping = on ? std::optional<FrameGeometry>(m_edits.recipe.geometry) : std::nullopt;
     if (!on)
         QTimer::singleShot(0, this, [this] { requestLoupe(); });
@@ -1256,11 +1353,59 @@ void Document::resetGeometry()
 
 // MARK: - Graduated exposure, dodge & burn
 
+void Document::holdFocusMaskTint(bool on)
+{
+    if (on == m_tintHeld)
+        return;
+    m_tintHeld = on;
+    // let go: the tint goes at once
+    m_tintPulse.stop();
+    emit tintChanged();
+}
+
+void Document::setFocusMaskTintShown(bool shown)
+{
+    if (shown == m_tintShown)
+        return;
+    m_tintShown = shown;
+    appSettings().setValue("tintFocusMasks", shown);
+    emit tintChanged();
+    emit changed();
+}
+
+void Document::pulseFocusMaskTint()
+{
+    if (!m_tintPulse.isSingleShot()) {
+        m_tintPulse.setSingleShot(true);
+        connect(&m_tintPulse, &QTimer::timeout, this, &Document::tintChanged);
+    }
+    // held, it stays until let go: a pulse would only make it flicker
+    if (m_tintHeld)
+        return;
+    const bool was = focusMaskTinted();
+    m_tintPulse.start(600);
+    if (!was)
+        emit tintChanged();
+}
+
 void Document::setSelected(const std::string &id)
 {
-    if (id == m_selected)
+    if (id == m_selected) {
+        // a click on the brush mask already chosen takes its brush up again
+        for (const FocusMask &m : m_edits.recipe.lens.masks)
+            if (m.id == id && m.shape == 3 && !m_brushing) {
+                m_brushing = true;
+                emit changed();
+            }
         return;
+    }
     m_selected = id;
+    m_rangePicking = false;
+    m_blurPicking = false;
+    // a brush mask chosen is painted into: the brush is taken up again
+    for (const FocusMask &m : m_edits.recipe.lens.masks)
+        if (m.id == id && m.shape == 3)
+            m_brushing = true;
     if (!id.empty() && m_maskLinesHidden) {
         m_maskLinesHidden = false;
         appSettings().setValue("hideMaskLines", false);
@@ -1277,6 +1422,191 @@ void Document::setMaskLinesHidden(bool hidden)
     if (hidden)
         m_selected.clear();
     emit changed();
+}
+
+void Document::setFocusMapShown(bool shown)
+{
+    if (shown == m_focusMapShown)
+        return;
+    m_focusMapShown = shown;
+    emit changed();
+}
+
+// MARK: the depth map
+
+void Document::considerDepthMap()
+{
+    if (!m_loaded || m_file.isEmpty() || m_loaded->key.path != duplicates::file(m_file) || !m_depthMaking.isEmpty())
+        return;
+    const LensSimulation &l = m_edits.recipe.lens;
+    if (!l.active() || l.sharpFrom != 1 || !l.usesFocusMask())
+        return;
+    // one that failed is not tried again by itself: the Lens panel offers to
+    if (m_depthFailed == m_file || !depthMapFile(m_file).isEmpty() || !depthMapsCanBeMade())
+        return;
+    makeDepthMap();
+}
+
+// The picture as flx-depth reads it: the original (as Original shows it,
+// with the camera's white balance) at its full size (depthMapLongEdge),
+// upright and uncropped as the lens stage's frame is, written as an 8-bit PPM.
+void Document::makeDepthMap()
+{
+    if (!m_loaded || !m_depthMaking.isEmpty() || !depthMapsCanBeMade())
+        return;
+    const QString picture = m_loaded->key.path;
+    DecodeKey key = m_loaded->key;
+    key.whiteBalance = "as-shot";
+    key.maxDimension = depthMapLongEdge;
+    m_depthMaking = picture;
+    m_depthFailed.clear();
+    m_depthError.clear();
+    emit changed();
+    const QString frame = QDir(QStandardPaths::writableLocation(QStandardPaths::TempLocation))
+                              .filePath(QStringLiteral("flx-depth-%1-frame.ppm").arg(QCoreApplication::applicationPid()));
+    onEngine([this, key, picture, frame] {
+        QString error;
+        double focal35 = 0;
+        try {
+            const DecodedPicture decoded = m_engine->decode(key);
+            focal35 = m_engine->focal35Of(decoded);
+            const Dump &pixels = decoded.pixels;
+            const size_t count = size_t(pixels.width) * pixels.height;
+            std::vector<uint8_t> rgba(count * 4);
+            applerendering::toSRGB8(pixels.floats.data(), count, decoded.baselineExposure, decoded.decodedExposure,
+                                    decoded.dng, rgba.data(), decoded.mosaic.width > 0);
+            QByteArray bytes = QByteArrayLiteral("P6\n") + QByteArray::number(pixels.width) + ' '
+                               + QByteArray::number(pixels.height) + QByteArrayLiteral("\n255\n");
+            const qsizetype header = bytes.size();
+            bytes.resize(header + qsizetype(count) * 3);
+            char *out = bytes.data() + header;
+            for (size_t i = 0; i < count; ++i) {
+                out[3 * i] = char(rgba[4 * i]);
+                out[3 * i + 1] = char(rgba[4 * i + 1]);
+                out[3 * i + 2] = char(rgba[4 * i + 2]);
+            }
+            QFile file(frame);
+            if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate) || file.write(bytes) != bytes.size())
+                throw std::runtime_error("the picture could not be written for the depth model: "
+                                         + file.errorString().toStdString());
+        } catch (const std::exception &e) {
+            error = QString::fromUtf8(e.what());
+        }
+        QMetaObject::invokeMethod(this, [this, picture, frame, focal35, error] {
+            runDepthModel(picture, frame, focal35, error);
+        }, Qt::QueuedConnection);
+    });
+}
+
+void Document::runDepthModel(const QString &picture, const QString &frame, double focal35, const QString &error)
+{
+    const QString map = QDir(QFileInfo(frame).absolutePath())
+                            .filePath(QStringLiteral("flx-depth-%1-map.pgm").arg(QCoreApplication::applicationPid()));
+    if (!error.isEmpty()) {
+        finishDepthMap(picture, frame, map, {}, focal35, error);
+        return;
+    }
+    QFile::remove(map);
+    auto *process = new QProcess(this);
+    process->setObjectName(QStringLiteral("flx-depth")); // ~Document ends it by this name
+    process->setProgram(depthRunnerFile());
+    process->setArguments({QStringLiteral("--model"), depthModelFile(), QStringLiteral("--image"), frame,
+                           QStringLiteral("--out"), map});
+    // finished and a failure to start may both come, or either alone: the first one counts
+    auto done = std::make_shared<bool>(false);
+    const auto finish = [this, process, done, picture, frame, map, focal35](const QString &failure) {
+        if (*done)
+            return;
+        *done = true;
+        const QString said = QString::fromUtf8(process->readAllStandardOutput());
+        QString why = failure;
+        if (!why.isEmpty()) {
+            const QString told = QString::fromUtf8(process->readAllStandardError()).trimmed();
+            if (!told.isEmpty())
+                why = told.section(QLatin1Char('\n'), -1);
+        }
+        process->deleteLater();
+        finishDepthMap(picture, frame, map, said, focal35, why);
+    };
+    connect(process, &QProcess::finished, this, [finish](int code, QProcess::ExitStatus status) {
+        finish(status == QProcess::NormalExit && code == 0 ? QString()
+               : status == QProcess::NormalExit ? QStringLiteral("the depth model's program failed")
+                                                : QStringLiteral("the depth model's program stopped unexpectedly"));
+    });
+    connect(process, &QProcess::errorOccurred, this, [finish](QProcess::ProcessError problem) {
+        if (problem == QProcess::FailedToStart)
+            finish(QStringLiteral("the depth model's program (flx-depth) could not be started"));
+    });
+    flxlog::line("depth: making the map of %s", qPrintable(QFileInfo(picture).fileName()));
+    process->start();
+}
+
+// flx-depth's map (a 16-bit PGM, most significant byte first) into the
+// app's folder as the PNG the lens stage reads (RenderEngine's readDepthMap).
+void Document::finishDepthMap(const QString &picture, const QString &frame, const QString &map, const QString &said,
+                              double focal35, const QString &error)
+{
+    QString why = error;
+    if (why.isEmpty()) {
+        QFile file(map);
+        QByteArray bytes;
+        if (file.open(QIODevice::ReadOnly))
+            bytes = file.readAll();
+        // "P5", the width, the height and the largest value, a blank after each, then the values
+        int width = 0, height = 0, most = 0;
+        qsizetype at = 0;
+        for (int blanks = 0; at < bytes.size() && blanks < 4; ++at)
+            if (bytes[at] == '\n' || bytes[at] == ' ')
+                ++blanks;
+        const QList<QByteArray> header = bytes.left(at).simplified().split(' ');
+        if (header.size() == 4 && header[0] == "P5") {
+            width = header[1].toInt();
+            height = header[2].toInt();
+            most = header[3].toInt();
+        }
+        if (most != 65535 || width < 1 || height < 1 || bytes.size() != at + qsizetype(width) * height * 2) {
+            why = QStringLiteral("the depth model's program wrote no map");
+        } else {
+            QImage image(width, height, QImage::Format_Grayscale16);
+            const uchar *in = reinterpret_cast<const uchar *>(bytes.constData()) + at;
+            for (int y = 0; y < height; ++y) {
+                quint16 *line = reinterpret_cast<quint16 *>(image.scanLine(y));
+                for (int x = 0; x < width; ++x, in += 2)
+                    line[x] = quint16(in[0] << 8 | in[1]);
+            }
+            // The model's own distances serve up to a short telephoto: it
+            // judges the angle of view itself, takes a long lens for a
+            // shorter one and puts the scene several times too near. Beyond
+            // 200 mm (in 35 mm terms), and where the focal length is not
+            // known, the map gives ratios only and Profile focus distance
+            // sets the distance in focus.
+            double nearest = 0;
+            for (const QString &line : said.split(QLatin1Char('\n')))
+                if (line.startsWith(QStringLiteral("nearest_metres ")))
+                    nearest = line.mid(15).trimmed().toDouble();
+            if (nearest > 0 && focal35 > 0 && focal35 < 200)
+                image.setText(QStringLiteral("FLXNearestMetres"), QString::number(nearest, 'f', 4));
+            const QString made = madeDepthMapFile(picture);
+            QDir().mkpath(QFileInfo(made).absolutePath());
+            QSaveFile kept(made);
+            if (!kept.open(QIODevice::WriteOnly) || !image.save(&kept, "PNG") || !kept.commit())
+                why = QStringLiteral("the depth map could not be saved: ") + kept.errorString();
+            else
+                flxlog::line("depth: made %s, %d x %d, %s", qPrintable(made), width, height,
+                             qPrintable(said.trimmed().replace(QLatin1Char('\n'), QStringLiteral("; "))));
+        }
+    }
+    QFile::remove(frame);
+    QFile::remove(map);
+    m_depthMaking.clear();
+    if (!why.isEmpty()) {
+        m_depthFailed = picture;
+        m_depthError = why;
+        flxlog::line("depth: no map of %s: %s", qPrintable(QFileInfo(picture).fileName()), qPrintable(why));
+    }
+    emit changed();
+    // the picture on screen through its new map, or the map of the picture stepped to meanwhile
+    scheduleRender();
 }
 
 std::vector<PointD> Document::framePoints(const std::vector<PointD> &points) const
@@ -1359,6 +1689,42 @@ void Document::removeMask(const std::string &id)
 {
     Recipe r = m_edits.recipe;
     std::erase_if(r.masks, [&](const LocalMask &m) { return m.id == id; });
+    if (m_selected == id)
+        m_selected.clear();
+    setRecipe(r);
+}
+
+// A focus mask starts where a darkroom mask of its shape does, at the middle
+// of Deblur / blur, where it changes nothing until it is moved.
+void Document::addFocusMask(MaskShape shape)
+{
+    Recipe r = m_edits.recipe;
+    FocusMask m;
+    m.id = newIdentifier();
+    m.shape = int(shape);
+    const char *names[] = {"Polygon", "Oval", "Gradient"};
+    m.name = QStringLiteral("%1 %2").arg(QLatin1StringView(names[int(shape)])).arg(r.lens.masks.size() + 1).toStdString();
+    std::vector<PointD> points;
+    switch (shape) {
+    case MaskShape::Polygon: points = {{0.35, 0.35}, {0.65, 0.35}, {0.65, 0.65}, {0.35, 0.65}}; break;
+    case MaskShape::Oval: points = {{0.5, 0.5}, {0.72, 0.5}, {0.5, 0.72}}; break;
+    case MaskShape::Gradient: points = {{0.5, 0.1}, {0.5, 0.5}}; break;
+    }
+    for (const PointD &q : framePoints(points))
+        m.points.push_back({q.x, q.y});
+    r.lens.masks.push_back(m);
+    m_selected = m.id;
+    if (m_maskLinesHidden) {
+        m_maskLinesHidden = false;
+        appSettings().setValue("hideMaskLines", false);
+    }
+    setRecipe(r);
+}
+
+void Document::removeFocusMask(const std::string &id)
+{
+    Recipe r = m_edits.recipe;
+    std::erase_if(r.lens.masks, [&](const FocusMask &m) { return m.id == id; });
     if (m_selected == id)
         m_selected.clear();
     setRecipe(r);
@@ -1493,6 +1859,12 @@ void Document::setLoupeOn(bool on)
         return;
     m_loupeOn = on;
     flxlog::line("loupe %s", on ? "on" : "off");
+    // the loupe takes the pointer: a brush or a range colour picker is put down
+    if (on) {
+        m_brushing = false;
+        m_rangePicking = false;
+        m_blurPicking = false;
+    }
     if (on)
         syncLoupe();
     else
@@ -1576,6 +1948,8 @@ void Document::syncLoupe()
     m_loupeMilliseconds = 0;
     m_lensFramePending = m_lensFrameFailed = m_lensFrameJustMade = false;
     m_lensFraction = -1;
+    m_lensDrafting = m_loupeDrafted = m_loupeRefining = false;
+    m_loupeRefine.stop();
     flxlog::line("loupe: asks for %s at full size (read %d)", qPrintable(QFileInfo(wanted.path).fileName()), generation);
     QElapsedTimer asked;
     asked.start();
@@ -1644,6 +2018,8 @@ void Document::closeLoupe()
     m_loupeAgain = false;
     m_lensFramePending = m_lensFrameFailed = m_lensFrameJustMade = false;
     m_lensFraction = -1;
+    m_lensDrafting = m_loupeDrafted = m_loupeRefining = false;
+    m_loupeRefine.stop();
     m_lensTimer.stop();
     flxlog::line("loupe: closed");
     onEngine([this] { m_engine->releaseFullFrame(); });
@@ -1654,6 +2030,13 @@ void Document::closeLoupe()
 // is, not every place it has been.
 void Document::requestLoupe()
 {
+    // With a lens whose frame is still to be made, the part is a draft: the
+    // lens as the preview draws it, which follows a slider or a move of the
+    // loupe. Only the request made once the loupe rests (refineLoupe) asks
+    // for the place as the export draws it; and every request where the
+    // frame could not be made, as nothing better will come.
+    const bool refining = std::exchange(m_loupeRefining, false);
+    const bool draftParts = !refining && !m_lensFrameFailed;
     if (!m_loupeOn || m_loupeLoading || m_isCropping || !m_fullFrameKey || m_loupeSize.isEmpty() || !m_loaded)
         return;
     // Between opening another picture and reading it at full size, the frame
@@ -1675,7 +2058,7 @@ void Document::requestLoupe()
     const int generation = m_loupeGeneration;
     QElapsedTimer asked;
     asked.start();
-    onEngine([this, recipe, centre, size, generation, asked] {
+    onEngine([this, recipe, centre, size, generation, asked, draftParts, refining] {
         QImage image;
         QRect window;
         QSize print;
@@ -1684,15 +2067,18 @@ void Document::requestLoupe()
         QElapsedTimer clock;
         clock.start();
         bool lensPending = false;
+        RenderEngine::PartLens lens = RenderEngine::PartLens::None;
         try {
-            image = m_engine->renderLoupe(recipe, centre, size.width(), size.height(), &window, &print, &lensPending);
+            image = m_engine->renderLoupe(recipe, centre, size.width(), size.height(), &window, &print, &lensPending,
+                                          draftParts, &lens);
         } catch (const std::exception &e) {
             error = QString::fromUtf8(e.what());
         }
         const double ms = double(clock.nsecsElapsed()) / 1e6;
         QMetaObject::invokeMethod(this, [this, image = std::move(image), window, print, error, generation, size,
-                                         ms, waited, asked, lensPending]() mutable {
+                                         ms, waited, asked, lensPending, lens, refining]() mutable {
             m_loupeInFlight = false;
+            const bool drafted = lens == RenderEngine::PartLens::DraftFrame || lens == RenderEngine::PartLens::DraftPart;
             if (flxlog::on())
                 flxlog::line("loupe part shown: asked %.0f ms ago (waited %.0f, printed %.1f), %d px%s%s; "
                              "since the last: %d moves, %d of them waiting for a pause; dragging %d, again %d%s",
@@ -1703,16 +2089,28 @@ void Document::requestLoupe()
                              error.isEmpty() ? "" : qPrintable(QStringLiteral("; error: ") + error));
             m_logMoves = m_logWaiting = 0;
             if (generation == m_loupeGeneration && m_loupeOn) {
-                m_loupeMilliseconds = ms;
+                // The time a drag goes by (moveLoupe): not that of the place
+                // drawn once at rest, after which the drafts are as fast as before it.
+                if (!refining)
+                    m_loupeMilliseconds = ms;
                 // the lens's whole frame, which makes the parts after it
                 // fast, is made between other work (advanceLensFrame)
                 m_lensFramePending = lensPending;
-                if (!lensPending)
+                if (!lensPending) {
                     m_lensFraction = -1;
-                // The first part from a frame just made uploads its box and
-                // runs the film for it (65 ms where the next take 9): not a
-                // reason to wait for the next drag's first pause.
-                if (!lensPending && m_lensFrameJustMade) {
+                    m_lensDrafting = false;
+                } else if (m_lensFraction < 0) {
+                    // Before the frame's first tile says which it is: a part
+                    // that drew the lens as a draft for itself has the draft
+                    // frame coming, so the loupe does not say "Lens at full
+                    // size… 0%" and then "(draft)… 8%".
+                    m_lensDrafting = lens == RenderEngine::PartLens::DraftPart;
+                }
+                // The first part from a frame just made (the draft too)
+                // uploads its box and runs the film for it (65 ms where the
+                // next take 9): not a reason to wait for the next drag's
+                // first pause.
+                if (m_lensFrameJustMade && (!lensPending || lens == RenderEngine::PartLens::DraftFrame)) {
                     m_lensFrameJustMade = false;
                     m_loupeMilliseconds = 0;
                 }
@@ -1720,8 +2118,23 @@ void Document::requestLoupe()
                     m_loupeImage = std::move(image);
                     m_loupeWindow = window;
                     m_loupePrintSize = print;
+                    m_loupeDrafted = drafted;
                 }
-                if (!error.isEmpty()) {
+                const bool shown = error.isEmpty() && !m_loupeImage.isNull();
+                if (!error.isEmpty() && refining && lensPending && !m_lensFrameFailed) {
+                    // the place as the export draws it did not fit the GPU:
+                    // its draft stays until the frame is made
+                } else if (!error.isEmpty() && lensPending && !m_lensFrameFailed) {
+                    // A part that runs the lens itself needs the lens's whole
+                    // reach around it, which with a wide blur is the whole
+                    // frame and fits no GPU; a smaller part needs as much.
+                    // The frame through the lens is being made, and a part of
+                    // it needs no such room: the preview's print enlarged
+                    // until then, under "Lens at full size", rather than the
+                    // loupe halved four times and then an error in red.
+                    m_loupeImage = {};
+                    m_loupeDrafted = false;
+                } else if (!error.isEmpty()) {
                     // a part too large for the GPU with these effects: a
                     // smaller one, the preview's print enlarged past it,
                     // rather than an error
@@ -1733,6 +2146,11 @@ void Document::requestLoupe()
                         m_error = error;
                     }
                 }
+                // once the loupe has rested, the place under it as the export draws it
+                if (drafted && lensPending && shown)
+                    m_loupeRefine.start();
+                else
+                    m_loupeRefine.stop();
                 emit loupeChanged();
             }
             if (m_loupeAgain) {
@@ -1762,8 +2180,8 @@ void Document::advanceLensFrame()
         return;
     // while the loupe is held, the place it pauses on is printed first (400 ms)
     const int rest = m_loupeDragging ? 700 : 250;
-    const bool busy = m_loupeInFlight || m_loupeAgain || m_loupeIdle.isActive() || m_isCropping || m_isExporting
-        || m_hoverRecipe || m_isDecoding || !m_pending.isEmpty() || framesComing()
+    const bool busy = m_loupeInFlight || m_loupeAgain || m_loupeIdle.isActive() || m_loupeRefine.isActive()
+        || m_isCropping || m_isExporting || m_hoverRecipe || m_isDecoding || !m_pending.isEmpty() || framesComing()
         || (m_sinceLoupeMove.isValid() && m_sinceLoupeMove.elapsed() < rest);
     if (busy) {
         if (!m_lensTimer.isActive())
@@ -1792,19 +2210,56 @@ void Document::advanceLensFrame()
                 m_lensFraction = -1;
             } else if (made.state == RenderEngine::LensFrame::Working) {
                 m_lensFraction = made.fraction;
+                m_lensDrafting = made.draft;
+                if (made.draftMade) {
+                    // The loupe's parts come from the draft now, in a few ms,
+                    // wherever it goes: the drag is followed again. The place
+                    // under it is printed from the draft unless it already
+                    // shows as the export draws it.
+                    m_lensFrameJustMade = true;
+                    m_loupeMostPrinted = 1024;
+                    if (m_loupeDrafted || m_loupeImage.isNull())
+                        requestLoupe();
+                }
                 advanceLensFrame();
             } else {
                 m_lensFramePending = false;
                 m_lensFraction = -1;
+                m_lensDrafting = false;
                 // from the frame now, in a few ms: the drag is followed again
                 if (made.state == RenderEngine::LensFrame::Ready) {
                     m_lensFrameJustMade = true;
+                    // A part that ran the lens itself and did not fit the GPU
+                    // halved what the loupe prints; a part of the frame needs
+                    // no such room. Left halved, a loupe at a low magnification
+                    // went on showing the preview's print enlarged, with the
+                    // preview's lighter blur, for as long as the picture stayed open.
+                    m_loupeMostPrinted = 1024;
                     requestLoupe();
                 }
             }
             emit loupeChanged();
         }, Qt::QueuedConnection);
     });
+}
+
+
+// The loupe has rested on a draft of its place for a moment: the place as
+// the export draws it, which with a lens takes some tenths of a second to
+// seconds, so not while anything else is going on.
+void Document::refineLoupe()
+{
+    if (!m_loupeOn || !m_loupeDrafted || !m_lensFramePending || m_lensFrameFailed)
+        return;
+    const bool busy = m_loupeInFlight || m_loupeAgain || m_loupeIdle.isActive() || m_isCropping || m_isExporting
+        || m_hoverRecipe || m_isDecoding || !m_pending.isEmpty() || framesComing()
+        || (m_sinceLoupeMove.isValid() && m_sinceLoupeMove.elapsed() < 250);
+    if (busy) {
+        m_loupeRefine.start();
+        return;
+    }
+    m_loupeRefining = true;
+    requestLoupe();
 }
 
 
@@ -2064,6 +2519,7 @@ void Document::pasteSettingsToSelected()
         const Look before = edits(path);
         Look pasted = copied;
         pasted.recipe.masks = before.recipe.masks;
+        pasted.recipe.lens.masks = before.recipe.lens.masks;
         pasted.recipe.gradients = before.recipe.gradients;
         pasted.recipe.geometry = before.recipe.geometry;
         pasted.recipe.shaped = before.recipe.shaped;
@@ -2111,7 +2567,7 @@ void Document::exportSelected(const QString &folder, ExportFormat format, int lo
             filmName = lens.empty() ? QStringLiteral("LensOnly") : QString::fromStdString(lens);
         else if (!lens.empty())
             filmName += QLatin1Char('_') + QString::fromStdString(lens);
-        const QString stem = QFileInfo(path).completeBaseName() + QLatin1Char('_') + filmName;
+        const QString stem = duplicates::exportStem(path) + QLatin1Char('_') + filmName;
         QString name = stem + QLatin1Char('.') + extension;
         for (int n = 2; taken.count(name.toLower()) || QFileInfo::exists(QDir(folder).filePath(name)); ++n)
             name = QStringLiteral("%1-%2.%3").arg(stem).arg(n).arg(extension);
@@ -2120,7 +2576,7 @@ void Document::exportSelected(const QString &folder, ExportFormat format, int lo
     }
     auto cancel = std::make_shared<std::atomic<bool>>(false);
     m_batchCancel = cancel;
-    m_browser.setBatch(FolderBrowser::Batch{0, int(jobs.size()), QFileInfo(jobs.front().path).fileName(), folder});
+    m_browser.setBatch(FolderBrowser::Batch{0, int(jobs.size()), duplicates::name(jobs.front().path), folder});
     QPointer<Document> self(this);
     const AppData data = m_data;
     const ExportComment comment = exportComment();
@@ -2133,7 +2589,7 @@ void Document::exportSelected(const QString &folder, ExportFormat format, int lo
         for (const Job &job : jobs) {
             if (*cancel)
                 break;
-            QMetaObject::invokeMethod(qApp, [self, done, name = QFileInfo(job.path).fileName()] {
+            QMetaObject::invokeMethod(qApp, [self, done, name = duplicates::name(job.path)] {
                 if (self && self->m_browser.batch()) {
                     FolderBrowser::Batch b = *self->m_browser.batch();
                     b.done = done;
@@ -2142,10 +2598,10 @@ void Document::exportSelected(const QString &folder, ExportFormat format, int lo
                 }
             });
             try {
-                engine.setPicture(engine.decode(job.proxy), job.path);
+                engine.setPicture(engine.decode(job.proxy), duplicates::file(job.path));
                 engine.exportTo(job.edits.recipe, job.proxy, job.target, format, longEdge, comment, tiles);
             } catch (const std::exception &e) {
-                failures << QStringLiteral("%1: %2").arg(QFileInfo(job.path).fileName(), QString::fromUtf8(e.what()));
+                failures << QStringLiteral("%1: %2").arg(duplicates::name(job.path), QString::fromUtf8(e.what()));
             }
             ++done;
         }
@@ -2198,4 +2654,72 @@ void Document::prepareToQuit()
     if (m_batchCancel)
         *m_batchCancel = true;
     m_library.save(true);
+}
+
+// MARK: - Duplicates
+
+void Document::duplicate(std::vector<QString> paths)
+{
+    if (paths.empty() && !m_file.isEmpty())
+        paths = {m_file};
+    if (paths.empty())
+        return;
+    recordCurrent();
+    QString opening;
+    for (const QString &path : paths) {
+        const QString copy = duplicates::of(path, m_library.nextDuplicateNumber(duplicates::file(path)));
+        std::optional<Look> edits;
+        if (path == m_file)
+            edits = m_edits;
+        else if (const auto it = m_editsByImage.find(path); it != m_editsByImage.end())
+            edits = it->second;
+        else if (const auto kept = m_library.record(path); kept && kept->edits)
+            edits = kept->edits;
+        const std::optional<ImageLibrary::Flag> flag = m_browser.flag(path);
+        m_library.update(copy, [&](ImageLibrary::Record &r) {
+            r.edits = edits;
+            r.flag = flag;
+            r.removed = false;
+        });
+        m_browser.addDuplicate(copy, flag, edits.has_value());
+        if (path == m_file)
+            opening = copy;
+    }
+    if (!opening.isEmpty()) {
+        m_browser.setSelection({opening});
+        open(opening);
+    }
+    emit changed();
+}
+
+void Document::deleteDuplicates(const std::vector<QString> &paths)
+{
+    std::set<QString> doomed;
+    for (const QString &path : paths)
+        if (duplicates::isDuplicate(path))
+            doomed.insert(path);
+    if (doomed.empty())
+        return;
+    if (!m_file.isEmpty() && doomed.count(m_file)) {
+        // its settings stay in the library until it is deleted below
+        m_recordTimer.stop();
+        const QString file = duplicates::file(m_file);
+        m_browser.setSelection({file});
+        open(file);
+    }
+    if (!m_pending.isEmpty() && doomed.count(m_pending))
+        open(duplicates::file(m_pending));
+    for (const QString &item : doomed) {
+        m_library.update(item, [](ImageLibrary::Record &r) {
+            r.removed = true;
+            r.edits.reset();
+            r.flag.reset();
+        });
+        m_editsByImage.erase(item);
+        m_historyByImage.erase(item);
+        m_openedWith.erase(item);
+        std::erase(m_visited, item);
+    }
+    m_browser.removeDuplicates(doomed);
+    emit changed();
 }

@@ -1,22 +1,26 @@
 # FLX Film Lab – Windows DNG fork
 
-Based on FLX Film Lab 2.2.0. This fork adds to Windows Stills:
+Based on FLX Film Lab 2.3.0. This fork adds to Windows Stills:
 
 - **DxO PureRAW 6 import.** Open three-channel linear DNGs directly, including uncompressed, lossless JPEG and High-Fidelity JPEG XL files.
 - **Tiled export.** **Render in tiles**, an on/off switch in the inspector's Output section and in Settings, Export, renders Export and Export Selected in tiles: less GPU memory, so a high-resolution print exports where a whole one would run out of it, at the cost of speed. The print is the same either way. It is one setting for the app, kept between pictures and launches; presets and pasted settings do not change it.
-- **Lens simulation.** The Lens panel shapes the light before it reaches the film: bokeh, highlight boost, diffraction, vignetting and the lens's other characteristics are computed in linear light. Choose a real lens traced from its patent, from the [Tessar (1902) to the Otus (2013)](docs/optical-profiles.md#shipped-profiles), a labelled look model, a procedural aperture, or import your own profile. Adjust focus and fall-off directly on the photo. A line under the lens gives its sharpness in focus. The traced lenses ship as prescriptions and are traced once on your computer by the app's C++ tracer ([why](#the-lens-tracer-in-c)). See [Lens Simulation](#lens-simulation).
+- **Lens emulation.** The Lens panel shapes the light before it reaches the film: bokeh, highlight boost, diffraction, vignetting and the lens's other characteristics are computed in linear light. Choose a real lens traced from its patent, from the [Tessar (1902) to the Otus (2013)](docs/optical-profiles.md#shipped-profiles), a labelled look model, a procedural aperture, or import your own profile. Adjust focus and fall-off directly on the photo. A line under the lens gives its sharpness in focus. The traced lenses ship as prescriptions and are traced once on your computer by the app's C++ tracer ([why](#the-lens-tracer-in-c)). See [Lens Emulation](#lens-emulation).
+- **Blur from a depth map (experimental).** *Sharp area from: Focus shape and depth map* lets a depth model's estimate of the scene set the blur outside the focus shape, so that what lies at the focus distance stays sharp and the rest blurs by its own distance. The estimate is often wrong at outlines and fine detail, and the blur shows it; the focus shape alone stays the default and the dependable way. It is in the app as groundwork for when depth estimation gets better, and off until turned on under *Settings > General > Experimental*. See [Blur from a depth map](#blur-from-a-depth-map-experimental).
 - **Round loupe.** The loupe magnifies the print as the window shows it, by the steps real loupes are made in (2x, 3x, 4x, 5x, 6x, 8x, 10x, 16x), or shows it at 100%. See [The loupe](#magnifications-windows).
 - **Reset all settings.** Edit > Reset All Settings (Ctrl+Shift+R), or the link under the last inspector section, returns the picture on screen to how a new picture opens with the default film and paper. One step to undo.
 - **7:6 crop** (6×7 medium format), and crop proportions named as they stand on the picture: on an upright picture 5:4 reads 4:5.
+- **Presets can keep the crop.** *Save crop* in Save Settings as Preset keeps the crop's proportions and its share of the frame, put on from the middle; turns, mirroring and levelling stay with each picture. *Crop follows the picture's orientation* (on by default) stands a crop saved on a landscape picture upright on a portrait one (3:2 becomes 2:3); off, it keeps the orientation it was saved with. Kept in the preset file beside the Mac's keys, which the Mac app passes over.
 - **Settings, Export.** A default **Output colour space** that every picture gets when settings come to it (opening without settings of its own, a preset, pasted settings, Reset All), Render in tiles, and the exported-file comment settings.
 
-The rest of this README after the Lens Simulation section is the upstream FLX Film Lab README, with notes where the fork's Windows app differs. See the [fork changelog](CHANGELOG-FORK.md) for each change.
+The rest of this README after the Lens Emulation section is the upstream FLX Film Lab README, with notes where the fork's Windows app differs. See the [fork changelog](CHANGELOG-FORK.md) for each change.
 
 **For AI coding agents: jCodeMunch.** The repository ships with [jCodeMunch](https://github.com/jgravelle/jcodemunch-mcp), an MCP server that indexes the code by symbol (functions, classes, structs) with tree-sitter. An agent such as Claude Code can then look up and read just the function it needs instead of whole files, which saves tokens and time in a codebase this size. [`.mcp.json`](.mcp.json) starts it with `uvx jcodemunch-mcp`, and the GLSL compute shaders (`.comp`) and Metal shaders (`.metal`) are indexed as C++ so they are searchable too; [`.claude/settings.json`](.claude/settings.json) enables it for Claude Code sessions. It needs [uv](https://docs.astral.sh/uv/) on the machine and changes nothing about the app. jCodeMunch is free for non-commercial use; commercial use needs its own licence.
 
-## Lens Simulation
+## Lens Emulation
 
 The Lens panel shapes the light before it reaches the film. Blur, highlight boost, vignetting and the lens's other characteristics are computed in scene-linear light, ahead of exposure, development and print, so out-of-focus highlights and glare are developed by the film like any other light.
+
+Emulation, because a traced lens is not a filter that imitates a look: FLX traces rays through the lens's own prescription from its patent (glass, curvatures, spacings, stop), and the blur and aberrations follow from that design at the chosen aperture and focus distance. Look models such as the Petzval, Trioplan and Anamorphic are not traced from a prescription and are labelled as artistic look models.
 
 ### Lenses in the base package
 
@@ -76,6 +80,27 @@ The Custom Lens has no in-focus rendering: it always blurs outside the focus mas
 
 On the photo, dragging the centre moves the shape, dragging an outline scales it, and dragging a dot along the outline turns it (toward or away from the centre it stretches that axis). The turn starts only after the pointer has moved 20 pixels along the outline, so a resize that wanders sideways does not turn the shape; Shift snaps to 15°.
  Light from the sharp subject is kept out of the blur gathered around it, so bright edges do not leave a halo in the background.
+
+### Blur from a depth map (experimental)
+
+**This part is experimental.** The depth map is a model's estimate of the scene from the one picture, and it is often imperfect: outlines lie a few pixels off, thin and fine things (twigs, hair, fences, things behind glass) are merged with what lies behind them, and the blur then shows hard or stepped edges, bands or patches that the focus shape alone does not have. It also renders more slowly. It is built as groundwork for when depth estimation is better; for a picture that has to be right, use the focus shape, which stays the default.
+
+It is hidden until **Lens blur from a depth map** is turned on under *Settings > General > Experimental*. Off, the Lens panel offers neither *Sharp area from* nor the model's download, no depth map is made, and a picture set to use its depth map renders with the focus shape alone; its setting is kept for when the switch is on again. For a test run the command line's `--experimental-depth` turns it on, and so does the test switch `FLX_DEPTH_DIR`.
+
+**Sharp area from**, above Focus radius, chooses what sets the sharp area:
+
+- **Focus shape** (the default): the shape drawn on the photo, as described above.
+- **Focus shape and depth map (experimental)**: inside the focus shape the picture stays sharp as before. Outside it the depth map sets the blur: what lies at the distance of the focus point (the shape's centre dot) stays sharp, and everything else blurs by how far in front of or behind that distance it lies, each with the lens's own spot for that side and distance. Over Focus fall-off the blur grows from none to what the depth gives. A shape drawn around the subject keeps all of it sharp where the map is off; a small Focus radius leaves the blur to the depth alone. Background / foreground is not shown: the map says what lies behind and in front.
+
+Under it, while the depth map sets the blur:
+
+- **Focus depth** (0 to 100%) keeps everything within that distance of the focus fully sharp, for a subject that is deep itself. Higher values keep more in front of and behind the focus sharp; the far background does not change.
+- **Depth range** (10 to 400%) is how much the scene's depth counts. At 100% the blur is the lens's own for the distances the map gives; lower values blur what lies in front of and behind the focus less, higher values more.
+- **Show focus map** (also *View > Focus Map*, **F**) shows what the lens keeps sharp before any blur is drawn: the picture in grey, blue behind the focus and orange in front of it. It is the quickest way to see where the map is wrong.
+
+The map is made the first time a picture asks for it and kept. The depth model (MoGe-2, MIT licence, 1.3 GB) is an optional download offered in the Lens panel; it runs on this computer's graphics card and no picture leaves the computer. Where the map gives distances in metres the focus distance is the scene's own and Profile focus distance is not shown; a picture through a long lens (from 200 mm in 35 mm terms) gets a map without metres, and Profile focus distance sets the distance. *Make the depth map again* makes the map anew after an update.
+
+The blur is drawn in depth slices, from the nearest to the furthest, each blurred on its own. Known limits: content hidden behind a blurred foreground has to be made up; each pixel has one depth, so hair and other half-transparent edges cannot be right; a very large blur (limited by *Maximum radius*) is slow and can show steps at outlines.
 
 ### Lens character
 
@@ -326,7 +351,7 @@ flxlens-trace [--designs FILE] [--profiles DIR] [--output DIR] [--check] [--thre
 ```
 
 - Reads the prescriptions in [designs.json](tools/optics/designs.json) and traces them exactly as `generate.py` does: paraxial transport, real ray aiming to the stop, 3D tracing with Snell refraction and mirrors, best focus per aperture, clear diameters, the soft-focus air space, distortion and lateral colour from the chief rays, and the packing of the `.flxpsf` file.
-- `--output DIR` writes the profiles; `--check` traces every design and requires the bytes of the committed profiles, and exits with an error on any difference.
+- `--output DIR` writes the profiles; `--check` traces every design and requires the SHA-256 recorded in `tools/optics/atlas-manifest.json`, and exits with an error on any difference.
 
 **Byte-identical to the Python generator.** Every operation follows `generate.py` in the same order, including Python's rounding (`round()` rounds half to even, on the exact binary value), CPython's own `math.hypot` (the C library's differs in about 1 case in 1,000) and Python's way of writing floats and JSON. So for all nine designs in `designs.json` (the five traced lenses in the menu and four older profiles kept for earlier edits) the C++ tracer writes the same file, byte for byte. The Windows release build runs `flxlens-trace --check` next to `generate.py --check`, so the two cannot drift apart: a change to the tracer goes into both, and `generate.py` stays the reference. The look models and fitted pupils (STF, Otus and the three artistic profiles, made by `tools/optics/basis.py`) are not ported and stay files.
 
@@ -340,11 +365,11 @@ flxlens-trace [--designs FILE] [--profiles DIR] [--output DIR] [--check] [--thre
 - After an install or update, FLX traces each lens once on this computer, on a worker thread. The Lens panel shows which lens it is tracing and how many remain: about 2 to 8 seconds for all, depending on the processor. Choosing a lens before its trace is done waits for it.
 - The result is kept in a `lens-cache` folder next to the imported lens profiles (under `%LOCALAPPDATA%`), named after the lens and a hash of the tracer version and the prescription, so an update that changes either traces again.
 - The lens menu reads each profile's entry once per session instead of reading every profile's rays each time it is built; a lens not yet traced is listed from its prescription.
-- The committed tables in `windows/engine/data/lens-profiles` stay in the repository as the reference that `--check` compares against; details in [docs/optical-profiles.md](docs/optical-profiles.md#generation).
+- The repository keeps the SHA-256 of each traced table in [atlas-manifest.json](tools/optics/atlas-manifest.json) instead of the tables; `--check` compares against it. Details in [docs/optical-profiles.md](docs/optical-profiles.md#generation), and the checks every lens must pass in [docs/lens-checks.md](docs/lens-checks.md).
 
-### Sources for more custom lens simulations
+### Sources for more custom lens emulations
 
-To add a lens of your own, start with the [FLX contributor guide](docs/optical-profiles.md#extending-the-lens-simulation): it covers the offline generator, the profile format, the GPU side and the tests. The [source audit](docs/optical-profiles.md#source-and-redistribution-audit) lists the code and data licences and the sources behind the included profiles.
+To add a lens of your own, start with the [FLX contributor guide](docs/optical-profiles.md#extending-the-lens-emulation): it covers the offline generator, the profile format, the GPU side and the tests. The [source audit](docs/optical-profiles.md#source-and-redistribution-audit) lists the code and data licences and the sources behind the included profiles.
 
 | What you need | Where to find it |
 | --- | --- |
@@ -429,6 +454,12 @@ movie files, never as their default. It is not signed either, so Windows
 SmartScreen may hold it back: More info, then Run anyway. It needs 64-bit
 Windows 10 or 11 (it is tested on 11) and a graphics card with Direct3D 12
 or 11.
+
+Once a week the app asks GitHub whether a newer version has been released, and
+if so shows what is new in it with a button to download it. It sends nothing but
+its version number and installs nothing itself. Check for Updates… (in the app
+menu on the Mac, the Help menu on Windows) asks at any time, and Settings turns
+the weekly check off.
 
 Releases also carry a V-Log LUT pack, `FLX-Film-Lab-V-Log-LUTs-<version>.zip`,
 for a Lumix camera's Real Time LUT: every film stock on its usual paper, slides
@@ -687,6 +718,19 @@ the pictures either side are decoded ahead, so the next is on screen at once.
   same in Stills and Motion. The dates are read as the folder opens, about
   half a millisecond a NEF.
 
+- **The grid.** **Grid** (⌘G in the View menu, or the grid button beside the
+  folder's name) fills the window with the folder's pictures, larger, to cull
+  them: the slider in its head sets their size, and they widen to fill the
+  window. Click, ⌘-click and ⇧-click select, the arrow keys move (⇧ extends),
+  P, X and U flag, and All, Picks or No Rejects filter, as in the sidebar.
+  Selecting opens nothing, so culling decodes nothing. Return, Space or a
+  double-click opens a picture in the editor, and Esc or Done goes back to the
+  editor as it was. The pictures are 768 px on the long side: the camera's own
+  preview, read in the same time as the sidebar's (about 0.5 s for a screen
+  of 24 NEFs on an M4 Pro, 1.3 s for 89), or for a picture with settings of
+  its own its print, the sidebar's shown at once while its own is made. They
+  take some 1.4 MB each, at most 200 are kept, and all go when the grid
+  closes. Clips have it too.
 - **Culling.** P picks, X rejects and U unflags the pictures selected, as the
   sidebar's right-click menu does, which shows the keys. With the pointer
   over a row, a flag and a cross show at its end: they pick and reject its
@@ -702,14 +746,22 @@ the pictures either side are decoded ahead, so the next is on screen at once.
   Each is metered on its own, so it prints as it would on screen, and a
   picture never opened gets the look on screen, its autos as opening it
   would set them.
+- **Duplicates.** **Duplicate** (⌘D, in the File menu or a picture's
+  right-click menu) gives a picture a second edit, listed right after it as
+  *DSC_0871.NEF 2*: the same RAW file, with settings, a flag and an undo
+  history of its own, starting from the picture's as they are. No second file
+  is made. Each prints on its own in Export Selected, its name numbered,
+  *DSC_0871-2_Portra400.jpg*, and **Delete Duplicate…** takes a duplicate away
+  again, never the file. Clips have them too, each with a look of its own.
 - **Kept between launches.** Each picture's settings and flag are kept in the
   app's library, in Application Support, and nothing is written into the
   folder. A folder moved or renamed is found again by its files' names and
   sizes. With **Save settings beside images** on (in Settings, ⌘,), each
   picture's settings and flag also go into a small file beside it,
   `DSC_0871.NEF.flx`, which travels with the folder to another drive, another
-  Mac or the Windows app. Of the two, the newer counts; a sidecar is read
-  wherever there is one.
+  Mac or the Windows app, and a duplicate's into its own, `DSC_0871.NEF.2.flx`,
+  which versions of the app before duplicates leave alone. Of the two, the newer
+  counts; a sidecar is read wherever there is one.
 - **Thumbnails.** A picture shows the camera's own preview until it has
   settings of its own, then its print. Only the pictures in view are read, so a
   folder of hundreds lists at once.
@@ -1391,7 +1443,24 @@ about 6 seconds of the graphics card. It is made a tile at a time (65 to
 380 ms each), and only while nothing else needs the card: not while the loupe
 moves or prints a part, a slider redraws the picture, a picture is opened or
 exported, or a menu item is previewed. The loupe says how far it is (*Lens at
-full size… 40%*). Until it is whole, a part is printed when a drag pauses.
+full size… 40%*).
+
+Where the lens blurs, a draft of that frame is made first (*Lens at full
+size (draft)… 40%*): the blur gathered from 192 points a pixel, as the
+preview does, instead of the export's 1,536, which is an eighth of the blur's
+work. What is in focus is as sharp in the draft as in the frame itself; the
+edges of blurred discs are softer. Until the draft is whole the loupe prints
+its part with the lens drawn the same way, which follows a slider; from then
+on its parts come from the draft, wherever the loupe goes. Once the loupe has
+rested 0.3 s, the place under it is printed as the export draws it, and when
+the frame itself is whole every part is.
+
+The frame of the lens's settings before the last change is kept as well, so
+undoing and redoing a change of the lens (Ctrl+Z, Ctrl+Y) changes between the
+two prints under the loupe at once, without making either frame again. Each
+frame takes 16 bytes a pixel of the computer's memory, not the graphics
+card's (384 MB for 24 MP, 640 MB for 40 MP). Where less memory is free than
+three frames and 2 GB, only the frame in use is kept and no draft is made.
 
 ![The loupe at 100% over Venice in fog, on Kodak EXR 200T printed on Fujifilm F-CP 3519](docs/images/loupe.jpg)
 
@@ -1444,6 +1513,8 @@ keeps it between launches. Its General tab:
   film profile. With none ticked, nothing is written there, and a camera's own
   comment and description stay as they were either way (*Opening and
   exporting*).
+- **Updates.** Whether the app asks GitHub once a week for a newer version,
+  when it last asked, and Check Now (*Download*).
 
 Its Film & Paper tab:
 

@@ -20,6 +20,8 @@
 //   --display-colour F  every monitor's colour mode and profile, and what the previews do with them, to F
 //   --self-test RAWS    with --library: the folder workflow driven in the app, four of RAWS' files
 //                       copied into DIR (SelfTest); --self-test-clips CLIPS for Motion's too
+//   --check-for-updates  ask GitHub for the latest release now, as Check for Updates does, say what it
+//                       found and quit (with --library, its settings there)
 //   --loupe-drag-test OTHER  the loupe dragged on the file, then through opening OTHER and back, as
 //                       a hand drags it; each step's parts and stalls go to the log
 //
@@ -40,13 +42,16 @@
 #include "DisplayColour.h"
 #include "Document.h"
 #include "DebugLog.h"
+#include "DepthSwitch.h"
 #include "ImageLibrary.h"
 #include "Icons.h"
 #include "MainWindow.h"
 #include "MotionDocument.h"
 #include "SelfTest.h"
+#include "Tooltips.h"
 #include "Theme.h"
 #include "Thumbnails.h"
+#include "UpdateCheck.h"
 #include "version.h"
 
 #include <QApplication>
@@ -128,6 +133,7 @@ int main(int argc, char **argv)
     QApplication::setApplicationDisplayName(QStringLiteral("FLX Film Lab DNG"));
     QApplication::setApplicationVersion(QStringLiteral(FLX_VERSION_TEXT));
     theme::apply(app);
+    tips::install(app);
 
     QCommandLineParser parser;
     parser.addPositionalArgument(QStringLiteral("file"), QStringLiteral("A RAW file to open."));
@@ -183,6 +189,8 @@ int main(int argc, char **argv)
     const QCommandLineOption iconSheet(QStringLiteral("icon-sheet"),
                                        QStringLiteral("Every toolbar icon, normal and on, to PNG, at 2x."),
                                        QStringLiteral("png"));
+    const QCommandLineOption checkForUpdates(QStringLiteral("check-for-updates"),
+                                             QStringLiteral("Ask GitHub for the latest release, then quit."));
     const QCommandLineOption textSize(QStringLiteral("text-size"),
                                       QStringLiteral("The panels' text size for this run: Standard, Larger or Largest."),
                                       QStringLiteral("size"));
@@ -190,10 +198,13 @@ int main(int argc, char **argv)
         QStringLiteral("loupe-drag-test"),
         QStringLiteral("Drag the loupe over FILE, then through opening OTHER and back, timing each (FLX_LOG)."),
         QStringLiteral("other"));
-    parser.addOptions({loupeDrag});
+    const QCommandLineOption depthExperiment(
+        QStringLiteral("experimental-depth"),
+        QStringLiteral("Turn on the depth map's blur for this run, as Settings' Experimental switch does."));
+    parser.addOptions({loupeDrag, depthExperiment});
     parser.addOptions({screenshot, exportTo, longEdge, size, recipe, preview, savePreview, bench, cropping, select,
                        whiteBalance, at, play, codec, compression, grainGauge, exportLUT, loupe, saveLoupe, saveOriginal, libraryDir, selfTest,
-                       selfTestClips, displayColour, textSize, iconSheet});
+                       selfTestClips, displayColour, textSize, iconSheet, checkForUpdates});
     parser.addHelpOption();
     parser.process(app);
 
@@ -231,6 +242,27 @@ int main(int argc, char **argv)
         libraryAt = QDir(parser.value(libraryDir)).filePath(QStringLiteral("Library"));
         ThumbnailStore::cacheDirectoryOverride = QDir(parser.value(libraryDir)).filePath(QStringLiteral("Thumbnails"));
     }
+    // the depth map's blur, an experiment, as Settings left it (DepthSwitch.h)
+    depthBlurSwitch() = depthBlurExperiment() || parser.isSet(depthExperiment);
+    if (parser.isSet(checkForUpdates)) {
+        // the check the Help menu makes, its answer printed: newer, up to date or why it failed
+        UpdateCheck &updates = UpdateCheck::shared();
+        QObject::connect(&updates, &UpdateCheck::stateChanged, &app, [&updates] {
+            const UpdateCheck::State &s = updates.state();
+            if (s.phase == UpdateCheck::Phase::Checking)
+                return;
+            if (s.phase == UpdateCheck::Phase::Newer)
+                std::printf("newer: %s (this is %s), download %s\n", qPrintable(s.release.version),
+                            qPrintable(s.current), qPrintable(s.release.download.toString()));
+            else if (s.phase == UpdateCheck::Phase::UpToDate)
+                std::printf("up to date: %s\n", qPrintable(s.current));
+            else
+                std::printf("failed: %s\n", qPrintable(s.why));
+            QCoreApplication::exit(s.phase == UpdateCheck::Phase::Failed ? 1 : 0);
+        });
+        updates.checkNow();
+        return app.exec();
+    }
     ImageLibrary library(libraryAt);
     Document document(appData(), library);
     if (parser.isSet(preview))
@@ -266,6 +298,8 @@ int main(int argc, char **argv)
                 });
             }
         });
+        // a week after the last check, a while after launch (Settings can turn it off)
+        UpdateCheck::shared().scheduleLaunchCheck();
     }
 
     if (parser.isSet(selfTest)) {
@@ -571,8 +605,10 @@ int main(int argc, char **argv)
                     QCoreApplication::exit(1);
                 }
             }
+            // a depth map the recipe asks for is made first: an export would
+            // otherwise leave without it, with the focus shape alone
             const bool busy = document.isDecoding() || document.isRendering() || document.displayImage().isNull()
-                || document.isExporting() || !sidebarReady(document.browser());
+                || document.isExporting() || document.depthMapBeingMade() || !sidebarReady(document.browser());
             *quiet = busy ? 0 : *quiet + 1;
             if (*quiet < 3)
                 return;

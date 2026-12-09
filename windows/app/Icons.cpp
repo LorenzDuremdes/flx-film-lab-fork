@@ -321,6 +321,22 @@ void draw(QPainter &p, Icon which, const QColor &ink)
         fill(dots);
         break;
     }
+    case Icon::Brush: {
+        // the handle, then the ferrule, then the tip as a filled drop
+        p.drawLine(QPointF(19.5, 4.5), QPointF(12.5, 11.5));
+        p.drawPolygon(QPolygonF({QPointF(12.5, 9.5), QPointF(14.5, 11.5), QPointF(11.5, 14.5), QPointF(9.5, 12.5)}));
+        QPainterPath tip;
+        tip.moveTo(10.5, 13.5);
+        tip.cubicTo(7.5, 13.0, 5.5, 15.5, 5.0, 19.0);
+        tip.cubicTo(8.5, 18.5, 11.0, 16.5, 10.5, 13.5);
+        fill(tip);
+        break;
+    }
+    case Icon::Grid:
+        for (qreal y : {5.0, 13.0})
+            for (qreal x : {5.0, 13.0})
+                p.drawRoundedRect(QRectF(x, y, 6, 6), 1.3, 1.3);
+        break;
     case Icon::UpDown:
         p.drawPolyline(QPolygonF({QPointF(8, 9.6), QPointF(12, 5.6), QPointF(16, 9.6)}));
         p.drawPolyline(QPolygonF({QPointF(8, 14.4), QPointF(12, 18.4), QPointF(16, 14.4)}));
@@ -420,7 +436,8 @@ QImage sheet(int size, qreal scale)
                         Icon::Crop,       Icon::Original,    Icon::Loupe,        Icon::Export,       Icon::Pick,
                         Icon::Picked,     Icon::Reject,      Icon::RotateLeft,   Icon::RotateRight,  Icon::FlipAcross,
                         Icon::FlipUpDown, Icon::Level,       Icon::SwapAspect,   Icon::Gradient,     Icon::Oval,
-                        Icon::Polygon,    Icon::More,        Icon::UpDown};
+                        Icon::Polygon,    Icon::More,        Icon::UpDown,       Icon::Brush,
+                        Icon::Grid};
     const int pad = size / 2;
     int width = pad;
     for (Icon i : all)

@@ -87,6 +87,17 @@ struct FrameGeometry {
     // The same crop with the turns and the mirror undone, so that turning or
     // flipping a print never changes how the meters read it.
     FrameGeometry upright() const;
+    // Only the crop: its proportions, orientation and drawn rectangle, with
+    // no turns, mirror or levelling (what a preset keeps).
+    FrameGeometry cropOnly() const;
+    // The crop of `saved`, drawn on a turned frame of `savedFrame` pixels,
+    // put on this geometry's turned frame of `frame` pixels, centred. This
+    // geometry's turns, mirror and levelling stay. A drawn crop keeps its
+    // share of the frame, not where it was. With `followOrientation`, on a
+    // frame standing the other way than `savedFrame` the crop stands the
+    // other way too (3:2 becomes 2:3); without, it keeps the orientation it
+    // was saved with.
+    void takeCrop(const FrameGeometry &saved, PointD savedFrame, bool followOrientation, PointD frame);
 };
 
 // The Mac's Codable form: every key, the crop and portrait where set.

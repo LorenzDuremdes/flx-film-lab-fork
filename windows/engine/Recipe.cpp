@@ -275,6 +275,107 @@ Recipe recipeFromJson(const QJsonObject &o)
     read(lens, "addBlur", r.lens.addBlur);
     read(lens, "falloffLocked", r.lens.falloffLocked);
     r.lens.falloffMode = std::clamp(lens.value("falloffShape").toInt(), 0, 1);
+    r.lens.sharpFrom = std::clamp(lens.value("sharpAreaFrom").toInt(), 0, 1);
+    for (const QJsonValue &v : lens.value("focusMasks").toArray()) {
+        const QJsonObject j = v.toObject();
+        FocusMask m;
+        read(j, "id", m.id);
+        read(j, "name", m.name);
+        std::string shape;
+        read(j, "shape", shape);
+        m.shape = shape == "polygon" ? 0 : shape == "gradient" ? 2 : shape == "brush" ? 3 : shape == "range" ? 4 : 1;
+        for (const QJsonValue &p : j.value("points").toArray())
+            m.points.push_back({p.toArray()[0].toDouble(), p.toArray()[1].toDouble()});
+        for (const QJsonValue &v : j.value("strokes").toArray()) {
+            const QJsonObject k = v.toObject();
+            FocusBrushStroke stroke;
+            for (const QJsonValue &p : k.value("points").toArray())
+                stroke.points.push_back({p.toArray()[0].toDouble(), p.toArray()[1].toDouble()});
+            read(k, "radius", stroke.radius);
+            stroke.radius = std::clamp(stroke.radius, 0.001, 0.5);
+            read(k, "subtract", stroke.subtract);
+            read(k, "findObject", stroke.smart);
+            read(k, "autoMask", stroke.autoMask);
+            // what the object model found: its bytes, zlib-packed (qCompress), in base 64
+            const QJsonObject found = k.value("found").toObject();
+            const int width = found.value("width").toInt(), height = found.value("height").toInt();
+            const QByteArray packed = QByteArray::fromBase64(found.value("values").toString().toLatin1());
+            const QByteArray values = packed.isEmpty() ? QByteArray() : qUncompress(packed);
+            if (width > 0 && height > 0 && width <= 4096 && height <= 4096 && values.size() == qsizetype(width) * height) {
+                stroke.found.width = width;
+                stroke.found.height = height;
+                stroke.found.values.assign(values.begin(), values.end());
+            }
+            if (!stroke.points.empty())
+                m.strokes.push_back(std::move(stroke));
+        }
+        read(j, "feather", m.feather);
+        read(j, "inverted", m.inverted);
+        read(j, "enabled", m.enabled);
+        if (j.contains("amount")) {
+            read(j, "amount", m.amount);
+            read(j, "respectFocus", m.respectFocus);
+            // "respect" was Respect fall-off's key before Respect focus area was split from it
+            if (!j.contains("respectFalloff"))
+                read(j, "respect", m.respectFalloff);
+            read(j, "respectFalloff", m.respectFalloff);
+            read(j, "adaptive", m.adaptive);
+            read(j, "searchRadius", m.searchRadius);
+            read(j, "fromPoint", m.fromPoint);
+            read(j, "pointX", m.pointX);
+            read(j, "pointY", m.pointY);
+        } else {
+            // Masks saved with Blur 0..100 % and Keep focus area sharp. Kept:
+            // Blur's share of the shape's own blur is the deblur side (exact).
+            // Not kept: Blur set by itself, inside the focus area as well,
+            // which ran from sharp to the full blur: mapped across the whole
+            // slider, respecting neither the focus area nor the fall-off.
+            double blur = 0;
+            bool kept = true;
+            read(j, "blur", blur);
+            read(j, "keepFocusArea", kept);
+            const double root = std::pow(std::clamp(blur, 0.0, 100.0) / 100, 1 / 2.5);
+            m.amount = kept ? -100 * (1 - root) : 200 * root - 100;
+            m.respectFocus = m.respectFalloff = kept ? 100 : 0;
+        }
+        // Range (colour and/or lightness) and what it keeps, packed as a stroke's found is
+        if (j.contains("range")) {
+            const QJsonObject k = j.value("range").toObject();
+            read(k, "colour", m.rangeColour);
+            read(k, "luminance", m.rangeLuminance);
+            for (const QJsonValue &c : k.value("colours").toArray()) {
+                const QJsonArray a = c.toArray();
+                if (a.size() >= 5)
+                    m.rangeColours.push_back({a[0].toDouble(), a[1].toDouble(), a[2].toDouble(), a[3].toDouble(),
+                                              a[4].toDouble(), a.size() >= 6 ? a[5].toInt() : -1});
+            }
+            read(k, "amount", m.rangeAmount);
+            read(k, "low", m.rangeLow);
+            read(k, "high", m.rangeHigh);
+            read(k, "smooth", m.rangeSmooth);
+            m.rangeAmount = std::clamp(m.rangeAmount, 0.0, 100.0);
+            m.rangeLow = std::clamp(m.rangeLow, 0.0, 100.0);
+            m.rangeHigh = std::clamp(m.rangeHigh, 0.0, 100.0);
+            m.rangeSmooth = std::clamp(m.rangeSmooth, 0.0, 100.0);
+            const QJsonObject area = k.value("area").toObject();
+            const int width = area.value("width").toInt(), height = area.value("height").toInt();
+            const QByteArray packed = QByteArray::fromBase64(area.value("values").toString().toLatin1());
+            const QByteArray values = packed.isEmpty() ? QByteArray() : qUncompress(packed);
+            if (width > 0 && height > 0 && width <= 4096 && height <= 4096 && values.size() == qsizetype(width) * height) {
+                m.rangeArea.width = width;
+                m.rangeArea.height = height;
+                m.rangeArea.values.assign(values.begin(), values.end());
+                read(k, "for", m.rangeFor);
+            }
+        }
+        m.amount = std::clamp(m.amount, -100.0, 100.0);
+        m.respectFocus = std::clamp(m.respectFocus, 0.0, 100.0);
+        m.respectFalloff = std::clamp(m.respectFalloff, 0.0, 100.0);
+        m.searchRadius = std::clamp(m.searchRadius, 1.0, 2000.0);
+        m.pointX = std::clamp(m.pointX, 0.0, 1.0);
+        m.pointY = std::clamp(m.pointY, 0.0, 1.0);
+        r.lens.masks.push_back(m);
+    }
     // Edits from before the lens format keep their Blur strength, Maximum
     // radius and the profile's own format.
     if (!lens.isEmpty() && !lens.contains("advancedBlur")) {
@@ -457,6 +558,7 @@ QJsonObject recipeToJson(const Recipe &r)
     LensSimulation saved = r.lens;
     saved.scene.reset();
     saved.photoFocal35 = 0;
+    saved.sceneFocusMetres = 0;
     saved.photoShutter = saved.photoIso = saved.photoFNumber = 0;
     saved.photoWidestAperture = saved.photoSensorDiagonalMm = 0;
     saved.printContrastRatio = 0;
@@ -469,6 +571,7 @@ QJsonObject recipeToJson(const Recipe &r)
                          {"addBlur", r.lens.addBlur},
                          {"falloffLocked", r.lens.falloffLocked},
                          {"falloffShape", r.lens.falloffMode},
+                         {"sharpAreaFrom", r.lens.sharpFrom},
                          {"advancedBlur", r.lens.advancedBlur},
                          {"advancedBlurSet", r.lens.advancedBlurSet},
                          {"advancedHighlightsSet", r.lens.advancedHighlightsSet}};
@@ -477,6 +580,64 @@ QJsonObject recipeToJson(const Recipe &r)
             lens.insert(p.key, r.lens.*p.member);
         if (r.lens.wholeImage) lens.insert("focusShape", r.lens.mode);
         if (!r.lens.profileId.empty()) lens.insert("profileId", QString::fromStdString(r.lens.profileId));
+        if (!r.lens.masks.empty()) {
+            QJsonArray focusMasks;
+            for (const FocusMask &m : r.lens.masks) {
+                QJsonArray points;
+                for (const FocusMaskPoint &p : m.points)
+                    points.append(QJsonArray{p.x, p.y});
+                QJsonArray strokes;
+                for (const FocusBrushStroke &stroke : m.strokes) {
+                    QJsonArray line;
+                    for (const FocusMaskPoint &p : stroke.points)
+                        line.append(QJsonArray{p.x, p.y});
+                    QJsonObject k{{"points", line}, {"radius", stroke.radius}, {"subtract", stroke.subtract},
+                                  {"findObject", stroke.smart}};
+                    if (stroke.autoMask)
+                        k.insert("autoMask", true);
+                    if ((stroke.smart || stroke.autoMask) && !stroke.found.empty()) {
+                        const QByteArray values(reinterpret_cast<const char *>(stroke.found.values.data()),
+                                                qsizetype(stroke.found.values.size()));
+                        k.insert("found", QJsonObject{{"width", stroke.found.width},
+                                                      {"height", stroke.found.height},
+                                                      {"values", QString::fromLatin1(qCompress(values, 9).toBase64())}});
+                    }
+                    strokes.append(k);
+                }
+                QJsonObject mask{{"id", QString::fromStdString(m.id.empty() ? newIdentifier() : m.id)},
+                                              {"name", QString::fromStdString(m.name)},
+                                              {"shape", m.shape == 0 ? "polygon" : m.shape == 2 ? "gradient" : m.shape == 3 ? "brush" : m.shape == 4 ? "range" : "oval"},
+                                              {"points", points},
+                                              {"amount", m.amount},
+                                              {"respectFocus", m.respectFocus},
+                                              {"respectFalloff", m.respectFalloff},
+                                              {"adaptive", m.adaptive}, {"searchRadius", m.searchRadius},
+                                              {"fromPoint", m.fromPoint}, {"pointX", m.pointX}, {"pointY", m.pointY},
+                                              {"feather", m.feather},
+                                              {"inverted", m.inverted},
+                                              {"enabled", m.enabled}};
+                if (!strokes.isEmpty())
+                    mask.insert("strokes", strokes);
+                if (m.ranged() || !m.rangeColours.empty()) {
+                    QJsonArray colours;
+                    for (const FocusRangeColour &c : m.rangeColours)
+                        colours.append(QJsonArray{c.l, c.a, c.b, c.x, c.y, c.shown});
+                    QJsonObject range{{"colour", m.rangeColour}, {"luminance", m.rangeLuminance}, {"colours", colours},
+                                      {"amount", m.rangeAmount}, {"low", m.rangeLow}, {"high", m.rangeHigh},
+                                      {"smooth", m.rangeSmooth}};
+                    if (!m.rangeArea.empty() && !m.rangeFor.empty()) {
+                        const QByteArray values(reinterpret_cast<const char *>(m.rangeArea.values.data()),
+                                                qsizetype(m.rangeArea.values.size()));
+                        range.insert("area", QJsonObject{{"width", m.rangeArea.width}, {"height", m.rangeArea.height},
+                                                         {"values", QString::fromLatin1(qCompress(values, 9).toBase64())}});
+                        range.insert("for", QString::fromStdString(m.rangeFor));
+                    }
+                    mask.insert("range", range);
+                }
+                focusMasks.append(mask);
+            }
+            lens.insert("focusMasks", focusMasks);
+        }
         o.insert("lensSimulation", lens);
     }
     if (r.effects)
