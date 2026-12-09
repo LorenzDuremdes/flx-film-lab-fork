@@ -107,6 +107,8 @@ public:
     static const std::vector<int> &previewSizes();
 
     bool hasImage() const { return m_loaded.has_value(); }
+    // the frame's width over its height (upright, uncropped: where masks keep their points); 1.5 without a picture
+    double frameAspect() const { return m_loaded && m_loaded->height > 0 ? double(m_loaded->width) / m_loaded->height : 1.5; }
     // the f-number the picture on screen was taken at, as its file says; 0 where it does not
     double photoAperture() const { return m_loaded ? m_loaded->aperture : 0; }
     // The camera lens's f-number range at the focal length used; 0 where unknown.
@@ -302,6 +304,12 @@ public:
     // `shown`: the print's colour on screen there (0xRRGGBB), for the swatch
     void pickRangeColour(double fx, double fy, bool add, int shown = -1);
     // takes the selected mask's picked colour `index` out (-1: all of them), as a step to undo
+    // Picking a focus mask's blur (FocusMask::fromPoint): while on for the
+    // selected mask, a click on the picture sets the point whose blur the
+    // mask's Adaptive blur / deblur takes, turns Adaptive on and ends picking.
+    bool blurPicking() const;
+    void setBlurPicking(bool on);
+    void pickBlurPoint(double fx, double fy);
     void removeRangeColour(int index);
     // points given as fractions of the print on screen, in the frame's own
     // normalised coordinates, as masks and gradients keep them: a new one
@@ -625,6 +633,7 @@ private:
     // the brush (DocumentObjects.cpp)
     bool m_brushing = false;
     bool m_rangePicking = false;
+    bool m_blurPicking = false;
     // a colour clicked before the picture was read for it: picked once it is
     struct PendingPick {
         std::string id;

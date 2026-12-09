@@ -1224,6 +1224,7 @@ void Document::setCropping(bool on)
     if (on) {
         m_brushing = false;
         m_rangePicking = false;
+        m_blurPicking = false;
     }
     m_shapeBeforeCropping = on ? std::optional<FrameGeometry>(m_edits.recipe.geometry) : std::nullopt;
     if (!on)
@@ -1397,6 +1398,7 @@ void Document::setSelected(const std::string &id)
     }
     m_selected = id;
     m_rangePicking = false;
+    m_blurPicking = false;
     // a brush mask chosen is painted into: the brush is taken up again
     for (const FocusMask &m : m_edits.recipe.lens.masks)
         if (m.id == id && m.shape == 3)
@@ -1858,6 +1860,7 @@ void Document::setLoupeOn(bool on)
     if (on) {
         m_brushing = false;
         m_rangePicking = false;
+        m_blurPicking = false;
     }
     if (on)
         syncLoupe();

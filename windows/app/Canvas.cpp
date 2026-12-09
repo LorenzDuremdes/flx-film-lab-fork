@@ -255,6 +255,7 @@ void Canvas::paintEvent(QPaintEvent *)
             if (lensGuidesVisible() && !brushShowing()) paintLensGuides(p);
             paintBrush(p);
             paintRangePicks(p);
+            paintBlurPoint(p);
         }
         if (m_doc.loupeOn() && !m_doc.isCropping() && !original)
             paintLoupe(p);
@@ -440,6 +441,14 @@ void Canvas::mousePressEvent(QMouseEvent *e)
         update();
         return;
     }
+    // picking a focus mask's blur: the click sets the point its Adaptive blur / deblur takes
+    if (m_doc.blurPicking() && !m_doc.isCropping() && e->button() == Qt::LeftButton && !m_doc.displayImage().isNull()) {
+        const PointD at = fromView(e->position());
+        m_doc.pickBlurPoint(at.x, at.y);
+        unsetCursor();
+        update();
+        return;
+    }
     // picking a focus mask's range colour: the click takes the colour there; Shift adds it
     if (m_doc.rangePicking() && !m_doc.isCropping() && e->button() == Qt::LeftButton && !m_doc.displayImage().isNull()) {
         // Alt + click on a picked colour's ring takes that colour out
@@ -574,7 +583,7 @@ void Canvas::mouseMoveEvent(QMouseEvent *e)
         dragLens(e->position(), e->modifiers());
         return;
     }
-    if (m_doc.rangePicking() && !m_doc.isCropping() && !originalShowing() && m_handle < 0 && m_drag.part == Part::None
+    if ((m_doc.rangePicking() || m_doc.blurPicking()) && !m_doc.isCropping() && !originalShowing() && m_handle < 0 && m_drag.part == Part::None
         && !m_loupeGrab) {
         setCursor(Qt::CrossCursor);
         return;
@@ -676,6 +685,30 @@ void Canvas::mouseMoveEvent(QMouseEvent *e)
             }
             if (m.points.size() != m_handleOrigin.size())
                 continue;
+            if (m.shape == int(MaskShape::Oval) && m_handle > 0 && square && m_handleOrigin.size() == 3) {
+                // Shift on an axis end keeps the oval's ratio: the other axis
+                // turns and grows with the dragged one. Ctrl as well keeps the
+                // dragged axis level or upright on the screen.
+                const QPointF c = toView(m_handleOrigin[0]), from = toView(m_handleOrigin[size_t(m_handle)]) - c;
+                const QPointF other = toView(m_handleOrigin[size_t(3 - m_handle)]) - c;
+                QPointF to = from + shift;
+                if (e->modifiers() & Qt::ControlModifier) {
+                    if (std::abs(to.x()) >= std::abs(to.y()))
+                        to.setY(0);
+                    else
+                        to.setX(0);
+                }
+                const double was = std::hypot(from.x(), from.y()), now = std::hypot(to.x(), to.y());
+                if (was > 1e-6 && now > 1e-6) {
+                    const double turn = std::atan2(to.y(), to.x()) - std::atan2(from.y(), from.x());
+                    const double grow = now / was, cs = std::cos(turn) * grow, sn = std::sin(turn) * grow;
+                    const PointD a = fromView(c + to);
+                    const PointD b = fromView(c + QPointF(other.x() * cs - other.y() * sn, other.x() * sn + other.y() * cs));
+                    m.points[size_t(m_handle)] = {a.x, a.y};
+                    m.points[size_t(3 - m_handle)] = {b.x, b.y};
+                }
+                continue;
+            }
             if (m.shape == int(MaskShape::Oval) && m_handle == 0) {
                 const PointD moved = dragged(m_handleOrigin[0]);
                 for (size_t j = 0; j < m.points.size(); ++j)
@@ -1809,6 +1842,32 @@ void Canvas::paintRangePicks(QPainter &p)
         f.setPixelSize(10);
         p.setFont(f);
         p.drawText(QRectF(v.x() + 9, v.y() - 14, 20, 14), Qt::AlignLeft | Qt::AlignVCenter, QString::number(i + 1));
+    }
+    p.restore();
+}
+
+void Canvas::paintBlurPoint(QPainter &p)
+{
+    if (m_doc.maskLinesHidden() || originalShowing() || m_doc.isCropping())
+        return;
+    const FocusMask *mask = nullptr;
+    for (const FocusMask &m : m_doc.recipe().lens.masks)
+        if (m.id == m_doc.selected() && m.adaptive && m.fromPoint && m.amount != 0)
+            mask = &m;
+    if (!mask)
+        return;
+    p.save();
+    p.setClipRect(pictureRect());
+    p.setRenderHint(QPainter::Antialiasing);
+    const QPointF v = toView({mask->pointX, mask->pointY});
+    for (const auto &[colour, width] : {std::pair{QColor(0, 0, 0, 160), 3.0}, std::pair{QColor(255, 255, 255), 1.5}}) {
+        p.setPen(QPen(colour, width));
+        p.setBrush(Qt::NoBrush);
+        p.drawEllipse(v, 8, 8);
+        p.drawLine(QPointF(v.x() - 13, v.y()), QPointF(v.x() - 4, v.y()));
+        p.drawLine(QPointF(v.x() + 4, v.y()), QPointF(v.x() + 13, v.y()));
+        p.drawLine(QPointF(v.x(), v.y() - 13), QPointF(v.x(), v.y() - 4));
+        p.drawLine(QPointF(v.x(), v.y() + 4), QPointF(v.x(), v.y() + 13));
     }
     p.restore();
 }

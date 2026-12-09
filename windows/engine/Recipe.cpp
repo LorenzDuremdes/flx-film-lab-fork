@@ -321,6 +321,9 @@ Recipe recipeFromJson(const QJsonObject &o)
             read(j, "respectFalloff", m.respectFalloff);
             read(j, "adaptive", m.adaptive);
             read(j, "searchRadius", m.searchRadius);
+            read(j, "fromPoint", m.fromPoint);
+            read(j, "pointX", m.pointX);
+            read(j, "pointY", m.pointY);
         } else {
             // Masks saved with Blur 0..100 % and Keep focus area sharp. Kept:
             // Blur's share of the shape's own blur is the deblur side (exact).
@@ -369,6 +372,8 @@ Recipe recipeFromJson(const QJsonObject &o)
         m.respectFocus = std::clamp(m.respectFocus, 0.0, 100.0);
         m.respectFalloff = std::clamp(m.respectFalloff, 0.0, 100.0);
         m.searchRadius = std::clamp(m.searchRadius, 1.0, 2000.0);
+        m.pointX = std::clamp(m.pointX, 0.0, 1.0);
+        m.pointY = std::clamp(m.pointY, 0.0, 1.0);
         r.lens.masks.push_back(m);
     }
     // Edits from before the lens format keep their Blur strength, Maximum
@@ -607,6 +612,7 @@ QJsonObject recipeToJson(const Recipe &r)
                                               {"respectFocus", m.respectFocus},
                                               {"respectFalloff", m.respectFalloff},
                                               {"adaptive", m.adaptive}, {"searchRadius", m.searchRadius},
+                                              {"fromPoint", m.fromPoint}, {"pointX", m.pointX}, {"pointY", m.pointY},
                                               {"feather", m.feather},
                                               {"inverted", m.inverted},
                                               {"enabled", m.enabled}};

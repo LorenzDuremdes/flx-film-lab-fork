@@ -2796,15 +2796,17 @@ void Inspector::buildFocusMasks(QVBoxLayout *body)
                 connect(enabled, &QCheckBox::toggled, this, [change](bool on) { change([&](FocusMask &x) { x.enabled = on; }); });
                 connect(remove, &QToolButton::clicked, this, [this, id] { m_doc.removeFocusMask(id); });
                 ParamSlider *blur = nullptr, *feather = nullptr, *respectFocus = nullptr, *respectFalloff = nullptr,
-                            *searchRadius = nullptr;
-                QCheckBox *invert = nullptr, *adaptive = nullptr;
+                            *searchRadius = nullptr, *ratio = nullptr;
+                QCheckBox *invert = nullptr, *adaptive = nullptr, *pickBlur = nullptr;
+                QLabel *pickedNote = nullptr;
+                LinkButton *useSurroundings = nullptr;
                 if (selected) {
                     blur = new ParamSlider(QStringLiteral("Deblur / blur"), -100, 100, 0, 0, QStringLiteral("%"));
                     blur->setOrigin(0);
                     blur->setHelp(QStringLiteral(
                         "What the mask does to the blur of what it covers. The middle (0%) changes nothing. Left: "
                         "less blur, sharp at -100%. Right: more blur, at 100% as much as the lens settings blur the "
-                        "most blurred point of the frame (or, with Adaptive blur, of the mask's surroundings), never more, as far as Respect focus area allows. With a depth map it acts on the blur the depth gives each point."));
+                        "most blurred point of the frame (or, with Adaptive blur, of the mask's surroundings or a picked point), never more, as far as Respect focus area allows. With a depth map it acts on the blur the depth gives each point."));
                     connect(blur, &ParamSlider::valueChanged, this, [this, change](double v) {
                         change([&](FocusMask &x) { x.amount = v; });
                         m_doc.pulseFocusMaskTint();
@@ -2837,13 +2839,17 @@ void Inspector::buildFocusMasks(QVBoxLayout *body)
                                        "less; at 0% everything past the sharp area gets the same added blur. Has no "
                                        "effect at Respect focus area 0%."),
                         &FocusMask::respectFalloff);
-                    adaptive = new QCheckBox(QStringLiteral("Adaptive blur"));
+                    adaptive = new QCheckBox(m.amount < 0 ? QStringLiteral("Adaptive deblur") : QStringLiteral("Adaptive blur"));
                     adaptive->setFont(theme::panelSmall());
                     adaptive->setToolTip(QStringLiteral(
-                        "For blur (right of the middle). On: at 100% the mask blurs as much as its surroundings, the "
-                        "most blurred point the focus shape gives within Search radius outside its outline, so a "
-                        "mask near the sharp area blurs less. Off: at 100% as much as the most blurred point of the "
-                        "whole frame."));
+                        "Adaptive blur (right of the middle). On: at 100% the mask blurs as much as its surroundings, "
+                        "the most blurred point the focus shape gives within Search radius outside its outline (or "
+                        "the picked point), so a mask near the sharp area blurs less. Off: at 100% as much as the most "
+                        "blurred point of the whole frame.\n"
+                        "Adaptive deblur (left of the middle). On: at -100% the mask's most blurred point comes down to "
+                        "the least blurred point within Search radius outside its outline (or the picked point), the "
+                        "rest of the mask in proportion, so it matches what surrounds it. Off: at -100% the mask is "
+                        "sharp."));
                     connect(adaptive, &QCheckBox::toggled, this, [this, change](bool on) {
                         change([&](FocusMask &x) { x.adaptive = on; });
                         m_doc.pulseFocusMaskTint();
@@ -2853,13 +2859,58 @@ void Inspector::buildFocusMasks(QVBoxLayout *body)
                     searchRadius->setSubItem(true);
                     searchRadius->setExponent(2);
                     searchRadius->setHelp(QStringLiteral(
-                        "With Adaptive blur: how far outside the mask's outline, in pixels of the full-size photo, "
-                        "it looks for the blur it takes on. Higher: it reaches further out, often to more blurred "
-                        "parts, so it blurs more. Lower: only what lies right beside the mask counts."));
+                        "With Adaptive blur / deblur: how far outside the mask's outline, in pixels of the full-size "
+                        "photo, it looks for the blur it takes on. Higher: it reaches further out; blur then often finds "
+                        "more blurred parts and blurs more, deblur less blurred parts and sharpens more. Lower: only what "
+                        "lies right beside the mask counts. Not used while a point is picked."));
                     connect(searchRadius, &ParamSlider::valueChanged, this,
                             [change](double v) { change([&](FocusMask &x) { x.searchRadius = v; }); });
                     connect(searchRadius, &ParamSlider::pressedChanged, this, [doc = &m_doc](bool on) { doc->holdFocusMaskTint(on); });
                     row->layout()->addWidget(searchRadius);
+                    pickBlur = new QCheckBox(QStringLiteral("Pick blur on the picture"));
+                    pickBlur->setFont(theme::panelSmall());
+                    pickBlur->setToolTip(QStringLiteral(
+                        "While on, a click anywhere on the picture picks the point whose blur the mask takes: at "
+                        "+100% it blurs as much as the focus shape blurs that point, at -100% its most blurred point "
+                        "comes down to that point's blur. Turns Adaptive on and replaces Search radius. The blur is the "
+                        "focus shape's at that point, before masks and the depth map. Escape or Return ends picking."));
+                    connect(pickBlur, &QCheckBox::toggled, this, [this](bool on) { m_doc.setBlurPicking(on); });
+                    row->layout()->addWidget(pickBlur);
+                    pickedNote = new QLabel;
+                    pickedNote->setFont(theme::panelSmall());
+                    pickedNote->setWordWrap(true);
+                    row->layout()->addWidget(pickedNote);
+                    useSurroundings = new LinkButton(QStringLiteral("Use the surroundings instead"));
+                    useSurroundings->setToolTip(QStringLiteral(
+                        "Forgets the picked point: the mask takes its blur from its surroundings within Search radius "
+                        "again."));
+                    connect(useSurroundings, &QPushButton::clicked, this,
+                            [change](bool) { change([&](FocusMask &x) { x.fromPoint = false; }); });
+                    row->layout()->addWidget(useSurroundings);
+                    if (m.shape == int(MaskShape::Oval)) {
+                        ratio = new ParamSlider(QStringLiteral("Ratio"), 0.1, 10, 1, 2);
+                        ratio->setExponent(2);
+                        ratio->setHelp(QStringLiteral(
+                            "The oval's second axis over its first (the handle drawn first). 1: a circle. Higher: "
+                            "longer along the second axis. Lower: longer along the first. Setting it makes the two "
+                            "axes square to each other. Shift while dragging an axis handle keeps it."));
+                        connect(ratio, &ParamSlider::valueChanged, this, [this, change](double v) {
+                            const double aspect = m_doc.frameAspect();
+                            change([&](FocusMask &x) {
+                                if (x.points.size() < 3)
+                                    return;
+                                // in pixels of the frame: x scaled by its aspect
+                                const double ux = (x.points[1].x - x.points[0].x) * aspect, uy = x.points[1].y - x.points[0].y;
+                                const double vx = (x.points[2].x - x.points[0].x) * aspect, vy = x.points[2].y - x.points[0].y;
+                                if (std::hypot(ux, uy) < 1e-9)
+                                    return;
+                                const double side = ux * vy - uy * vx < 0 ? -1 : 1;
+                                x.points[2].x = x.points[0].x + side * -uy * v / aspect;
+                                x.points[2].y = x.points[0].y + side * ux * v;
+                            });
+                        });
+                        row->layout()->addWidget(ratio);
+                    }
                     if (m.shape != int(MaskShape::Gradient) && m.shape != 4) {
                         feather = new ParamSlider(QStringLiteral("Feather"), 0, 0.25, 0.04, 3);
                         feather->setHelp(QStringLiteral(
@@ -2884,7 +2935,7 @@ void Inspector::buildFocusMasks(QVBoxLayout *body)
                 // shown now: one added while its section is on screen was not
                 row->show();
                 rowRefreshers->push_back([this, id, enabled, blur, respectFocus, respectFalloff, adaptive, searchRadius, feather,
-                                          invert] {
+                                          invert, pickBlur, pickedNote, useSurroundings, ratio] {
                     for (const FocusMask &x : m_doc.recipe().lens.masks) {
                         if (x.id != id)
                             continue;
@@ -2901,11 +2952,33 @@ void Inspector::buildFocusMasks(QVBoxLayout *body)
                                 const QSignalBlocker blockAdaptive(adaptive);
                                 adaptive->setChecked(x.adaptive);
                             }
-                            adaptive->setEnabled(x.amount > 0);
+                            adaptive->setText(x.amount < 0 ? QStringLiteral("Adaptive deblur") : QStringLiteral("Adaptive blur"));
+                            adaptive->setEnabled(x.amount != 0);
                             searchRadius->setValue(x.searchRadius);
-                            searchRadius->setEnabled(x.amount > 0 && x.adaptive);
+                            const bool picked = x.adaptive && x.fromPoint;
+                            searchRadius->setEnabled(x.amount != 0 && x.adaptive && !picked);
+                            {
+                                const QSignalBlocker blockPick(pickBlur);
+                                pickBlur->setChecked(m_doc.blurPicking() && m_doc.selected() == id);
+                            }
+                            pickBlur->setEnabled(x.amount != 0);
+                            pickedNote->setText(m_doc.blurPicking() && m_doc.selected() == id
+                                                    ? QStringLiteral("Click on the picture to pick the blur.")
+                                                    : picked ? QStringLiteral("Blur taken from the picked point (the ring with a cross).")
+                                                             : QString());
+                            pickedNote->setVisible(!pickedNote->text().isEmpty());
+                            useSurroundings->setVisible(picked);
                             if (feather)
                                 feather->setValue(x.feather);
+                            if (ratio && x.points.size() >= 3) {
+                                const double aspect = m_doc.frameAspect();
+                                const double u = std::hypot((x.points[1].x - x.points[0].x) * aspect, x.points[1].y - x.points[0].y);
+                                const double v = std::hypot((x.points[2].x - x.points[0].x) * aspect, x.points[2].y - x.points[0].y);
+                                if (u > 1e-9) {
+                                    const QSignalBlocker blockRatio(ratio);
+                                    ratio->setValue(std::clamp(v / u, 0.1, 10.0));
+                                }
+                            }
                             const QSignalBlocker blockInvert(invert);
                             invert->setChecked(x.inverted);
                         }

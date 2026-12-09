@@ -158,8 +158,17 @@ struct FocusMask {
     // blurs its surroundings, the most blurred point within `searchRadius`
     // pixels (of the full-size photo) outside its outline, instead of the
     // most blurred point of the whole frame (FocusField.h).
+    // On the deblur side (left of the middle) Adaptive deblur: at -100 % the
+    // mask's most blurred point comes down to the least blurred point within
+    // `searchRadius` outside its outline, and the rest of it in proportion,
+    // instead of everything going sharp.
     bool adaptive = false;
     double searchRadius = 100;
+    // With adaptive: the blur is taken from one point picked on the picture
+    // (pointX, pointY: fractions of the frame, upright and uncropped, as the
+    // mask's own points) instead of searched for around the mask.
+    bool fromPoint = false;
+    double pointX = 0.5, pointY = 0.5;
     bool operator==(const FocusMask &) const = default;
 };
 

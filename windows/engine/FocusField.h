@@ -94,8 +94,18 @@ inline constexpr double focusMaskCurve = 2.5;
 // most blurred point the focus shape gives within its search radius outside
 // its outline (c_m), so a mask near the focus area blurs as little as what
 // surrounds it. Its target's terms are scaled by c_m's root, and the field
-// keeps a ceiling per pixel (cap, a fraction of c's root) that the result
-// is clamped to, so the steeper term cannot pass it either.
+// keeps a ceiling per pixel that the result is clamped to, so the steeper
+// term cannot pass it either. The ceiling is affine in q (cap + capGain q):
+// each blurring mask makes it (1 - M) ceiling + M c_m, with the coverage M
+// and not the amount, so a lower amount gets to the same full blur later,
+// never past it, and in a feather the added blur falls off with the
+// coverage (the steeper term alone ran into the full blur halfway out).
+//
+// Adaptive deblur (adaptive, deblur side): at -100 % the mask's most blurred
+// point inside its outline comes down to the least blurred point within its
+// search radius outside it, the rest of the mask in proportion: q = q (1 -
+// M a (1 - r)), r the ratio of those two roots. With fromPoint either takes
+// its blur from one picked point instead of from the surroundings.
 inline constexpr double focusMaskSteeper = 3.0;
 inline constexpr double focusAreaEdge = 0.05;
 
@@ -118,9 +128,10 @@ struct FocusField {
     std::vector<float> gain, offset;
     // the coefficient of s(q0), the focus shape's outside (focusAreaEdge)
     std::vector<float> outside;
-    // the ceiling the result is clamped to, as a fraction of the root of the
-    // frame's largest share: 1 but under adaptive masks
-    std::vector<float> cap;
+    // the ceiling the result's root is clamped to: cap (a fraction of the
+    // root of the frame's largest share) + capGain x the point's own root,
+    // 0 and 1 under no mask. The point's own share stays the floor of it.
+    std::vector<float> cap, capGain;
     // Differs between fields: what a setup's keys take in the field's place.
     uint64_t id = 0;
 
@@ -188,11 +199,14 @@ struct FocusField {
     // The box (x, y, w, h) of the frame as it is rendered at frameWidth by
     // frameHeight, for the texture the kernels read beside the depth map:
     // gain, offset and outside, written to out[1], out[2] and out[3] of every `stride` values
-    // (the depth map's value lies in out[0]). out[3] holds two numbers: the
-    // outside coefficient in 1023ths as its whole part, and 1 - cap (times
-    // 0.999) as its fraction, so that no mask still reads 0.
+    // (the depth map's value lies in out[0]). out[1] holds the gain in
+    // 2048ths as its whole part and 1 - capGain (times 0.999) as its
+    // fraction, /2048, so that no mask still reads 1; out[3] the outside
+    // coefficient in 1023ths as its whole part and cap (times 0.999) as its
+    // fraction, so that no mask still reads 0.
     void plane(int frameWidth, int frameHeight, int x, int y, int w, int h, float *out, int stride) const;
 
 private:
-    void sample(double fx, double fy, double &gainOut, double &offsetOut, double &outsideOut, double &capOut) const;
+    void sample(double fx, double fy, double &gainOut, double &offsetOut, double &outsideOut, double &capOut,
+                double &capGainOut) const;
 };
