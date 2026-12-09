@@ -66,9 +66,13 @@ float maskedShare(vec2 pixel, float f, float full) {
     vec3 m = texelFetch(depthMap, at, 0).gba;
     // under no mask: the share as it was
     if (m.x == 1.0 && m.y == 0.0 && m.z == 0.0) return f;
-    // .a: the outside coefficient in 1023ths, and 1 - the ceiling under
-    // adaptive masks as its fraction (FocusField::plane)
-    float cap = 1.0 - fract(m.z) / 0.999;
+    // .a: the outside coefficient in 1023ths, and the ceiling's fixed part
+    // as its fraction (FocusField::plane)
+    float cap = fract(m.z) / 0.999;
+    // .g: the gain in 2048ths, and 1 - the ceiling's share of the point's own root as its fraction
+    float gainAt = m.x * 2048.0;
+    float capGain = 1.0 - fract(gainAt) / 0.999;
+    m.x = floor(gainAt) / 2048.0;
     m.z = floor(m.z + 0.0005) / 1023.0;
     float most = o.effects.y > 0.0 ? 1.0 / max(o.character.w, 1.0) : 1.0;
     // on the progressive scale (FocusField.h, focusMaskCurve): the 2.5th root of each share
@@ -79,9 +83,9 @@ float maskedShare(vec2 pixel, float f, float full) {
     // frame (masks.y, FocusMap::largestShare): its full blur is that share
     float top = pow(max(min(o.masks.y * full, most) / most, 0.0), 0.4);
     float own = m.x * root, added = edge * top;
-    float drawn = most * pow(clamp(own + added, 0.0, max(top * cap, root)), 2.5);
+    float drawn = most * pow(clamp(own + added, 0.0, max(top * cap + capGain * root, root)), 2.5);
     float rootPlain = pow(max(f, 0.0), 0.4), topPlain = pow(max(o.masks.y * full, 0.0), 0.4);
-    float plain = pow(clamp(m.x * rootPlain + edge * topPlain, 0.0, max(topPlain * cap, rootPlain)), 2.5);
+    float plain = pow(clamp(m.x * rootPlain + edge * topPlain, 0.0, max(topPlain * cap + capGain * rootPlain, rootPlain)), 2.5);
     float unit = o.aperture.x * (o.effects.y > 0.0 ? max(o.character.w, 1.0) : 1.0);
     float ceiling = o.effects.y > 0.0 ? 0.12 / clamp(o.character.y, 0.0001, 1.0) : 0.12;
     float wide = clamp(3.0 / max(unit, 0.001), 0.0005, ceiling);

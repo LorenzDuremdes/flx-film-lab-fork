@@ -483,6 +483,7 @@ MainWindow::MainWindow(Document &document, MotionDocument &motion, QWidget *pare
     const auto putDown = [this] {
         m_doc.setBrushing(false);
         m_doc.setRangePicking(false);
+        m_doc.setBlurPicking(false);
     };
     auto *brushDown = new QShortcut(QKeySequence(Qt::Key_Escape), this, putDown);
     auto *brushDone = new QShortcut(QKeySequence(Qt::Key_Return), this, putDown);
@@ -490,7 +491,7 @@ MainWindow::MainWindow(Document &document, MotionDocument &motion, QWidget *pare
         s->setEnabled(false);
     connect(&m_doc, &Document::changed, this, [this, brushDown, brushDone] {
         for (QShortcut *s : {brushDown, brushDone})
-            s->setEnabled(m_mode == Mode::Stills && !m_doc.isCropping() && (m_doc.brushing() || m_doc.rangePicking()));
+            s->setEnabled(m_mode == Mode::Stills && !m_doc.isCropping() && (m_doc.brushing() || m_doc.rangePicking() || m_doc.blurPicking()));
     });
 
     QMenu *view = menuBar()->addMenu(QStringLiteral("&View"));

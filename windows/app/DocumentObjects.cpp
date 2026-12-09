@@ -301,6 +301,7 @@ void Document::setRangePicking(bool on)
     m_rangePicking = on;
     if (on) {
         m_brushing = false;
+        m_blurPicking = false;
         // the picture in CIELAB, read once, so the first click has its colour at once
         if (m_loaded && m_loaded->key.path == duplicates::file(m_file)) {
             int fieldWidth = 0, fieldHeight = 0;
@@ -309,6 +310,48 @@ void Document::setRangePicking(bool on)
         }
     }
     emit changed();
+}
+
+bool Document::blurPicking() const
+{
+    if (!m_blurPicking || m_selected.empty())
+        return false;
+    return std::any_of(m_edits.recipe.lens.masks.begin(), m_edits.recipe.lens.masks.end(),
+                       [&](const FocusMask &m) { return m.id == m_selected; });
+}
+
+void Document::setBlurPicking(bool on)
+{
+    if (on == m_blurPicking)
+        return;
+    m_blurPicking = on;
+    if (on) {
+        m_brushing = false;
+        m_rangePicking = false;
+    }
+    emit changed();
+}
+
+void Document::pickBlurPoint(double fx, double fy)
+{
+    if (m_selected.empty())
+        return;
+    Recipe r = m_edits.recipe;
+    bool found = false;
+    for (FocusMask &m : r.lens.masks) {
+        if (m.id != m_selected)
+            continue;
+        m.adaptive = true;
+        m.fromPoint = true;
+        m.pointX = std::clamp(fx, 0.0, 1.0);
+        m.pointY = std::clamp(fy, 0.0, 1.0);
+        found = true;
+    }
+    m_blurPicking = false;
+    if (found)
+        setRecipe(r);
+    else
+        emit changed();
 }
 
 void Document::pickRangeColour(double fx, double fy, bool add, int shown)
@@ -437,8 +480,8 @@ void Document::addRangeMask(bool lightness)
 
 bool Document::brushing() const
 {
-    // picking a range colour takes the clicks while it is on
-    if (!m_brushing || m_selected.empty() || m_rangePicking)
+    // picking a range colour or a blur takes the clicks while it is on
+    if (!m_brushing || m_selected.empty() || m_rangePicking || m_blurPicking)
         return false;
     for (const FocusMask &m : m_edits.recipe.lens.masks)
         if (m.id == m_selected)
@@ -448,11 +491,13 @@ bool Document::brushing() const
 
 void Document::setBrushing(bool on)
 {
-    if (on == m_brushing && !(on && m_rangePicking))
+    if (on == m_brushing && !(on && (m_rangePicking || m_blurPicking)))
         return;
     m_brushing = on;
-    if (on)
+    if (on) {
         m_rangePicking = false;
+        m_blurPicking = false;
+    }
     emit changed();
 }
 

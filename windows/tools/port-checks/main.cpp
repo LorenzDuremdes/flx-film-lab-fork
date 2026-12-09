@@ -1415,6 +1415,94 @@ static void lensGuideChecks()
             const double got = -toNear.at(0.65, 0.5, 0);
             check(got > open.shapeShare(0.65, 0.5) && got < most * 0.9 && got <= ring + 1e-6 && got > ring * 0.7,
                   "an adaptive mask at Blur 100 % blurs as its surroundings do, less than the frame's most blurred point");
+            // a lower amount never blurs more than 100 %, anywhere under the mask
+            {
+                FocusMask part = near;
+                part.respectFocus = 100;
+                bool rising = true;
+                double last[3] = {0, 0, 0};
+                const double probes[3][2] = {{0.65, 0.5}, {0.67, 0.53}, {0.66, 0.47}};
+                for (double amount : {20.0, 40.0, 56.0, 70.0, 85.0, 100.0}) {
+                    part.amount = amount;
+                    const auto field = FocusField::of({part}, 600, 400, {}, around);
+                    const FocusMap at(wide, 600, 400, 0, field.get());
+                    for (int i = 0; i < 3; ++i) {
+                        const double here = -at.at(probes[i][0], probes[i][1], 0);
+                        rising = rising && here >= last[i] - 1e-9;
+                        last[i] = here;
+                    }
+                }
+                check(rising, "an adaptive mask blurs more the higher its amount, most at 100 %");
+            }
+            // picked on the picture: as much as the focus shape blurs that point
+            {
+                FocusMask picked = near;
+                picked.fromPoint = true;
+                picked.pointX = 0.85;
+                picked.pointY = 0.5;
+                const auto field = FocusField::of({picked}, 600, 400, {}, around);
+                const double got = -FocusMap(wide, 600, 400, 0, field.get()).at(0.65, 0.5, 0);
+                check(std::abs(got - open.shapeShare(0.85, 0.5)) < 1e-4 && got > ring,
+                      "an adaptive mask with a picked point at Blur 100 % blurs as that point is blurred");
+            }
+            // Adaptive deblur: the mask's most blurred point comes down to its least blurred surroundings
+            {
+                FocusMask far = oval;
+                far.points = {{0.85, 0.5}, {0.89, 0.5}, {0.85, 0.56}};
+                far.respectFocus = 0;
+                far.amount = -100;
+                far.adaptive = true;
+                far.searchRadius = 30;
+                double inside = 0, least = 1;
+                for (double a = 0; a < 6.2832; a += 0.01) {
+                    for (double r = 0; r < 0.035; r += 0.002)
+                        inside = std::max(inside, open.shapeShare(0.85 + std::cos(a) * r, 0.5 + std::sin(a) * r * 1.5));
+                    least = std::min(least, open.shapeShare(0.85 + std::cos(a) * 0.045, 0.5 + std::sin(a) * 0.045 * 1.5));
+                }
+                const auto field = FocusField::of({far}, 600, 400, {}, around);
+                const FocusMap at(wide, 600, 400, 0, field.get());
+                const double centre = -at.at(0.85, 0.5, 0);
+                far.adaptive = false;
+                const auto sharp = FocusField::of({far}, 600, 400, {}, around);
+                const double plainDeblur = -FocusMap(wide, 600, 400, 0, sharp.get()).at(0.85, 0.5, 0);
+                check(least < inside && centre < open.shapeShare(0.85, 0.5) && centre > plainDeblur + 0.01 &&
+                          centre <= least * 1.05 + 1e-6,
+                      "an adaptive deblurring mask at -100 % comes down to its surroundings' least blur, not to sharp");
+                far.adaptive = true;
+                far.fromPoint = true;
+                far.pointX = 0.75;
+                far.pointY = 0.5;
+                far.amount = -100;
+                const auto toPoint = FocusField::of({far}, 600, 400, {}, around);
+                const double pointed = -FocusMap(wide, 600, 400, 0, toPoint.get()).at(0.85, 0.5, 0);
+                check(pointed < open.shapeShare(0.85, 0.5) && pointed <= open.shapeShare(0.75, 0.5) + 1e-4 && pointed > 0,
+                      "an adaptive deblurring mask with a picked point comes down to that point's blur");
+            }
+            // in a feather the added blur falls off with the coverage: at most
+            // the coverage's part of the way to the full blur, on the root scale
+            {
+                FocusMask soft = oval;
+                soft.points = {{0.85, 0.5}, {0.92, 0.5}, {0.85, 0.6}};
+                soft.feather = 0.12;
+                soft.amount = 100;
+                const auto field = FocusField::of({soft}, 600, 400);
+                const std::vector<float> area = FocusField::maskArea(soft, field->width, field->height);
+                const double topRoot = std::pow(most, 1 / focusMaskCurve);
+                bool falls = true;
+                int partial = 0;
+                for (int y = 0; y < field->height; y += 7)
+                    for (int x = 0; x < field->width; x += 7) {
+                        const double m = area[size_t(y) * field->width + x];
+                        if (m < 0.05 || m > 0.95)
+                            continue;
+                        ++partial;
+                        const double fx = (x + 0.5) / field->width, fy = (y + 0.5) / field->height;
+                        const double q = std::pow(open.shapeShare(fx, fy), 1 / focusMaskCurve);
+                        const double got = std::pow(field->apply(open.shapeShare(fx, fy), fx, fy, most), 1 / focusMaskCurve);
+                        falls = falls && got <= std::max((1 - m) * q + m * topRoot, q) + 2e-3;
+                    }
+                check(falls && partial > 100, "a feathered blurring mask's added blur falls off with its coverage");
+            }
             near.adaptive = false;
             const auto plainNear = FocusField::of({near}, 600, 400, {}, around);
             check(std::abs(FocusMap(wide, 600, 400, 0, plainNear.get()).at(0.65, 0.5, 0) + most) < 1e-6,
@@ -1710,11 +1798,17 @@ static void lensGuideChecks()
                 const float *p = &plane[(size_t(y) * 64 + x) * 4];
                 const double k = 0.7;
                 const double q = std::pow(k, 1 / focusMaskCurve);
+                // decoded as the kernels' maskedShare does
+                const double gainAt = double(p[1]) * 2048, gain = std::floor(gainAt) / 2048;
+                const double capGain = 1 - (gainAt - std::floor(gainAt)) / 0.999;
+                const double outside = std::floor(p[3] + 0.0005) / 1023, cap = (p[3] - std::floor(p[3])) / 0.999;
                 const double here = p[1] == 1 && p[2] == 0 && p[3] == 0 ? k
-                    : std::pow(std::clamp(p[1] * q + p[2] + p[3] * FocusField::outsideFocusArea(q), 0.0, 1.0), focusMaskCurve);
+                    : std::pow(std::clamp(gain * q + p[2] + outside * FocusField::outsideFocusArea(q), 0.0,
+                                          std::max(cap + capGain * q, q)), focusMaskCurve);
                 apart = std::max(apart, std::abs(here - both->apply(k, (2900 + x + 0.5) / 6000, (1900 + y + 0.5) / 4000)));
             }
-        check(apart < 1e-6, "a render's tile reads the same field as the focus map");
+        // (the gain travels in 2048ths, beside the ceiling's share of the point's own root)
+        check(apart < 1e-3, "a render's tile reads the same field as the focus map");
         // with a depth map the mask scales the scene's own defocus
         shaped.depthRange = 100;
         shaped.depthField = 0;

@@ -1,5 +1,13 @@
 # Windows DNG fork changelog
 
+## Unreleased
+
+### In short
+
+- **Focus masks: pick the blur on the picture.** *Pick blur on the picture*, then a click anywhere sets the point whose blur the mask takes.
+- **Adaptive deblur:** *Adaptive* now works left of the middle too: at -100 % the mask comes down to the blur of its surroundings (or the picked point) instead of going sharp.
+- **Fixes:** a mask with *Adaptive blur* at a lower amount could blur more than at 100 % (about 60-70 % gave the most); a blurring mask's *Feather* acted almost in full across its width and now falls off with distance.
+
 ## 2.3.0.1 (2026-12-09)
 
 The fork on FLX Film Lab 2.3.0, with focus masks (shapes, a brush and object selection), an experimental blur from a depth map, and checks for every lens.

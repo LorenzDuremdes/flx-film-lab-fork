@@ -124,6 +124,8 @@ private:
     void paintBrush(QPainter &p);
     // the selected focus mask's picked range colours: a ring at each place
     void paintRangePicks(QPainter &p);
+    // the selected focus mask's picked blur point (FocusMask::fromPoint): a ring with a cross
+    void paintBlurPoint(QPainter &p);
     void leaveEvent(QEvent *) override;
     std::vector<FocusMaskPoint> m_brushLine;    // the stroke being drawn, empty when none
     bool m_brushSubtract = false;

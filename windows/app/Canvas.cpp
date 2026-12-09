@@ -255,6 +255,7 @@ void Canvas::paintEvent(QPaintEvent *)
             if (lensGuidesVisible() && !brushShowing()) paintLensGuides(p);
             paintBrush(p);
             paintRangePicks(p);
+            paintBlurPoint(p);
         }
         if (m_doc.loupeOn() && !m_doc.isCropping() && !original)
             paintLoupe(p);
@@ -440,6 +441,14 @@ void Canvas::mousePressEvent(QMouseEvent *e)
         update();
         return;
     }
+    // picking a focus mask's blur: the click sets the point its Adaptive blur / deblur takes
+    if (m_doc.blurPicking() && !m_doc.isCropping() && e->button() == Qt::LeftButton && !m_doc.displayImage().isNull()) {
+        const PointD at = fromView(e->position());
+        m_doc.pickBlurPoint(at.x, at.y);
+        unsetCursor();
+        update();
+        return;
+    }
     // picking a focus mask's range colour: the click takes the colour there; Shift adds it
     if (m_doc.rangePicking() && !m_doc.isCropping() && e->button() == Qt::LeftButton && !m_doc.displayImage().isNull()) {
         // Alt + click on a picked colour's ring takes that colour out
@@ -574,7 +583,7 @@ void Canvas::mouseMoveEvent(QMouseEvent *e)
         dragLens(e->position(), e->modifiers());
         return;
     }
-    if (m_doc.rangePicking() && !m_doc.isCropping() && !originalShowing() && m_handle < 0 && m_drag.part == Part::None
+    if ((m_doc.rangePicking() || m_doc.blurPicking()) && !m_doc.isCropping() && !originalShowing() && m_handle < 0 && m_drag.part == Part::None
         && !m_loupeGrab) {
         setCursor(Qt::CrossCursor);
         return;
@@ -1809,6 +1818,32 @@ void Canvas::paintRangePicks(QPainter &p)
         f.setPixelSize(10);
         p.setFont(f);
         p.drawText(QRectF(v.x() + 9, v.y() - 14, 20, 14), Qt::AlignLeft | Qt::AlignVCenter, QString::number(i + 1));
+    }
+    p.restore();
+}
+
+void Canvas::paintBlurPoint(QPainter &p)
+{
+    if (m_doc.maskLinesHidden() || originalShowing() || m_doc.isCropping())
+        return;
+    const FocusMask *mask = nullptr;
+    for (const FocusMask &m : m_doc.recipe().lens.masks)
+        if (m.id == m_doc.selected() && m.adaptive && m.fromPoint && m.amount != 0)
+            mask = &m;
+    if (!mask)
+        return;
+    p.save();
+    p.setClipRect(pictureRect());
+    p.setRenderHint(QPainter::Antialiasing);
+    const QPointF v = toView({mask->pointX, mask->pointY});
+    for (const auto &[colour, width] : {std::pair{QColor(0, 0, 0, 160), 3.0}, std::pair{QColor(255, 255, 255), 1.5}}) {
+        p.setPen(QPen(colour, width));
+        p.setBrush(Qt::NoBrush);
+        p.drawEllipse(v, 8, 8);
+        p.drawLine(QPointF(v.x() - 13, v.y()), QPointF(v.x() - 4, v.y()));
+        p.drawLine(QPointF(v.x() + 4, v.y()), QPointF(v.x() + 13, v.y()));
+        p.drawLine(QPointF(v.x(), v.y() - 13), QPointF(v.x(), v.y() - 4));
+        p.drawLine(QPointF(v.x(), v.y() + 4), QPointF(v.x(), v.y() + 13));
     }
     p.restore();
 }
