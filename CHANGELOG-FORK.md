@@ -1,5 +1,9 @@
 # Windows DNG fork changelog
 
+## Unreleased
+
+- **Out-of-focus blur for the Custom Lens too.** The switch now also shows with *Custom Lens*. The Custom Lens draws nothing but its blur, so off leaves the picture as photographed; its settings are kept and greyed out until it is turned on again.
+
 ## 2.3.0.1 (2026-12-09)
 
 The fork on FLX Film Lab 2.3.0, with focus masks (shapes, a brush and object selection), an experimental blur from a depth map, and checks for every lens.

@@ -1302,6 +1302,23 @@ static void lensGuideChecks()
               "a focus at infinity keeps a depth to divide by, and every depth map has its own id");
     }
     check(LensSimulation{}.wholeImage, "Apply lens to starts at Entire image");
+    {
+        LensSimulation custom;
+        custom.enabled = true;
+        custom.amount = 20;
+        custom.radius = 4;
+        const bool blurring = custom.active() && custom.usesFocusMask();
+        custom.addBlur = false;
+        LensSimulation profile = custom;
+        profile.profileId = "zeiss-otus-55";
+        check(blurring && !custom.active() && !custom.usesFocusMask() && custom.blurOff() && profile.active() &&
+                  profile.characterOnly() && recipeFromJson(recipeToJson([&] {
+                      Recipe r;
+                      r.lens = custom;
+                      return r;
+                  }())).lens.blurOff(),
+              "the Custom Lens without out-of-focus blur draws nothing and keeps the switch in the edit");
+    }
     check(recipeFromJson({}).lens.wholeImage && !recipeFromJson({{"lensSimulation", QJsonObject{{"mode", 0}}}}).lens.wholeImage,
           "a new edit opens at Entire image, a saved Bokeh only stays Bokeh only");
     check(LensSimulation::withoutDeadZone(0.02, -0.5) == 0.1 && LensSimulation::withoutDeadZone(0, -0.5) == -0.1 &&

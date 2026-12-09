@@ -267,9 +267,13 @@ struct LensSimulation {
     // character (its in-focus rendering over the whole frame, diffraction,
     // distortion, lateral colour, bloom, cast, vignetting) and adds no
     // out-of-focus blur, for a photograph whose own bokeh is already strong.
+    // The Custom Lens draws nothing but its blur, so off turns it off.
     bool addBlur = true;
     // Entire image with a profile and no added blur: no focus mask.
     bool characterOnly() const { return wholeImage && !profileId.empty() && !addBlur; }
+    // No out-of-focus blur: a profile's character only, or a Custom Lens
+    // that renders nothing. Either way there is no focus mask.
+    bool blurOff() const { return characterOnly() || (profileId.empty() && !addBlur); }
     double characterGain(double LensSimulation::*gain) const { return this->*gain * lensAmount / 10000; }
     // The format an optical profile is simulated on (lensFormats): empty
     // follows the film format, "native" keeps the profile's own design frame.
@@ -356,7 +360,7 @@ struct LensSimulation {
     // The procedural lens has no in-focus PSF: it blurs outside the focus
     // mask with either choice.
     bool inFocusCharacter() const { return wholeImage && !profileId.empty(); }
-    bool usesFocusMask() const { return !characterOnly(); }
+    bool usesFocusMask() const { return !blurOff(); }
     // Background / foreground at zero would put the background at the focus
     // distance: nothing outside the sharp area would blur, and the focus
     // mask would seem to do nothing. The slider skips the band around zero.
@@ -368,7 +372,9 @@ struct LensSimulation {
     }
     bool physical() const { return !profileId.empty() && !advancedBlur; }
     bool active() const {
-        return enabled && (physical() || (amount > 0 && radius > 0) || (!profileId.empty() && lensAmount > 0));
+        // the Custom Lens without its blur has nothing left to draw
+        return enabled && (addBlur || !profileId.empty()) &&
+               (physical() || (amount > 0 && radius > 0) || (!profileId.empty() && lensAmount > 0));
     }
     double strength() const { return physical() ? 100 : amount; }
     double pixels(int width, int height) const {

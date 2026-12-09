@@ -400,8 +400,11 @@ void Inspector::buildLens()
             auto &l = m_doc.recipe().lens;
             row->setCurrent(l.*member);
             if (member == &LensSimulation::mode) row->setVisible(l.usesFocusMask());
-            if (member == &LensSimulation::shape)
+            if (member == &LensSimulation::shape) {
                 row->setVisible(!selected());
+                // the Custom Lens's aperture shapes only its blur
+                row->setEnabled(l.addBlur);
+            }
         });
     };
     toggleLens("Enable lens", &LensSimulation::enabled);
@@ -445,17 +448,20 @@ void Inspector::buildLens()
     auto *addBlur = new ToggleRow(QStringLiteral("Out-of-focus blur"));
     addBlur->setHelp(tips::text(QStringLiteral(
         "On: blurs what lies outside the focus area. Off: no blur, only the lens's in-focus rendering and "
-        "characteristics."), QStringLiteral(
+        "characteristics; the Custom Lens then leaves the picture as photographed."), QStringLiteral(
         "On, the lens blurs what lies outside the focus area as it would out of focus. Off, it adds no blur: the "
         "whole frame gets the lens's in-focus rendering and its other characteristics (diffraction and its stars, "
         "distortion, lateral colour, lens bloom, colour cast and vignetting), as if everything were in focus. For a "
-        "photograph whose own bokeh is already strong enough. Only with an optical profile and Entire image.")));
+        "photograph whose own bokeh is already strong enough. With an optical profile only with Entire image. The "
+        "Custom Lens draws nothing but its blur (its aperture shape, highlight boost and bokeh settings all shape "
+        "that blur), so off leaves the picture as photographed and its settings have no effect; they are kept for "
+        "when it is turned on again.")));
     body->addWidget(addBlur);
     connect(addBlur, &ToggleRow::toggled, this, [this](bool on) { edit([&](Recipe &r) { r.lens.addBlur = on; }); });
     m_refreshers.push_back([this, addBlur] {
         const auto &l = m_doc.recipe().lens;
         addBlur->setChecked(l.addBlur);
-        addBlur->setVisible(l.wholeImage && !l.profileId.empty());
+        addBlur->setVisible(l.wholeImage || l.profileId.empty());
     });
     auto *picker = new Choice(QStringLiteral("Optical profile"));
     picker->setHelp(QStringLiteral(
@@ -913,6 +919,8 @@ void Inspector::buildLens()
                 const LensSimulation &l = m_doc.recipe().lens;
                 follows->setVisible(!l.advancedHighlights);
                 follows->setChecked(l.highlightFollowsPrint);
+                // the Custom Lens's highlight boost lives in its blur
+                follows->setEnabled(!l.profileId.empty() || l.addBlur);
                 const auto &resolved = m_doc.resolvedRecipe();
                 const double ratio = resolved ? resolved->lens.printContrastRatio : 0;
                 followsValue->setVisible(!l.advancedHighlights && l.highlightFollowsPrint && ratio > 0);
@@ -945,7 +953,11 @@ void Inspector::buildLens()
                     r.lens.advancedHighlights = on;
                 });
             });
-            m_refreshers.push_back([this, advanced] { advanced->setChecked(m_doc.recipe().lens.advancedHighlights); });
+            m_refreshers.push_back([this, advanced] {
+                const LensSimulation &l = m_doc.recipe().lens;
+                advanced->setChecked(l.advancedHighlights);
+                advanced->setEnabled(!l.profileId.empty() || l.addBlur);
+            });
         }
         if (p.member == &LensSimulation::lensAmount) {
             auto *heading = new QLabel(QStringLiteral("Lens character"));
@@ -1136,6 +1148,9 @@ void Inspector::buildLens()
                             (!simpleLight || !l.advancedHighlights) && (!blurControl || !profile || l.advancedBlur) &&
                             (!starControl || l.stars) &&
                             (!depthControl || byDepth) && (!shapeControl || !byDepth) && !sceneDistance);
+            // The Custom Lens without its blur draws nothing: its sliders
+            // stay as set, without effect. What else turns a row off follows.
+            row->setEnabled(profile || l.addBlur);
             // With an optical profile they shape the aperture set by Profile
             // aperture, so they sit under it; the Custom Lens has no such
             // slider and shows them at the top of the panel's sliders.
@@ -1242,7 +1257,7 @@ void Inspector::buildLens()
             row->setValue(l.*member);
             const bool polygon = member == &LensSimulation::blades || member == &LensSimulation::curve
                               || member == &LensSimulation::rotation;
-            if (polygon) row->setEnabled(profile || l.shape == 1);
+            if (polygon) row->setEnabled(profile || (l.shape == 1 && l.addBlur));
         });
     }
 }
