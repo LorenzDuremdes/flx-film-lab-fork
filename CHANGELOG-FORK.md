@@ -15,6 +15,7 @@ The fork on FLX Film Lab 2.3.0, with focus masks (shapes, a brush and object sel
 - **Shorter tooltips** (full text with Alt), **Single-panel mode** and a count of changed settings per section.
 - **Presets can keep the crop.**
 - **Faster opening:** the lens kernel is compiled when the app is built, not at every start.
+- **Faster Loupe after a change of the lens:** a draft at full size first, and Ctrl+Z / Ctrl+Y change between two settings at once.
 
 ### Details
 
@@ -30,6 +31,8 @@ The fork on FLX Film Lab 2.3.0, with focus masks (shapes, a brush and object sel
 - **A wide blur at full size takes fewer tiles**, for the Loupe and a tiled export, and the Loupe waits for it without an error in red.
 - **The Lens panel in the order a lens is set up:** the lens, *Lens format*, *Profile aperture* with *Aperture rotation*, *Aperture aspect ratio* and *Diffraction stars* under it, then the sharp area (*Focus radius* to *Focus rotation*, with *Profile focus distance*), then the lens's character from largest to smallest effect (Bokeh, Softness in focus, Off-axis aberrations, Vignetting, Pupil shading, Distortion, Lateral colour, Lens bloom, Diffraction, Colour cast), then the blur limits, Highlight boost and the Custom Lens's aperture.
 - **The Loupe shows the full-size print again** after a part did not fit the graphics card.
+- **The Loupe shows a draft first after a change of the lens.** The picture through the lens at full size took 7 s or more before the Loupe showed the change. A draft of it is now made first, with the blur drawn as the preview draws it (192 points a pixel instead of 1,536): what is in focus is as sharp as in the final picture, the edges of blurred discs are softer. The Loupe says *Lens at full size (draft)…* while it is made, prints the place it rests on as the export draws it after 0.3 s, and shows the final picture everywhere once *Lens at full size…* is done. Not yet timed in the app.
+- **Ctrl+Z and Ctrl+Y under the Loupe change between two lens settings at once.** The picture through the lens made for the settings before the last change is kept (384 MB of the computer's memory for 24 MP, 640 MB for 40 MP; not the graphics card's), so going back and forth no longer makes it again. With little memory free only one is kept, as before.
 - **With a depth map:** no halo around sharp objects, no second image with *Distortion*, slight defocus drawn as blur, the blur drawn in depth slices, also where *Maximum radius* limits it, maps at the picture's full size with their steps on the picture's edges.
 - **Focus masks.** Ovals, gradients and outlines in the Lens panel that make a part sharper or more blurred, laid over the focus shape.
 - **Brush focus masks.** Paint a focus mask on the picture, freehand, with *Auto Mask* (stops at edges) or with *Find object*, which covers the thing a stroke was drawn over (SAM 2.1, an optional download, runs on this computer). Alt takes away.

@@ -1443,7 +1443,24 @@ about 6 seconds of the graphics card. It is made a tile at a time (65 to
 380 ms each), and only while nothing else needs the card: not while the loupe
 moves or prints a part, a slider redraws the picture, a picture is opened or
 exported, or a menu item is previewed. The loupe says how far it is (*Lens at
-full size… 40%*). Until it is whole, a part is printed when a drag pauses.
+full size… 40%*).
+
+Where the lens blurs, a draft of that frame is made first (*Lens at full
+size (draft)… 40%*): the blur gathered from 192 points a pixel, as the
+preview does, instead of the export's 1,536, which is an eighth of the blur's
+work. What is in focus is as sharp in the draft as in the frame itself; the
+edges of blurred discs are softer. Until the draft is whole the loupe prints
+its part with the lens drawn the same way, which follows a slider; from then
+on its parts come from the draft, wherever the loupe goes. Once the loupe has
+rested 0.3 s, the place under it is printed as the export draws it, and when
+the frame itself is whole every part is.
+
+The frame of the lens's settings before the last change is kept as well, so
+undoing and redoing a change of the lens (Ctrl+Z, Ctrl+Y) changes between the
+two prints under the loupe at once, without making either frame again. Each
+frame takes 16 bytes a pixel of the computer's memory, not the graphics
+card's (384 MB for 24 MP, 640 MB for 40 MP). Where less memory is free than
+three frames and 2 GB, only the frame in use is kept and no draft is made.
 
 ![The loupe at 100% over Venice in fog, on Kodak EXR 200T printed on Fujifilm F-CP 3519](docs/images/loupe.jpg)
 

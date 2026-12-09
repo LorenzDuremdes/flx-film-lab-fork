@@ -1,4 +1,5 @@
 #include "FocusField.h"
+#include "ContentHash.h"
 #include "FocusMap.h"
 #include "MaskRasterizer.h"
 
@@ -404,6 +405,21 @@ std::shared_ptr<const FocusField> FocusField::of(const std::vector<FocusMask> &m
         }
     }
     return keep(bend, field);
+}
+
+uint64_t FocusField::content() const
+{
+    uint64_t h = m_content.load(std::memory_order_relaxed);
+    if (h)
+        return h;
+    h = contentHash(&width, sizeof width);
+    h = contentHash(&height, sizeof height, h);
+    for (const std::vector<float> *map : {&gain, &offset, &outside, &cap})
+        h = contentHash(map->data(), map->size() * sizeof(float), h);
+    if (!h)
+        h = 1;
+    m_content.store(h, std::memory_order_relaxed);
+    return h;
 }
 
 // Linear between the map's pixels, whose centres lie at (i + 0.5) / width;

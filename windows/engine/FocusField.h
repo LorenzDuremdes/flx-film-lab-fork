@@ -2,6 +2,7 @@
 
 #include "LensSimulation.h"
 
+#include <atomic>
 #include <cstdint>
 #include <memory>
 #include <vector>
@@ -123,6 +124,11 @@ struct FocusField {
     std::vector<float> cap;
     // Differs between fields: what a setup's keys take in the field's place.
     uint64_t id = 0;
+    // What the maps hold (contentHash): the same for a field made again from
+    // the same masks, where `id` is a new one. The key of the loupe's frames
+    // through the lens takes it, so that undoing a mask's change finds the
+    // frame kept from before it. Worked out when first asked for (5 ms).
+    uint64_t content() const;
 
     // The field of these masks over a frame of this shape (any size of it:
     // only the proportions count). Null where no mask is on, so that a
@@ -195,4 +201,5 @@ struct FocusField {
 
 private:
     void sample(double fx, double fy, double &gainOut, double &offsetOut, double &outsideOut, double &capOut) const;
+    mutable std::atomic<uint64_t> m_content{0};
 };

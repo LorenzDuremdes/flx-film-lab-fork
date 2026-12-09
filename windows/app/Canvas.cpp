@@ -1745,12 +1745,15 @@ void Canvas::paintLoupe(QPainter &p)
         drawZoomed(p, part, at, zoom, dpr, m_loupePartShrunk, m_loupePartShrunkKey, m_loupePartShrunkSize);
     }
     // what the loupe waits for: the picture at full size, then, with a lens,
-    // the picture through it (until then a part is printed when a drag pauses)
+    // the picture through it, first as a draft (until then a part is printed
+    // with the lens as the preview draws it, and as the export does at rest)
     const double lensMade = m_doc.loupeLensProgress();
     const QString waiting = !printed               ? QString()
                             : m_doc.loupeLoading() ? QStringLiteral("Reading the picture at full size…")
-                            : lensMade >= 0        ? QStringLiteral("Lens at full size… %1%").arg(int(lensMade * 100))
-                                                   : QString();
+                            : lensMade < 0         ? QString()
+                            : m_doc.loupeLensDrafting()
+                                ? QStringLiteral("Lens at full size (draft)… %1%").arg(int(lensMade * 100))
+                                : QStringLiteral("Lens at full size… %1%").arg(int(lensMade * 100));
     if (!waiting.isEmpty()) {
         p.setFont(theme::small());
         const QSizeF text = QFontMetricsF(p.font()).size(0, waiting) + QSizeF(14, 6);
