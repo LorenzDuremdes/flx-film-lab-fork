@@ -19,6 +19,8 @@
 #include "CurvesView.h"
 #include "Document.h"
 #include "Theme.h"
+#include "Tooltips.h"
+#include "LensHelp.h"
 #include "Widgets.h"
 
 #include <QCheckBox>
@@ -273,7 +275,11 @@ ToggleRow *Inspector::toggle(const QString &title, bool Recipe::*value, const QS
 void Inspector::buildLens()
 {
     auto *section = new Section(QStringLiteral("Lens"),
-        QStringLiteral("Shape light before it reaches the film: defocus blur, bokeh and vignetting. Drag the focus guides on the picture to place the sharp area. With Custom Lens the preview draws bokeh edges softer while editing; the export and the 100% loupe show full quality."), false);
+        QStringLiteral("Shape light before it reaches the film: defocus blur, bokeh and vignetting."), false);
+    section->setSubtitleHelp(tips::text(
+        QStringLiteral("Drag the focus guides on the picture to place the sharp area."),
+        QStringLiteral("Drag the focus guides on the picture to place the sharp area. With Custom Lens the preview "
+                       "draws bokeh edges softer while editing; the export and the 100% loupe show full quality.")));
     m_content->layout()->addWidget(section);
     // Opened whenever the lens comes on, from a photo's own settings, a preset
     // or a pasted look as much as from its switch, so a lens in use is never
@@ -360,19 +366,23 @@ void Inspector::buildLens()
     };
     toggleLens("Enable lens", &LensSimulation::enabled);
     auto *lensOnly = new ToggleRow(QStringLiteral("Lens only, no film or paper"));
-    lensOnly->setHelp(QStringLiteral(
+    lensOnly->setHelp(tips::text(QStringLiteral(
+        "Shows and exports the lens alone: no film, paper, grain or print effects. For a lens-only TIFF to finish "
+        "elsewhere."), QStringLiteral(
         "Show and export the picture with only the lens applied, rendered as Original (\\) shows the file: a raw "
         "file with the camera's default rendering, a TIFF or JPEG with its own tones. Film, paper, grain, halation, "
         "Bloom & Glow, the curves, dodge & burn and graduated exposure are left out; the crop and Output's colour "
         "space still apply, and Exposure set by hand moves the picture in stops (Auto exposure counts as 0). For "
-        "seeing what the lens alone does, or exporting a lens-only TIFF to finish elsewhere."));
+        "seeing what the lens alone does, or exporting a lens-only TIFF to finish elsewhere.")));
     body->addWidget(lensOnly);
     connect(lensOnly, &ToggleRow::toggled, this, [this](bool on) { edit([&](Recipe &r) { r.lensOnly = on; }); });
     m_refreshers.push_back([this, lensOnly] { lensOnly->setChecked(m_doc.recipe().lensOnly); });
     auto *scope = new Choice(QStringLiteral("Apply lens to"));
     scope->addItem(QStringLiteral("Entire image"), true);
     scope->addItem(QStringLiteral("Outside the focus area"), false);
-    scope->setHelp(QStringLiteral(
+    scope->setHelp(tips::text(QStringLiteral(
+        "Entire image: the lens over the whole frame, the sharp area drawn as the lens draws focus. Outside the "
+        "focus area: the sharp area stays as photographed."), QStringLiteral(
         "Outside the focus area leaves everything inside the focus radius exactly as it was and applies the lens "
         "around it: the blur and, with an optical profile, the lens's characteristics (distortion, lateral colour, "
         "diffraction and its stars, lens bloom, colour cast and vignetting), fading in over the fall-off. "
@@ -380,7 +390,7 @@ void Inspector::buildLens()
         "focus mask for where the "
         "blur goes, and also gives the sharp area the lens's in-focus rendering (its sharpness or softness, from "
         "the traced point spread) and applies the lens's characteristics to the whole frame. The Custom Lens has "
-        "no in-focus rendering and blurs outside the focus mask either way."));
+        "no in-focus rendering and blurs outside the focus mask either way.")));
     body->addWidget(scope);
     connect(scope, &Choice::chosen, this, [this](const QVariant &value) {
         edit([&](Recipe &r) { r.lens.wholeImage = value.toBool(); });
@@ -393,11 +403,13 @@ void Inspector::buildLens()
         scope->setVisible(!l.profileId.empty());
     });
     auto *addBlur = new ToggleRow(QStringLiteral("Out-of-focus blur"));
-    addBlur->setHelp(QStringLiteral(
+    addBlur->setHelp(tips::text(QStringLiteral(
+        "On: blurs what lies outside the focus area. Off: no blur, only the lens's in-focus rendering and "
+        "characteristics."), QStringLiteral(
         "On, the lens blurs what lies outside the focus area as it would out of focus. Off, it adds no blur: the "
         "whole frame gets the lens's in-focus rendering and its other characteristics (diffraction and its stars, "
         "distortion, lateral colour, lens bloom, colour cast and vignetting), as if everything were in focus. For a "
-        "photograph whose own bokeh is already strong enough. Only with an optical profile and Entire image."));
+        "photograph whose own bokeh is already strong enough. Only with an optical profile and Entire image.")));
     body->addWidget(addBlur);
     connect(addBlur, &ToggleRow::toggled, this, [this](bool on) { edit([&](Recipe &r) { r.lens.addBlur = on; }); });
     m_refreshers.push_back([this, addBlur] {
@@ -558,7 +570,9 @@ void Inspector::buildLens()
     sharpnessDetail->setTextFormat(Qt::PlainText);
     sharpnessDetail->setStyleSheet(QStringLiteral("color: %1;").arg(theme::secondary().name()));
     sharpnessLayout->addWidget(sharpnessDetail);
-    sharpness->setToolTip(QStringLiteral(
+    sharpness->setToolTip(tips::text(QStringLiteral(
+        "Estimated sharpness in focus at the centre, as MTF50 in line pairs per picture height. Higher is sharper: "
+        "below 500 soft, above 1,500 very sharp."), QStringLiteral(
         "An estimate of how sharp the lens draws what is in focus, at the centre of the frame, at the current aperture and "
         "soft-focus position, from the traced in-focus spot.\n\n"
         "MTF50 is the finest pattern of lines the lens still renders at half its contrast. lp/ph is line pairs per "
@@ -566,7 +580,7 @@ void Inspector::buildLens()
         "across formats. lp/mm is the same on the film itself. Higher values are sharper.\n\n"
         "Below 500 lp/ph: soft. 500 to 1,000: moderately sharp. 1,000 to 1,500: sharp. Above 1,500: very sharp.\n\n"
         "With this photo's sensor: the lens and the photograph's own pixels together. A sensor records at most half "
-        "its pixel height in lp/ph. Film grain, Bayer demosaicing and an anti-aliasing filter are not counted."));
+        "its pixel height in lp/ph. Film grain, Bayer demosaicing and an anti-aliasing filter are not counted.")));
     body->addWidget(sharpness);
     m_refreshers.push_back([this, sharpness, sharpnessVerdict, sharpnessValue, sharpnessDetail, selected] {
         const auto *p = selected();
@@ -780,10 +794,12 @@ void Inspector::buildLens()
             for (const LensFormat &f : lensFormats)
                 format->addItem(QString::fromUtf8(f.name), QString::fromUtf8(f.key));
             format->addItem(QStringLiteral("Profile's own design format"), QStringLiteral("native"));
-            format->setHelp(QStringLiteral(
+            format->setHelp(tips::text(QStringLiteral(
+                "The frame size the lens is used on; it follows the film format by default. A larger format blurs "
+                "more at the same f-number."), QStringLiteral(
                 "The frame the lens is used on. By default it follows the film format under Film & "
                 "Paper. The lens is scaled with the format so the picture keeps its framing, as an equivalent lens "
-                "would: at the same f-number and focus distance a larger format blurs more."));
+                "would: at the same f-number and focus distance a larger format blurs more.")));
             body->addWidget(format);
             connect(format, &Choice::chosen, this, [this](const QVariant &v) {
                 edit([&](Recipe &r) { r.lens.format = v.toString().toStdString(); });
@@ -828,10 +844,12 @@ void Inspector::buildLens()
         }
         if (p.member == &LensSimulation::highlightBoost) {
             auto *follows = new ToggleRow(QStringLiteral("Highlight boost follows film and paper"));
-            follows->setHelp(QStringLiteral(
+            follows->setHelp(tips::text(QStringLiteral(
+                "Scales the boost to the contrast of the film, paper and Contrast, so bokeh highlights stand out "
+                "about equally on every stock."), QStringLiteral(
                 "Scale the boost by how contrasty the film, paper and Contrast print compared with Portra 400 on "
                 "Endura, so bokeh highlights stand out about equally on every stock. Off, the boost is a fixed lift "
-                "in scene light."));
+                "in scene light.")));
             body->addWidget(follows);
             // what following the print does to this picture, shown while it is on
             auto *followsValue = new QLabel;
@@ -891,10 +909,12 @@ void Inspector::buildLens()
             // Stars are off until turned on here; their Strength and
             // Threshold show below while they are on.
             auto *stars = new ToggleRow(QStringLiteral("Diffraction stars"));
-            stars->setHelp(QStringLiteral(
+            stars->setHelp(tips::text(QStringLiteral(
+                "Spikes the iris blades diffract around bright lamps. Off by default; on shows their Strength and "
+                "Threshold."), QStringLiteral(
                 "Draw the spikes the iris blades diffract around bright lamps, with the light the raw file clipped. "
                 "Off by default: they add light around every lamp in focus, which a soft lens or a strong Highlight "
-                "boost can make too bright. Turn on to set their Strength and Threshold."));
+                "boost can make too bright. Turn on to set their Strength and Threshold.")));
             body->addWidget(stars);
             connect(stars, &ToggleRow::toggled, this, [this](bool on) {
                 edit([&](Recipe &r) { r.lens.stars = on; r.lens.preset = 8; });
@@ -908,12 +928,14 @@ void Inspector::buildLens()
         if (p.member == &LensSimulation::falloffAspect) {
             // right under Focus fall-off
             auto *lock = new ToggleRow(QStringLiteral("Lock fall-off to focus shape"));
-            lock->setHelp(QStringLiteral(
+            lock->setHelp(tips::text(QStringLiteral(
+                "Locked: the fall-off has the focus shape's shape and rotation. Unlocked: it gets its own, for "
+                "example an oval fall-off around a round sharp area."), QStringLiteral(
                 "The padlock: closed (locked), the fall-off's outer boundary is the focus shape grown by Focus fall-off: same shape, aspect "
                 "ratio and rotation. Open, it gets its own shape, aspect ratio and rotation, for example an oval "
                 "fall-off around a round sharp area, so the blur arrives sooner above and below than at the sides. "
                 "Its size still follows Focus fall-off. Unlocking starts from the current shape, so the picture does "
-                "not change; on the picture its outline is dashed."));
+                "not change; on the picture its outline is dashed.")));
             lock->setLockIcon(true);
             body->addWidget(lock);
             connect(lock, &ToggleRow::toggled, this, [this](bool on) {
@@ -930,10 +952,11 @@ void Inspector::buildLens()
             auto *outerShape = new Choice(QStringLiteral("Fall-off shape"));
             outerShape->addItem(QStringLiteral("Elliptical"), 0);
             outerShape->addItem(QStringLiteral("Linear"), 1);
-            outerShape->setHelp(QStringLiteral(
+            outerShape->setHelp(tips::text(QStringLiteral(
+                "Shape of the unlocked fall-off: an ellipse, or a band between two parallel lines."), QStringLiteral(
                 "The outer boundary's own shape while the fall-off is unlocked: an ellipse, or a band whose blur "
                 "is full beyond two parallel lines. A linear fall-off around a round focus area blurs only above "
-                "and below it, the sides staying sharper."));
+                "and below it, the sides staying sharper.")));
             body->addWidget(outerShape);
             connect(outerShape, &Choice::chosen, this, [this](const QVariant &v) {
                 edit([&](Recipe &r) {
@@ -951,7 +974,7 @@ void Inspector::buildLens()
         }
         auto *row = new ParamSlider(QString::fromUtf8(p.title), p.low, p.high, LensSimulation{}.*p.member,
                                     p.decimals, QString::fromUtf8(p.unit));
-        row->setHelp(QString::fromUtf8(p.help));
+        row->setHelp(lensTooltip(p.key, QString::fromUtf8(p.help)));
         // the stars' strength and threshold belong to Diffraction stars above
         // them, the boost's threshold to Highlight boost
         if (p.member == &LensSimulation::starGain || p.member == &LensSimulation::starThreshold ||
@@ -1014,7 +1037,7 @@ void Inspector::buildLens()
                 r.lens.preset = 8;
             });
         });
-        m_refreshers.push_back([this, row, note, member = p.member, baseHelp = p.help, selected, defaultAperture, defaultFocus, sceneFocus, apertureLimit, depthSetsBlur] {
+        m_refreshers.push_back([this, row, note, member = p.member, key = p.key, baseHelp = p.help, selected, defaultAperture, defaultFocus, sceneFocus, apertureLimit, depthSetsBlur] {
             const LensSimulation &l = m_doc.recipe().lens;
             const auto *profile = selected();
             const bool characterControl = member == &LensSimulation::lensAmount || member == &LensSimulation::bokehGain ||
@@ -1090,7 +1113,7 @@ void Inspector::buildLens()
                 if (slice) help += QStringLiteral(" At f/%1 this profile predicts %2 EV in the corners.")
                                        .arg(l.apertureF, 0, 'g', 3).arg(slice->cornerEV, 0, 'f', 2);
                 if (!l.wholeImage) help += QStringLiteral(" Outside the focus area it darkens only what lies around the sharp area.");
-                row->setHelp(help);
+                row->setHelp(lensTooltip(key, help));
             }
             // Each slider's default, the value a reset returns to and the dot
             // measures against, is the one the picture starts with here.
@@ -1118,9 +1141,11 @@ void Inspector::buildLens()
                 const bool blurs = member != &LensSimulation::bokehGain || !l.characterOnly();
                 row->setEnabled(data && applies && blurs);
                 QString help = QString::fromUtf8(baseHelp);
-                if (!data) help += QStringLiteral(" This profile has no data for it, so it has no effect.");
-                else if (!blurs) help += QStringLiteral(" No effect while Out-of-focus blur is off.");
-                else if (!applies) help += QStringLiteral(" Applies only with Apply lens to Entire image.");
+                // why it has no effect, in the short text too; this lens's values in the full one
+                QString status;
+                if (!data) status = QStringLiteral("This profile has no data for it, so it has no effect.");
+                else if (!blurs) status = QStringLiteral("No effect while Out-of-focus blur is off.");
+                else if (!applies) status = QStringLiteral("Applies only with Apply lens to Entire image.");
                 else if (member == &LensSimulation::distortionGain)
                     help += QStringLiteral(" This lens: %1% in the corners.").arg(100 * c.distortion.back(), 0, 'f', 2);
                 else if (member == &LensSimulation::starGain)
@@ -1137,7 +1162,7 @@ void Inspector::buildLens()
                 }
                 else if (member == &LensSimulation::glareGain)
                     help += QStringLiteral(" This lens: %1% of the light.").arg(100 * c.veilingGlare, 0, 'f', 2);
-                row->setHelp(help);
+                row->setHelp(lensTooltip(key, help, status));
             }
             if (advancedLight && member != &LensSimulation::saturation) {
                 // what the simple boost at 100 % does to this picture
@@ -1502,10 +1527,12 @@ void Inspector::buildCrop()
     auto *aspect = new Choice({});
     for (CropAspect a : cropAspects())
         aspect->addItem(QString::fromStdString(cropAspectName(a)), int(a));
-    aspect->setHelp(QStringLiteral(
+    aspect->setHelp(tips::text(QStringLiteral(
+        "The crop's proportions. A fixed one follows the picture's orientation: 5:4 on a landscape picture is 4:5 "
+        "on an upright one."), QStringLiteral(
         "The crop's proportions. Original keeps the frame's own; Free has none. A fixed proportion follows the "
         "picture's orientation: 5:4 on a landscape picture is 4:5 on an upright one, the long side of the crop "
-        "along the long side of the picture. The button beside it stands the crop up or lays it down."));
+        "along the long side of the picture. The button beside it stands the crop up or lays it down.")));
     connect(aspect, &Choice::chosen, this, [this](const QVariant &v) { m_doc.setCropAspect(CropAspect(v.toInt())); });
     auto *swap = button(QString(), QStringLiteral("Stand the crop up, or lay it down."), icons::Icon::SwapAspect);
     connect(swap, &QToolButton::clicked, this, [this] { m_doc.swapCropOrientation(); });
@@ -2993,7 +3020,7 @@ void Inspector::buildEffects()
                              "fully selected, black not at all.")
             : QStringLiteral("Hold Alt while dragging to see the highlights it selects: white is fully selected, black "
                              "not at all.");
-        s->setHelp(help.isEmpty() ? mask : help + QLatin1Char(' ') + mask);
+        s->setHelp(help.isEmpty() ? mask : tips::withDetail(help, mask));
         connect(s, &ParamSlider::altDragChanged, this, [this, bloomValue, spread](bool on) {
             m_doc.setEffectMask(on ? (bloomValue ? 1 : 2) : 0, spread);
         });
@@ -3138,19 +3165,25 @@ void Inspector::buildFilmCharacter()
     body->addWidget(slider(QStringLiteral("Halation"), 0, 4, 1, 2, {}, &Recipe::halationAmount));
     body->addWidget(slider(QStringLiteral("Halation size"), 0.2, 4, 1, 2, {}, &Recipe::halationScale));
     auto *lampLight = slider(QStringLiteral("Lamp light"), 0, 200, 100, 0, QStringLiteral("%"), &Recipe::halationLamps,
+                           tips::text(QStringLiteral("How much of a clipped lamp's estimated real light the "
+                                                     "halation spreads. Higher gives a stronger red halo around "
+                                                     "lamps; 0% only what the raw recorded."),
                            QStringLiteral("How much of a clipped lamp's estimated real light the halation spreads. "
                                           "The raw clips a lamp far below its real brightness; 100% restores the "
                                           "estimate from the camera lens's halo, about 20-40 times what each clipped "
                                           "pixel recorded. Lower values give a weaker red halo around lamps, 0% only "
                                           "what the raw recorded; higher values a stronger one. Other highlights are "
-                                          "unaffected."));
+                                          "unaffected.")));
     lampLight->setSubItem(true);
     body->addWidget(lampLight);
     auto *lampThreshold = slider(QStringLiteral("Threshold"), 10, 95, 50, 0, QStringLiteral("%"), &Recipe::halationThreshold,
+                           tips::text(QStringLiteral("Which highlights count as lamps for Lamp light. Lower "
+                                                     "includes dimmer ones, such as lit windows; higher only the "
+                                                     "brightest lamp cores."),
                            QStringLiteral("How bright a highlight must be, as a share of the frame's brightest pixels, "
                                           "to count as a clipped lamp whose estimated light the halation spreads. Lower "
                                           "values include dimmer highlights such as reflections and lit windows; higher "
-                                          "values keep it to the brightest lamp cores."));
+                                          "values keep it to the brightest lamp cores.")));
     lampThreshold->setSubItem(true);
     body->addWidget(lampThreshold);
     auto *scatter = slider(QStringLiteral("Scatter"), 0, 4, 1, 2, {}, &Recipe::scatterAmount,
@@ -3213,10 +3246,12 @@ void Inspector::buildOutput()
                                           "inside it, moving chroma rather than clipping channels.")));
 
     auto *tiles = new ToggleRow(QStringLiteral("Render in tiles"));
-    tiles->setHelp(QStringLiteral(
+    tiles->setHelp(tips::text(QStringLiteral(
+        "Exports in tiles: less GPU memory, so a large print still exports, but slower. The print is the same."),
+        QStringLiteral(
         "Export and Export Selected render a still in tiles: less GPU memory, so a large print exports where a "
         "whole one would run out of it, and slower. The print is the same either way. Kept for every picture and "
-        "between launches; presets and pasted settings never change it. Also in Settings, Export."));
+        "between launches; presets and pasted settings never change it. Also in Settings, Export.")));
     connect(tiles, &ToggleRow::toggled, this, [this](bool on) {
         setRenderInTiles(on);
         refresh();
@@ -3230,10 +3265,12 @@ void Inspector::buildOutput()
 
     // every setting at once, after the last section
     auto *resetAll = new LinkButton(QStringLiteral("Reset all settings"));
-    resetAll->setToolTip(QStringLiteral(
+    resetAll->setToolTip(tips::text(QStringLiteral(
+        "Every setting of this picture back to how a new picture opens (Ctrl+Shift+R). Undo brings them back."),
+        QStringLiteral(
         "Every setting of this picture back to how a new picture opens with the default film and paper (Settings, "
         "Film & Paper): film, paper, every slider, lens, white balance, crop, masks and gradients (Ctrl+Shift+R). "
-        "Undo brings them back."));
+        "Undo brings them back.")));
     connect(resetAll, &QPushButton::clicked, this, [this] { m_doc.resetAll(); });
     auto *content = static_cast<QVBoxLayout *>(m_content->layout());
     content->addSpacing(theme::px(10));

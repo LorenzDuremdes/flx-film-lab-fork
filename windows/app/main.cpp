@@ -46,6 +46,7 @@
 #include "MainWindow.h"
 #include "MotionDocument.h"
 #include "SelfTest.h"
+#include "Tooltips.h"
 #include "Theme.h"
 #include "Thumbnails.h"
 #include "version.h"
@@ -129,6 +130,7 @@ int main(int argc, char **argv)
     QApplication::setApplicationDisplayName(QStringLiteral("FLX Film Lab DNG"));
     QApplication::setApplicationVersion(QStringLiteral(FLX_VERSION_TEXT));
     theme::apply(app);
+    tips::install(app);
 
     QCommandLineParser parser;
     parser.addPositionalArgument(QStringLiteral("file"), QStringLiteral("A RAW file to open."));
