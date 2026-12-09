@@ -126,6 +126,20 @@ struct FocusMask {
     // blur, at 100 % as far as Respect focus area lets it (FocusField.h).
     double amount = 0;
     double feather = 0.04;         // sigma as a fraction of the short side; a gradient's own length is its softness
+    // Feather along object (not for a gradient): the feather runs only
+    // outward, over picture that looks like the masked area, and fades with
+    // the distance measured along it instead of in all directions; the area
+    // itself stays whole. How unlike the masked area a pixel may be and
+    // still carry the feather: objectTolerance, 0 to 100. What it gives,
+    // before Invert and Range, 0 to 255 at the focus field's size, is worked
+    // out by the app from the picture, as a range's area, and kept in the
+    // sidecar; `featherFor` names the mask it was made for
+    // (FocusField::featherKey). While it does not match, the plain Feather
+    // applies.
+    bool featherAlong = false;
+    double objectTolerance = 25;
+    FocusObject featherArea;
+    std::string featherFor;
     bool inverted = false;
     bool enabled = true;
     // For the blur side, 0 to 100 % each (FocusField.h):

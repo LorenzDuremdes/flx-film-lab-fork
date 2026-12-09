@@ -24,7 +24,9 @@
 #include <QDirIterator>
 #include <QFile>
 #include <QFileInfo>
+#include <QPointer>
 #include <QStandardPaths>
+#include <QThreadPool>
 
 #include <algorithm>
 #include <cmath>
@@ -692,6 +694,56 @@ void Document::considerObjects()
                 m_objectJobs.push_back({picture, key, stroke, fieldWidth, fieldHeight});
             }
         }
+    }
+    // Feather along object: worked out from the picture away from the
+    // screen's thread, one mask at a time each (a drag of its slider makes
+    // the newest setting next), once what it grows from is all there.
+    for (const FocusMask &m : r.lens.masks) {
+        if (!m.enabled || !m.featherAlong || m.shape == 2 || FocusField::featherAlongReady(m))
+            continue;
+        const bool waiting = std::any_of(m.strokes.begin(), m.strokes.end(), [](const FocusBrushStroke &stroke) {
+            return (stroke.smart || stroke.autoMask) && stroke.found.empty();
+        });
+        if (waiting || (m.shape == 4 && (!m.ranged() || m.rangeFor != FocusField::rangeKey(m) || m.rangeArea.empty())))
+            continue;
+        if (!frameReady) {
+            readAutoFrame(picture, 2 * fieldWidth, 2 * fieldHeight);
+            continue;
+        }
+        if (m_featherJobs.count(m.id))
+            continue;
+        if (m_featherLabPicture != picture || !m_featherLab || m_featherLab->size() != m_autoFrame.lab.size()) {
+            m_featherLab = std::make_shared<const std::vector<float>>(m_autoFrame.lab);
+            m_featherLabPicture = picture;
+        }
+        const std::string key = FocusField::featherKey(m);
+        m_featherJobs[m.id] = key;
+        QThreadPool::globalInstance()->start([this, mask = m, key, picture, lab = m_featherLab, width = 2 * fieldWidth,
+                                              height = 2 * fieldHeight, fieldWidth, fieldHeight,
+                                              alive = QPointer<Document>(this)] {
+            FocusObject area = halved(FocusField::featherAlongOf(mask, *lab, width, height), fieldWidth, fieldHeight);
+            if (!alive)
+                return;
+            QMetaObject::invokeMethod(alive.data(), [this, id = mask.id, key, picture, area = std::move(area)]() mutable {
+                m_featherJobs.erase(id);
+                if (m_file != picture)
+                    return;
+                Recipe now = m_edits.recipe;
+                bool fits = false;
+                for (FocusMask &x : now.lens.masks)
+                    if (x.id == id && FocusField::featherKey(x) == key) {
+                        x.featherArea = std::move(area);
+                        x.featherFor = key;
+                        fits = true;
+                    }
+                // made for the mask as it still is: into the edits without a
+                // step of its own; else the newest setting is worked out next
+                if (fits)
+                    m_history->unrecorded([&] { setRecipe(now); });
+                else
+                    considerObjects();
+            }, Qt::QueuedConnection);
+        });
     }
     // What was found goes into the edits without a step of its own: the
     // stroke was the step, and undoing it takes its object along.

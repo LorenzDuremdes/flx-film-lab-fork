@@ -666,6 +666,11 @@ private:
         std::vector<float> lab;
     } m_autoFrame;
     QString m_autoFrameComing;
+    // Feather along object being worked out: mask id -> the key it is made for
+    std::map<std::string, std::string> m_featherJobs;
+    // the picture's CIELAB for them, shared with the work while it runs
+    std::shared_ptr<const std::vector<float>> m_featherLab;
+    QString m_featherLabPicture;
     void readAutoFrame(const QString &picture, int width, int height);
     // The object model's program, kept running for the picture it has read.
     struct ObjectJob {

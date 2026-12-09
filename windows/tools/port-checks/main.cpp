@@ -1661,6 +1661,90 @@ static void lensGuideChecks()
             check(recipeFromJson(recipeToJson(saved)).lens.masks == saved.lens.masks,
                   "a colour mask is remembered in sidecars");
         }
+        // Feather along object: a dark bar 4 pixels thick across a light background
+        {
+            const int bw = 400, bh = 240;
+            std::vector<float> lab(size_t(bw) * bh * 3);
+            const auto inBar = [](int y) { return y >= 118 && y < 122; };
+            for (int y = 0; y < bh; ++y)
+                for (int x = 0; x < bw; ++x) {
+                    float *v = &lab[(size_t(y) * bw + x) * 3];
+                    v[0] = inBar(y) ? 40.0f : 75.0f;
+                    v[1] = inBar(y) ? 10.0f : 0.0f;
+                    v[2] = inBar(y) ? 20.0f : 5.0f;
+                }
+            // the mask: the bar from x 40 to 120, as an Auto Mask stroke found it
+            FocusMask along;
+            along.id = "along";
+            along.shape = 3;
+            along.amount = -100;
+            along.feather = 0.25;   // 60 pixels
+            FocusBrushStroke stroke;
+            stroke.points = {{0.1, 0.5}, {0.3, 0.5}};
+            stroke.radius = 0.05;
+            stroke.autoMask = true;
+            stroke.found.width = bw;
+            stroke.found.height = bh;
+            stroke.found.values.assign(size_t(bw) * bh, 0);
+            for (int y = 118; y < 122; ++y)
+                for (int x = 40; x < 120; ++x)
+                    stroke.found.values[size_t(y) * bw + x] = 255;
+            along.strokes = {stroke};
+            const std::vector<float> plain = FocusField::maskArea(along, bw, bh);
+            along.featherAlong = true;
+            check(FocusField::maskArea(along, bw, bh) == plain && !FocusField::featherAlongReady(along),
+                  "Feather along object keeps the plain Feather until its area is made");
+            along.featherArea = FocusField::featherAlongOf(along, lab, bw, bh);
+            along.featherFor = FocusField::featherKey(along);
+            const std::vector<float> grown = FocusField::maskArea(along, bw, bh);
+            const auto at = [&](const std::vector<float> &a, int x, int y) { return a[size_t(y) * bw + x]; };
+            float outside = 0;
+            for (int y = 0; y < bh; ++y)
+                for (int x = 0; x < bw; ++x)
+                    if (y < 116 || y > 123)
+                        outside = std::max(outside, at(grown, x, y));
+            bool core = true;
+            for (int y = 118; y < 122; ++y)
+                for (int x = 40; x < 120; ++x)
+                    core = core && at(grown, x, y) == 1.0f;
+            check(core && at(plain, 80, 119) < 0.75f,
+                  "Feather along object keeps a thin mask at full strength, where the plain Feather weakens it");
+            check(outside < 0.01f && at(plain, 80, 100) > 0.05f,
+                  "Feather along object leaves the background beside a thin object alone");
+            check(std::abs(at(grown, 150, 119) - 0.5f) < 0.05f && at(grown, 125, 119) > 0.8f && at(grown, 185, 119) < 0.02f,
+                  "Feather along object fades along the object over the Feather's length, half at half of it");
+            along.objectTolerance = 60;
+            check(!FocusField::featherAlongReady(along) && FocusField::maskArea(along, bw, bh) == plain,
+                  "a changed Object tolerance asks for a new area and keeps the plain Feather meanwhile");
+            along.objectTolerance = 25;
+            along.featherAlong = false;
+            check(FocusField::maskArea(along, bw, bh) == plain, "Feather along object off: the plain Feather, to the bit");
+            along.featherAlong = true;
+            Recipe saved;
+            saved.lens.enabled = true;
+            saved.lens.masks = {along};
+            const Recipe back = recipeFromJson(recipeToJson(saved));
+            check(back.lens.masks == saved.lens.masks && FocusField::featherAlongReady(back.lens.masks.front()),
+                  "Feather along object, its tolerance and its area are remembered in sidecars");
+            // an oval over the bar's left part: the same, from its filled outline
+            FocusMask oval = along;
+            oval.shape = 1;
+            oval.strokes.clear();
+            oval.points = {{0.2, 119.5 / bh}, {0.25, 119.5 / bh}, {0.2, 119.5 / bh + 1.5 / bh}};
+            oval.featherArea = FocusField::featherAlongOf(oval, lab, bw, bh);
+            oval.featherFor = FocusField::featherKey(oval);
+            const std::vector<float> ovalArea = FocusField::maskArea(oval, bw, bh);
+            float ovalOutside = 0;
+            for (int x = 0; x < bw; ++x)
+                ovalOutside = std::max(ovalOutside, at(ovalArea, x, 100));
+            check(FocusField::featherAlongReady(oval) && at(ovalArea, 80, 119) == 1.0f && at(ovalArea, 120, 119) > 0.5f
+                      && ovalOutside < 0.01f,
+                  "Feather along object works on an oval too");
+            FocusMask gradient = oval;
+            gradient.shape = 2;
+            check(FocusField::featherKey(gradient).empty() && !FocusField::featherAlongReady(gradient),
+                  "a gradient has no Feather along object");
+        }
         oval.points = {{0.5, 0.5}, {0.6, 0.5}, {0.5, 0.7}};     // over the focus shape's sharp middle
         auto root = [](double k) { return std::pow(k, 1 / focusMaskCurve); };
         auto share = [](double q) { return std::pow(std::clamp(q, 0.0, 1.0), focusMaskCurve); };

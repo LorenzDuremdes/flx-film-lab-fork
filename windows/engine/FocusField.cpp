@@ -4,6 +4,11 @@
 #include "MaskRasterizer.h"
 
 #include <algorithm>
+#include <array>
+#include <cstdio>
+#include <functional>
+#include <limits>
+#include <queue>
 #include <atomic>
 #include <cmath>
 #include <mutex>
@@ -197,7 +202,16 @@ std::vector<float> foundArea(const FocusObject &found, int width, int height);
 std::vector<float> FocusField::maskArea(const FocusMask &mask, int width, int height)
 {
     std::vector<float> coverage;
-    if (mask.shape == 3) {
+    if (featherAlongReady(mask)) {
+        // the feather along the object, made by the app from the picture
+        // (a colour or lightness mask's with its range in it)
+        coverage = foundArea(mask.featherArea, width, height);
+        if (mask.inverted)
+            for (float &c : coverage)
+                c = 1 - c;
+        if (mask.shape == 4)
+            return coverage;
+    } else if (mask.shape == 3) {
         coverage = brushArea(mask, width, height);
     } else if (mask.shape == 4) {
         // the whole frame, or where its brush strokes went when it has any:
@@ -245,6 +259,238 @@ std::vector<float> FocusField::rangeKept(const FocusMask &mask, int width, int h
     if (!mask.ranged() || mask.rangeFor != rangeKey(mask) || mask.rangeArea.empty())
         return std::vector<float>(size_t(std::max(width, 0)) * std::max(height, 0), 1.0f);
     return foundArea(mask.rangeArea, width, height);
+}
+
+std::string FocusField::featherKey(const FocusMask &mask)
+{
+    if (!mask.featherAlong || mask.shape == 2)
+        return {};
+    std::ostringstream key;
+    key.precision(9);
+    key << "a1 " << mask.shape << ' ' << mask.feather << ' ' << mask.objectTolerance;
+    for (const FocusMaskPoint &p : mask.points)
+        key << ' ' << p.x << ',' << p.y;
+    uint64_t found = 0xcbf29ce484222325ull;
+    for (const FocusBrushStroke &stroke : mask.strokes) {
+        key << " s" << stroke.radius << (stroke.subtract ? '-' : '+') << (stroke.smart ? 'f' : '.')
+            << (stroke.autoMask ? 'a' : '.');
+        for (const FocusMaskPoint &p : stroke.points)
+            key << ' ' << p.x << ',' << p.y;
+        if (stroke.smart || stroke.autoMask) {
+            key << " w" << stroke.found.width << 'x' << stroke.found.height;
+            found = contentHash(stroke.found.values.data(), stroke.found.values.size(), found);
+        }
+    }
+    if (mask.shape == 4) {
+        const bool kept = mask.ranged() && mask.rangeFor == rangeKey(mask) && !mask.rangeArea.empty();
+        key << " r" << rangeKey(mask) << (kept ? " k" : " -");
+        if (kept) {
+            key << mask.rangeArea.width << 'x' << mask.rangeArea.height;
+            found = contentHash(mask.rangeArea.values.data(), mask.rangeArea.values.size(), found);
+        }
+    }
+    // the settings in full would be long: their hash names them
+    const std::string all = key.str();
+    const uint64_t h = contentHash(all.data(), all.size(), found);
+    char out[24];
+    std::snprintf(out, sizeof out, "a1-%016llx", static_cast<unsigned long long>(h));
+    return out;
+}
+
+bool FocusField::featherAlongReady(const FocusMask &mask)
+{
+    return mask.featherAlong && mask.shape != 2 && !mask.featherArea.empty() && !mask.featherFor.empty()
+           && mask.featherFor == featherKey(mask);
+}
+
+std::vector<float> FocusField::coreArea(const FocusMask &mask, int width, int height)
+{
+    const size_t count = size_t(std::max(width, 0)) * std::max(height, 0);
+    if (mask.shape == 3)
+        return brushCoverage(mask, width, height);
+    if (mask.shape == 4) {
+        std::vector<float> area = mask.strokes.empty() ? std::vector<float>(count, 1.0f) : brushCoverage(mask, width, height);
+        if (mask.ranged() && mask.rangeFor == rangeKey(mask) && !mask.rangeArea.empty()) {
+            const std::vector<float> kept = rangeKept(mask, width, height);
+            for (size_t i = 0; i < area.size() && i < kept.size(); ++i)
+                area[i] *= kept[i];
+        } else {
+            std::fill(area.begin(), area.end(), 0.0f);
+        }
+        return area;
+    }
+    if (mask.shape == 2)
+        return std::vector<float>(count, 0.0f);
+    // the outline filled with an edge one map pixel soft
+    maskraster::Geometry geometry;
+    geometry.shape = mask.shape == 0 ? MaskShape::Polygon : MaskShape::Oval;
+    for (const FocusMaskPoint &p : mask.points)
+        geometry.points.push_back({p.x, p.y});
+    geometry.feather = 1.0 / std::max(std::min(width, height), 1);
+    geometry.inverted = false;
+    return maskraster::coverage(geometry, width, height);
+}
+
+FocusObject FocusField::featherAlongOf(const FocusMask &mask, const std::vector<float> &lab, int width, int height)
+{
+    FocusObject out;
+    out.width = width;
+    out.height = height;
+    const size_t count = size_t(std::max(width, 0)) * std::max(height, 0);
+    out.values.assign(count, 0);
+    if (count == 0 || lab.size() != count * 3)
+        return out;
+    const auto smoothstep = [](double t) {
+        t = std::clamp(t, 0.0, 1.0);
+        return t * t * (3 - 2 * t);
+    };
+    const std::vector<float> area = coreArea(mask, width, height);
+    std::vector<uint8_t> core(count, 0);
+    size_t cores = 0;
+    for (size_t i = 0; i < count; ++i)
+        if (area[i] >= 0.5f) {
+            core[i] = 1;
+            ++cores;
+        }
+    if (cores == 0)
+        return out;
+
+    // the picture softened a little (1 2 1 across and down), so that noise
+    // does not count as colour edges
+    std::vector<float> soft(lab.size()), across(lab.size());
+    for (int y = 0; y < height; ++y)
+        for (int x = 0; x < width; ++x)
+            for (int c = 0; c < 3; ++c) {
+                const auto at = [&](int xx) { return lab[(size_t(y) * width + std::clamp(xx, 0, width - 1)) * 3 + c]; };
+                across[(size_t(y) * width + x) * 3 + c] = 0.25f * at(x - 1) + 0.5f * at(x) + 0.25f * at(x + 1);
+            }
+    for (int y = 0; y < height; ++y)
+        for (int x = 0; x < width; ++x)
+            for (int c = 0; c < 3; ++c) {
+                const auto at = [&](int yy) { return across[(size_t(std::clamp(yy, 0, height - 1)) * width + x) * 3 + c]; };
+                soft[(size_t(y) * width + x) * 3 + c] = 0.25f * at(y - 1) + 0.5f * at(y) + 0.25f * at(y + 1);
+            }
+
+    // Four colours of the area (k-means, started from the colour nearest
+    // the area's mean and then each time the one furthest from those
+    // chosen), from at most 20000 of its pixels, evenly spread.
+    std::vector<size_t> samples;
+    samples.reserve(std::min<size_t>(cores, 20000));
+    const size_t stride = std::max<size_t>(cores / 20000, 1);
+    for (size_t i = 0, seen = 0; i < count; ++i)
+        if (core[i] && seen++ % stride == 0)
+            samples.push_back(i);
+    const auto distance2 = [&](size_t i, const std::array<double, 3> &c) {
+        const float *v = &soft[i * 3];
+        const double dl = v[0] - c[0], da = v[1] - c[1], db = v[2] - c[2];
+        return dl * dl + da * da + db * db;
+    };
+    std::array<double, 3> mean{0, 0, 0};
+    for (size_t i : samples)
+        for (int c = 0; c < 3; ++c)
+            mean[c] += soft[i * 3 + c] / double(samples.size());
+    std::vector<std::array<double, 3>> centres;
+    {
+        size_t first = samples.front();
+        double best = 1e300;
+        for (size_t i : samples)
+            if (const double d = distance2(i, mean); d < best) {
+                best = d;
+                first = i;
+            }
+        centres.push_back({soft[first * 3], soft[first * 3 + 1], soft[first * 3 + 2]});
+    }
+    std::vector<double> nearest(samples.size(), 1e300);
+    while (centres.size() < 4) {
+        size_t far = 0;
+        double best = -1;
+        for (size_t k = 0; k < samples.size(); ++k) {
+            nearest[k] = std::min(nearest[k], distance2(samples[k], centres.back()));
+            if (nearest[k] > best) {
+                best = nearest[k];
+                far = samples[k];
+            }
+        }
+        if (best <= 1e-6)
+            break;   // fewer than four colours
+        centres.push_back({soft[far * 3], soft[far * 3 + 1], soft[far * 3 + 2]});
+    }
+    for (int round = 0; round < 12; ++round) {
+        std::vector<std::array<double, 3>> sum(centres.size(), {0, 0, 0});
+        std::vector<size_t> n(centres.size(), 0);
+        for (size_t i : samples) {
+            size_t k = 0;
+            double best = 1e300;
+            for (size_t c = 0; c < centres.size(); ++c)
+                if (const double d = distance2(i, centres[c]); d < best) {
+                    best = d;
+                    k = c;
+                }
+            for (int c = 0; c < 3; ++c)
+                sum[k][c] += soft[i * 3 + c];
+            ++n[k];
+        }
+        for (size_t c = 0; c < centres.size(); ++c)
+            if (n[c] > 0)
+                for (int j = 0; j < 3; ++j)
+                    centres[c][j] = sum[c][j] / double(n[c]);
+    }
+
+    // how unlike the area each pixel is, 0 to 1
+    const double t = objectToleranceDE(std::clamp(mask.objectTolerance, 0.0, 100.0));
+    std::vector<float> unlike(count);
+    for (size_t i = 0; i < count; ++i) {
+        double best = 1e300;
+        for (const auto &c : centres)
+            best = std::min(best, distance2(i, c));
+        unlike[i] = float(smoothstep((std::sqrt(best) - t) / t));
+    }
+
+    // the shortest way out from the area, no further than the feather
+    const double feather = std::max(mask.feather * std::min(width, height), 1.0);
+    const float limit = float(feather);
+    std::vector<float> way(count, std::numeric_limits<float>::infinity());
+    using Step = std::pair<float, uint32_t>;
+    std::priority_queue<Step, std::vector<Step>, std::greater<Step>> open;
+    for (size_t i = 0; i < count; ++i)
+        if (core[i]) {
+            way[i] = 0;
+            open.push({0.0f, uint32_t(i)});
+        }
+    constexpr int dx[8] = {1, -1, 0, 0, 1, 1, -1, -1};
+    constexpr int dy[8] = {0, 0, 1, -1, 1, -1, 1, -1};
+    while (!open.empty()) {
+        const auto [g, at] = open.top();
+        open.pop();
+        if (g > way[at] || g >= limit)
+            continue;
+        const int x = int(at % uint32_t(width)), y = int(at / uint32_t(width));
+        const float *here = &soft[size_t(at) * 3];
+        for (int k = 0; k < 8; ++k) {
+            const int nx = x + dx[k], ny = y + dy[k];
+            if (nx < 0 || ny < 0 || nx >= width || ny >= height)
+                continue;
+            const size_t next = size_t(ny) * width + nx;
+            if (core[next])
+                continue;
+            const float length = k < 4 ? 1.0f : 1.41421356f;
+            const float *there = &soft[next * 3];
+            const float jump = std::sqrt((here[0] - there[0]) * (here[0] - there[0]) + (here[1] - there[1]) * (here[1] - there[1])
+                                         + (here[2] - there[2]) * (here[2] - there[2]));
+            const float cost = length * (1 + float(feather / 2) * 0.5f * (unlike[at] + unlike[next]))
+                               + 3 * std::max(jump - 2 * length, 0.0f);
+            if (const float to = g + cost; to < way[next]) {
+                way[next] = to;
+                if (to < limit)
+                    open.push({to, uint32_t(next)});
+            }
+        }
+    }
+    for (size_t i = 0; i < count; ++i) {
+        const double c = core[i] ? 1.0 : way[i] >= limit ? 0.0 : smoothstep(1 - way[i] / feather);
+        out.values[i] = uint8_t(std::lround(c * 255));
+    }
+    return out;
 }
 
 std::string FocusField::rangeKey(const FocusMask &mask)

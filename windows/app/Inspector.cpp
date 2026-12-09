@@ -2797,7 +2797,8 @@ void Inspector::buildFocusMasks(QVBoxLayout *body)
                 connect(remove, &QToolButton::clicked, this, [this, id] { m_doc.removeFocusMask(id); });
                 ParamSlider *blur = nullptr, *feather = nullptr, *respectFocus = nullptr, *respectFalloff = nullptr,
                             *searchRadius = nullptr, *ratio = nullptr;
-                QCheckBox *invert = nullptr, *adaptive = nullptr, *pickBlur = nullptr;
+                QCheckBox *invert = nullptr, *adaptive = nullptr, *pickBlur = nullptr, *featherAlong = nullptr;
+                ParamSlider *objectTolerance = nullptr;
                 QLabel *pickedNote = nullptr;
                 LinkButton *useSurroundings = nullptr;
                 if (selected) {
@@ -2914,16 +2915,45 @@ void Inspector::buildFocusMasks(QVBoxLayout *body)
                         });
                         row->layout()->addWidget(ratio);
                     }
-                    if (m.shape != int(MaskShape::Gradient) && m.shape != 4) {
+                    if (m.shape != int(MaskShape::Gradient)) {
                         feather = new ParamSlider(QStringLiteral("Feather"), 0, 0.25, 0.04, 3);
                         feather->setHelp(QStringLiteral(
                             "How wide the mask's edge fades, as a fraction of the frame's short side. Lower: a harder "
                             "edge, which can show as a line where sharp meets blurred; at 0 the edge is still about "
                             "four thousandths of the frame's long side wide. Higher: a wider transition, which also "
-                            "reaches further inside and outside the outline."));
+                            "reaches further inside and outside the outline. With Feather along object: how far the "
+                            "fade runs along the object, outward from the mask. A colour or lightness mask without "
+                            "brush strokes has an edge only with Feather along object."));
                         connect(feather, &ParamSlider::valueChanged, this,
                                 [change](double v) { change([&](FocusMask &x) { x.feather = v; }); });
                         row->layout()->addWidget(feather);
+                        featherAlong = new QCheckBox(QStringLiteral("Feather along object"));
+                        featherAlong->setFont(theme::panelSmall());
+                        featherAlong->setToolTip(tips::withDetail(
+                            QStringLiteral("Feather fades the mask out along picture areas that look like the masked "
+                                           "area, instead of in all directions. The masked area itself stays at full "
+                                           "strength."),
+                            QStringLiteral("The fade runs only outward. Its length is Feather, measured along pixels "
+                                           "whose colour is close to the masked area's (Object tolerance); across "
+                                           "pixels that differ, or a sharp colour edge, it stops within a few pixels. "
+                                           "Worked out from the picture as shot, at the focus map's size (at most "
+                                           "1024 pixels long), like Range; until it is ready the plain Feather "
+                                           "applies. Invert and Range act on the result.")));
+                        connect(featherAlong, &QCheckBox::toggled, this,
+                                [change](bool on) { change([&](FocusMask &x) { x.featherAlong = on; }); });
+                        row->layout()->addWidget(featherAlong);
+                        objectTolerance = new ParamSlider(QStringLiteral("Object tolerance"), 0, 100, 25, 0);
+                        objectTolerance->setSubItem(true);
+                        objectTolerance->setHelp(QStringLiteral(
+                            "How unlike the masked area a pixel may be and still carry the feather. Higher: colours "
+                            "that differ more from the masked area still count as the object, so the feather "
+                            "spreads further, also into a background of a similar colour. Lower: the feather "
+                            "stays on closer matches and can stop early where the object's colour changes."));
+                        connect(objectTolerance, &ParamSlider::valueChanged, this,
+                                [change](double v) { change([&](FocusMask &x) { x.objectTolerance = v; }); });
+                        connect(objectTolerance, &ParamSlider::pressedChanged, this,
+                                [doc = &m_doc](bool on) { doc->holdFocusMaskTint(on); });
+                        row->layout()->addWidget(objectTolerance);
                     }
                     invert = new QCheckBox(QStringLiteral("Invert"));
                     invert->setFont(theme::panelSmall());
@@ -2938,7 +2968,8 @@ void Inspector::buildFocusMasks(QVBoxLayout *body)
                 // shown now: one added while its section is on screen was not
                 row->show();
                 rowRefreshers->push_back([this, id, enabled, blur, respectFocus, respectFalloff, adaptive, searchRadius, feather,
-                                          invert, pickBlur, pickedNote, useSurroundings, ratio] {
+                                          invert, pickBlur, pickedNote, useSurroundings, ratio, featherAlong,
+                                          objectTolerance] {
                     for (const FocusMask &x : m_doc.recipe().lens.masks) {
                         if (x.id != id)
                             continue;
@@ -2972,8 +3003,15 @@ void Inspector::buildFocusMasks(QVBoxLayout *body)
                                                              : QString());
                             pickedNote->setVisible(!pickedNote->text().isEmpty());
                             useSurroundings->setVisible(picked);
-                            if (feather)
+                            if (feather) {
                                 feather->setValue(x.feather);
+                                // a colour or lightness mask's Feather acts on its strokes or along the object
+                                feather->setEnabled(x.shape != 4 || x.featherAlong || !x.strokes.empty());
+                                const QSignalBlocker blockAlong(featherAlong);
+                                featherAlong->setChecked(x.featherAlong);
+                                objectTolerance->setValue(x.objectTolerance);
+                                objectTolerance->setEnabled(x.featherAlong);
+                            }
                             if (ratio && x.points.size() >= 3) {
                                 const double aspect = m_doc.frameAspect();
                                 const double u = std::hypot((x.points[1].x - x.points[0].x) * aspect, x.points[1].y - x.points[0].y);

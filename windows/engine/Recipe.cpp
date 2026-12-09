@@ -310,6 +310,22 @@ Recipe recipeFromJson(const QJsonObject &o)
                 m.strokes.push_back(std::move(stroke));
         }
         read(j, "feather", m.feather);
+        read(j, "featherAlong", m.featherAlong);
+        read(j, "objectTolerance", m.objectTolerance);
+        m.objectTolerance = std::clamp(m.objectTolerance, 0.0, 100.0);
+        // Feather along object's area, packed as a stroke's found is
+        if (j.contains("featherArea")) {
+            const QJsonObject area = j.value("featherArea").toObject();
+            const int width = area.value("width").toInt(), height = area.value("height").toInt();
+            const QByteArray packed = QByteArray::fromBase64(area.value("values").toString().toLatin1());
+            const QByteArray values = packed.isEmpty() ? QByteArray() : qUncompress(packed);
+            if (width > 0 && height > 0 && width <= 4096 && height <= 4096 && values.size() == qsizetype(width) * height) {
+                m.featherArea.width = width;
+                m.featherArea.height = height;
+                m.featherArea.values.assign(values.begin(), values.end());
+                read(area, "for", m.featherFor);
+            }
+        }
         read(j, "inverted", m.inverted);
         read(j, "enabled", m.enabled);
         if (j.contains("amount")) {
@@ -618,6 +634,17 @@ QJsonObject recipeToJson(const Recipe &r)
                                               {"enabled", m.enabled}};
                 if (!strokes.isEmpty())
                     mask.insert("strokes", strokes);
+                if (m.featherAlong || m.objectTolerance != FocusMask{}.objectTolerance) {
+                    mask.insert("featherAlong", m.featherAlong);
+                    mask.insert("objectTolerance", m.objectTolerance);
+                }
+                if (m.featherAlong && !m.featherArea.empty() && !m.featherFor.empty()) {
+                    const QByteArray values(reinterpret_cast<const char *>(m.featherArea.values.data()),
+                                            qsizetype(m.featherArea.values.size()));
+                    mask.insert("featherArea", QJsonObject{{"width", m.featherArea.width}, {"height", m.featherArea.height},
+                                                           {"values", QString::fromLatin1(qCompress(values, 9).toBase64())},
+                                                           {"for", QString::fromStdString(m.featherFor)}});
+                }
                 if (m.ranged() || !m.rangeColours.empty()) {
                     QJsonArray colours;
                     for (const FocusRangeColour &c : m.rangeColours)
