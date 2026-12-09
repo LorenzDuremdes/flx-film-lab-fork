@@ -107,6 +107,8 @@ public:
     static const std::vector<int> &previewSizes();
 
     bool hasImage() const { return m_loaded.has_value(); }
+    // the frame's width over its height (upright, uncropped: where masks keep their points); 1.5 without a picture
+    double frameAspect() const { return m_loaded && m_loaded->height > 0 ? double(m_loaded->width) / m_loaded->height : 1.5; }
     // the f-number the picture on screen was taken at, as its file says; 0 where it does not
     double photoAperture() const { return m_loaded ? m_loaded->aperture : 0; }
     // The camera lens's f-number range at the focal length used; 0 where unknown.

@@ -2796,7 +2796,7 @@ void Inspector::buildFocusMasks(QVBoxLayout *body)
                 connect(enabled, &QCheckBox::toggled, this, [change](bool on) { change([&](FocusMask &x) { x.enabled = on; }); });
                 connect(remove, &QToolButton::clicked, this, [this, id] { m_doc.removeFocusMask(id); });
                 ParamSlider *blur = nullptr, *feather = nullptr, *respectFocus = nullptr, *respectFalloff = nullptr,
-                            *searchRadius = nullptr;
+                            *searchRadius = nullptr, *ratio = nullptr;
                 QCheckBox *invert = nullptr, *adaptive = nullptr, *pickBlur = nullptr;
                 QLabel *pickedNote = nullptr;
                 LinkButton *useSurroundings = nullptr;
@@ -2887,6 +2887,30 @@ void Inspector::buildFocusMasks(QVBoxLayout *body)
                     connect(useSurroundings, &QPushButton::clicked, this,
                             [change](bool) { change([&](FocusMask &x) { x.fromPoint = false; }); });
                     row->layout()->addWidget(useSurroundings);
+                    if (m.shape == int(MaskShape::Oval)) {
+                        ratio = new ParamSlider(QStringLiteral("Ratio"), 0.1, 10, 1, 2);
+                        ratio->setExponent(2);
+                        ratio->setHelp(QStringLiteral(
+                            "The oval's second axis over its first (the handle drawn first). 1: a circle. Higher: "
+                            "longer along the second axis. Lower: longer along the first. Setting it makes the two "
+                            "axes square to each other. Shift while dragging an axis handle keeps it."));
+                        connect(ratio, &ParamSlider::valueChanged, this, [this, change](double v) {
+                            const double aspect = m_doc.frameAspect();
+                            change([&](FocusMask &x) {
+                                if (x.points.size() < 3)
+                                    return;
+                                // in pixels of the frame: x scaled by its aspect
+                                const double ux = (x.points[1].x - x.points[0].x) * aspect, uy = x.points[1].y - x.points[0].y;
+                                const double vx = (x.points[2].x - x.points[0].x) * aspect, vy = x.points[2].y - x.points[0].y;
+                                if (std::hypot(ux, uy) < 1e-9)
+                                    return;
+                                const double side = ux * vy - uy * vx < 0 ? -1 : 1;
+                                x.points[2].x = x.points[0].x + side * -uy * v / aspect;
+                                x.points[2].y = x.points[0].y + side * ux * v;
+                            });
+                        });
+                        row->layout()->addWidget(ratio);
+                    }
                     if (m.shape != int(MaskShape::Gradient) && m.shape != 4) {
                         feather = new ParamSlider(QStringLiteral("Feather"), 0, 0.25, 0.04, 3);
                         feather->setHelp(QStringLiteral(
@@ -2911,7 +2935,7 @@ void Inspector::buildFocusMasks(QVBoxLayout *body)
                 // shown now: one added while its section is on screen was not
                 row->show();
                 rowRefreshers->push_back([this, id, enabled, blur, respectFocus, respectFalloff, adaptive, searchRadius, feather,
-                                          invert, pickBlur, pickedNote, useSurroundings] {
+                                          invert, pickBlur, pickedNote, useSurroundings, ratio] {
                     for (const FocusMask &x : m_doc.recipe().lens.masks) {
                         if (x.id != id)
                             continue;
@@ -2946,6 +2970,15 @@ void Inspector::buildFocusMasks(QVBoxLayout *body)
                             useSurroundings->setVisible(picked);
                             if (feather)
                                 feather->setValue(x.feather);
+                            if (ratio && x.points.size() >= 3) {
+                                const double aspect = m_doc.frameAspect();
+                                const double u = std::hypot((x.points[1].x - x.points[0].x) * aspect, x.points[1].y - x.points[0].y);
+                                const double v = std::hypot((x.points[2].x - x.points[0].x) * aspect, x.points[2].y - x.points[0].y);
+                                if (u > 1e-9) {
+                                    const QSignalBlocker blockRatio(ratio);
+                                    ratio->setValue(std::clamp(v / u, 0.1, 10.0));
+                                }
+                            }
                             const QSignalBlocker blockInvert(invert);
                             invert->setChecked(x.inverted);
                         }

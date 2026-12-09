@@ -6,6 +6,7 @@
 
 - **Focus masks: pick the blur on the picture.** *Pick blur on the picture*, then a click anywhere sets the point whose blur the mask takes.
 - **Adaptive deblur:** *Adaptive* now works left of the middle too: at -100 % the mask comes down to the blur of its surroundings (or the picked point) instead of going sharp.
+- **Oval masks: Ratio** (1 is a circle); Shift while dragging an axis handle keeps the ratio, Shift+Ctrl also keeps the axis level or upright.
 - **Fixes:** a mask with *Adaptive blur* at a lower amount could blur more than at 100 % (about 60-70 % gave the most); a blurring mask's *Feather* acted almost in full across its width and now falls off with distance.
 
 ## 2.3.0.1 (2026-12-09)

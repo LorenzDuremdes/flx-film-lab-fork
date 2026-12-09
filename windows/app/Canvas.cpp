@@ -685,6 +685,30 @@ void Canvas::mouseMoveEvent(QMouseEvent *e)
             }
             if (m.points.size() != m_handleOrigin.size())
                 continue;
+            if (m.shape == int(MaskShape::Oval) && m_handle > 0 && square && m_handleOrigin.size() == 3) {
+                // Shift on an axis end keeps the oval's ratio: the other axis
+                // turns and grows with the dragged one. Ctrl as well keeps the
+                // dragged axis level or upright on the screen.
+                const QPointF c = toView(m_handleOrigin[0]), from = toView(m_handleOrigin[size_t(m_handle)]) - c;
+                const QPointF other = toView(m_handleOrigin[size_t(3 - m_handle)]) - c;
+                QPointF to = from + shift;
+                if (e->modifiers() & Qt::ControlModifier) {
+                    if (std::abs(to.x()) >= std::abs(to.y()))
+                        to.setY(0);
+                    else
+                        to.setX(0);
+                }
+                const double was = std::hypot(from.x(), from.y()), now = std::hypot(to.x(), to.y());
+                if (was > 1e-6 && now > 1e-6) {
+                    const double turn = std::atan2(to.y(), to.x()) - std::atan2(from.y(), from.x());
+                    const double grow = now / was, cs = std::cos(turn) * grow, sn = std::sin(turn) * grow;
+                    const PointD a = fromView(c + to);
+                    const PointD b = fromView(c + QPointF(other.x() * cs - other.y() * sn, other.x() * sn + other.y() * cs));
+                    m.points[size_t(m_handle)] = {a.x, a.y};
+                    m.points[size_t(3 - m_handle)] = {b.x, b.y};
+                }
+                continue;
+            }
             if (m.shape == int(MaskShape::Oval) && m_handle == 0) {
                 const PointD moved = dragged(m_handleOrigin[0]);
                 for (size_t j = 0; j < m.points.size(); ++j)
