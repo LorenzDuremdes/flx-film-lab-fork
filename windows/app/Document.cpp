@@ -2096,6 +2096,12 @@ void Document::requestLoupe()
                 if (!lensPending) {
                     m_lensFraction = -1;
                     m_lensDrafting = false;
+                } else if (m_lensFraction < 0) {
+                    // Before the frame's first tile says which it is: a part
+                    // that drew the lens as a draft for itself has the draft
+                    // frame coming, so the loupe does not say "Lens at full
+                    // size… 0%" and then "(draft)… 8%".
+                    m_lensDrafting = lens == RenderEngine::PartLens::DraftPart;
                 }
                 // The first part from a frame just made (the draft too)
                 // uploads its box and runs the film for it (65 ms where the
