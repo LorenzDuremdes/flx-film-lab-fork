@@ -348,7 +348,7 @@ flxlens-trace [--designs FILE] [--profiles DIR] [--output DIR] [--check] [--thre
 ```
 
 - Reads the prescriptions in [designs.json](tools/optics/designs.json) and traces them exactly as `generate.py` does: paraxial transport, real ray aiming to the stop, 3D tracing with Snell refraction and mirrors, best focus per aperture, clear diameters, the soft-focus air space, distortion and lateral colour from the chief rays, and the packing of the `.flxpsf` file.
-- `--output DIR` writes the profiles; `--check` traces every design and requires the bytes of the committed profiles, and exits with an error on any difference.
+- `--output DIR` writes the profiles; `--check` traces every design and requires the SHA-256 recorded in `tools/optics/atlas-manifest.json`, and exits with an error on any difference.
 
 **Byte-identical to the Python generator.** Every operation follows `generate.py` in the same order, including Python's rounding (`round()` rounds half to even, on the exact binary value), CPython's own `math.hypot` (the C library's differs in about 1 case in 1,000) and Python's way of writing floats and JSON. So for all nine designs in `designs.json` (the five traced lenses in the menu and four older profiles kept for earlier edits) the C++ tracer writes the same file, byte for byte. The Windows release build runs `flxlens-trace --check` next to `generate.py --check`, so the two cannot drift apart: a change to the tracer goes into both, and `generate.py` stays the reference. The look models and fitted pupils (STF, Otus and the three artistic profiles, made by `tools/optics/basis.py`) are not ported and stay files.
 
@@ -362,7 +362,7 @@ flxlens-trace [--designs FILE] [--profiles DIR] [--output DIR] [--check] [--thre
 - After an install or update, FLX traces each lens once on this computer, on a worker thread. The Lens panel shows which lens it is tracing and how many remain: about 2 to 8 seconds for all, depending on the processor. Choosing a lens before its trace is done waits for it.
 - The result is kept in a `lens-cache` folder next to the imported lens profiles (under `%LOCALAPPDATA%`), named after the lens and a hash of the tracer version and the prescription, so an update that changes either traces again.
 - The lens menu reads each profile's entry once per session instead of reading every profile's rays each time it is built; a lens not yet traced is listed from its prescription.
-- The committed tables in `windows/engine/data/lens-profiles` stay in the repository as the reference that `--check` compares against; details in [docs/optical-profiles.md](docs/optical-profiles.md#generation).
+- The repository keeps the SHA-256 of each traced table in [atlas-manifest.json](tools/optics/atlas-manifest.json) instead of the tables; `--check` compares against it. Details in [docs/optical-profiles.md](docs/optical-profiles.md#generation), and the checks every lens must pass in [docs/lens-checks.md](docs/lens-checks.md).
 
 ### Sources for more custom lens simulations
 

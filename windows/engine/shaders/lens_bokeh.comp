@@ -358,27 +358,27 @@ float cellSupport(ivec4 k,vec4 weights) {
 float cellTransmission(ivec4 k,vec4 weights) {
     return dot(weights,vec4(atlas.node[k.x].w,atlas.node[k.y].w,atlas.node[k.z].w,atlas.node[k.w].w));
 }
-// The spot's support at one defocus node of the atlas, at a field position
-// and azimuth bracketed as in profileRadiance.
-float nodeSupport(int bounds,vec3 f,vec3 az,int angles,ivec4 header,int node) {
-    int first=bounds+int(az.x)*header.x*header.y+node;
-    float s=mix(atlas.node[first+int(f.x)*header.y].x,atlas.node[first+int(f.y)*header.y].x,f.z);
-    if (angles<=1) return s;
-    int next=bounds+int(az.y)*header.x*header.y+node;
-    return mix(s,mix(atlas.node[next+int(f.x)*header.y].x,atlas.node[next+int(f.y)*header.y].x,f.z),az.z);
-}
-// The support a unit of defocus adds at this field position, from the two
-// ends of the traced range: the smaller of the two, so that neither a curved
-// field nor spherical aberration, which widen one side, count as defocus.
-float plainDefocus(int bounds,vec3 f,vec3 az,int angles,ivec4 header) {
-    float least=1000000.0;
-    for (int end=0;end<2;++end) {
-        int node=end*(header.y-1);
-        float at=abs(atlas.node[1+header.x+node].x);
-        if (at>0.000001) least=min(least,nodeSupport(bounds,f,az,angles,header,node)/at);
+// The preview reads one pair of antipodal rays out of every `stride`.
+// The atlas orders its pairs on a golden-angle spiral, outward over equal
+// areas; every fourth pair of it turns by 190 degrees from the last (10 for
+// the pair's line), so a fixed choice drew the disc as a pinwheel of four
+// arms, the export's many. From each group of `stride` neighbouring pairs
+// (about the same radius) it takes the one whose line lies nearest that of
+// a golden-angle spiral of the groups, so the rays read stay spread evenly
+// around the pupil, within 26 degrees (of 128 rays) or 69 (of 64).
+int previewPair(int group,int stride) {
+    const float golden=137.50776405;
+    float target=mod(float(group)*golden*float(1-stride),180.0);
+    int best=0;
+    float nearest=1000.0;
+    for (int k=0;k<stride;++k) {
+        float d=mod(float(k)*golden-target,180.0);
+        d=min(d,180.0-d);
+        if (d<nearest) { nearest=d; best=k; }
     }
-    return least<999999.0 ? least : 0.0;
+    return best;
 }
+
 vec3 profileRadiance(vec2 pixel,vec2 radial,float fieldRadius,float focusWeight,float side,vec3 sharp) {
     ivec4 header=ivec4(atlas.node[0]);
     // Off-axis aberrations scales where in the field the PSF is read.
@@ -390,7 +390,30 @@ vec3 profileRadiance(vec2 pixel,vec2 radial,float fieldRadius,float focusWeight,
     // of strong blur around a sharp background.
     float bokeh=max(u.character.y,0.01);
     float lookFocus=focusWeight*min(bokeh,1.0);
-    vec3 d=bracket(1+header.x,header.y,lookFocus*side);
+    // The PSF's extent is the lens's own spot at the defocus this lens has
+    // on this format. A lens scaled to a larger format (Lens format) keeps
+    // its aberrations relative to the frame while its defocus grows with the
+    // format: aperture.x (times character.w, which Maximum radius takes off)
+    // carries that growth, character.z the in-focus scale. Their ratio is
+    // how much more defocus the scaled lens has than the profile's own for
+    // the same point, so the spot is the one the profile traced at that much
+    // more defocus, drawn at the in-focus scale: an 8x10 lens is as sharp in
+    // focus as the design and only its out-of-focus blur is larger, and near
+    // the focus it grows as the lens's own does at that aperture. Splitting
+    // each spot into its in-focus part and the rest and enlarging only the
+    // rest, as before, blew a small step of defocus up to a large blur, the
+    // more so the larger the in-focus spot: corners and wide apertures with
+    // a large aberration blur were drawn too blurred near the focus, and a
+    // wide aperture whose spot grows slowly there (the Sonnar at f/1.5,
+    // spherical aberration) less blurred than a smaller one.
+    float defocusScale=u.aperture.x/bokeh*mix(1.0,max(bokeh,1.0),clamp(focusWeight,0.0,1.0));
+    float sharpScale=u.character.z>0.0 ? u.character.z : u.aperture.x/bokeh;
+    float lensDefocus=lookFocus*side*defocusScale*max(u.character.w,1.0)/max(sharpScale,0.000001);
+    // Beyond the traced range the spot of its end, enlarged in proportion.
+    float nearEnd=atlas.node[1+header.x].x, farEnd=atlas.node[header.x+header.y].x;
+    float traced=clamp(lensDefocus,nearEnd,farEnd);
+    float beyond=abs(traced)>0.000001 ? max(abs(lensDefocus)/abs(traced),1.0) : 1.0;
+    vec3 d=bracket(1+header.x,header.y,traced);
     ivec4 cells=ivec4(int(f.x)*header.y+int(d.x),int(f.x)*header.y+int(d.y),
                       int(f.y)*header.y+int(d.x),int(f.y)*header.y+int(d.y));
     vec4 weights=vec4((1.0-f.z)*(1.0-d.z),(1.0-f.z)*d.z,f.z*(1.0-d.z),f.z*d.z);
@@ -406,60 +429,54 @@ vec3 profileRadiance(vec2 pixel,vec2 radial,float fieldRadius,float focusWeight,
     float support=cellSupport(bounds+firstCells,weights);
     if (angles>1) support=mix(support,cellSupport(bounds+nextCells,weights),az.z);
     float stretch=sqrt(u.profile.w);
-    // Bokeh scales the blur that defocus adds, not the lens's in-focus
-    // rendering: the sharp area keeps the PSF at its physical size.
-    // aperture.x carries the Bokeh gain; take it out, then above 100% grow
-    // only the defocus part.
-    // The PSF's extent is its aberrations plus the blur defocus adds. A
-    // lens scaled to a larger format (Lens format) has the same aberrations
-    // relative to the frame, while its defocus blur grows with the format:
-    // aperture.x carries that growth, character.z the in-focus scale. The
-    // aberration part is the support at zero defocus, the rest is defocus;
-    // they add in quadrature. So an 8x10 lens is as sharp in focus as the
-    // design and only its out-of-focus blur is larger.
     vec3 d0=bracket(1+header.x,header.y,0.0);
     ivec4 cells0=ivec4(int(f.x)*header.y+int(d0.x),int(f.x)*header.y+int(d0.y),
                        int(f.y)*header.y+int(d0.x),int(f.y)*header.y+int(d0.y));
     vec4 weights0=vec4((1.0-f.z)*(1.0-d0.z),(1.0-f.z)*d0.z,f.z*(1.0-d0.z),f.z*d0.z);
     float support0=cellSupport(bounds+cells0+int(az.x)*header.x*header.y,weights0);
     if (angles>1) support0=mix(support0,cellSupport(bounds+cells0+int(az.y)*header.x*header.y,weights0),az.z);
-    float defocusScale=u.aperture.x/bokeh*mix(1.0,max(bokeh,1.0),clamp(focusWeight,0.0,1.0));
-    float sharpScale=u.character.z>0.0 ? u.character.z : u.aperture.x/bokeh;
     float aberration=min(support0,support);
-    float defocusPart=sqrt(max(support*support-aberration*aberration,0.0));
-    // Maximum radius limits the blur drawn, it does not scale the lens:
-    // character.w is how many times larger the lens's own unit is than
-    // aperture.x's. The defocus blur keeps its real size up to the maximum.
-    float defocusExtent=defocusScale*defocusPart;
-    if (u.character.w>1.0) defocusExtent=min(defocusExtent*u.character.w,defocusScale);
-    float extent=length(vec2(sharpScale*aberration,defocusExtent));
-    // The split above takes the spot in focus for the aberrations. Off the
-    // axis that spot can be the larger one: a curved field focuses the
-    // corners at another distance, and coma throws single rays far out (the
-    // Sonnar wide open at 0.9 m: at the corner 0.35 in focus, 0.20 at a
-    // defocus of -0.5). No defocus part was left there, and a lens whose
-    // defocus blur is drawn larger than its aberrations (a longer focal
-    // length, a larger format, Maximum radius limiting the rest of the frame)
-    // kept the corners nearly sharp in a strongly blurred picture. Defocus
-    // moves the image plane, which widens the plain disc in proportion: at
-    // least that of the weaker end of the traced range at this field
-    // position. Where the blur is drawn larger than the lens's own, the spot
-    // is its own with that disc at the scale of the blur instead of its own.
-    float plain=abs(lookFocus*side)*plainDefocus(bounds,f,az,angles,header);
-    float plainExtent=defocusScale*plain;
-    if (u.character.w>1.0) plainExtent=min(plainExtent*u.character.w,defocusScale);
-    if (plainExtent>1.0001*sharpScale*plain) {
-        float wider=sharpScale*sharpScale*(support*support-plain*plain)+plainExtent*plainExtent;
-        if (wider>extent*extent) {
-            extent=sqrt(wider);
-            defocusExtent=sqrt(max(wider-sharpScale*sharpScale*aberration*aberration,0.0));
+    float extent=sharpScale*support*beyond;
+    // Maximum radius limits the blur drawn, it does not scale the lens: the
+    // defocus blur keeps its real size up to the maximum, over the lens's
+    // own aberration blur.
+    extent=min(extent,length(vec2(sharpScale*aberration,defocusScale)));
+    float defocusExtent=sqrt(max(extent*extent-sharpScale*sharpScale*aberration*aberration,0.0));
+    float radius=support>0.000001 ? extent/support : defocusScale;
+    // The spot is sized by its spread, not its outermost ray: rays mixed
+    // between two defocus nodes can cross (a curved field, spherical
+    // aberration: the nodes lie on either side of a focus) and the mixed
+    // spot then shrank to a point between two large ones, so a smaller
+    // aperture could draw the larger blur. The target is the spread of the
+    // two nodes mixed, at the in-focus scale; the outermost ray still stops
+    // at Maximum radius.
+    if (support>0.000001) {
+        int sigmaBase=header.z+header.x*header.y*max(angles,1)*3*header.w;
+        float sigma=dot(weights,vec4(atlas.node[sigmaBase+firstCells.x].x,atlas.node[sigmaBase+firstCells.y].x,
+                                     atlas.node[sigmaBase+firstCells.z].x,atlas.node[sigmaBase+firstCells.w].x));
+        if (angles>1) sigma=mix(sigma,dot(weights,vec4(atlas.node[sigmaBase+nextCells.x].x,atlas.node[sigmaBase+nextCells.y].x,
+                                                       atlas.node[sigmaBase+nextCells.z].x,atlas.node[sigmaBase+nextCells.w].x)),az.z);
+        float m=0.0; vec2 c=vec2(0); float q2=0.0;
+        ivec4 greens=ivec4(header.z)+firstCells*(3*header.w)+header.w;
+        ivec4 nextGreens=ivec4(header.z)+nextCells*(3*header.w)+header.w;
+        for (int i=0;i<header.w;++i) {
+            vec4 ray=mixRays(greens+i,weights);
+            if (angles>1) ray=mix(ray,mixRays(nextGreens+i,weights),az.z);
+            if (ray.z<=0.0) continue;
+            vec2 q=ray.xy/ray.z;
+            m+=ray.z; c+=ray.z*q; q2+=ray.z*dot(q,q);
+        }
+        float own=m>0.0 ? sqrt(max(q2/m-dot(c,c)/(m*m),0.0)) : 0.0;
+        if (own>0.000001 && sigma>0.000001) {
+            float most=length(vec2(sharpScale*aberration,defocusScale));
+            radius=min(sharpScale*sigma*beyond/own,most/support);
+            extent=radius*support;
+            defocusExtent=sqrt(max(extent*extent-sharpScale*sharpScale*aberration*aberration,0.0));
         }
     }
-    float radius=support>0.000001 ? extent/support : defocusScale;
     // Export and the 100% loupe read every traced ray. The preview reads
-    // every second (or fourth, of 128) pair of antipodal rays: the pairs run
-    // outward over equal areas of the pupil, so a stride still covers it
-    // evenly. Fewer rays sit further apart, so they read a coarser mip level.
+    // one in two (or four, of 128) pairs of antipodal rays, chosen to cover
+    // the pupil evenly (previewPair). Fewer rays sit further apart, so they read a coarser mip level.
     int stride=u.shading.y > 0.5 ? 1 : (header.w >= 128 ? 4 : (header.w >= 64 ? 2 : 1));
     // The preview is a reduced copy of the frame (shading.z = full size /
     // render size, 1 for export and loupe). Both decisions below are taken in
@@ -473,9 +490,12 @@ vec3 profileRadiance(vec2 pixel,vec2 radial,float fieldRadius,float focusWeight,
     // where it lands (the atlas stores every ray's nearest-neighbour
     // distance): an aberrated PSF packs many rays into a bright core, which
     // stays sharp, and spreads the rest into a halo, which is smoothed. The
-    // preview's stride spreads the rays it reads by about sqrt(stride).
+    // preview's rays lie about sqrt(stride) further apart; it widens the
+    // prefilter by the square root of that only: by sqrt(stride) it drew a
+    // small aberrated spot (the Nikkor's corner at f/1.1) a third larger
+    // than the export, and its evenly spread rays need no more to merge.
     // 1.25: a nearest neighbour lies about 0.8 of the mean spacing away.
-    float spread=1.25*radius*max(stretch,1.0/stretch)*sqrt(float(stride));
+    float spread=1.25*radius*max(stretch,1.0/stretch)*sqrt(sqrt(float(stride)));
     // A profile has a fixed set of rays (64 to 128 per colour). In a very
     // large disc they lie tens of pixels apart, and a prefilter only as wide
     // as their spacing still showed the sampling pattern as a pinwheel.
@@ -507,13 +527,29 @@ vec3 profileRadiance(vec2 pixel,vec2 radial,float fieldRadius,float focusWeight,
     vec3 sum=vec3(0),mass=vec3(0),seen=vec3(0),nearSum=vec3(0),nearSeen=vec3(0);
     float reachScale=lookFocus/max(support*max(stretch,1.0/stretch),0.000001);
     // A cylindrical pupil is fixed to the sensor even as field azimuth changes.
-    vec2 basis=atlas.node[1].z > 0.5 ? vec2(1,0) : radial;
-    vec2 tangent=vec2(-basis.y,basis.x);
+    // Any other spot is turned to point away from the optical axis. Near
+    // the axis that turn changes fast from pixel to pixel: the pixels around
+    // a point within a spot's reach of the centre each read it with the spot
+    // turned their own way, and only the rays that lie along their own
+    // direction reach it, so the point lost or gained light (the preview,
+    // with a quarter of the rays, kept as little as 15 % of a mirror lens's
+    // ring). Near the axis the spot is therefore also drawn unturned, as it
+    // nearly is there (it turns only with its small field asymmetry): fully
+    // within one spot radius, blended to turned at five. An unturned gather
+    // keeps every point's light; a blend over three radii still lost 10 %.
+    bool fixedPupil=atlas.node[1].z > 0.5;
+    float axisDistance=fieldRadius*0.5*length(u.frame.xy);
+    float turned=fixedPupil ? 0.0 : smoothstep(1.0,5.0,axisDistance/max(extent*max(stretch,1.0/stretch),0.0001));
+    int passes=turned > 0.0 && turned < 1.0 ? 2 : 1;
     ivec4 bases=ivec4(header.z)+firstCells*(3*header.w);
     ivec4 nextBases=ivec4(header.z)+nextCells*(3*header.w);
+    for (int way=0;way<passes;++way) {
+    vec2 basis=way == 0 && turned > 0.0 ? radial : vec2(1,0);
+    vec2 tangent=vec2(-basis.y,basis.x);
+    float rayShare=float(stride)*(passes == 1 ? 1.0 : way == 0 ? turned : 1.0-turned);
     for (int channel=0;channel<3;++channel) {
         for (int i=0;i<header.w;++i) {
-            if (((i>>1)%stride)!=0) continue;
+            if (stride>1 && ((i>>1)%stride)!=previewPair((i>>1)/stride,stride)) continue;
             int offset=channel*header.w+i;
             vec4 ray=mixRays(bases+offset,weights);
             if (angles>1) ray=mix(ray,mixRays(nextBases+offset,weights),az.z);
@@ -538,15 +574,16 @@ vec3 profileRadiance(vec2 pixel,vec2 radial,float fieldRadius,float focusWeight,
                 k+=inFocus;
                 nearer+=inFocus;
             }
-            nearer*=float(stride)*ray.z;
+            nearer*=rayShare*ray.z;
             nearSum[channel]+=nearer*tap[channel];
             nearSeen[channel]+=nearer*tap.a;
 #endif
-            float w=float(stride)*ray.z*k;
+            float w=rayShare*ray.z*k;
             sum[channel]+=w*tap[channel];
             seen[channel]+=w*tap.a;
-            mass[channel]+=float(stride)*ray.z;
+            mass[channel]+=rayShare*ray.z;
         }
+    }
     }
     // Fall back to the sharp pixel where nothing out of focus is in reach.
 #ifdef SLICE

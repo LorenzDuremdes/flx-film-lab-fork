@@ -4,6 +4,7 @@
 #include "PsfAtlas.h"
 #include <QColorDialog>
 #include <QComboBox>
+#include "LensSpot.h"
 #include <QApplication>
 #include <QFileDialog>
 #include <QPointer>
@@ -526,8 +527,8 @@ void Inspector::buildLens()
             tracing->setVisible(done < total);
             tracingBar->setVisible(done < total);
             if (done >= total) return;
-            tracing->setText(QStringLiteral("Tracing the built-in lenses from their prescriptions, once after an install "
-                                            "or update: %1 of %2, %3").arg(done + 1).arg(total).arg(name));
+            tracing->setText(QStringLiteral("Tracing the base lenses from their prescriptions, once after an install "
+                                            "or update (the others when first chosen): %1 of %2, %3").arg(done + 1).arg(total).arg(name));
             tracingBar->setRange(0, total);
             tracingBar->setValue(done);
         }, Qt::QueuedConnection);
@@ -1178,11 +1179,23 @@ QString Inspector::lensNote(double LensSimulation::*member, const PsfInfo &profi
     // Sharp area from the focus shape and the depth map, for a picture that has one.
     const bool byDepth = l.sharpFrom == 1 && l.usesFocusMask() && !depthMapFile(m_doc.filePath()).isEmpty();
     if (!byDepth) l.sceneFocusMetres = 0;
+    // A patent example slower than its name on the axis (designs.json
+    // axialLimit): said at the apertures it does not reach.
+    if (member == &LensSimulation::apertureF && profile.axialLimitF > 0 && l.apertureF < profile.axialLimitF - 1e-6)
+        return QStringLiteral("The patent example this lens is traced from passes its whole bundle on the axis only "
+                              "from about f/%1: at wider settings its outer rays are lost, so it draws about as f/%1 "
+                              "there, not as the setting says.")
+            .arg(profile.axialLimitF, 0, 'g', 3);
     // A lens still being traced has no values yet; the GUI does not wait for it.
     if (!psf::isReady(QString::fromStdString(l.profileId)))
         return member ? QString() : QStringLiteral("Tracing this lens from its prescription; its values follow.");
     const auto slice = psf::slice(QString::fromStdString(l.profileId), l.apertureF, l.focusDistance(), l.softFocus / 100);
-    if (!slice || slice->data.empty()) return {};
+    if (!slice || slice->data.empty()) {
+        // A lens that could not be traced says why, instead of drawing nothing.
+        const QString why = psf::traceError(QString::fromStdString(l.profileId));
+        if (member || why.isEmpty()) return {};
+        return QStringLiteral("This lens could not be traced or read\t\t%1").arg(why);
+    }
     const LensCharacter &c = slice->character;
     double frameLong = r.frameLongMM(), frameShort = r.frameShortMM();
     if (const ProfilePack *film = m_doc.filmPack()) std::tie(frameLong, frameShort) = film->frame(frameLong, frameShort);
@@ -1346,15 +1359,22 @@ QString Inspector::lensNote(double LensSimulation::*member, const PsfInfo &profi
     const auto blurDiameter = [&](bool &limited) {
         const double b = std::max(l.characterGain(&LensSimulation::bokehGain), 0.01);
         const double defocus = byDepth ? -std::min(l.depthRange / 100, 1.0) : l.signedDefocus;
-        const double support = axisSupport(defocus * std::min(b, 1.0));
         const double scale = lensBlurScale(l, slice->diagonalMm, slice->focalLengthMm, slice->apertureMax, slice->focusMin,
                                            slice->focusMax, frameLong, frameShort, int(frameLong * 100), int(frameShort * 100));
-        const double projected = slice->supportPerDiagonal * std::hypot(frameLong, frameShort) / frameLong * scale * 100;
+        const double perSupport = slice->supportPerDiagonal * std::hypot(frameLong, frameShort) / frameLong * 100;
         // Maximum radius is the largest blur drawn (SetupBuilder, lens_bokeh).
         const double cap = (l.physical() ? LensSimulation::simpleRadiusCap : l.radius) * l.strength() / 100;
-        const double wanted = projected * l.strength() / 100 * support;
-        limited = cap < wanted;
-        return 2 * std::min(cap, wanted) * std::max(b, 1.0);
+        const double wanted = perSupport * scale * l.strength() / 100;
+        // the spot lens_bokeh.comp draws (LensSpot, which flxlens-audit checks every lens with)
+        lensspot::Scales scales;
+        scales.sharp = perSupport * lensSharpScale(l, slice->diagonalMm, slice->focalLengthMm) *
+                       std::max(l.characterGain(&LensSimulation::focusGain), 1e-6);
+        scales.defocus = std::min(cap, wanted);
+        scales.over = wanted > scales.defocus && scales.defocus > 0 ? wanted / scales.defocus : 1;
+        scales.bokeh = b;
+        const lensspot::Spot spot = lensspot::spot(*slice, 0, std::abs(defocus), defocus < 0 ? -1 : 1, scales);
+        limited = spot.limited;
+        return 2 * spot.extent;
     };
     if (member == &LensSimulation::bokehGain) {
         if (!byDepth && std::abs(l.signedDefocus) < 1e-6) return QStringLiteral("Background / foreground is 0: no defocus blur.");
