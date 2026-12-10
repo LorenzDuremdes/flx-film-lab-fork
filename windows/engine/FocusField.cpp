@@ -37,6 +37,7 @@ FocusSurround FocusSurround::of(const LensSimulation &lens, double longEdge)
     l.cx = lens.cx; l.cy = lens.cy; l.size = lens.size; l.falloff = lens.falloff; l.aspect = lens.aspect;
     l.angle = lens.angle; l.mode = lens.mode; l.inverted = lens.inverted; l.falloffLocked = lens.falloffLocked;
     l.falloffAspect = lens.falloffAspect; l.falloffAngle = lens.falloffAngle; l.falloffMode = lens.falloffMode;
+    l.focusShapeOn = lens.focusShapeOn;
     s.longEdge = longEdge;
     return s;
 }
@@ -101,6 +102,30 @@ double insideShare(const std::vector<float> &coverage, int w, int h, const Focus
     return most;
 }
 
+// A two-point mask's course from its first picked point to its second, 0 to
+// 1 per pixel of a map of width x height of the frame: the pixel's place
+// along the line between them (in pixels, so the frame's proportions
+// count), 0 at and before the first, 1 at and past the second. Weight
+// bends it (left keeps it near 0 for longer, right reaches 1 sooner); a
+// smoothstep leaves no kink at either end.
+std::vector<float> twoPointCourse(const FocusMask &mask, int width, int height)
+{
+    std::vector<float> course(size_t(std::max(width, 0)) * std::max(height, 0), 0.0f);
+    const double ax = mask.pointX * width, ay = mask.pointY * height;
+    const double dx = mask.point2X * width - ax, dy = mask.point2Y * height - ay;
+    const double length2 = dx * dx + dy * dy;
+    if (length2 < 1e-6)
+        return course;
+    const double bend = std::pow(4.0, -std::clamp(mask.pointWeight, -100.0, 100.0) / 100);
+    for (int y = 0; y < height; ++y)
+        for (int x = 0; x < width; ++x) {
+            const double t = std::clamp(((x + 0.5 - ax) * dx + (y + 0.5 - ay) * dy) / length2, 0.0, 1.0);
+            const double u = std::pow(t, bend);
+            course[size_t(y) * width + x] = float(u * u * (3 - 2 * u));
+        }
+    return course;
+}
+
 } // namespace
 
 std::shared_ptr<const FocusField> FocusField::make(const std::vector<FocusMask> &masks, int frameWidth, int frameHeight,
@@ -140,7 +165,10 @@ std::shared_ptr<const FocusField> FocusField::make(const std::vector<FocusMask> 
         // Adaptive blur: the mask's full blur, as a fraction of the frame's
         // on the root scale. Adaptive deblur: how far its most blurred point
         // comes down, as a fraction of its root (1: not at all).
-        float reach = 1, keep = 0;
+        float reachAll = 1, keepAll = 0;
+        // Two picked points: the target's root runs from the first point's
+        // to the second's along the line between them, per map pixel.
+        std::vector<float> reachAt, keepAt;
         if (amount != 0 && mask.adaptive && surround.active() && largestRoot > 0) {
             double target = -1, inside = -1;
             if (mask.fromPoint) {
@@ -154,21 +182,38 @@ std::shared_ptr<const FocusField> FocusField::make(const std::vector<FocusMask> 
                 inside = around.inside;
             }
             if (amount > 0 && target >= 0)
-                reach = float(std::clamp(std::pow(target, 1 / focusMaskCurve) / largestRoot, 0.0, 1.0));
+                reachAll = float(std::clamp(std::pow(target, 1 / focusMaskCurve) / largestRoot, 0.0, 1.0));
             if (amount < 0 && target >= 0 && inside > 0)
-                keep = float(std::clamp(std::pow(target / inside, 1 / focusMaskCurve), 0.0, 1.0));
+                keepAll = float(std::clamp(std::pow(target / inside, 1 / focusMaskCurve), 0.0, 1.0));
+            if (mask.fromPoint && mask.twoPoints && target >= 0 && (amount > 0 || inside > 0)) {
+                const double second =
+                    shape.shapeShare(std::clamp(mask.point2X, 0.0, 1.0), std::clamp(mask.point2Y, 0.0, 1.0));
+                const std::vector<float> course = twoPointCourse(mask, size.width, size.height);
+                const double rootA = std::pow(target, 1 / focusMaskCurve), rootB = std::pow(second, 1 / focusMaskCurve);
+                const double insideRoot = amount < 0 ? std::pow(inside, 1 / focusMaskCurve) : 1;
+                (amount > 0 ? reachAt : keepAt).resize(course.size());
+                for (size_t i = 0; i < course.size(); ++i) {
+                    const double root = rootA + (rootB - rootA) * course[i];
+                    if (amount > 0)
+                        reachAt[i] = float(std::clamp(root / largestRoot, 0.0, 1.0));
+                    else
+                        keepAt[i] = float(std::clamp(root / insideRoot, 0.0, 1.0));
+                }
+            }
         }
         // Adaptive deblur with Respect fall-off: at most down to the share
         // made flatter (the root over focusMaskSteeper, the mirror of the
         // blur side's steeper target), so what lies further from the focus
         // stays more blurred under the mask, only less.
-        if (amount < 0 && mask.adaptive)
-            keep = std::max(keep, falloff / float(focusMaskSteeper));
+        const float keepLeast = amount < 0 && mask.adaptive ? falloff / float(focusMaskSteeper) : 0.0f;
+        keepAll = std::max(keepAll, keepLeast);
         for (size_t i = 0; i < coverage.size(); ++i) {
             const float m = std::clamp((coverage[i] - none) / (1 - 2 * none), 0.0f, 1.0f);
             const float ma = m * a;
             if (ma == 0)
                 continue;
+            const float reach = reachAt.empty() ? reachAll : reachAt[i];
+            const float keep = keepAt.empty() ? keepAll : std::max(keepAt[i], keepLeast);
             // Deblur: the share toward 0 by the amount (adaptive: toward
             // `keep` of itself). Blur: toward the target of FocusField.h, by
             // the two respects.

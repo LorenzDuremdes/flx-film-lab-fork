@@ -322,11 +322,12 @@ bool Document::blurPicking() const
                        [&](const FocusMask &m) { return m.id == m_selected; });
 }
 
-void Document::setBlurPicking(bool on)
+void Document::setBlurPicking(bool on, int point)
 {
-    if (on == m_blurPicking)
+    if (on == m_blurPicking && (!on || point == m_blurPickingPoint))
         return;
     m_blurPicking = on;
+    m_blurPickingPoint = point == 2 ? 2 : 1;
     if (on) {
         m_brushing = false;
         m_rangePicking = false;
@@ -344,9 +345,15 @@ void Document::pickBlurPoint(double fx, double fy)
         if (m.id != m_selected)
             continue;
         m.adaptive = true;
-        m.fromPoint = true;
-        m.pointX = std::clamp(fx, 0.0, 1.0);
-        m.pointY = std::clamp(fy, 0.0, 1.0);
+        if (m_blurPickingPoint == 2 && m.fromPoint) {
+            m.twoPoints = true;
+            m.point2X = std::clamp(fx, 0.0, 1.0);
+            m.point2Y = std::clamp(fy, 0.0, 1.0);
+        } else {
+            m.fromPoint = true;
+            m.pointX = std::clamp(fx, 0.0, 1.0);
+            m.pointY = std::clamp(fy, 0.0, 1.0);
+        }
         found = true;
     }
     m_blurPicking = false;
@@ -436,7 +443,7 @@ void Document::addBrushMask()
     FocusMask m;
     m.id = newIdentifier();
     m.shape = 3;
-    m.name = QStringLiteral("Brush %1").arg(r.lens.masks.size() + 1).toStdString();
+    m.name = numberedName(QStringLiteral("Brush"), r.lens.masks);
     // a painted edge is its own: only a little feather on top of it
     m.feather = 0.005;
     // a new mask deblurs: most are painted over what should stay sharp
@@ -457,10 +464,7 @@ void Document::addRangeMask(bool lightness)
     FocusMask m;
     m.id = newIdentifier();
     m.shape = 4;
-    m.name = QStringLiteral("%1 %2")
-                 .arg(lightness ? QStringLiteral("Lightness") : QStringLiteral("Colour"))
-                 .arg(r.lens.masks.size() + 1)
-                 .toStdString();
+    m.name = numberedName(lightness ? QStringLiteral("Lightness") : QStringLiteral("Colour"), r.lens.masks);
     m.feather = 0;
     m.amount = -100;
     m.rangeColour = !lightness;

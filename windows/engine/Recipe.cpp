@@ -274,6 +274,7 @@ Recipe recipeFromJson(const QJsonObject &o)
     read(lens, "stars", r.lens.stars);
     read(lens, "addBlur", r.lens.addBlur);
     read(lens, "falloffLocked", r.lens.falloffLocked);
+    read(lens, "focusShapeOn", r.lens.focusShapeOn);
     r.lens.falloffMode = std::clamp(lens.value("falloffShape").toInt(), 0, 1);
     r.lens.sharpFrom = std::clamp(lens.value("sharpAreaFrom").toInt(), 0, 1);
     for (const QJsonValue &v : lens.value("focusMasks").toArray()) {
@@ -342,6 +343,10 @@ Recipe recipeFromJson(const QJsonObject &o)
             read(j, "fromPoint", m.fromPoint);
             read(j, "pointX", m.pointX);
             read(j, "pointY", m.pointY);
+            read(j, "twoPoints", m.twoPoints);
+            read(j, "point2X", m.point2X);
+            read(j, "point2Y", m.point2Y);
+            read(j, "pointWeight", m.pointWeight);
         } else {
             // Masks saved with Blur 0..100 % and Keep focus area sharp. Kept:
             // Blur's share of the shape's own blur is the deblur side (exact).
@@ -392,6 +397,9 @@ Recipe recipeFromJson(const QJsonObject &o)
         m.searchRadius = std::clamp(m.searchRadius, 1.0, 2000.0);
         m.pointX = std::clamp(m.pointX, 0.0, 1.0);
         m.pointY = std::clamp(m.pointY, 0.0, 1.0);
+        m.point2X = std::clamp(m.point2X, 0.0, 1.0);
+        m.point2Y = std::clamp(m.point2Y, 0.0, 1.0);
+        m.pointWeight = std::clamp(m.pointWeight, -100.0, 100.0);
         r.lens.masks.push_back(m);
     }
     // Edits from before the lens format keep their Blur strength, Maximum
@@ -588,6 +596,7 @@ QJsonObject recipeToJson(const Recipe &r)
                          {"stars", r.lens.stars},
                          {"addBlur", r.lens.addBlur},
                          {"falloffLocked", r.lens.falloffLocked},
+                         {"focusShapeOn", r.lens.focusShapeOn},
                          {"falloffShape", r.lens.falloffMode},
                          {"sharpAreaFrom", r.lens.sharpFrom},
                          {"advancedBlur", r.lens.advancedBlur},
@@ -636,6 +645,12 @@ QJsonObject recipeToJson(const Recipe &r)
                                               {"enabled", m.enabled}};
                 if (!strokes.isEmpty())
                     mask.insert("strokes", strokes);
+                if (m.twoPoints) {
+                    mask.insert("twoPoints", true);
+                    mask.insert("point2X", m.point2X);
+                    mask.insert("point2Y", m.point2Y);
+                    mask.insert("pointWeight", m.pointWeight);
+                }
                 if (m.gradientFeather > 0)
                     mask.insert("gradientFeather", m.gradientFeather);
                 if (m.featherAlong || m.objectTolerance != FocusMask{}.objectTolerance) {

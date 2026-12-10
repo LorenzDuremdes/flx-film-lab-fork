@@ -108,7 +108,13 @@ inline constexpr double focusMaskCurve = 2.5;
 // M a (1 - r)), r the ratio of those two roots, at least Respect fall-off /
 // focusMaskSteeper: at 100 % the root comes down to a third, so the blur
 // still grows with the fall-off under the mask. With fromPoint either takes
-// its blur from one picked point instead of from the surroundings.
+// its blur from one picked point instead of from the surroundings; with
+// twoPoints from two, the target's root running from the first point's to
+// the second's along the line between them (a smoothstep of the place along
+// it, bent by pointWeight), the first's before it and the second's past it.
+// Without a focus shape (LensSimulation::fieldMasks) the masks come here
+// with Respect focus area at 0 and Adaptive off, and the frame's largest
+// share is the scene's full blur (FocusMap::largestShare).
 inline constexpr double focusMaskSteeper = 3.0;
 inline constexpr double focusAreaEdge = 0.05;
 

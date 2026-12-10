@@ -992,7 +992,7 @@ RectD Canvas::furthest(const RectD &a, const RectD &b) const
 bool Canvas::lensGuidesVisible() const
 {
     const auto &l = m_doc.recipe().lens;
-    return l.enabled && l.guides && l.usesFocusMask() && !m_doc.maskLinesHidden();
+    return l.enabled && l.guides && l.usesFocusShape() && !m_doc.maskLinesHidden();
 }
 
 // Transform a unit ellipse in lens space through source pixels and the
@@ -1042,13 +1042,13 @@ void Canvas::paintFocusMap(QPainter &p)
         depth = depthMapOf(m_doc.filePath());
     const quint64 depthId = depth ? depth->id : 0;
     // the picture's focus masks, as the lens stage takes them (RenderEngine::setupFor)
-    const std::shared_ptr<const FocusField> masks = FocusField::of(l.masks, int(std::lround(w)), int(std::lround(h)), {},
+    const std::shared_ptr<const FocusField> masks = FocusField::of(l.fieldMasks(), int(std::lround(w)), int(std::lround(h)), {},
                                                                     FocusSurround::of(l, std::max(w, h)));
     const quint64 masksId = masks ? masks->id : 0;
     const std::vector<double> key{w, h, l.cx, l.cy, l.size, l.falloff, l.aspect, l.angle, double(l.mode),
                                   double(l.inverted), double(l.falloffLocked), l.falloffAspect, l.falloffAngle,
                                   double(l.falloffMode), l.depthField, l.depthRange, l.signedDefocus, l.field,
-                                  double(l.profileId.empty())};
+                                  double(l.profileId.empty()), double(l.focusShapeOn)};
     if (m_focusMap.isNull() || key != m_focusMapKey || depthId != m_focusMapDepth || masksId != m_focusMapMasks) {
         const double scale = std::min(1.0, 640 / std::max(w, h));
         const int mw = std::max(1, int(std::lround(w * scale))), mh = std::max(1, int(std::lround(h * scale)));
@@ -1418,6 +1418,9 @@ void Canvas::contextMenuEvent(QContextMenuEvent *e)
     QAction *enabled = check(QStringLiteral("Mask On"), mask.enabled);
     QAction *invert = check(QStringLiteral("Invert"), mask.inverted);
     menu.addSeparator();
+    QAction *duplicate = menu.addAction(QStringLiteral("Duplicate Focus Mask"));
+    QAction *duplicateInverted = menu.addAction(QStringLiteral("Duplicate and Invert"));
+    menu.addSeparator();
     QAction *remove = menu.addAction(QStringLiteral("Delete Focus Mask"));
     m_doc.holdFocusMaskTint(true);
     const QAction *chosen = menu.exec(e->globalPos());
@@ -1426,6 +1429,10 @@ void Canvas::contextMenuEvent(QContextMenuEvent *e)
         return;
     if (chosen == remove) {
         m_doc.removeFocusMask(id);
+        return;
+    }
+    if (chosen == duplicate || chosen == duplicateInverted) {
+        m_doc.duplicateFocusMask(id, chosen == duplicateInverted);
         return;
     }
     if (chosen == select) {
@@ -1855,22 +1862,50 @@ void Canvas::paintBlurPoint(QPainter &p)
         return;
     const FocusMask *mask = nullptr;
     for (const FocusMask &m : m_doc.recipe().lens.masks)
-        if (m.id == m_doc.selected() && m.adaptive && m.fromPoint && m.amount != 0)
+        if (m.id == m_doc.selected() && m.adaptive && m.fromPoint && m.amount != 0 && m_doc.recipe().lens.focusShapeOn)
             mask = &m;
     if (!mask)
         return;
     p.save();
     p.setClipRect(pictureRect());
     p.setRenderHint(QPainter::Antialiasing);
-    const QPointF v = toView({mask->pointX, mask->pointY});
-    for (const auto &[colour, width] : {std::pair{QColor(0, 0, 0, 160), 3.0}, std::pair{QColor(255, 255, 255), 1.5}}) {
-        p.setPen(QPen(colour, width));
-        p.setBrush(Qt::NoBrush);
-        p.drawEllipse(v, 8, 8);
-        p.drawLine(QPointF(v.x() - 13, v.y()), QPointF(v.x() - 4, v.y()));
-        p.drawLine(QPointF(v.x() + 4, v.y()), QPointF(v.x() + 13, v.y()));
-        p.drawLine(QPointF(v.x(), v.y() - 13), QPointF(v.x(), v.y() - 4));
-        p.drawLine(QPointF(v.x(), v.y() + 4), QPointF(v.x(), v.y() + 13));
+    // two points: a dashed line between them along which the blur runs, each ring numbered
+    const bool two = mask->twoPoints;
+    const QPointF first = toView({mask->pointX, mask->pointY});
+    const QPointF second = toView({mask->point2X, mask->point2Y});
+    if (two) {
+        for (const auto &[colour, width] : {std::pair{QColor(0, 0, 0, 140), 2.5}, std::pair{QColor(255, 255, 255, 200), 1.0}}) {
+            QPen pen(colour, width);
+            pen.setDashPattern({4, 4});
+            p.setPen(pen);
+            const QPointF d = second - first;
+            const double length = std::hypot(d.x(), d.y());
+            if (length > 20)
+                p.drawLine(first + d * (10 / length), second - d * (10 / length));
+        }
+    }
+    QFont f = p.font();
+    f.setPixelSize(10);
+    p.setFont(f);
+    int number = 1;
+    for (const QPointF &v : two ? std::vector<QPointF>{first, second} : std::vector<QPointF>{first}) {
+        for (const auto &[colour, width] : {std::pair{QColor(0, 0, 0, 160), 3.0}, std::pair{QColor(255, 255, 255), 1.5}}) {
+            p.setPen(QPen(colour, width));
+            p.setBrush(Qt::NoBrush);
+            p.drawEllipse(v, 8, 8);
+            p.drawLine(QPointF(v.x() - 13, v.y()), QPointF(v.x() - 4, v.y()));
+            p.drawLine(QPointF(v.x() + 4, v.y()), QPointF(v.x() + 13, v.y()));
+            p.drawLine(QPointF(v.x(), v.y() - 13), QPointF(v.x(), v.y() - 4));
+            p.drawLine(QPointF(v.x(), v.y() + 4), QPointF(v.x(), v.y() + 13));
+        }
+        if (two) {
+            const QRectF label(v.x() + 9, v.y() - 16, 20, 14);
+            p.setPen(QColor(0, 0, 0, 200));
+            p.drawText(label.translated(1, 1), Qt::AlignLeft | Qt::AlignVCenter, QString::number(number));
+            p.setPen(Qt::white);
+            p.drawText(label, Qt::AlignLeft | Qt::AlignVCenter, QString::number(number));
+        }
+        ++number;
     }
     p.restore();
 }
