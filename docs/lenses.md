@@ -8,8 +8,8 @@ How the lenses are traced and checked: [optical-profiles.md](optical-profiles.md
 
 | Lens | Made for | Maker (designer) | Basis | Source |
 | --- | --- | --- | --- | --- |
-| Wollaston meniscus 300 mm f/16 (1812) | whole plate, 6.5x8.5 inch | William Hyde Wollaston | Reconstruction from its known form (no prescription survives) | [source](https://en.wikipedia.org/wiki/History_of_photographic_lens_design) |
-| Chevalier landscape lens 380 mm f/14 (1839) | whole plate, 16.5x21.5 cm | Charles Chevalier | Reconstruction from its known form (no prescription survives) | [source](https://en.wikipedia.org/wiki/History_of_photographic_lens_design) |
+| Wollaston meniscus 300 mm f/16 (1812) | whole plate, 6.5x8.5 inch | William Hyde Wollaston | Reconstruction from Wollaston's 1812 description (no radii given) | [Wollaston, On a Periscopic Camera Obscura and Microscope, Phil. Trans. 1812](https://www.jstor.org/stable/107325) |
+| Chevalier landscape lens 380 mm f/14 (1839) | whole plate, 16.5x21.5 cm | Charles Chevalier | Reconstruction from its known form (no prescription survives) | [Giroux Daguerreotype camera with Chevalier lens, Leitz auction 17 lot 544](https://www.leitz-auction.com/en/Giroux-Daguerreotype/AI-17-11400) · [Chevalier achromat, Leitz auction 45 lot 315](https://leitz-auction.com/en/Giroux-Daguerreotype-Lens-1839/A01019) · [Oxford, item 119](https://www.mhs.ox.ac.uk/cameras/item119.html) |
 | Protar 240 mm f/18 (1890) | 8x10 inch | Carl Zeiss (Paul Rudolph) | Ray-traced from the patent | [US 444,714](https://patents.google.com/patent/US444714A/en) |
 | Cooke Triplet 150 mm f/6.5 (1893) | 4x5 inch | Taylor, Taylor & Hobson (H. Dennis Taylor) | Ray-traced from the patent | [US 568,052](https://patents.google.com/patent/US568052A/en) |
 | Dagor 150 mm f/7.7 (1893) | 4x5 inch | C. P. Goerz (Emil von Höegh) | Ray-traced from the patent | [US 528,155](https://patents.google.com/patent/US528155A/en) |
@@ -56,8 +56,8 @@ How the lenses are traced and checked: [optical-profiles.md](optical-profiles.md
 | Nikkor 180 mm f/2.8 ED (1981) | 35 mm | Nikon (Sei Matsui) | Ray-traced from the patent | [US 4,338,001](https://patents.google.com/patent/US4338001A/en) |
 | Nikkor 85 mm f/1.4 (1981) | 35 mm | Nikon (Daijiro Fujie) | Ray-traced from the patent | [US 4,396,256](https://patents.google.com/patent/US4396256A/en) |
 | Zuiko Reflex 500 mm f/8 (1983) ★ | 35 mm | Olympus (Toru Fujii) | Ray-traced from the patent | [US 4,188,091](https://patents.google.com/patent/US4188091) |
-| STF 135 mm f/2.8 [T4.5] (1999) ★ | 35 mm | Minolta | Fitted: ideal pupil with an apodization filter fitted to f/2.8 and T4.5 | [source](https://en.wikipedia.org/wiki/Minolta_STF_135mm_f/2.8_T4.5) |
-| Otus 55 mm f/1.4 (2013) ★ | 35 mm | Carl Zeiss | Idealized: no prescription is public | [source](https://www.zeiss.com/consumer-products/int/photography/otus/otus-1455.html) |
-| Petzval portrait look ★ | 35 mm | Voigtländer (Joseph Petzval) | Artistic look model | [source](https://www.lomography.com/school/what-is-the-petzval-effect-fa-redda2e5) |
-| Trioplan soap-bubble look ★ | 35 mm | Meyer-Optik Görlitz | Artistic look model | [source](https://www.meyer-optik-goerlitz.com/en/stories-friends/tips/trioplan-100-f2.8-ii-how-the-soap-bubble-bokeh-is-created) |
-| Anamorphic 2x look ★ | 35 mm cine, 2x anamorphic |  | Artistic look model | [source](https://cookeoptics.com/news-and-events/an-introduction-to-anamorphic-lenses/) |
+| STF 135 mm f/2.8 [T4.5] (1999) ★ | 35 mm | Minolta | Fitted: ideal pupil with an apodization filter fitted to f/2.8 and T4.5 | [Minolta patent US 3,843,235 (apodization element)](https://patents.google.com/patent/US3843235A/en) · [f/2.8 and T4.5](https://en.wikipedia.org/wiki/Minolta_STF_135mm_f/2.8_T4.5) |
+| Otus 55 mm f/1.4 (2013) ★ | 35 mm | Carl Zeiss | Idealized: no prescription is public | [ZEISS Otus 1.4/55 datasheet (PDF)](https://www.zeiss.com/content/dam/consumer-products/downloads/photography/datasheets/en/otus-lenses/datasheet-zeiss-otus-1455.pdf) |
+| Petzval portrait look ★ | 35 mm | Voigtländer (Joseph Petzval) | Artistic look model | [Petzval lens design](https://en.wikipedia.org/wiki/Petzval_lens) · [measured spots of a Petzval 58 mm (Kasson)](https://blog.kasson.com/the-last-word/lomography-58-mm-petzval-psfs) |
+| Trioplan soap-bubble look ★ | 35 mm | Meyer-Optik Görlitz | Artistic look model | [Trioplan 100 mm f/2.8 review (Phillip Reeve)](https://phillipreeve.net/blog/meyer-trioplan-100mm-28-review-sony-a7/) · [Nasse, Depth of Field and Bokeh, Zeiss 2010, pp. 36-38](https://lenspire.zeiss.com/photo/app/uploads/2018/02/cln35_en_web_special_bokeh.pdf) |
+| Anamorphic 2x look ★ | 35 mm cine, 2x anamorphic |  | Artistic look model | [Cook, anamorphotic attachment, US 2,821,110 (Taylor Hobson)](https://patents.google.com/patent/US2821110A/en) |
