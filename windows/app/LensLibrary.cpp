@@ -445,7 +445,7 @@ std::vector<Row> arrange(const std::vector<PsfInfo> &lenses, const Filters &filt
             const bool modelled = at >= 0 && at < 4;
             item.rank = modelled ? int(sign) * at : last;
             item.group = readable(cls);
-            item.value = sign * lens.mtf50CentreOpen;
+            item.value = sign * lens.mtf50PictureOpen;
             break;
         }
         }

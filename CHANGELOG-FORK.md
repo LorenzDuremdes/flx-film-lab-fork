@@ -4,6 +4,7 @@
 
 ### In short
 
+- **Lens sharpness is judged over the whole picture.** The *Estimated sharpness* line under a lens used to judge the centre alone, where a stopped-down large-format lens is always very sharp. It now uses the average of MTF50 over the picture and gives the centre, halfway and corner values under it. The Lens Browser's sharpness label, filter and sort use the same figure.
 - **Lens sources you can check.** Every lens without a patent now names a specific technical document: Wollaston's own 1812 paper, the Leitz and Oxford Chevalier lenses, Minolta's STF patent, the ZEISS Otus 1.4/55 datasheet, Cook's anamorphic attachment patent, and reviews and a Zeiss article for the Petzval and Trioplan looks. The Wollaston meniscus now follows that paper: plate glass, f/11, the stop at an eighth of the focal length. It is noticeably softer than before.
 - **Texts proofread.** The fork's own tooltips, notes and settings texts, the README and the docs are rewritten as complete sentences, without the *On: … Off: …* shorthand. `docs/windows-lens-simulation.md` is now `docs/windows-lens-emulation.md`.
 - **Tooltips in paragraphs.** The full text of the fork's tooltips is laid out with a paragraph per option of a switch, the option's name in bold, an empty line before what lower and higher values do, and short lists.
@@ -17,6 +18,8 @@
 
 ### Details
 
+- The sharpness line. The Chevalier landscape lens (1839) on an 8x10 plate at f/51 read *very sharp, 2,285 lp/ph*, because diffraction alone limits the centre there. Halfway to the corners it reaches approx. 1,335 lp/ph and in the corners approx. 474. The verdict now comes from the average over the picture area (*sharp*, approx. 1,300 lp/ph in this case, and *moderately sharp*, approx. 615 lp/ph, at the lens's own f/14). The bands of 500, 1,000 and 1,500 lp/ph stay, and the README explains them with the eye's sensitivity to detail and adds the print height that still looks crisp at 25 cm. The estimate weights the red, green and blue spots as luminance instead of using green alone. The line approx. the sensor now gives the photograph's pixel limit and names the value of the lens and the pixels together as a ceiling. The Lens Browser's numbers (lens-index.json) include diffraction and give the average, the centre and the corners; wide open most old lenses now read *soft* or *moderately sharp* there.
+- A note under *Profile aperture* says when the chosen aperture is smaller than the lens itself had. The Chevalier lens had one fixed stop of approx. f/14 and the Wollaston meniscus one of approx. f/11 (`ownApertures` in library.json).
 - Under the pointer the count turns into a reset arrow. A click there resets, and a click elsewhere on the title still opens or closes the section. The settings that go back are the ones the count counts, so the count disappears. Lens goes back to Custom Lens, turned off (focus masks removed, guides as they were). Film & Paper goes back to the default film (Settings, Film & Paper) and its paper, as choosing the film does. Graduated Exposure and Dodge & Burn remove their gradients and masks. Each reset is one step in Edit, such as *Undo Reset Lens*.
 
 ## 2.3.0.1 (2026-12-10)
