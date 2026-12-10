@@ -127,6 +127,11 @@ COLOUR: dict[str, dict] = {
 PAPER: dict[str, str] = {
     "kodak_gold_200": "kodak_ektacolor_edge",
     "kodak_ultramax_400": "kodak_ektacolor_edge",
+    # 1922 plates were printed on fibre-based (baryta) paper; RC paper came in
+    # the 1970s. Multigrade FB Classic is the nearest in the library.
+    "nbs_1922_ordinary_plate": "ilford_multigrade_fb_classic",
+    "nbs_1922_orthochromatic_plate": "ilford_multigrade_fb_classic",
+    "nbs_1922_panchromatic_plate": "ilford_multigrade_fb_classic",
 }
 
 
