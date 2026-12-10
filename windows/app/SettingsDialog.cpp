@@ -383,10 +383,11 @@ QWidget *SettingsDialog::buildLenses()
         "Traces every lens not traced yet, so the Lens Browser shows them all and no lens waits when chosen."),
         QStringLiteral(
         "A lens that is not traced yet is grey in the Lens Browser, because it has no preview or character data until "
-        "it is traced from its prescription. Trace all lenses traces those lenses now, one after another in the "
-        "background. Each lens takes 1 to 2 seconds on the processor (not the graphics card) and about 3.5 MB on "
-        "disk. The app stays usable meanwhile, and Stop ends the tracing after the lens that is being traced. The "
-        "traced lenses count toward the Lens cache limit, so raise the limit first when they would not all fit.")));
+        "it is traced from its prescription.\n\n"
+        "Trace all lenses traces those lenses now, one after another in the background. Each lens takes 1 to 2 "
+        "seconds on the processor (not the graphics card) and about 3.5 MB on disk. The app stays usable meanwhile, "
+        "and Stop ends the tracing after the lens that is being traced.\n\n"
+        "The traced lenses count toward the Lens cache limit, so raise the limit first when they would not all fit.")));
     layout->addWidget(lenses);
 
     // Work that is not finished, off unless turned on here.
