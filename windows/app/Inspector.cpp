@@ -3724,8 +3724,11 @@ void Inspector::buildFilmCharacter()
                                           "The raw clips a lamp far below its real brightness; 100% restores the "
                                           "estimate from the camera lens's halo, about 20-40 times what each clipped "
                                           "pixel recorded. Lower values give a weaker red halo around lamps, 0% only "
-                                          "what the raw recorded; higher values a stronger one. Other highlights are "
-                                          "unaffected.")));
+                                          "what the raw recorded; higher values a stronger one. Clipped areas larger "
+                                          "than a lamp (about 1% of the diagonal in radius), such as a lit wall, a "
+                                          "window or a white sky, get less of the estimate the larger they are, since "
+                                          "they are only a few times brighter than the clipping level. Other "
+                                          "highlights are unaffected.")));
     lampLight->setSubItem(true);
     body->addWidget(lampLight);
     auto *lampThreshold = slider(QStringLiteral("Threshold"), 10, 95, 50, 0, QStringLiteral("%"), &Recipe::halationThreshold,

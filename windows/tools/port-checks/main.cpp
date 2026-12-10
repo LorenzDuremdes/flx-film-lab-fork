@@ -260,6 +260,10 @@ void instantChecks(PackLibrary &packs)
                   stopped.setup.halation.lampGain > 5 && stopped.setup.halation.lampGain < 200,
               "halation draws a clipped lamp's light from the camera lens's halo: x" + std::to_string(g) + ", f/8 x" +
                   std::to_string(stopped.setup.halation.lampGain));
+        // and fades it on clipped areas larger than a lamp: K = R1^2 / (2 sigma^2)
+        check(unmeasured.setup.halation.lampAreaK == 0 && std::abs(measured.setup.halation.lampAreaK - 0.0556f) < 1e-3f,
+              "halation's Lamp light fades on large clipped areas: K " +
+                  std::to_string(measured.setup.halation.lampAreaK));
     }
     {
         // Diffraction stars follow the picture: at 100% a lamp's spikes are

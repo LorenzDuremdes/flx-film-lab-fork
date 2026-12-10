@@ -123,6 +123,8 @@ struct HalationParams {
     // The clipped lamps' light the halation spreads (halation_lamps.comp):
     // 1 / (pi c) per clipped pixel, 0 for none; the frame's peak luminance.
     float lampGain = 0, lampPeak = 1, lampThreshold = 0.5;
+    // The fade on clipped areas larger than a lamp: R1^2 / (2 sigma^2), 0 for none.
+    float lampAreaK = 0;
 };
 
 // The stock's grain (GrainDefaults); its Selwyn table is RenderSetup::selwyn.

@@ -474,6 +474,13 @@ inline LensHalo lensHaloConstants(double fNumber, double widest, double sensorDi
 // about 3.6 pixels of a 24 MP frame, as a street lamp at a distance clips.
 // A fraction, so the preview and the export agree.
 inline constexpr double lensHaloTypicalRadius = 0.0005;
+// Halation's Lamp light fades on clipped areas larger than a lamp: full up to
+// a radius of lensLampAreaRadius of the diagonal, beyond it the extra light
+// falls with the area; the area read through a Gaussian of
+// lensLampAreaSigma of the diagonal (halation_lamps.comp; design
+// 2026-12-10, a synthetic trial: a lit wall 13x its true light -> 1.0x).
+inline constexpr double lensLampAreaRadius = 0.010;
+inline constexpr double lensLampAreaSigma = 0.03;
 // The luminance of a typical lamp, cd/m^2, the one assumption behind
 // physically scaled diffraction stars. Light sources span a wide range: a
 // candle flame is about 8,000 and a fluorescent tube about 10,000 cd/m^2

@@ -69,6 +69,7 @@ set(ENGINE_KERNELS
     engine/shaders/halation_ring_reduce.comp
     engine/shaders/halation_ring.comp
     engine/shaders/halation_ring_up.comp
+    engine/shaders/halation_lamp_mask.comp
     engine/shaders/film_log.comp
     engine/shaders/film_develop.comp
     engine/shaders/couplers_amount.comp

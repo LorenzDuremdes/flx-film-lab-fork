@@ -753,6 +753,8 @@ BuiltSetup SetupBuilder::build(const Recipe &recipe, float exposureEV, int width
             s.halation.lampGain = float(1 + (estimate - 1) * recipe.halationLamps / 100);
             s.halation.lampPeak = float(std::exp2(l.scene->peakEV));
             s.halation.lampThreshold = float(std::clamp(recipe.halationThreshold / 100, 0.01, 0.99));
+            s.halation.lampAreaK = float(lensLampAreaRadius * lensLampAreaRadius /
+                                         (2 * lensLampAreaSigma * lensLampAreaSigma));
         }
     }
     s.couplerDiffusionUm = film.dirCouplers ? film.dirCouplers->diffusionSizeUm : 0;

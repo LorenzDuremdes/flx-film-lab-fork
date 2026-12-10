@@ -259,7 +259,7 @@ A lamp in a raw file is clipped: its recorded light stops at the sensor's white,
 
   about 21× at f/2 or without metadata, about 37× at f/8 where diffraction joins in.
 - Only the light the halation spreads is raised; the exposure itself stays what the raw recorded. A pixel the Highlight boost already lifted keeps what it has, so no light is counted twice.
-- Under Halation, indented: **Lamp light** (0–200%; 100% the estimate, 0% only the recorded light) and **Threshold** (as for the stars).
+- Under Halation, indented: **Lamp light** (0–200%; 100% the estimate, 0% only the recorded light) and **Threshold** (as for the stars). Clipped areas larger than a lamp (1% of the diagonal in radius), such as a lit wall or a white sky, get less of the estimate the larger they are: they are clipped by their own picture, not by a lamp's halo, and are only a few times the clipping level.
 - It works with the lens off.
 
 **Order in the pipeline.**

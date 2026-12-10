@@ -5,6 +5,7 @@
 #include "GpuError.h"
 
 #include "Filters.h"
+#include "LensSimulation.h"
 
 #include <QElapsedTimer>
 #include <QFile>
@@ -29,6 +30,11 @@ struct AccumulateBlock {
 };
 struct LampsBlock {
     Vec4 lamp;
+    Vec4 area;                      // K, the share's reduction
+};
+struct MaskBlock {
+    Vec4 lamp;
+    IVec4 params;                   // the reduction
 };
 struct HalationBlock {
     Vec4 strength;
@@ -184,6 +190,7 @@ uint64_t FilmRenderer::filmKey(const RenderSetup &s) const
     h.value(a.lampGain);
     h.value(a.lampPeak);
     h.value(a.lampThreshold);
+    h.value(a.lampAreaK);
     h.bytes(s.grain.tableDensityMax, sizeof s.grain.tableDensityMax);
     h.bytes(s.grain.cloudUm, sizeof s.grain.cloudUm);
     h.value(s.grain.samples);
@@ -625,9 +632,37 @@ void FilmRenderer::load(const RenderSetup &s)
         QRhiTexture *lamps = nullptr;
         if (s.halation.lampGain > 0 && s.recipe.halationAmount > 0) {
             lamps = texture(QRhiTexture::RGBA32F, m_size, true);
-            const LampsBlock u{{s.halation.lampGain, s.halation.lampPeak, s.halation.lampThreshold, 0}};
+            const Vec4 lamp{s.halation.lampGain, s.halation.lampPeak, s.halation.lampThreshold, 0};
+            // the clipped share around each pixel, on the picture reduced
+            // to some 256 pixels along the frame's long side
+            const double longPx = s.recipe.frameLongMM * 1000 / m_pitch;
+            const double diagonalPx = std::hypot(s.recipe.frameLongMM, s.recipe.frameShortMM) * 1000 / m_pitch;
+            const int f = std::max(1, int(std::ceil(longPx / 256)));
+            const QSize low((m_size.width() + f - 1) / f, (m_size.height() + f - 1) / f);
+            QRhiTexture *share = texture(QRhiTexture::RGBA32F, low, true);
+            const bool fade = s.halation.lampAreaK > 0;
+            if (fade) {
+                QRhiTexture *temp = texture(QRhiTexture::RGBA32F, low, true);
+                const QSize full = m_passSize;
+                m_passSize = low;
+                pass("halation_lamp_mask", {input(0, source), B::imageStore(1, kCompute, share, 0),
+                                            B::uniformBuffer(2, kCompute, uniform(MaskBlock{lamp, {f, 0, 0, 0}}))});
+                // a plain Gaussian, edges clamped (not the Mac's measured kernels)
+                const std::vector<float> taps = gaussianTaps(float(lensLampAreaSigma * diagonalPx / f));
+                std::vector<Vec4> weights;
+                for (float t : taps)
+                    weights.push_back({t, t, t, 0});
+                QRhiBuffer *w = storage(weights.data(), weights.size() * sizeof(Vec4));
+                const int radius = int(taps.size() / 2);
+                pass("grain_convolve", {input(0, share), B::imageStore(1, kCompute, temp, 0), B::bufferLoad(2, kCompute, w),
+                                        B::uniformBuffer(3, kCompute, uniform(ConvolveBlock{{radius, 0, 0, 0}}))});
+                pass("grain_convolve", {input(0, temp), B::imageStore(1, kCompute, share, 0), B::bufferLoad(2, kCompute, w),
+                                        B::uniformBuffer(3, kCompute, uniform(ConvolveBlock{{radius, 1, 0, 0}}))});
+                m_passSize = full;
+            }
+            const LampsBlock u{lamp, {fade ? s.halation.lampAreaK : 0.0f, float(f), 0, 0}};
             pass("halation_lamps", {input(0, source), input(1, raw), B::imageStore(2, kCompute, lamps, 0),
-                                    B::uniformBuffer(3, kCompute, uniform(u))});
+                                    B::uniformBuffer(3, kCompute, uniform(u)), input(4, share)});
         }
         exposed = halation(raw, rawB, scratchA, scratchB, lamps);
     }
