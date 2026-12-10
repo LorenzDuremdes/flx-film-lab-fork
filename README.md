@@ -4,8 +4,8 @@ Based on FLX Film Lab 2.3.0. This fork adds to Windows Stills:
 
 - **DxO PureRAW 6 import.** Open three-channel linear DNGs directly, including uncompressed, lossless JPEG and High-Fidelity JPEG XL files.
 - **Tiled export.** **Render in tiles**, an on/off switch in the inspector's Output section and in Settings, Export, renders Export and Export Selected in tiles: less GPU memory, so a high-resolution print exports where a whole one would run out of it, at the cost of speed. The print is the same either way. It is one setting for the app, kept between pictures and launches; presets and pasted settings do not change it.
-- **Lens emulation.** The Lens panel shapes the light before it reaches the film: bokeh, highlight boost, diffraction, vignetting and the lens's other characteristics are computed in linear light. Choose a real lens traced from its patent, from the [Tessar (1902) to the Otus (2013)](docs/optical-profiles.md#shipped-profiles), a labelled look model, a procedural aperture, or import your own profile. Adjust focus and fall-off directly on the photo. A line under the lens gives its sharpness in focus. The traced lenses ship as prescriptions and are traced once on your computer by the app's C++ tracer ([why](#the-lens-tracer-in-c)). See [Lens Emulation](#lens-emulation).
-- **Blur from a depth map (experimental).** *Sharp area from: Focus shape and depth map* lets a depth model's estimate of the scene set the blur outside the focus shape, so that what lies at the focus distance stays sharp and the rest blurs by its own distance. The estimate is often wrong at outlines and fine detail, and the blur shows it; the focus shape alone stays the default and the dependable way. It is in the app as groundwork for when depth estimation gets better, and off until turned on under *Settings > General > Experimental*. See [Blur from a depth map](#blur-from-a-depth-map-experimental).
+- **Lens emulation.** The Lens panel shapes the light before it reaches the film: bokeh, highlight boost, diffraction, vignetting and the lens's other characteristics are computed in linear light. Choose one of [53 lenses](docs/lenses.md), from a Wollaston meniscus (1812) to the Otus (2013), most traced from their patents, a labelled look model, a procedural aperture, or import your own profile. Adjust focus and fall-off directly on the photo. A line under the lens gives its sharpness in focus. The traced lenses ship as prescriptions and are traced once on your computer by the app's C++ tracer ([why](#the-lens-tracer-in-c)). See [Lens Emulation](#lens-emulation).
+- **Blur from a depth map (experimental).** *Sharp area from: Focus shape and depth map* lets a depth model's estimate of the scene set the blur outside the focus shape, so that what lies at the focus distance stays sharp and the rest blurs by its own distance. The estimate is often wrong at outlines and fine detail, and the blur shows it; the focus shape alone stays the default and the dependable way. It is in the app as groundwork for when depth estimation gets better, and off until turned on under *Settings > Lenses > Experimental*. See [Blur from a depth map](#blur-from-a-depth-map-experimental).
 - **Round loupe.** The loupe magnifies the print as the window shows it, by the steps real loupes are made in (2x, 3x, 4x, 5x, 6x, 8x, 10x, 16x), or shows it at 100%. See [The loupe](#magnifications-windows).
 - **Reset all settings.** Edit > Reset All Settings (Ctrl+Shift+R), or the link under the last inspector section, returns the picture on screen to how a new picture opens with the default film and paper. One step to undo.
 - **7:6 crop** (6×7 medium format), and crop proportions named as they stand on the picture: on an upright picture 5:4 reads 4:5.
@@ -23,6 +23,8 @@ The Lens panel shapes the light before it reaches the film. Blur, highlight boos
 Emulation, because a traced lens is not a filter that imitates a look: FLX traces rays through the lens's own prescription from its patent (glass, curvatures, spacings, stop), and the blur and aberrations follow from that design at the chosen aperture and focus distance. Look models such as the Petzval, Trioplan and Anamorphic are not traced from a prescription and are labelled as artistic look models.
 
 ### Lenses in the base package
+
+**[All 53 lenses of this release](docs/lenses.md)**, with what each was made for and its patent. The *Optical profile* menu shows the base lenses below that suit the film's format, your favourites and the lenses used last; every lens is in the Lens Browser (last line of the menu).
 
 Each name ends with the year the lens came out; the text under the menu opens with that year and says what the lens is known for. Real lenses come first, oldest to newest, then three look models. Sources and transcriptions are listed in [docs/optical-profiles.md](docs/optical-profiles.md#shipped-profiles).
 
@@ -73,7 +75,7 @@ With a profile, **Apply lens to** chooses what the lens touches:
 - **Entire image** (the default) keeps the mask for where the blur goes, and also gives the sharp area the lens's in-focus point spread from the trace: its sharpness or softness, such as the Varisoft's glow, without blurring what should be sharp. The lens's other characteristics apply to the whole frame: diffraction and its stars, distortion, lateral colour, lens bloom, colour cast and vignetting.
 - **Outside the focus area** (formerly *Bokeh only*) leaves everything inside the focus radius exactly as it was and applies the lens around it: the blur and, with a profile, the lens's characteristics (distortion, lateral colour, diffraction and its stars, lens bloom, colour cast, vignetting, pupil shading), fading in over the fall-off. Distortion fades in as a displacement, so the surroundings bend smoothly away from the untouched sharp area without a double image. The stars' extra light comes from lamps in focus, which lie in the sharp area, so this mode draws only the iris's physical spikes around blurred lights.
 
-With Entire image, **Out-of-focus blur** off adds no blur: the whole frame gets the lens's in-focus rendering and its other characteristics, and the photograph's own background blur stays as photographed. Background / foreground and Bokeh do nothing then and are greyed out.
+With Entire image, **Out-of-focus blur** off adds no blur: the whole frame gets the lens's in-focus rendering and its other characteristics, and the photograph's own background blur stays as photographed. Background / foreground and Bokeh do nothing then and are greyed out. The Custom Lens has the same switch: off, it keeps only what it does in focus. Spherical aberration then softens the sharp picture with a faint halo (about 0.4% of the long edge), Optical diffusion spreads a glow around it (up to 1.5% of the long edge), and its Vignetting darkens the corners (one stop at 100%, on the cos^4 law's course; it also applies with the blur on). The blur's own sliders are greyed out until it is turned on again.
 
 The Custom Lens has no in-focus rendering: it always blurs outside the focus mask.
 
@@ -86,7 +88,7 @@ On the photo, dragging the centre moves the shape, dragging an outline scales it
 
 **This part is experimental.** The depth map is a model's estimate of the scene from the one picture, and it is often imperfect: outlines lie a few pixels off, thin and fine things (twigs, hair, fences, things behind glass) are merged with what lies behind them, and the blur then shows hard or stepped edges, bands or patches that the focus shape alone does not have. It also renders more slowly. It is built as groundwork for when depth estimation is better; for a picture that has to be right, use the focus shape, which stays the default.
 
-It is hidden until **Lens blur from a depth map** is turned on under *Settings > General > Experimental*. Off, the Lens panel offers neither *Sharp area from* nor the model's download, no depth map is made, and a picture set to use its depth map renders with the focus shape alone; its setting is kept for when the switch is on again. For a test run the command line's `--experimental-depth` turns it on, and so does the test switch `FLX_DEPTH_DIR`.
+It is hidden until **Lens blur from a depth map** is turned on under *Settings > Lenses > Experimental*. Off, the Lens panel offers neither *Sharp area from* nor the model's download, no depth map is made, and a picture set to use its depth map renders with the focus shape alone; its setting is kept for when the switch is on again. For a test run the command line's `--experimental-depth` turns it on, and so does the test switch `FLX_DEPTH_DIR`.
 
 **Sharp area from**, above Focus radius, chooses what sets the sharp area:
 
@@ -1579,6 +1581,14 @@ In the Windows fork, the comment settings above move to a fourth tab,
   less GPU memory and at the cost of speed; the print is the same. The same
   setting as the switch in the Output section, kept for every picture.
 - **Comment in exported files**, with **Lens** as a fifth item.
+
+The fork also splits the General tab so that no tab needs scrolling. General
+keeps Text size, Control names, *Single-panel mode*, Save settings beside
+images and Updates. **Preview** holds Preview size, Monitor and *Preview films,
+papers and lenses on hover*. **Lenses** holds *Show base lenses of all
+formats*, the lens cache limit with *Clear lens cache*, and **Experimental**
+(*Lens blur from a depth map*). The fork's own settings show one line under
+the control; hovering that line shows the full text.
 
 ## Motion mode: log video
 

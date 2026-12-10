@@ -66,7 +66,9 @@ std::vector<double> axis(const QJsonObject &o, const char *key, double lo, doubl
     }
     return out;
 }
-Profile parse(const QByteArray &bytes, const QString &id) {
+// withRays false reads the profile's description alone (a menu entry), not
+// its packed rays: the lens cache's index files (infoPath) have none.
+Profile parse(const QByteArray &bytes, const QString &id, bool withRays = true) {
     auto o = QJsonDocument::fromJson(bytes).object();
     require(o.value("format").toString()=="flx-psf-atlas" && o.value("version").toDouble()==1,
             "Unsupported lens profile format or version.");
@@ -180,6 +182,7 @@ Profile parse(const QByteArray &bytes, const QString &id) {
     require(p.taps>0 && p.taps<=128,"Invalid number of pupil taps.");
     const size_t count=p.soft.size()*p.focus.size()*p.aperture.size()*p.azimuth.size()*p.field.size()*p.defocus.size()*p.wave.size()*p.taps;
     require(count <= maxFile/8,"Oversized PSF atlas.");
+    if (!withRays) return p;
     auto decoded=QByteArray::fromBase64Encoding(o.value("payload").toString().toLatin1(),QByteArray::AbortOnBase64DecodingErrors);
     require(bool(decoded) && size_t(decoded.decoded.size())==count*6,"Invalid packed ray data.");
     p.payload=std::move(decoded.decoded);
@@ -431,6 +434,17 @@ QString cacheDir() {
 QString tracedPath(const QString &id, const BuiltinDesign &design) {
     return cacheDir() + "/" + id.mid(8) + "-" + design.hash + ".flxpsf";
 }
+// A traced lens's menu entry: its atlas without the rays, a few kilobytes,
+// so the lens list does not read every traced lens's atlas at each start
+// (40 traced lenses took seconds). Made from the atlas after it was read in
+// full once; goes with it.
+QString infoPath(const QString &atlasPath) {
+    return atlasPath.chopped(7) + ".info";
+}
+void removeTraced(const QString &atlasPath) {
+    QFile::remove(atlasPath);
+    QFile::remove(infoPath(atlasPath));
+}
 std::mutex traceMutex;              // one trace at a time; it uses every core
 std::atomic<qint64> cacheLimit{0};  // bytes, 0 for none (setCacheLimit)
 // A traced lens read from the cache counts as used now, for the cache's
@@ -461,6 +475,7 @@ void pruneCacheLocked(const QString &keep) {
         if (name.size() > 24 && isBaseDesign(name.chopped(24))) continue;
         const qint64 size = f.size();
         if (QFile::remove(f.absoluteFilePath())) total -= size;
+        QFile::remove(infoPath(f.absoluteFilePath()));
     }
 }
 std::mutex errorMutex;
@@ -484,7 +499,7 @@ QByteArray tracedBytes(const QString &id, const BuiltinDesign &design) {
             parse(bytes, id); // a damaged cache file is traced again
             markUsed(path);
             return bytes;
-        } catch (const std::exception &) { QFile::remove(path); }
+        } catch (const std::exception &) { removeTraced(path); }
     }
     std::string traced;
     try { traced = lenstrace::generate(design.json); }
@@ -495,7 +510,7 @@ QByteArray tracedBytes(const QString &id, const BuiltinDesign &design) {
         // Earlier traces of this lens (an older tracer or prescription).
         const QString stem = id.mid(8);
         for (const QString &old : QDir(cacheDir()).entryList({stem + "-*.flxpsf"}, QDir::Files))
-            if (cacheDir() + "/" + old != path && old.size() == stem.size() + 24) QFile::remove(cacheDir() + "/" + old);
+            if (cacheDir() + "/" + old != path && old.size() == stem.size() + 24) removeTraced(cacheDir() + "/" + old);
         pruneCacheLocked(path);
     } else {
         tracedInMemory[id] = bytes;
@@ -613,6 +628,12 @@ PsfInfo infoFor(const QString &id) {
         if (const auto it = tracedInMemory.find(id); it != tracedInMemory.end()) return parse(it->second, id).info;
         path = tracedPath(id, *design);
         if (!QFileInfo::exists(path)) return designInfo(id, *design);
+        // its index file, when it is as new as the atlas
+        const QFileInfo index(infoPath(path));
+        if (index.exists() && index.lastModified() >= QFileInfo(path).lastModified()) {
+            try { return parse(readFile(index.filePath()), id, false).info; }
+            catch (const std::exception &) { QFile::remove(index.filePath()); }
+        }
     } else {
         path = pathFor(id);
         require(!path.isEmpty(), "Unknown lens profile.");
@@ -629,6 +650,14 @@ PsfInfo infoFor(const QString &id) {
     }
     const QByteArray bytes = design ? tracedBytes(id, *design) : bytesFor(id);
     PsfInfo info = parse(bytes, id).info;
+    if (design) {
+        // the index file for the next start: the atlas without its rays
+        QJsonObject o = QJsonDocument::fromJson(bytes).object();
+        o.remove("payload");
+        QSaveFile out(infoPath(path));
+        const QByteArray text = QJsonDocument(o).toJson(QJsonDocument::Compact);
+        if (out.open(QIODevice::WriteOnly) && out.write(text) == text.size()) out.commit();
+    }
     std::lock_guard lock(infoMutex);
     infoCache.insert(path, {file.size(), file.lastModified(), info});
     return info;
@@ -730,6 +759,8 @@ int psf::clearCache() {
     int removed = 0;
     for (const QString &file : QDir(cacheDir()).entryList({"*.flxpsf"}, QDir::Files))
         if (QFile::remove(cacheDir() + "/" + file)) ++removed;
+    for (const QString &file : QDir(cacheDir()).entryList({"*.info"}, QDir::Files))
+        QFile::remove(cacheDir() + "/" + file);
     return removed;
 }
 void psf::setCacheLimit(qint64 bytes) {

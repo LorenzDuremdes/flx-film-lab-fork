@@ -6,6 +6,7 @@
 #include "Document.h"
 #include "ImageLibrary.h"
 #include "SetupBuilder.h"
+#include "Tooltips.h"
 #include "UpdateCheck.h"
 #include "Widgets.h"
 
@@ -25,7 +26,7 @@
 
 namespace {
 
-constexpr int kWidth = 480;
+constexpr int kWidth = 520;
 // the Films tab, as the Mac's (600 x 600): two columns of names that fit
 constexpr int kFilmsWidth = 600, kFilmsHeight = 640;
 
@@ -51,11 +52,12 @@ QLabel *explanation(const QString &text)
     return label;
 }
 
-// A short explanation under a setting, its full text on hover.
+// A short explanation under a setting, its full text on hover: the short
+// one already shows, so the tooltip starts with the full text.
 QLabel *explanation(const QString &text, const QString &full)
 {
     QLabel *label = explanation(text);
-    label->setToolTip(full);
+    label->setToolTip(tips::wholeText(full));
     return label;
 }
 
@@ -175,22 +177,27 @@ SettingsDialog::SettingsDialog(Document &document, QWidget *parent)
     layout->setContentsMargins(20, 14, 20, 20);
     layout->setSpacing(12);
     // the tabs, where the Mac's settings window has them, at the top
-    m_tabs = new Segmented({QStringLiteral("General"), QStringLiteral("Film && Paper"), QStringLiteral("Films"),
-                            QStringLiteral("Export")});
-    m_tabs->setFixedWidth(380);
+    m_tabs = new Segmented({QStringLiteral("General"), QStringLiteral("Preview"), QStringLiteral("Lenses"),
+                            QStringLiteral("Film && Paper"), QStringLiteral("Films"), QStringLiteral("Export")});
+    m_tabs->setFixedWidth(kWidth - 40);
     connect(m_tabs, &Segmented::chosen, this, [this](int i) { showPage(Page(i)); });
     layout->addWidget(m_tabs, 0, Qt::AlignHCenter);
     m_general = buildGeneral();
+    m_previewPage = buildPreview();
+    m_lensesPage = buildLenses();
     m_filmAndPaper = buildFilmAndPaper();
     m_films = buildFilms();
     m_export = buildExport();
     layout->addWidget(m_general);
+    layout->addWidget(m_previewPage);
+    layout->addWidget(m_lensesPage);
     layout->addWidget(m_filmAndPaper);
     layout->addWidget(m_films, 1);
     layout->addWidget(m_export);
     showPage(Page::General);
 }
 
+// How the app looks and keeps pictures' settings, and its updates.
 QWidget *SettingsDialog::buildGeneral()
 {
     auto *page = new QWidget;
@@ -224,13 +231,60 @@ QWidget *SettingsDialog::buildGeneral()
         emit panelsChanged();
     });
     interface->addRow(QStringLiteral("Single-panel mode"), m_onePanel);
-    interface->addUnder(explanation(QStringLiteral(
+    interface->addUnder(explanation(QStringLiteral("Opening an inspector section closes the other sections."),
+                                    QStringLiteral(
         "Opening a section of the inspector closes the other sections, so only one is open. A section's own parts, "
         "such as Colour crossover, open inside it and close nothing. A number beside a section's name counts its "
         "settings that differ from how a new picture opens, with or without this.")));
     layout->addWidget(interface);
 
     layout->addSpacing(8);
+    layout->addWidget(heading(QStringLiteral("Library")));
+    auto *library = new Group;
+    m_sidecars = new Switch;
+    connect(m_sidecars, &QAbstractButton::clicked, this, [this](bool on) { chooseSidecars(on); });
+    library->addRow(QStringLiteral("Save settings beside images"), m_sidecars);
+    library->addUnder(explanation(QStringLiteral(
+        "Each picture's settings, or clip's look, and its flag also go into a small file beside it, "
+        "DSC_0871.NEF.flx, which travels with the folder to another drive, another PC or the Mac app. They are "
+        "always kept in the app's library too; of the two, the newer counts.")));
+    layout->addWidget(library);
+
+    layout->addSpacing(8);
+    layout->addWidget(heading(QStringLiteral("Updates")));
+    auto *updates = new Group;
+    m_checkUpdates = new Switch;
+    connect(m_checkUpdates, &QAbstractButton::clicked, this, [](bool on) { UpdateCheck::shared().setAutomatic(on); });
+    updates->addRow(QStringLiteral("Check for updates once a week"), m_checkUpdates);
+    auto *checked = new QWidget;
+    auto *row = new QHBoxLayout(checked);
+    row->setContentsMargins(0, 0, 0, 0);
+    m_lastCheck = explanation(QString());
+    m_checkNow = new QPushButton(QStringLiteral("Check Now"));
+    connect(m_checkNow, &QPushButton::clicked, this, [] { UpdateCheck::shared().checkNow(); });
+    row->addWidget(m_lastCheck, 1);
+    row->addWidget(m_checkNow);
+    updates->addUnder(checked);
+    updates->addUnder(explanation(QStringLiteral(
+        "FLX Film Lab asks GitHub whether a newer version has been released, and offers to download it. It sends "
+        "nothing but its version number, and installs nothing itself.")));
+    layout->addWidget(updates);
+    connect(&UpdateCheck::shared(), &UpdateCheck::lastCheckChanged, this, [this] { refresh(); });
+    connect(&UpdateCheck::shared(), &UpdateCheck::stateChanged, this, [this] {
+        m_checkNow->setEnabled(UpdateCheck::shared().state().phase != UpdateCheck::Phase::Checking);
+    });
+    layout->addStretch(1);
+    return page;
+}
+
+// How the Stills preview is drawn on screen.
+QWidget *SettingsDialog::buildPreview()
+{
+    auto *page = new QWidget;
+    auto *layout = new QVBoxLayout(page);
+    layout->setContentsMargins(0, 0, 0, 0);
+    layout->setSpacing(8);
+
     layout->addWidget(heading(QStringLiteral("Preview")));
     auto *preview = new Group;
     m_preview = combo();
@@ -254,34 +308,34 @@ QWidget *SettingsDialog::buildGeneral()
     m_hoverPreview = new Switch;
     connect(m_hoverPreview, &QAbstractButton::clicked, this, [](bool on) { setPreviewsStockOnHover(on); });
     preview->addRow(QStringLiteral("Preview films, papers and lenses on hover"), m_hoverPreview);
-    preview->addUnder(explanation(QStringLiteral(
-        "Shows the film or paper under the pointer on the picture while its menu is open. Turn off if hovering "
-        "feels slow."), QStringLiteral(
-        "While the Film or Paper menu is open, the film or paper under the pointer is shown on the picture; it is "
-        "applied only when you click it, and the picture returns to the current one when the menu closes. Each "
-        "one hovered is rendered, so turn this off if hovering feels slow on this computer.")));
+    preview->addUnder(explanation(QStringLiteral("The item under the pointer in an open menu shows on the picture."),
+                                  QStringLiteral(
+        "While the Film, Paper or Optical profile menu is open, the film, paper or lens under the pointer is shown "
+        "on the picture; it is applied only when you click it, and the picture returns to the current one when the "
+        "menu closes. A lens not traced yet shows nothing. Each one hovered is rendered, so turn this off if "
+        "hovering feels slow on this computer.")));
     layout->addWidget(preview);
 
-    layout->addSpacing(8);
-    layout->addWidget(heading(QStringLiteral("Library")));
-    auto *library = new Group;
-    m_sidecars = new Switch;
-    connect(m_sidecars, &QAbstractButton::clicked, this, [this](bool on) { chooseSidecars(on); });
-    library->addRow(QStringLiteral("Save settings beside images"), m_sidecars);
-    library->addUnder(explanation(QStringLiteral(
-        "Each picture's settings, or clip's look, and its flag also go into a small file beside it, "
-        "DSC_0871.NEF.flx, which travels with the folder to another drive, another PC or the Mac app. They are "
-        "always kept in the app's library too; of the two, the newer counts.")));
-    layout->addWidget(library);
+    layout->addStretch(1);
+    return page;
+}
 
-    // The lens list and the lenses traced on this computer.
-    layout->addSpacing(8);
+// The lens list, the lenses traced on this computer, and the lens work that
+// is not finished.
+QWidget *SettingsDialog::buildLenses()
+{
+    auto *page = new QWidget;
+    auto *layout = new QVBoxLayout(page);
+    layout->setContentsMargins(0, 0, 0, 0);
+    layout->setSpacing(8);
+
     layout->addWidget(heading(QStringLiteral("Lenses")));
     auto *lenses = new Group;
     m_allBaseLenses = new Switch;
     connect(m_allBaseLenses, &QAbstractButton::clicked, this, [this](bool on) { chooseAllBaseLenses(on); });
     lenses->addRow(QStringLiteral("Show base lenses of all formats"), m_allBaseLenses);
-    lenses->addUnder(explanation(QStringLiteral(
+    lenses->addUnder(explanation(QStringLiteral("On, the Optical profile menu lists every format's base lenses."),
+                                 QStringLiteral(
         "Off, the Optical profile menu lists the base lenses made for the current Lens format; on, those of "
         "every format, grouped by format. The Lens Browser lists every lens either way.")));
     m_lensCacheLimit = combo();
@@ -301,7 +355,7 @@ QWidget *SettingsDialog::buildGeneral()
     cacheLayout->addWidget(m_lensCache, 1);
     cacheLayout->addWidget(m_clearLensCache);
     lenses->addUnder(cacheRow);
-    lenses->addUnder(explanation(QStringLiteral(
+    lenses->addUnder(explanation(QStringLiteral("Traced lenses kept on disk, about 3.5 MB each."), QStringLiteral(
         "Lenses are traced from their prescriptions on this computer, once, and kept on disk: about 3.5 MB each. "
         "Over the limit, the lenses used longest ago are removed; the base lenses stay. A removed lens is traced "
         "again when it is next chosen, in 1 to 2 seconds.")));
@@ -314,7 +368,8 @@ QWidget *SettingsDialog::buildGeneral()
     m_depthBlur = new Switch;
     connect(m_depthBlur, &QAbstractButton::clicked, this, [this](bool on) { chooseDepthBlur(on); });
     experimental->addRow(QStringLiteral("Lens blur from a depth map"), m_depthBlur);
-    experimental->addUnder(explanation(QStringLiteral(
+    experimental->addUnder(explanation(QStringLiteral("Adds a depth-map blur to the Lens panel. Unfinished: often wrong at outlines."),
+                                       QStringLiteral(
         "Adds Sharp area from: Focus shape and depth map to the Lens panel. The blur then follows a depth map that "
         "a depth model (MoGe-2, a 1.3 GB download, run on this computer) estimates from the picture. Not finished "
         "and often not right visually: the model misplaces outlines and thin or fine things (hair, twigs, fences, "
@@ -323,6 +378,7 @@ QWidget *SettingsDialog::buildGeneral()
         "setting for when this is on again.")));
     layout->addWidget(experimental);
 
+    layout->addStretch(1);
     return page;
 }
 
@@ -388,29 +444,6 @@ QWidget *SettingsDialog::buildExport()
     comment->addUnder(m_commentExample);
     layout->addWidget(comment);
 
-    layout->addSpacing(8);
-    layout->addWidget(heading(QStringLiteral("Updates")));
-    auto *updates = new Group;
-    m_checkUpdates = new Switch;
-    connect(m_checkUpdates, &QAbstractButton::clicked, this, [](bool on) { UpdateCheck::shared().setAutomatic(on); });
-    updates->addRow(QStringLiteral("Check for updates once a week"), m_checkUpdates);
-    auto *checked = new QWidget;
-    auto *row = new QHBoxLayout(checked);
-    row->setContentsMargins(0, 0, 0, 0);
-    m_lastCheck = explanation(QString());
-    m_checkNow = new QPushButton(QStringLiteral("Check Now"));
-    connect(m_checkNow, &QPushButton::clicked, this, [] { UpdateCheck::shared().checkNow(); });
-    row->addWidget(m_lastCheck, 1);
-    row->addWidget(m_checkNow);
-    updates->addUnder(checked);
-    updates->addUnder(explanation(QStringLiteral(
-        "FLX Film Lab asks GitHub whether a newer version has been released, and offers to download it. It sends "
-        "nothing but its version number, and installs nothing itself.")));
-    layout->addWidget(updates);
-    connect(&UpdateCheck::shared(), &UpdateCheck::lastCheckChanged, this, [this] { refresh(); });
-    connect(&UpdateCheck::shared(), &UpdateCheck::stateChanged, this, [this] {
-        m_checkNow->setEnabled(UpdateCheck::shared().state().phase != UpdateCheck::Phase::Checking);
-    });
     layout->addStretch(1);
     return page;
 }
@@ -571,6 +604,8 @@ void SettingsDialog::showPage(Page page)
     m_tabs->setCurrent(int(page));
     // the other page leaves the layout, so the window takes this one's size
     m_general->setVisible(page == Page::General);
+    m_previewPage->setVisible(page == Page::Preview);
+    m_lensesPage->setVisible(page == Page::Lenses);
     m_filmAndPaper->setVisible(page == Page::FilmAndPaper);
     m_films->setVisible(page == Page::Films);
     m_export->setVisible(page == Page::Export);
@@ -615,6 +650,7 @@ void SettingsDialog::chooseExportComment(const ExportComment &comment)
 void SettingsDialog::chooseDefaultOutputColorSpace(const std::string &space)
 {
     setDefaultOutputColorSpace(space);
+    m_doc.defaultOutputSpaceChanged();
     refresh();
 }
 
@@ -801,7 +837,7 @@ void SettingsDialog::refresh()
     m_filmsShown->setText(filmsShownText());
     m_showAll->setEnabled(!hidden.empty());
 
-    // General and Film & Paper as tall as their words need at their width;
+    // the other tabs as tall as their words need at their width;
     // Films the Mac's size, its list scrolling
     if (m_page == Page::Films)
         setFixedSize(kFilmsWidth, kFilmsHeight);

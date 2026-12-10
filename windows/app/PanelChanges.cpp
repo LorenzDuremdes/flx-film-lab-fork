@@ -144,3 +144,99 @@ std::array<int, kPanelCount> changedSettings(const Look &now, const PanelReferen
     n[int(InspectorPanel::Output)] = differs(r.outputColorSpace != s.outputColorSpace) + differs(r.gamutCompress != s.gamutCompress);
     return n;
 }
+
+Look resetPanel(const Look &now, InspectorPanel panel, const PanelReference &reference)
+{
+    Look next = now;
+    Recipe &r = next.recipe;
+    const Recipe &s = reference.look.recipe;
+    switch (panel) {
+    case InspectorPanel::Crop:
+        r.geometry = s.geometry;
+        r.shaped = s.shaped;
+        break;
+    case InspectorPanel::Lens: {
+        const bool guides = r.lens.guides;
+        r.lens = s.lens;
+        r.lens.guides = guides;
+        r.lensOnly = s.lensOnly;
+        break;
+    }
+    case InspectorPanel::FilmAndPaper:
+        break;
+    case InspectorPanel::Exposure:
+        r.autoExposure = s.autoExposure;
+        r.exposureEV = s.exposureEV;
+        r.lensFilter = s.lensFilter;
+        next.whiteBalance = reference.look.whiteBalance;
+        next.customTemperature = reference.look.customTemperature;
+        next.customTint = reference.look.customTint;
+        break;
+    case InspectorPanel::Gradients:
+        r.gradients = s.gradients;
+        break;
+    case InspectorPanel::Print:
+        r.autoDensity = s.autoDensity;
+        r.brightness = s.brightness;
+        r.density = s.density;
+        r.autoGrade = s.autoGrade;
+        r.grade = s.grade;
+        r.shadowGrade = s.shadowGrade;
+        r.highlightGrade = s.highlightGrade;
+        r.curves = s.curves;
+        break;
+    case InspectorPanel::ShadowsHighlights:
+        r.shadows = s.shadows;
+        r.highlights = s.highlights;
+        r.toe = s.toe;
+        r.toeWidth = s.toeWidth;
+        r.shoulder = s.shoulder;
+        r.shoulderWidth = s.shoulderWidth;
+        r.snap = s.snap;
+        r.gradeTrim = s.gradeTrim;
+        r.toeTrim = s.toeTrim;
+        r.shoulderTrim = s.shoulderTrim;
+        r.snapTrim = s.snapTrim;
+        break;
+    case InspectorPanel::Colour:
+        r.filterShiftY = s.filterShiftY;
+        r.filterShiftM = s.filterShiftM;
+        r.shadowCMY = s.shadowCMY;
+        r.highlightCMY = s.highlightCMY;
+        r.preflashExposure = s.preflashExposure;
+        r.preflashY = s.preflashY;
+        r.preflashM = s.preflashM;
+        break;
+    case InspectorPanel::DodgeAndBurn:
+        r.masks = s.masks;
+        break;
+    case InspectorPanel::BloomAndGlow:
+        // counted against everything off, which is what no effects at all draws
+        r.effects.reset();
+        break;
+    case InspectorPanel::FilmCharacter:
+        r.couplersEnabled = s.couplersEnabled;
+        r.couplersAmount = s.couplersAmount;
+        r.couplersDiffusion = s.couplersDiffusion;
+        r.halationEnabled = s.halationEnabled;
+        r.halationAmount = s.halationAmount;
+        r.halationScale = s.halationScale;
+        r.halationLamps = s.halationLamps;
+        r.halationThreshold = s.halationThreshold;
+        r.scatterAmount = s.scatterAmount;
+        r.scatterScale = s.scatterScale;
+        r.grainEnabled = s.grainEnabled;
+        r.grainAmount = s.grainAmount;
+        r.grainScale = s.grainScale;
+        r.glareEnabled = s.glareEnabled;
+        r.glareAmount = s.glareAmount;
+        r.densityCurveGamma = s.densityCurveGamma;
+        break;
+    case InspectorPanel::Output:
+        r.outputColorSpace = s.outputColorSpace;
+        r.outputColorSpaceChosen = false;   // back to following Settings' default
+        r.gamutCompress = s.gamutCompress;
+        break;
+    }
+    return next;
+}

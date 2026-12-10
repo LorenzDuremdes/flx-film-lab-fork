@@ -1073,6 +1073,16 @@ void filmSettingsChecks(MainWindow &window, Document &doc, MotionDocument &motio
     SettingsDialog *settings = window.showSettings();
     if (!settings)
         return;
+    // every tab but Films (whose list scrolls) as tall as its words, and no
+    // taller than a 1080-pixel screen leaves room for: General was split for that
+    for (auto page : {SettingsDialog::Page::General, SettingsDialog::Page::Preview, SettingsDialog::Page::Lenses,
+                      SettingsDialog::Page::FilmAndPaper, SettingsDialog::Page::Export}) {
+        settings->showPage(page);
+        QCoreApplication::processEvents();
+        settings->grab().save(QDir(scratch).filePath(QStringLiteral("settings-tab-%1.png").arg(int(page))));
+        check(settings->height() <= 760,
+              QStringLiteral("settings tab %1 fits without scrolling (%2 px tall)").arg(int(page)).arg(settings->height()));
+    }
     setHiddenFilms({});
     settings->showPage(SettingsDialog::Page::Films);
     QCoreApplication::processEvents();

@@ -77,8 +77,10 @@ private:
 
     void show()
     {
-        QString text = html(m_full ? m_parts.full : m_parts.brief);
-        if (!m_full)
+        // no short text (wholeText): the full one, with nothing more to show
+        const bool full = m_full || m_parts.brief.isEmpty();
+        QString text = html(full ? m_parts.full : m_parts.brief);
+        if (!full)
             text += QStringLiteral("<div style=\"color:#9a9a9a; margin-top:4px;\">Hold Alt for details</div>");
         // Qt wraps a rich-text tooltip by its own rule, which breaks even one
         // sentence over three short lines. A table of a set width decides the
