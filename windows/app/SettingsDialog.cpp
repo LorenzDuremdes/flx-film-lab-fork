@@ -615,6 +615,7 @@ void SettingsDialog::chooseExportComment(const ExportComment &comment)
 void SettingsDialog::chooseDefaultOutputColorSpace(const std::string &space)
 {
     setDefaultOutputColorSpace(space);
+    m_doc.defaultOutputSpaceChanged();
     refresh();
 }
 

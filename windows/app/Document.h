@@ -352,6 +352,9 @@ public:
     // its own opens with the default film and paper: film, paper, every
     // slider, lens, white balance, crop, masks and gradients. One step to undo.
     void resetAll();
+    // Settings' default output colour space was changed: the picture on
+    // screen takes it, unless its space was picked by hand (no undo step).
+    void defaultOutputSpaceChanged();
 
     // Undo and redo for the image on screen (EditHistory): one step per
     // gesture, each image with its own history for the session.

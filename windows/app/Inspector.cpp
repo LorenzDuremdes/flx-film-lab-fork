@@ -3687,7 +3687,10 @@ void Inspector::buildOutput()
     for (const std::string &name : m_doc.packs().outputColorSpaces())
         space->addItem(QString::fromStdString(name), QString::fromStdString(name));
     connect(space, &Choice::chosen, this,
-            [this](const QVariant &v) { edit([&](Recipe &r) { r.outputColorSpace = v.toString().toStdString(); }); });
+            [this](const QVariant &v) { edit([&](Recipe &r) {
+                r.outputColorSpace = v.toString().toStdString();
+                r.outputColorSpaceChosen = true;
+            }); });
     body->addWidget(space);
 
     body->addWidget(toggle(QStringLiteral("Gamut compression"), &Recipe::gamutCompress,

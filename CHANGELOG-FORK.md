@@ -1,5 +1,9 @@
 # Windows DNG fork changelog
 
+## Unreleased
+
+- **The default output colour space holds** (*Settings > Export*): pictures edited before it was set, or seen earlier in the session, open in it too instead of sRGB. Only a space picked by hand in *Output* for that picture stays.
+
 ## 2.3.0.1 (2026-12-10)
 
 The fork on FLX Film Lab 2.3.0, with 53 traced lenses and a Lens Browser, focus masks (shapes, a brush and object selection), an experimental blur from a depth map, and checks for every lens.
