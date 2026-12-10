@@ -190,22 +190,22 @@ QString stockDescription(const std::string &stock)
 {
     static const QHash<QString, QString> text = {
         {QStringLiteral("nbs_1922_ordinary_plate"),
-         QStringLiteral("A glass plate of 1922 that sees only violet and blue, so reds and greens print dark. "
+         QStringLiteral("A glass plate (1922) that sees only violet and blue, so reds and greens print dark. "
                         "Read from the Bureau of Standards' survey of American plates.")},
         {QStringLiteral("nbs_1922_orthochromatic_plate"),
-         QStringLiteral("A glass plate of 1922 that sees blue and green but no red, so reds print dark. Read from "
+         QStringLiteral("A glass plate (1922) that sees blue and green but no red, so reds print dark. Read from "
                         "the Bureau of Standards' survey of American plates.")},
         {QStringLiteral("nbs_1922_panchromatic_plate"),
-         QStringLiteral("A glass plate of 1922 that sees all colours, weaker in green and red than a film of "
+         QStringLiteral("A glass plate (1922) that sees all colours, weaker in green and red than a film of "
                         "today. Read from the Bureau of Standards' survey of American plates.")},
         {QStringLiteral("artura_iris_glossy_1920"),
-         QStringLiteral("A glossy silver chloride contact paper for professionals, about 1920, with a warm black. "
+         QStringLiteral("A glossy silver chloride contact paper for professionals (approx. 1920) with a warm black. "
                         "Rebuilt from its published contrast and deepest black.")},
         {QStringLiteral("velox_special_velvet_1920"),
-         QStringLiteral("A velvet silver chloride contact paper for amateurs, about 1920, with a neutral black. "
+         QStringLiteral("A velvet silver chloride contact paper for amateurs (approx. 1920) with a neutral black. "
                         "Rebuilt from its published contrast and deepest black.")},
         {QStringLiteral("albumen_gold_toned_trial"),
-         QStringLiteral("A trial of a gold-toned albumen print of the 19th century, purple-brown. Its colour is "
+         QStringLiteral("A trial of a gold-toned albumen print (19th century) with a purple-brown image. Its colour is "
                         "an estimate, and it is not meant for release as it is.")},
     };
     return text.value(QString::fromStdString(stock));
