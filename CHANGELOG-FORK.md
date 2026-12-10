@@ -16,6 +16,7 @@
 - **Faster start with many traced lenses.** The lens list no longer reads every traced lens in the lens cache at each start (with 36 traced lenses that took approx. 3 s before the window was ready). Each traced lens gets a small index file the first time, so later starts read a few kilobytes per lens.
 - **Out-of-focus blur for the Custom Lens too.** The switch now also shows with *Custom Lens*. When it is off, the lens keeps what it does in focus: *Spherical aberration* softens the sharp picture, *Optical diffusion* adds a glow. The blur's sliders are greyed out until it is turned on again.
 - **Vignetting for the Custom Lens.** It darkens the corners by one stop at 100% and is off by default.
+- **Lens contact sheets on the PC.** GitHub's release workflow now draws contact sheets only for the lenses that a pull request adds or changes, and for all lenses only when it is run by hand. It no longer spends 4 hours on all lenses at every push. `windows\tools\pc\lens-sheets.cmd` draws the whole set on the PC's GPU.
 - **Trace all lenses** (*Settings > Lenses*) traces every lens that is not traced yet, in the background, so the Lens Browser has no grey lenses and no lens has to wait when it is chosen. All 48 lenses take approx. 1 to 2 minutes on the processor and 175 MB on disk, and *Stop* ends the tracing after the lens that is being traced.
 
 ### Details

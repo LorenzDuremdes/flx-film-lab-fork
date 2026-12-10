@@ -6,7 +6,7 @@ Every lens in the menu goes through three gates before it ships. A lens that fai
 | --- | --- | --- |
 | 1. Prescription | `generate.py` (`axial_gate`) and `LensTracer.cpp`, before an atlas is written | every trace, in the app too |
 | 2. Numbers on the atlas | `flxlens-audit` ([main.cpp](../windows/tools/lens-audit/main.cpp)) with the renderer's own code | release build; anywhere in seconds |
-| 3. Pictures through the real kernels | [render_rig.py](../tools/optics/render_rig.py) (cloud, llvmpipe) and [lens_profiles.py](../windows/tools/compare/lens_profiles.py) (packaged app) | cloud by hand; release build |
+| 3. Pictures through the real kernels | [render_rig.py](../tools/optics/render_rig.py) (cloud, llvmpipe) and [lens_profiles.py](../windows/tools/compare/lens_profiles.py) (packaged app) | cloud by hand; release build (lenses a PR adds or changes) and the PC (all) |
 
 ## 1. The prescription
 
@@ -79,7 +79,7 @@ It needs numpy, moderngl and Pillow, and all 23 lenses take approx. 15 minutes o
 
 **Preview against export** (fixed). The preview reads a quarter of the 128 rays (half of 64). It took every fourth pair of the atlas's golden-angle spiral, which turns by 190 degrees from one to the next, so a disc of 20 to 60 px came out as a four-armed pinwheel; it now takes from each group of four pairs the one nearest a golden-angle spiral of its own. It also widened each ray's prefilter by sqrt(stride), which drew a small aberrated spot up to a third larger than the export (the Nikkor's corner at f/1.1); now by stride^(1/4). The contact sheets show the preview next to the export.
 
-**In the release build: `lens_profiles.py`.** The packaged app exports a synthetic DNG of the same kind for every lens in the menu, wide open and two stops down, own format and 8x10, whole and in tiles, through the whole lens stage (slices, character, diffraction) on the runner's GPU. It checks that the picture is not blank and is finite, that the grey patch is flat, that tiles equal the whole frame, and that a smaller aperture never draws a larger spot. The contact sheets are kept as the workflow's `lens-contact-sheets` artifact.
+**In the release build: `lens_profiles.py`.** The packaged app exports a synthetic DNG of the same kind for every lens in the menu, wide open and two stops down, own format and 8x10, whole and in tiles, through the whole lens stage (slices, character, diffraction) on the runner's GPU. It checks that the picture is not blank and is finite, that the grey patch is flat, that tiles equal the whole frame, and that a smaller aperture never draws a larger spot. The contact sheets are kept as the workflow's `lens-contact-sheets` artifact. On GitHub's software GPU a lens takes approx. 4 minutes, so a pull request's run draws only the lenses it adds or changes ([changed_lenses.py](../windows/tools/compare/changed_lenses.py)), a run by hand (Actions > Release > Run workflow) draws all of them, and pushes to main and tags draw none. The whole set is drawn on the PC's GPU with `windows\tools\pc\lens-sheets.cmd` (optionally followed by lens keys), into `windows\build\lens-sheets`; close the app and run no export beside it.
 
 ## Who looks
 
@@ -88,5 +88,5 @@ Claude looks at every contact sheet and the list of flags of a new batch; Lorenz
 ## Not covered
 
 - The checks compare the renderer with itself and with the atlas; they do not compare a lens with photographs taken through it.
-- `lens_profiles.py` has not run yet: it runs in the next release build.
+- A change to the shared lens code (shaders, renderer) that changes no lens's data draws no contact sheet on GitHub. `flxlens-audit` and `lens_simulation.py` still run, and the sheets are then drawn on the PC.
 - The render rig draws the profile's blur (highlights, gather); slices with a depth map, focus masks, lens character, diffraction and stars are only in the packaged-app check.
