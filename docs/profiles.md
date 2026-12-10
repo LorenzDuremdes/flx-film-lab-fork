@@ -653,7 +653,7 @@ carries the one layer three times, each with a third of its density.
   - chart 4, ordinary (blue sensitive): straight-line gamma 1.06, B.S. speed
     230, speed point ISO 27;
   - chart 47, orthochromatic: gamma 1.08, B.S. speed 330, ISO 24;
-  - chart 62, panchromatic: gamma 0.80, B.S. speed 60, ISO 7. Its own
+  - chart 62, panchromatic: gamma 0.80, B.S. speed 80, ISO 7. Its own
     gamma-time plot gives 1.02 at 6 minutes; the curve as drawn is taken. The
     charts 4 and 47 agree with their plots (1.06 and 1.08 against about 1.1
     and 1.05).
@@ -677,8 +677,16 @@ carries the one layer three times, each with a third of its density.
   near 540 nm, the orthochromatic plate has its dip near 515 and a second band
   at 550 ending near 600, the panchromatic plate runs on to about 680. Mees's
   "ordinary orthochromatic plate", 40 parts blue to one green, is weaker than
-  chart 47, which gives 4 to 1. No granularity or MTF: classical-emulsion
-  estimates as for FP4 Plus (`bake_packs.BW_RMS_GRANULARITY`) and Tri-X's MTF.
+  chart 47, which gives 4 to 1. The survey gives no granularity or MTF.
+  Grain: RMS granularity 20 for all three (15 to 30), from the grain sizes of
+  Eastman medium-speed emulsions measured in 1922 (Wightman, Trivelli and
+  Sheppard) through Nutting's and Selwyn's relation, RMS = 15.5 √(area-weighted
+  grain area in µm²). Sharpness: the emulsion's edge spread is exponential
+  with length L (Ross 1924: 6.5 to 6.9 µm on a Seed 23 plate), MTF 1/(1 +
+  (2πLf)²), drawn by the engine's core and tail as 0.63 L, 1.11 L, weight
+  0.56; L scaled by the Bureau's resolution numbers 23, 21, 20: 7.0, 6.4,
+  6.1 µm (`stock_overrides.PLATE_SCATTER`), 50 % at about 23, 25 and 26
+  cycles/mm against Tri-X's 47. Tri-X's adjacency effect is kept.
   Halation: NBS backed its test plates with black shellac, but plates were
   sold unbacked, and an unbacked plate's halation is a ring, not a film
   base's glow. Light the emulsion scatters into the glass comes back from
@@ -701,11 +709,13 @@ carries the one layer three times, each with a third of its density.
   exposure the glass sends back, is T·(1 − 1/n²), the light the emulsion
   lets straight through entering the glass beyond the critical angle (the
   emulsion takes the returning light up as it takes the direct light), with
-  McRae's T (0.09 blue, 0.35 green, red taken as green) weighted by what
+  McRae's T (0.09 blue, 0.35 green, red taken as green; for the
+  panchromatic plate Huse's 5 / 12 / 23 % in blue, green and red, its dyes
+  absorbing) weighted by what
   exposes each plate in daylight, plus 7 % for the Fresnel part: ordinary
-  0.054, orthochromatic 0.086, panchromatic 0.128. The weighting is an
+  0.054, orthochromatic 0.086, panchromatic 0.060. The weighting is an
   estimate, uncertain by a factor of 2 to 3; the plates take its low end, a
-  third: 0.018, 0.029, 0.043 (`stock_overrides.GLASS_STRENGTH`). The second
+  third: 0.018, 0.029, 0.020 (`stock_overrides.GLASS_STRENGTH`). The second
   ring at 2r_c, 14 % of the first, is left out. The plates take Plate format
   in place of Film format (9×12 cm, 4×5, 5×7 or 8×10 inch; 4×5 unless
   chosen): on 4×5 the ring is 2 % of the long side. Halation Size scales the
@@ -715,7 +725,7 @@ carries the one layer three times, each with a third of its density.
   (an estimate): a soft glow of the glass's scale, (1 + (r/1.96t)²)^−2.3,
   the two legs through the glass convolved, half at 1.17 t, a tenth at
   2.6 t, at 0.066 of the unbacked strength (0.04 / 0.608): 0.0012, 0.0019,
-  0.0028 (Mees fig. 99: no rings, "irregular blotches of light reflected
+  0.0013 (Mees fig. 99: no rings, "irregular blotches of light reflected
   from the back of the glass").
 - **Velox Special, velvet** and **Artura Iris, glossy** (1920,
   reconstructions; `tools/bake/contact_papers_1920.py`). A 1922 plate was

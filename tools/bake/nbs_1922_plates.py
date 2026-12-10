@@ -47,7 +47,7 @@ sensitivity is its spectrogram alone.
 Choices: a single-coated camera plate of each kind whose 6 minute curve, the
 middle development, comes near unit contrast and whose chart gives the most
 filter factors: chart 4 (ordinary, B.S. speed 230), chart 47 (orthochromatic,
-330, K1-G and Isos/Chromos), chart 62 (panchromatic, 60, every Wratten factor).
+330, K1-G and Isos/Chromos), chart 62 (panchromatic, 80, every Wratten factor).
 """
 
 from __future__ import annotations
@@ -93,7 +93,7 @@ def chart_image(n: int) -> np.ndarray:
 # point on its middle (6 minute) curve where the three lie apart, `toe_from`
 # the log E at which the toe is taken up (see `characteristic_curve`).
 CHARTS = {
-    4: dict(kind="ordinary", speed=230, scale=100, resolution=23, developer="Y",
+    4: dict(kind="ordinary", speed=230, scale=100, resolution=23, developer="Z",
             spectrogram=(592, 481), wedge_line=188,
             nm_ticks=((171.0, 400), (244.5, 450), (317.5, 500)),
             curves=(1680, 1150, 2700, 1770), start=(603, 313.0), toe_from=-0.98,
@@ -104,7 +104,7 @@ CHARTS = {
              curves=(1730, 985, 2760, 1620), start=(656, 256.0), toe_from=-1.06,
              factors={"K1": 2.6, "K2": 4.6, "K3": 5.3, "G": 5.8},
              other_factors={"Isos I": 2.1, "Isos II": 3.0, "Isos III": 4.3, "Chromos": 12.5}),
-    62: dict(kind="panchromatic", speed=60, scale=100, resolution=20, developer="Z",
+    62: dict(kind="panchromatic", speed=80, scale=100, resolution=20, developer="Z",
              spectrogram=(677, 464), wedge_line=193,
              nm_ticks=((246.5, 450), (319.5, 500), (392.0, 550), (465.5, 600), (538.5, 650)),
              curves=(1770, 1150, 2830, 1770), start=(796, 300.0), toe_from=-0.43,

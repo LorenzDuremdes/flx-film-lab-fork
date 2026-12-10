@@ -214,12 +214,14 @@ BW_RMS_GRANULARITY.update({
     "ilford_pan_f_plus": apx_step(50),
     "ilford_ortho_plus": apx_step(80),
     # The Bureau's survey of 1922 (NBS Sci. Paper 439) gives a resolution
-    # number but no granularity: an estimate, HP5 Plus's 17, the classical
-    # emulsion of this list, stepped to each plate's speed point as Agfa's
-    # classical range steps with speed.
-    "nbs_1922_ordinary_plate": apx_step(27),
-    "nbs_1922_orthochromatic_plate": apx_step(24),
-    "nbs_1922_panchromatic_plate": apx_step(8),
+    # number but no granularity. From the grain sizes of Eastman medium-speed
+    # emulsions measured in 1922 (Wightman, Trivelli and Sheppard), through
+    # Nutting's and Selwyn's relation, RMS = 15.5 sqrt(area-weighted grain
+    # area in um^2): about 20 (15 to 30), for all three (research 2026-12-10,
+    # project files historic-processes/plates-grain-sharpness.md).
+    "nbs_1922_ordinary_plate": 20.0,
+    "nbs_1922_orthochromatic_plate": 20.0,
+    "nbs_1922_panchromatic_plate": 20.0,
     # Polaroid publishes no granularity, and its prints, seen at their own
     # size, show next to none: an estimate, 4 for Polapan Pro 100's fine
     # silver, stepped to Type 553's ISO 800 as Agfa's range steps with speed.
@@ -252,6 +254,10 @@ def bw_defaults(profile, out: dict) -> dict:
     hal.update(scatterCoreUm=[fit["scatterCoreUm"]] * 3,
                scatterTailUm=[fit["scatterTailUm"]] * 3,
                scatterTailWeight=[fit["scatterTailWeight"]] * 3)
+    if profile.info.stock in stock_overrides.PLATE_SCATTER:
+        # a 1922 plate's own emulsion scatter, Tri-X's adjacency kept
+        core, tail, weight = stock_overrides.PLATE_SCATTER[profile.info.stock]
+        hal.update(scatterCoreUm=[core] * 3, scatterTailUm=[tail] * 3, scatterTailWeight=[weight] * 3)
     if not edge:
         # A print with no adjacency effect (Polaroid's): the scatter alone, with
         # the black-and-white films' halation the fit is made with (a slide's,

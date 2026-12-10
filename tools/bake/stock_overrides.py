@@ -233,7 +233,19 @@ GLASS_HALATION = {"halationGlassThicknessUm": 1500.0, "halationGlassIndex": 1.52
 GLASS_STRENGTH = {
     "nbs_1922_ordinary_plate": 0.018,
     "nbs_1922_orthochromatic_plate": 0.029,
-    "nbs_1922_panchromatic_plate": 0.043,
+    # Huse measured a panchromatic plate's transmission 5 / 12 / 23 % in blue,
+    # green and red (its dyes absorb): 0.060 in full, a third 0.020
+    "nbs_1922_panchromatic_plate": 0.020,
+}
+# The plates' emulsion scatter. Its edge spread is exponential with length L
+# (Ross 1924, Seed 23: 6.5 to 6.9 um), MTF 1 / (1 + (2 pi L f)^2), which the
+# engine's core and tail draw within 2 % to 50 c/mm as core 0.63 L, tail
+# 1.11 L, weight 0.56; L scaled by the Bureau's resolution numbers 23, 21, 20:
+# 7.0, 6.4, 6.1 um (research 2026-12-10, plates-grain-sharpness.md).
+PLATE_SCATTER = {
+    "nbs_1922_ordinary_plate": (4.4, 7.8, 0.56),
+    "nbs_1922_orthochromatic_plate": (4.0, 7.1, 0.56),
+    "nbs_1922_panchromatic_plate": (3.8, 6.8, 0.56),
 }
 GLASS_BACKED_STRENGTH = {stock: round(s * 0.04 / 0.608, 4) for stock, s in GLASS_STRENGTH.items()}
 
