@@ -50,24 +50,16 @@ ArchiveExtraction=full
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
-; The depth model is not in the installer: 1.3 GB, and only the lens's
-; Sharp area from a depth map uses it. The Lens panel offers the same
-; download where the model is missing (app\DepthModel.cpp).
-Name: "depthmodel"; Description: "Download the depth model now (1.3 GB). Without it the Lens panel offers the download when a depth map is first wanted."; GroupDescription: "Depth maps for the lens blur:"; Flags: unchecked
+; The depth model is not offered here: the depth-map blur is experimental,
+; off until Settings > Lenses > Experimental turns it on, and then the Lens
+; panel offers the download (app\DepthModel.cpp).
 ; The object model, for brush focus masks' Find object: 805 MB, so not in
-; the installer either; the brush's panel offers the same download
+; the installer; the brush's panel offers the same download
 ; (app\DepthModel.cpp, ModelDownload::objectModel).
 Name: "objectmodel"; Description: "Download the object model now (805 MB). Without it the brush's panel offers the download when Find object is first wanted."; GroupDescription: "Find object for brush focus masks:"; Flags: unchecked
 
 [Files]
 Source: "dist\FLX Film Lab\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
-; MoGe-2 (ViT-L, with normals) as its authors exported it to ONNX, the
-; revision, size and SHA-256 app\DepthModel.cpp names; the app looks for it
-; here first (app\DepthSwitch.h).
-Source: "https://huggingface.co/Ruicheng/moge-2-vitl-normal-onnx/resolve/1c02388b024dd34da413e1a934d7a941785f1460/model.onnx"; \
-    DestDir: "{app}\models"; DestName: "moge-2-vitl-normal.onnx"; ExternalSize: 1324265014; \
-    Hash: "afbc4ccc3450298f3afb35b90f015f4c4f552dea21dc6470d5f7b78b77e2d751"; \
-    Tasks: depthmodel; Flags: external download ignoreversion
 ; SAM 2.1 (Hiera large; Meta, Apache 2.0) as samexporter exports it, the zip
 ; AnyLabeling publishes (encoder, decoder, config.yaml), at the revision and
 ; with the SHA-256 app\DepthModel.cpp names, unpacked where the app looks
