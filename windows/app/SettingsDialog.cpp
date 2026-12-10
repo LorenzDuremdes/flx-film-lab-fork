@@ -237,6 +237,16 @@ QWidget *SettingsDialog::buildGeneral()
         "as Colour crossover, open inside it and close nothing.\n\n"
         "A number beside a section's name counts its settings that differ from how a new picture opens, whether this "
         "is on or off.")));
+    m_fullTooltips = new Switch;
+    connect(m_fullTooltips, &QAbstractButton::clicked, this, [this](bool on) {
+        setFullTooltips(on);
+        refresh();
+    });
+    interface->addRow(QStringLiteral("Full tooltip text"), m_fullTooltips);
+    interface->addUnder(explanation(QStringLiteral("When on, tooltips show their full text at once, without holding Alt."),
+                                    QStringLiteral(
+        "**When on**, every tooltip shows its full text at once, and Alt changes nothing.\n\n"
+        "**When off**, a tooltip shows its short text and holding Alt shows the full text.")));
     layout->addWidget(interface);
 
     layout->addSpacing(8);
@@ -796,6 +806,7 @@ void SettingsDialog::refresh()
     m_sidecars->setChecked(m_doc.library().savesSidecars());
     m_hoverPreview->setChecked(previewsStockOnHover());
     m_onePanel->setChecked(onePanelAtATime());
+    m_fullTooltips->setChecked(fullTooltips());
     const int space = m_outputSpace->findData(QString::fromStdString(defaultOutputColorSpace()));
     m_outputSpace->setCurrentIndex(space >= 0 ? space : 0);
     m_tiles->setChecked(renderInTiles());
