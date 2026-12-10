@@ -628,7 +628,11 @@ void Inspector::buildLens()
                                           return std::nullopt;
                                       Look look;
                                       look.recipe = m_doc.recipe();
-                                      applyProfile(look.recipe, id);
+                                      // the picture as it is, or with Lens off, to compare with
+                                      if (id == LensBrowser::noLens)
+                                          look.recipe.lens.enabled = false;
+                                      else if (id != LensBrowser::asNow)
+                                          applyProfile(look.recipe, id);
                                       look.whiteBalance = m_doc.whiteBalance();
                                       look.customTemperature = m_doc.customTemperature();
                                       look.customTint = m_doc.customTint();

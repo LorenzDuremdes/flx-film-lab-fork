@@ -50,7 +50,10 @@ public:
     void setLenses(const std::vector<PsfInfo> &lenses, const QString &currentFormat, double designDiagonal,
                    const QString &currentId);
     // The picture the grid renders and each lens's render: the picture's
-    // settings with that lens chosen; none without a picture.
+    // settings with that lens chosen; none without a picture. lookFor is
+    // also asked for asNow (the picture's settings as they are) and noLens
+    // (as they are with Lens off), which the previews show while held.
+    static inline const QString asNow = QStringLiteral("@now"), noLens = QStringLiteral("@none");
     void setPicture(const QString &path, std::function<std::optional<Look>(const QString &id)> lookFor);
     // The picture's settings changed: the grid renders again 0.5 s after the
     // last change.
@@ -100,6 +103,12 @@ private:
     void dropWaiting();
     QImage cellImage(const QString &id) const;
     QString cellStatus(const QString &id) const;
+    // Held (a button or C / X): every preview shows the picture as it is now,
+    // or with Lens off, to compare with. Empty when nothing is held.
+    void holdComparison(const QString &which);
+    QString comparisonCaption() const;
+    QString m_held;
+    QPushButton *m_holdNow = nullptr, *m_holdNoLens = nullptr;
     // Open previews: the headings hidden, and the size a preview renders at
     void showHeadings(bool shown);
     int previewSide() const;

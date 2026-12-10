@@ -172,6 +172,18 @@ public:
                                fitted.width(), fitted.height());
                 p->drawImage(at, picture);
             }
+            if (const QString held = m_browser->comparisonCaption(); !held.isEmpty()) {
+                // what is shown while a comparison is held
+                p->setFont(theme::panelLabel());
+                const QFontMetrics fm(p->font());
+                const QRect badge(image.left() + theme::px(32), image.top() + theme::px(8),
+                                  fm.horizontalAdvance(held) + theme::px(16), fm.height() + theme::px(8));
+                p->setPen(Qt::NoPen);
+                p->setBrush(QColor(0, 0, 0, 170));
+                p->drawRoundedRect(badge, theme::px(4), theme::px(4));
+                p->setPen(QColor(Qt::white));
+                p->drawText(badge, Qt::AlignCenter, held);
+            }
             const QString status = m_browser->cellStatus(lens->id);
             if (!status.isEmpty()) {
                 p->setFont(theme::panelSmall());
@@ -407,6 +419,26 @@ LensBrowser::LensBrowser(const AppData &data, QWidget *parent)
         "Each preview's height, 20 to 100% of the screen: at 100% one lens fills the screen; smaller shows several "
         "side by side as a grid. Larger previews take longer to render."));
     gridLayout->addWidget(m_cellSize);
+    gridLayout->addSpacing(theme::px(16));
+    // compare: held, every preview shows the picture without the lens shown
+    m_holdNow = new QPushButton(QStringLiteral("Current lens (hold C)"));
+    m_holdNow->setToolTip(QStringLiteral(
+        "While held, every preview shows the picture as it is now, with the lens chosen in the panel, to compare "
+        "with the lens shown. Hold C for the same."));
+    m_holdNoLens = new QPushButton(QStringLiteral("No lens (hold X)"));
+    m_holdNoLens->setToolTip(QStringLiteral(
+        "While held, every preview shows the picture with Lens off: the film and every other setting stay. "
+        "Hold X for the same."));
+    for (QPushButton *hold : {m_holdNow, m_holdNoLens}) {
+        hold->setFont(theme::panelSmall());
+        hold->setCursor(Qt::PointingHandCursor);
+        hold->setFocusPolicy(Qt::NoFocus);
+        gridLayout->addWidget(hold);
+    }
+    connect(m_holdNow, &QPushButton::pressed, this, [this] { holdComparison(asNow); });
+    connect(m_holdNoLens, &QPushButton::pressed, this, [this] { holdComparison(noLens); });
+    connect(m_holdNow, &QPushButton::released, this, [this] { holdComparison({}); });
+    connect(m_holdNoLens, &QPushButton::released, this, [this] { holdComparison({}); });
     gridLayout->addStretch(1);
     m_computes = new QCheckBox(QStringLiteral("Compute lenses not traced yet"));
     m_computes->setFont(theme::panelSmall());
@@ -934,6 +966,7 @@ void LensBrowser::chooseHighlighted()
 
 void LensBrowser::setGrid(bool on)
 {
+    m_held.clear();
     if (on == m_grid)
         return;
     m_grid = on;
@@ -1034,29 +1067,35 @@ void LensBrowser::fillGrid()
         m_replaying = false;
     }
     const QRect shown = m_view->viewport()->rect();
-    // the cells in view, top to bottom
+    // the cells in view, top to bottom, then the two pictures held to
+    // compare with (the one held first)
+    QStringList ids;
     for (int row = 0; row < int(m_model->rows.size()); ++row) {
         const PsfInfo *lens = m_model->lensAt(row);
-        if (!lens)
-            continue;
-        const QRect at = m_view->visualRect(m_model->index(row));
-        if (!at.intersects(shown))
-            continue;
-        const std::optional<Look> look = m_lookFor(lens->id);
+        if (lens && m_view->visualRect(m_model->index(row)).intersects(shown))
+            ids << lens->id;
+    }
+    if (!m_held.isEmpty())
+        ids.prepend(m_held);
+    for (const QString &compare : {asNow, noLens})
+        if (compare != m_held)
+            ids << compare;
+    for (const QString &id : std::as_const(ids)) {
+        const bool comparison = id == asNow || id == noLens;
+        const std::optional<Look> look = m_lookFor(id);
         if (!look)
             continue;
         const QString key = ThumbnailStore::printKey(m_path, *look, side);
-        m_keyOf.insert(lens->id, key);
+        m_keyOf.insert(id, key);
         if (m_renders.contains(key) || m_waiting.contains(key))
             continue;
-        const bool ready = psf::isReady(lens->id);
+        const bool ready = comparison || psf::isReady(id);
         if (!ready && !computes) {
-            m_notComputed.insert(lens->id);
+            m_notComputed.insert(id);
             continue;
         }
-        m_notComputed.remove(lens->id);
+        m_notComputed.remove(id);
         m_waiting.insert(key);
-        const QString id = lens->id;
         m_renderer->render(m_path, *look, side, this, [this, key, id, side, ready](QImage image, double ms) {
             m_waiting.remove(key);
             if (image.isNull())
@@ -1085,6 +1124,8 @@ void LensBrowser::fillGrid()
 
 QImage LensBrowser::cellImage(const QString &id) const
 {
+    if (!m_held.isEmpty())
+        return m_renders.value(m_keyOf.value(m_held));
     const QString key = m_keyOf.value(id);
     if (const auto it = m_renders.constFind(key); it != m_renders.constEnd())
         return *it;
@@ -1095,6 +1136,8 @@ QString LensBrowser::cellStatus(const QString &id) const
 {
     if (m_path.isEmpty())
         return QStringLiteral("No picture");
+    if (!m_held.isEmpty())
+        return m_renders.contains(m_keyOf.value(m_held)) ? QString() : QStringLiteral("Rendering…");
     const QString key = m_keyOf.value(id);
     if (m_renders.contains(key))
         return {};
@@ -1103,6 +1146,28 @@ QString LensBrowser::cellStatus(const QString &id) const
     if (!m_model->ready.contains(id))
         return QStringLiteral("Computing lens…");
     return m_lastRender.contains(id) ? QString() : QStringLiteral("Rendering…");
+}
+
+void LensBrowser::holdComparison(const QString &which)
+{
+    if (which == m_held)
+        return;
+    m_held = which;
+    if (!m_held.isEmpty() && !m_renders.contains(m_keyOf.value(m_held)))
+        fillGrid();
+    m_view->viewport()->update();
+}
+
+QString LensBrowser::comparisonCaption() const
+{
+    if (m_held == noLens)
+        return QStringLiteral("No lens (Lens off)");
+    if (m_held != asNow)
+        return {};
+    for (const PsfInfo &lens : m_lenses)
+        if (lens.id == m_currentId)
+            return QStringLiteral("Current lens: %1").arg(lens.name);
+    return QStringLiteral("Current lens: Custom Lens");
 }
 
 void LensBrowser::closeEvent(QCloseEvent *e)
@@ -1129,6 +1194,15 @@ bool LensBrowser::eventFilter(QObject *watched, QEvent *e)
 {
     if (!m_view) // still being built
         return QWidget::eventFilter(watched, e);
+    if (m_grid && (e->type() == QEvent::KeyPress || e->type() == QEvent::KeyRelease)) {
+        // C or X held: the comparison, until let go
+        auto *key = static_cast<QKeyEvent *>(e);
+        if ((key->key() == Qt::Key_C || key->key() == Qt::Key_X) && !(key->modifiers() & ~Qt::KeypadModifier)) {
+            if (!key->isAutoRepeat())
+                holdComparison(e->type() == QEvent::KeyPress ? (key->key() == Qt::Key_C ? asNow : noLens) : QString());
+            return true;
+        }
+    }
     if (e->type() == QEvent::KeyPress) {
         auto *key = static_cast<QKeyEvent *>(e);
         // the arrows go through the rows (in the grid, Left and Right through
@@ -1167,6 +1241,8 @@ bool LensBrowser::eventFilter(QObject *watched, QEvent *e)
         }
         return true;
     }
+    if (e->type() == QEvent::FocusOut || e->type() == QEvent::WindowDeactivate)
+        holdComparison({}); // a key let go elsewhere is not seen here
     if (watched == m_view && e->type() == QEvent::Resize) {
         // the headings span the new width
         QTimer::singleShot(0, this, [this] { m_view->doItemsLayout(); });
