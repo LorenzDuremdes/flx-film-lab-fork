@@ -232,7 +232,7 @@ flx_tool(flxport-setup tools/port-setup/main.cpp)
 flx_tool(flxport-lut tools/port-lut/main.cpp)
 flx_tool(flxport-checks tools/port-checks/main.cpp)
 # the undo steps' names are the app's (EditNames)
-target_sources(flxport-checks PRIVATE app/EditNames.cpp app/Vocabulary.cpp app/Presets.cpp)
+target_sources(flxport-checks PRIVATE app/EditNames.cpp app/Vocabulary.cpp app/Presets.cpp app/LensLibrary.cpp)
 target_include_directories(flxport-checks PRIVATE app tools/depth)
 
 # The optical profile generator (tools/optics/generate.py) in C++, engine/
@@ -363,7 +363,9 @@ set(APP_SOURCES
     app/Loupe.cpp
     app/Widgets.cpp
     app/Tooltips.cpp
+    app/LensBrowser.cpp
     app/LensHelp.cpp
+    app/LensLibrary.cpp
     app/Icons.cpp
     app/CurvesView.cpp
     app/Inspector.cpp
