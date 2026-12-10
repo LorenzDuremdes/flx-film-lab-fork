@@ -640,7 +640,14 @@ vec3 profileRadiance(vec2 pixel,vec2 radial,float fieldRadius,float focusWeight,
 // Relative illumination at the focus plane for this field position, raised to
 // the vignetting exponent. PsfAtlas stores the curve in each cell's .y.
 float vignette(vec2 radial,float fieldRadius) {
-    if (u.effects.y <= 0.0 || u.shading.x <= 0.0) return 1.0;
+    if (u.shading.x <= 0.0) return 1.0;
+    // The Custom Lens: the cos^4 law, its angle's tangent scaled so the
+    // corners (fieldRadius 1) lie shading.x stops down.
+    if (u.effects.y <= 0.0) {
+        float t2 = exp2(0.5 * u.shading.x) - 1.0;
+        float c = 1.0 + fieldRadius * fieldRadius * t2;
+        return 1.0 / (c * c);
+    }
     ivec4 header=ivec4(atlas.node[0]);
     vec3 f=bracket(1,header.x,fieldRadius);
     int bounds=1+header.x+header.y;
@@ -732,6 +739,28 @@ vec3 discRadiance(vec2 pixel, vec2 radial, float fieldRadius, float f) {
 }
 #endif
 
+// An in-focus glow of `reach` pixels around the pixel (the Custom Lens with
+// its blur off): equal-area taps over a disc weighted as a truncated
+// Gaussian, as the Optical diffusion skirt of the blur, read from the
+// pyramid level that suits their spacing. Every pixel is in focus there, so
+// the pyramid holds the picture as it is (alpha 1).
+vec3 glow(vec2 pixel, float reach, vec3 fallback) {
+    if (reach < 0.5) return fallback;
+    float lod = clamp(log2(max(reach / 2.5, 1.0)), 0.0, 5.0);
+    int lo = int(floor(lod)), hi = min(lo + 1, 5);
+    vec3 sum = vec3(0);
+    float total = 0.0;
+    for (int i = 0; i < 48; ++i) {
+        float t = (float(i) + 0.5) / 48.0;
+        float a = float(i) * 2.39996323;
+        vec2 at = pixel + reach * sqrt(t) * vec2(cos(a), sin(a));
+        float w = exp(-2.0 * t);
+        sum += w * mix(sampleLevel(lo, at), sampleLevel(hi, at), fract(lod)).rgb;
+        total += w;
+    }
+    return sum / max(total, 0.000001);
+}
+
 void main() {
     ivec2 id = ivec2(gl_GlobalInvocationID.xy);
     if (any(greaterThanEqual(id, imageSize(dst)))) return;
@@ -755,7 +784,7 @@ void main() {
         float signedReach = nearest.b < 0.0 ? -reach : reach;
         vec2 away = fieldRadius > 0.00001 ? normalize(offAxis) : vec2(1,0);
         float dim = vignette(away, fieldRadius);
-        if (u.mask.z < 1.5) dim = mix(1.0, dim, smoothstep(0.0, 0.12, reach));
+        if (u.mask.z < 1.5 && u.effects.y > 0.0) dim = mix(1.0, dim, smoothstep(0.0, 0.12, reach));
         vec3 colour = vec3(0.0);
         float cover = 0.0;
         // What the blur does not count for yet stays as it is in the picture,
@@ -831,13 +860,28 @@ void main() {
     vec2 radial = fieldRadius > 0.00001 ? normalize(offAxis) : vec2(1,0);
     // Vignetting dims the image plane, sharp and blurred light alike. Bokeh
     // only leaves the sharp area as photographed, so there it dims only what
-    // lies outside the focus area, fading in with the blur.
+    // lies outside the focus area, fading in with the blur. The Custom Lens
+    // has no such choice: its vignetting dims the whole frame.
     float light = vignette(radial, fieldRadius);
+    bool fadeLight = u.mask.z < 1.5 && u.effects.y > 0.0;
 #ifdef MASKS
-    if (u.mask.z < 1.5) light = mix(1.0, light, u.depth.x < 0.5 && ownBlend >= 0.0 ? ownBlend : smoothstep(0.0, 0.12, f));
+    if (fadeLight) light = mix(1.0, light, u.depth.x < 0.5 && ownBlend >= 0.0 ? ownBlend : smoothstep(0.0, 0.12, f));
 #else
-    if (u.mask.z < 1.5) light = mix(1.0, light, smoothstep(0.0, 0.12, f));
+    if (fadeLight) light = mix(1.0, light, smoothstep(0.0, 0.12, f));
 #endif
+    // The Custom Lens with its out-of-focus blur off (mask.z 6): every pixel
+    // in focus, drawn with the lens's softness and glow. Spherical
+    // aberration spreads a share of each point's light in a faint halo
+    // around its sharp core (aperture.x * 0.25 wide); Optical diffusion
+    // spreads a share over the wider glow (aperture.x).
+    if (u.mask.z > 5.5) {
+        vec3 result = sharp.rgb;
+        float softness = abs(u.field.w);
+        if (softness > 0.0) result = mix(result, glow(pixel, 0.25 * u.aperture.x, sharp.rgb), 0.5 * softness);
+        if (u.effects.x > 0.0) result = mix(result, glow(pixel, u.aperture.x, result), 0.65 * u.effects.x);
+        imageStore(dst, id, vec4(result * light, sharp.a));
+        return;
+    }
     if (radius < 0.001 && !character) { imageStore(dst, id, vec4(sharp.rgb*light, sharp.a)); return; }
 
     if (u.effects.y > 0) {
@@ -942,5 +986,5 @@ void main() {
         optical = mix(optical,skirt,0.65*u.effects.x);
     }
     float strength = blurShare(f) * smoothstep(0.0,0.75,radius);
-    imageStore(dst, id, vec4(mix(sharp.rgb, optical, strength), sharp.a));
+    imageStore(dst, id, vec4(mix(sharp.rgb, optical, strength) * light, sharp.a));
 }

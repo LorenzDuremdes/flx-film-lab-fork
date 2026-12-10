@@ -448,14 +448,15 @@ void Inspector::buildLens()
     auto *addBlur = new ToggleRow(QStringLiteral("Out-of-focus blur"));
     addBlur->setHelp(tips::text(QStringLiteral(
         "On: blurs what lies outside the focus area. Off: no blur, only the lens's in-focus rendering and "
-        "characteristics; the Custom Lens then leaves the picture as photographed."), QStringLiteral(
+        "characteristics; the Custom Lens keeps its glow, softness and vignetting."), QStringLiteral(
         "On, the lens blurs what lies outside the focus area as it would out of focus. Off, it adds no blur: the "
         "whole frame gets the lens's in-focus rendering and its other characteristics (diffraction and its stars, "
         "distortion, lateral colour, lens bloom, colour cast and vignetting), as if everything were in focus. For a "
         "photograph whose own bokeh is already strong enough. With an optical profile only with Entire image. The "
-        "Custom Lens draws nothing but its blur (its aperture shape, highlight boost and bokeh settings all shape "
-        "that blur), so off leaves the picture as photographed and its settings have no effect; they are kept for "
-        "when it is turned on again.")));
+        "Custom Lens off keeps what it does in focus: Spherical aberration softens the sharp picture with a faint "
+        "halo, Optical diffusion spreads a glow around it, and Vignetting darkens the corners. Its blur settings "
+        "(Blur strength, Maximum radius, the aperture's shape and the bokeh's look, Highlight boost) have no effect "
+        "then and are kept for when it is turned on again.")));
     body->addWidget(addBlur);
     connect(addBlur, &ToggleRow::toggled, this, [this](bool on) { edit([&](Recipe &r) { r.lens.addBlur = on; }); });
     m_refreshers.push_back([this, addBlur] {
@@ -705,7 +706,7 @@ void Inspector::buildLens()
         &LS::amount, &LS::radius,
         &LS::highlightBoost, &LS::highlightThreshold, &LS::boost, &LS::threshold, &LS::knee, &LS::saturation,
         &LS::blades, &LS::curve, &LS::edge, &LS::center, &LS::soft, &LS::cat,
-        &LS::swirl, &LS::field, &LS::aberration, &LS::diffusion,
+        &LS::swirl, &LS::field, &LS::aberration, &LS::diffusion, &LS::customVignetting,
     };
     std::vector<const LensControl *> ordered;
     for (double LensSimulation::*member : panelOrder)
@@ -1122,7 +1123,8 @@ void Inspector::buildLens()
                                  member == &LensSimulation::edge || member == &LensSimulation::center ||
                                  member == &LensSimulation::soft || member == &LensSimulation::cat ||
                                  member == &LensSimulation::swirl || member == &LensSimulation::field ||
-                                 member == &LensSimulation::aberration || member == &LensSimulation::diffusion;
+                                 member == &LensSimulation::aberration || member == &LensSimulation::diffusion ||
+                                 member == &LensSimulation::customVignetting;
             const bool maskControl = member == &LensSimulation::size || member == &LensSimulation::aspect ||
                                      member == &LensSimulation::angle || member == &LensSimulation::falloff ||
                                      member == &LensSimulation::field;
@@ -1148,9 +1150,11 @@ void Inspector::buildLens()
                             (!simpleLight || !l.advancedHighlights) && (!blurControl || !profile || l.advancedBlur) &&
                             (!starControl || l.stars) &&
                             (!depthControl || byDepth) && (!shapeControl || !byDepth) && !sceneDistance);
-            // The Custom Lens without its blur draws nothing: its sliders
-            // stay as set, without effect. What else turns a row off follows.
-            row->setEnabled(profile || l.addBlur);
+            // The Custom Lens without its blur keeps only its softness, glow
+            // and vignetting: the blur's sliders stay as set, without effect.
+            // What else turns a row off follows.
+            row->setEnabled(profile || l.addBlur || member == &LensSimulation::aberration ||
+                            member == &LensSimulation::diffusion || member == &LensSimulation::customVignetting);
             // With an optical profile they shape the aperture set by Profile
             // aperture, so they sit under it; the Custom Lens has no such
             // slider and shows them at the top of the panel's sliders.

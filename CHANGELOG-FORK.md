@@ -2,7 +2,8 @@
 
 ## Unreleased
 
-- **Out-of-focus blur for the Custom Lens too.** The switch now also shows with *Custom Lens*. The Custom Lens draws nothing but its blur, so off leaves the picture as photographed; its settings are kept and greyed out until it is turned on again.
+- **Out-of-focus blur for the Custom Lens too.** The switch now also shows with *Custom Lens*. Off, it keeps what the lens does in focus: *Spherical aberration* softens the sharp picture, *Optical diffusion* adds a glow. The blur's sliders are greyed out until it is turned on again.
+- **Vignetting for the Custom Lens:** darkens the corners, one stop at 100%, off by default.
 
 ## 2.3.0.1 (2026-12-09)
 
