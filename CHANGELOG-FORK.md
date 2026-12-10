@@ -1,5 +1,10 @@
 # Windows DNG fork changelog
 
+## Unreleased
+
+- **Out-of-focus blur for the Custom Lens too.** The switch now also shows with *Custom Lens*. Off, it keeps what the lens does in focus: *Spherical aberration* softens the sharp picture, *Optical diffusion* adds a glow. The blur's sliders are greyed out until it is turned on again.
+- **Vignetting for the Custom Lens:** darkens the corners, one stop at 100%, off by default.
+
 ## 2.3.0.1 (2026-12-10)
 
 The fork on FLX Film Lab 2.3.0, with 53 traced lenses and a Lens Browser, focus masks (shapes, a brush and object selection), an experimental blur from a depth map, and checks for every lens.
@@ -12,8 +17,6 @@ The fork on FLX Film Lab 2.3.0, with 53 traced lenses and a Lens Browser, focus 
   - Protar (1890), the first Planar (1896), Unar (1899), Biogon 35 mm (1936), Russar (1946), Speed Panchro II 75 mm (1949), Ultragon (1951), Super-Angulon 90 mm f/8 (1954) and 75 mm f/5.6 (1966).
   - 35 mm camera era: Retrofocus 28 mm (1952), Canon 35 mm f/1.8 and W-Nikkor 3.5 cm f/1.8 (1956), Distagon 35 mm f/4 (1958), Summilux 35 mm f/1.4 (1960), Nikkor-S Auto 50 mm f/1.4 (1962), Hologon 15 mm f/8 and Super-Takumar 50 mm f/1.4 (1966), Nikkor-N Auto 24 mm f/2.8 (1967), Nikkor-N Auto 35 mm f/1.4 (1970), Nikkor 135 mm f/2 (1975), Nikkor 85 mm f/1.4 and 180 mm f/2.8 ED (1981).
 - **Lens Browser** (last line of the *Optical profile* menu): search, filters, sort, favourites, undo/redo, and *Open previews*, which shows each lens full screen on the picture (or as a grid at a smaller *Cell size*), with C/X held to compare with the current lens or no lens; format label on each lens; lens cache size and limit in Settings.
-- **Out-of-focus blur for the Custom Lens too.** The switch now also shows with *Custom Lens*. Off, it keeps what the lens does in focus: *Spherical aberration* softens the sharp picture, *Optical diffusion* adds a glow. The blur's sliders are greyed out until it is turned on again.
-- **Vignetting for the Custom Lens:** darkens the corners, one stop at 100%, off by default.
 - **Feather along object** for focus masks: the feather runs along the masked object instead of in all directions, and a thin object keeps its full mask.
 - **Feather on gradient focus masks**, so two opposite gradients blend more smoothly.
 - **Feather keeps thin brush masks whole:** a twig a few pixels thick no longer drops to about half its mask.
