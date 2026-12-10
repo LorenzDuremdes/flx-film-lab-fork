@@ -108,7 +108,13 @@ inline constexpr double focusMaskCurve = 2.5;
 // M a (1 - r)), r the ratio of those two roots, at least Respect fall-off /
 // focusMaskSteeper: at 100 % the root comes down to a third, so the blur
 // still grows with the fall-off under the mask. With fromPoint either takes
-// its blur from one picked point instead of from the surroundings.
+// its blur from one picked point instead of from the surroundings; with
+// twoPoints from two, the target's root running from the first point's to
+// the second's along the line between them (a smoothstep of the place along
+// it, bent by pointWeight), the first's before it and the second's past it.
+// Without a focus shape (LensSimulation::fieldMasks) the masks come here
+// with Respect focus area at 0 and Adaptive off, and the frame's largest
+// share is the scene's full blur (FocusMap::largestShare).
 inline constexpr double focusMaskSteeper = 3.0;
 inline constexpr double focusAreaEdge = 0.05;
 
@@ -190,6 +196,31 @@ struct FocusField {
     static std::vector<float> rangeKept(const FocusMask &mask, int width, int height);
     // The settings a range's area is made for, as rangeFor names them.
     static std::string rangeKey(const FocusMask &mask);
+    // Feather along object (FocusMask::featherAlong). `featherKey`: what a
+    // mask's featherArea depends on (its outline or strokes and what was
+    // found for them, a colour or lightness mask's range, Feather and Object
+    // tolerance), empty when the mask has none. `featherAlongReady`: its
+    // featherArea is there and made for it.
+    static std::string featherKey(const FocusMask &mask);
+    static bool featherAlongReady(const FocusMask &mask);
+    // The area without its feather, 0 to 1, before Invert: what the feather
+    // along the object grows from. A colour or lightness mask's includes
+    // what its range keeps.
+    static std::vector<float> coreArea(const FocusMask &mask, int width, int height);
+    // How far in CIELAB (CIE76) from the masked area's colours a pixel still
+    // counts as alike in full, for Object tolerance 0 to 100.
+    static double objectToleranceDE(double tolerance) { return 2 + 0.16 * tolerance; }
+    // The feather along the object worked out from the picture in CIELAB, 3
+    // floats a pixel, width x height (the app passes twice the field's size
+    // and halves the result): 255 in the area (coverage from a half), and
+    // outside it smoothstep(1 - g / F), F the Feather in pixels and g the
+    // shortest way from the area over 8-neighbour steps of length L costing
+    // L (1 + F/2 x unlike) + 3 max(colour jump - 2 L, 0). Unlike, 0 to 1:
+    // smoothstep((dE - t) / t), dE the CIE76 distance to the nearest of four
+    // colours of the area (k-means), t objectToleranceDE. So the feather
+    // runs on along what looks like the area and stops within a few pixels
+    // where the picture differs, and a sharp colour edge also holds it back.
+    static FocusObject featherAlongOf(const FocusMask &mask, const std::vector<float> &lab, int width, int height);
     // The range's area made from the picture in CIELAB, 3 floats a pixel
     // (L* a* b*), width x height: per pixel the share kept, 0 to 255.
     // Colour: full within t of the nearest picked colour, none from 2t, t =

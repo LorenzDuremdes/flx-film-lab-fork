@@ -1445,6 +1445,94 @@ static void lensGuideChecks()
                 check(std::abs(got - open.shapeShare(0.85, 0.5)) < 1e-4 && got > ring,
                       "an adaptive mask with a picked point at Blur 100 % blurs as that point is blurred");
             }
+            // two picked points: the blur runs from the first point's to the second's along the line
+            {
+                FocusMask two = near;
+                two.points = {{0.78, 0.5}, {0.95, 0.5}, {0.78, 0.75}};
+                two.feather = 0;
+                two.fromPoint = true;
+                two.pointX = 0.65;
+                two.pointY = 0.5;
+                const auto one = FocusField::of({two}, 600, 400, {}, around);
+                two.twoPoints = true;
+                two.point2X = 0.65;
+                two.point2Y = 0.5;
+                const auto same = FocusField::of({two}, 600, 400, {}, around);
+                check(one->gain == same->gain && one->offset == same->offset && one->cap == same->cap &&
+                          one->capGain == same->capGain,
+                      "a two-point mask with both points in one place is the one-point mask");
+                two.point2X = 0.9;
+                const auto field = FocusField::of({two}, 600, 400, {}, around);
+                const FocusMap at(wide, 600, 400, 0, field.get());
+                const double first = -at.at(0.65, 0.5, 0), second = -at.at(0.9, 0.5, 0), middle = -at.at(0.775, 0.5, 0);
+                const double a = open.shapeShare(0.65, 0.5), b = open.shapeShare(0.9, 0.5);
+                bool rising = true;
+                double last = 0;
+                for (double x = 0.62; x < 0.94; x += 0.01) {
+                    const double here = -at.at(x, 0.5, 0);
+                    rising = rising && here >= last - 1e-6;
+                    last = here;
+                }
+                const double half = std::pow(0.5 * (std::pow(a, 1 / focusMaskCurve) + std::pow(b, 1 / focusMaskCurve)),
+                                             focusMaskCurve);
+                check(b > a * 1.2 && std::abs(first - a) < 3e-3 && std::abs(second - b) < 3e-3 &&
+                          std::abs(middle - half) < 3e-3 && rising && std::abs(-at.at(0.93, 0.5, 0) - b) < 3e-3,
+                      "a two-point mask blurs as point 1 there, as point 2 there and past it, evenly between");
+                two.pointWeight = -100;
+                const auto late = FocusField::of({two}, 600, 400, {}, around);
+                two.pointWeight = 100;
+                const auto early = FocusField::of({two}, 600, 400, {}, around);
+                const double lateMiddle = -FocusMap(wide, 600, 400, 0, late.get()).at(0.775, 0.5, 0);
+                const double earlyMiddle = -FocusMap(wide, 600, 400, 0, early.get()).at(0.775, 0.5, 0);
+                check(lateMiddle < middle - 1e-3 && earlyMiddle > middle + 1e-3,
+                      "Weight left keeps point 1's blur further along the line, right point 2's");
+                // deblur: the same course, toward each point's blur
+                two.pointWeight = 0;
+                two.amount = -100;
+                two.respectFalloff = 0;
+                const auto down = FocusField::of({two}, 600, 400, {}, around);
+                const FocusMap sharper(wide, 600, 400, 0, down.get());
+                const double d1 = -sharper.at(0.65, 0.5, 0), d2 = -sharper.at(0.9, 0.5, 0);
+                check(d2 > d1 && d2 <= open.shapeShare(0.9, 0.5) + 1e-6 && d1 <= a + 3e-3,
+                      "a two-point deblurring mask comes down less toward point 2 than toward point 1");
+            }
+            // without a focus shape: the frame is sharp, a blurring mask goes to the scene's full blur
+            {
+                LensSimulation none = wide;
+                none.focusShapeOn = false;
+                const FocusMap bare(none, 600, 400, 0);
+                bool sharp = true;
+                for (double fy = 0.05; fy < 1; fy += 0.15)
+                    for (double fx = 0.05; fx < 1; fx += 0.15)
+                        sharp = sharp && bare.at(fx, fy, 0) == 0;
+                LensSimulation inverted = none;
+                inverted.inverted = true;
+                check(sharp && bare.largestShare() == 1 && FocusMap(inverted, 600, 400, 0).at(0.5, 0.5, 0) == -1,
+                      "without a focus shape the whole frame is sharp (inverted: fully blurred)");
+                FocusMask blur = oval;
+                blur.amount = 100;
+                blur.respectFocus = 100;
+                blur.adaptive = true;
+                none.masks = {blur};
+                const std::vector<FocusMask> masks = none.fieldMasks();
+                const auto field = FocusField::of(masks, 600, 400, {}, FocusSurround::of(none, 600));
+                const FocusMap blurred(none, 600, 400, 0, field.get());
+                check(masks[0].respectFocus == 0 && !masks[0].adaptive && wide.fieldMasks() == wide.masks &&
+                          std::abs(blurred.at(0.875, 0.5, 0) + 1) < 1e-6 && blurred.at(0.3, 0.5, 0) == 0,
+                      "without a focus shape a mask at Blur 100 % blurs as much as the scene, nothing else blurs");
+                Recipe r;
+                r.lens = none;
+                r.lens.enabled = true;
+                r.lens.masks[0].twoPoints = true;
+                r.lens.masks[0].point2X = 0.25;
+                r.lens.masks[0].point2Y = 0.75;
+                r.lens.masks[0].pointWeight = -40;
+                const Recipe back = recipeFromJson(recipeToJson(r));
+                check(!back.lens.focusShapeOn && back.lens.masks.size() == 1 && back.lens.masks[0].twoPoints &&
+                          back.lens.masks[0].point2X == 0.25 && back.lens.masks[0].point2Y == 0.75 &&
+                          back.lens.masks[0].pointWeight == -40 && recipeFromJson(recipeToJson(Recipe{})).lens.focusShapeOn,
+                      "the sidecar keeps Focus shape off and a mask's two points and Weight");
+            }
             // Adaptive deblur: the mask's most blurred point comes down to its least blurred surroundings
             {
                 FocusMask far = oval;
@@ -1660,6 +1748,112 @@ static void lensGuideChecks()
             saved.lens.masks = {whole};
             check(recipeFromJson(recipeToJson(saved)).lens.masks == saved.lens.masks,
                   "a colour mask is remembered in sidecars");
+        }
+        // Feather along object: a dark bar 4 pixels thick across a light background
+        {
+            const int bw = 400, bh = 240;
+            std::vector<float> lab(size_t(bw) * bh * 3);
+            const auto inBar = [](int y) { return y >= 118 && y < 122; };
+            for (int y = 0; y < bh; ++y)
+                for (int x = 0; x < bw; ++x) {
+                    float *v = &lab[(size_t(y) * bw + x) * 3];
+                    v[0] = inBar(y) ? 40.0f : 75.0f;
+                    v[1] = inBar(y) ? 10.0f : 0.0f;
+                    v[2] = inBar(y) ? 20.0f : 5.0f;
+                }
+            // the mask: the bar from x 40 to 120, as an Auto Mask stroke found it
+            FocusMask along;
+            along.id = "along";
+            along.shape = 3;
+            along.amount = -100;
+            along.feather = 0.25;   // 60 pixels
+            FocusBrushStroke stroke;
+            stroke.points = {{0.1, 0.5}, {0.3, 0.5}};
+            stroke.radius = 0.05;
+            stroke.autoMask = true;
+            stroke.found.width = bw;
+            stroke.found.height = bh;
+            stroke.found.values.assign(size_t(bw) * bh, 0);
+            for (int y = 118; y < 122; ++y)
+                for (int x = 40; x < 120; ++x)
+                    stroke.found.values[size_t(y) * bw + x] = 255;
+            along.strokes = {stroke};
+            const std::vector<float> plain = FocusField::maskArea(along, bw, bh);
+            along.featherAlong = true;
+            check(FocusField::maskArea(along, bw, bh) == plain && !FocusField::featherAlongReady(along),
+                  "Feather along object keeps the plain Feather until its area is made");
+            along.featherArea = FocusField::featherAlongOf(along, lab, bw, bh);
+            along.featherFor = FocusField::featherKey(along);
+            const std::vector<float> grown = FocusField::maskArea(along, bw, bh);
+            const auto at = [&](const std::vector<float> &a, int x, int y) { return a[size_t(y) * bw + x]; };
+            float outside = 0;
+            for (int y = 0; y < bh; ++y)
+                for (int x = 0; x < bw; ++x)
+                    if (y < 116 || y > 123)
+                        outside = std::max(outside, at(grown, x, y));
+            bool core = true;
+            for (int y = 118; y < 122; ++y)
+                for (int x = 40; x < 120; ++x)
+                    core = core && at(grown, x, y) == 1.0f;
+            check(core, "Feather along object keeps a thin mask at full strength");
+            check(at(plain, 80, 119) > 0.97f && at(plain, 80, 120) > 0.97f,
+                  "the plain Feather keeps a thin brush mask nearly whole at its middle");
+            check(outside < 0.01f && at(plain, 80, 100) > 0.05f,
+                  "Feather along object leaves the background beside a thin object alone");
+            check(std::abs(at(grown, 150, 119) - 0.5f) < 0.05f && at(grown, 125, 119) > 0.8f && at(grown, 185, 119) < 0.02f,
+                  "Feather along object fades along the object over the Feather's length, half at half of it");
+            along.objectTolerance = 60;
+            check(!FocusField::featherAlongReady(along) && FocusField::maskArea(along, bw, bh) == plain,
+                  "a changed Object tolerance asks for a new area and keeps the plain Feather meanwhile");
+            along.objectTolerance = 25;
+            along.featherAlong = false;
+            check(FocusField::maskArea(along, bw, bh) == plain, "Feather along object off: the plain Feather, to the bit");
+            along.featherAlong = true;
+            Recipe saved;
+            saved.lens.enabled = true;
+            saved.lens.masks = {along};
+            const Recipe back = recipeFromJson(recipeToJson(saved));
+            check(back.lens.masks == saved.lens.masks && FocusField::featherAlongReady(back.lens.masks.front()),
+                  "Feather along object, its tolerance and its area are remembered in sidecars");
+            // an oval over the bar's left part: the same, from its filled outline
+            FocusMask oval = along;
+            oval.shape = 1;
+            oval.strokes.clear();
+            oval.points = {{0.2, 119.5 / bh}, {0.25, 119.5 / bh}, {0.2, 119.5 / bh + 1.5 / bh}};
+            oval.featherArea = FocusField::featherAlongOf(oval, lab, bw, bh);
+            oval.featherFor = FocusField::featherKey(oval);
+            const std::vector<float> ovalArea = FocusField::maskArea(oval, bw, bh);
+            float ovalOutside = 0;
+            for (int x = 0; x < bw; ++x)
+                ovalOutside = std::max(ovalOutside, at(ovalArea, x, 100));
+            check(FocusField::featherAlongReady(oval) && at(ovalArea, 80, 119) == 1.0f && at(ovalArea, 120, 119) > 0.5f
+                      && ovalOutside < 0.01f,
+                  "Feather along object works on an oval too");
+            FocusMask gradient = oval;
+            gradient.shape = 2;
+            check(FocusField::featherKey(gradient).empty() && !FocusField::featherAlongReady(gradient),
+                  "a gradient has no Feather along object");
+            // a gradient's Feather: from the middle down, full at y 0.4, none at 0.6
+            FocusMask ramp;
+            ramp.id = "ramp";
+            ramp.shape = 2;
+            ramp.amount = 100;
+            ramp.points = {{0.5, 0.4}, {0.5, 0.6}};
+            const std::vector<float> hard = FocusField::maskArea(ramp, bw, bh);
+            const auto row = [&](const std::vector<float> &a, double fy) { return at(a, bw / 2, int(fy * bh)); };
+            ramp.gradientFeather = 0.05;
+            const std::vector<float> softened = FocusField::maskArea(ramp, bw, bh);
+            check(row(hard, 0.38) == 1.0f && row(hard, 0.62) == 0.0f && row(softened, 0.38) < 0.995f
+                      && row(softened, 0.62) > 0.005f && std::abs(row(softened, 0.5) - row(hard, 0.5)) < 0.02f
+                      && row(softened, 0.1) > 0.999f && row(softened, 0.9) < 0.001f,
+                  "a gradient's Feather fades it in before its first line and out past its second");
+            ramp.inverted = true;
+            const std::vector<float> flipped = FocusField::maskArea(ramp, bw, bh);
+            check(std::abs(row(flipped, 0.62) + row(softened, 0.62) - 1) < 1e-6f, "an inverted gradient's Feather is its mirror");
+            Recipe ramps;
+            ramps.lens.enabled = true;
+            ramps.lens.masks = {ramp};
+            check(recipeFromJson(recipeToJson(ramps)).lens.masks == ramps.lens.masks, "a gradient's Feather is remembered in sidecars");
         }
         oval.points = {{0.5, 0.5}, {0.6, 0.5}, {0.5, 0.7}};     // over the focus shape's sharp middle
         auto root = [](double k) { return std::pow(k, 1 / focusMaskCurve); };
