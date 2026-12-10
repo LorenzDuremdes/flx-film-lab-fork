@@ -968,32 +968,34 @@ instead (*Settings*).
 
 Three dry plates of 1922, **Ordinary plate (1922)**, **Orthochromatic plate
 (1922)** and **Panchromatic plate (1922)**, are built from the Bureau of
-Standards' survey of American plates (NBS Scientific Paper 439), one chart of
-each kind; the survey names no makers. The ordinary plate sees only violet and
-blue (to about 540 nm) and takes only the blue filter; the orthochromatic plate
-adds a band at 550 nm and sees nothing past 600; the panchromatic plate sees to
-about 680 nm, weaker in green and red than a modern film. Their speed points
-come out at about ISO 27, 24 and 7 (`docs/profiles.md`). A bright point on
-an unbacked plate draws the ring that the plate's glass reflects back to the
-emulsion, which is a dark gap and then a thin light ring about 2.6 mm out on
-the plate. The plates have their own *Plate format* (9x12 cm, 4x5, 5x7 or
-8x10 inch) in place of Film format, and a *Backing* control. *Backed* (the
-default) is a plate with an anti-halation coating on the glass's back, which
-shows no ring and only a small soft glow around the brightest lamps from
-what the coating itself still reflects. *None* draws the full rings.
-Halation Size sets the glass's thickness. The ring's strength follows each
-plate's measured emulsion transmittance (the orthochromatic plate's is
-strongest), and larger plates have thicker glass, so the ring is wider in
-millimetres. The plates print by default on **Artura Iris, glossy (1920)**,
-a contact paper, and **Velox Special, velvet (1920)** is the other. Both are
-reconstructions from their published exposure scale and deepest black, and
-both are under *Historic papers*. With *Printing* set to Contact (the
-default) the plate lies on the paper, which then sees its full measured
-density. Enlarger is a condenser enlarger, whose lens misses most of the
-light that the silver grains scatter, so the paper sees 1.3 times the
-plate's density (the Callier factor; Mees 1942 gives 1.25 for a practical
-projection printer and 1.6 in collimated light). That is about one paper
-grade harder, with coarser grain and mid-grey in place.
+Standards' survey of American plates (NBS Scientific Paper 439), one chart
+of each kind; the survey names no makers. The ordinary plate is sensitive
+only to violet and blue (spectral sensitivity to approx. 540 nm) and takes
+only the blue filter; the orthochromatic plate has a second sensitivity band
+at 550 nm and no sensitivity beyond 600 nm; the panchromatic plate is
+sensitive to approx. 680 nm, with lower green and red sensitivity than a
+modern panchromatic film. Their speed points come out at approx. ISO 27, 24
+and 7 (`docs/profiles.md`). A bright point on an unbacked plate draws the
+ring that the plate's glass reflects back to the emulsion, which is a dark
+gap and then a thin light ring approx. 2.6 mm out on the plate. The plates
+have their own *Plate format* (9x12 cm, 4x5, 5x7 or 8x10 inch) in place of
+Film format, and a *Backing* control. *Backed* (the default) is a plate with
+an anti-halation coating on the glass's back, which shows no ring and only a
+small soft glow around the brightest lamps from what the coating itself
+still reflects. *None* draws the full rings. Halation Size sets the glass's
+thickness. The ring's strength follows each plate's measured emulsion
+transmittance (the orthochromatic plate's is strongest), and larger plates
+have thicker glass, so the ring is wider in millimetres. The plates print by
+default on **Artura Iris, glossy (1920)**, a silver chloride contact paper,
+and **Velox Special, velvet (1920)** is the other. Both are reconstructions
+from their published exposure scale and maximum density (D-max), and both
+are under *Historic papers*. With *Printing* set to Contact (the default)
+the plate lies on the paper, which then sees its full measured density.
+Enlarger is a condenser enlarger, whose lens misses most of the light that
+the silver grains scatter, so the paper sees 1.3 times the plate's density
+(the Callier factor; Mees 1942 gives 1.25 for a practical projection printer
+and 1.6 in collimated light). That is approx. one paper grade higher in
+contrast, with coarser grain and mid-grey unchanged.
 
 - **The film is panchromatic, and bluer than the eye.** Each film sees the
   scene through its own measured spectral sensitivity, so an unfiltered blue

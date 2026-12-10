@@ -190,20 +190,20 @@ QString stockDescription(const std::string &stock)
 {
     static const QHash<QString, QString> text = {
         {QStringLiteral("nbs_1922_ordinary_plate"),
-         QStringLiteral("A glass plate (1922) that sees only violet and blue, so reds and greens print dark. "
+         QStringLiteral("A glass plate (1922) sensitive only to violet and blue, so reds and greens print dark. "
                         "Read from the Bureau of Standards' survey of American plates.")},
         {QStringLiteral("nbs_1922_orthochromatic_plate"),
-         QStringLiteral("A glass plate (1922) that sees blue and green but no red, so reds print dark. Read from "
+         QStringLiteral("A glass plate (1922) sensitive to blue and green but not to red, so reds print dark. Read from "
                         "the Bureau of Standards' survey of American plates.")},
         {QStringLiteral("nbs_1922_panchromatic_plate"),
-         QStringLiteral("A glass plate (1922) that sees all colours, weaker in green and red than a film of "
+         QStringLiteral("A glass plate (1922) sensitive to all colours, with lower green and red sensitivity than a film of "
                         "today. Read from the Bureau of Standards' survey of American plates.")},
         {QStringLiteral("artura_iris_glossy_1920"),
          QStringLiteral("A glossy silver chloride contact paper for professionals (approx. 1920) with a warm black. "
-                        "Rebuilt from its published contrast and deepest black.")},
+                        "Reconstructed from its published exposure scale and maximum density (D-max).")},
         {QStringLiteral("velox_special_velvet_1920"),
          QStringLiteral("A velvet silver chloride contact paper for amateurs (approx. 1920) with a neutral black. "
-                        "Rebuilt from its published contrast and deepest black.")},
+                        "Reconstructed from its published exposure scale and maximum density (D-max).")},
         {QStringLiteral("albumen_gold_toned_trial"),
          QStringLiteral("A trial of a gold-toned albumen print (19th century) with a purple-brown image. Its colour is "
                         "an estimate, and it is not meant for release as it is.")},
@@ -2209,12 +2209,12 @@ void Inspector::buildStocks()
         plateLabels << QString::fromLatin1(pf.key);
     auto *plateFormat = new Segmented(plateLabels);
     plateFormat->setHelp(tips::text(
-        QStringLiteral("Sets the size of the plate. A larger plate shows finer grain and a smaller halation ring against the "
-                       "picture."),
-        QStringLiteral("Sets the size of the plate's image area, and with it the pixel pitch, as Film format does for "
-                       "film.\n\n9x12 cm: 115 x 85 mm.\n4x5 inch: 120 x 96 mm.\n5x7 inch: 170 x 120 mm.\n8x10 inch: 245 x "
-                       "195 mm.\n\nThe halation ring lies about 2.6 mm out on every size, so on a larger plate it and the "
-                       "grain are smaller against the picture.")));
+        QStringLiteral("Sets the dimensions of the plate's image area. On a larger plate the grain and the halation ring are "
+                       "smaller relative to the picture."),
+        QStringLiteral("Sets the dimensions of the plate's image area.\n\n- 9x12 cm is 115 x 85 mm.\n- 4x5 inch is 120 x 96 "
+                       "mm.\n- 5x7 inch is 170 x 120 mm.\n- 8x10 inch is 245 x 195 mm.\n\nIt sets the pixel pitch in the "
+                       "same way as Film format does for film. On a larger plate the grain and the halation ring, which has "
+                       "a radius of approx. 2.6 mm regardless of the plate size, are smaller relative to the picture.")));
     connect(plateFormat, &Segmented::chosen, this, [this](int i) {
         if (i < 0 || size_t(i) >= std::size(plateFormats))
             return;
@@ -2227,13 +2227,13 @@ void Inspector::buildStocks()
     body->addWidget(plateMisfit);
     auto *backing = new Segmented({QStringLiteral("None"), QStringLiteral("Backed")});
     backing->setHelp(tips::text(
-        QStringLiteral("Backed, the default, shows only a small soft glow around bright lamps. None draws the ring of an "
-                       "unbacked plate."),
-        QStringLiteral("None: an unbacked plate. Light that the emulsion scatters into the glass beyond the critical angle "
-                       "is reflected whole by the glass's back and comes back as a ring around bright points, with a dark "
-                       "gap inside it.\n\nBacked (the default): a dark coating on the back of the glass takes that light up. "
-                       "What the coating itself still reflects comes back through the glass as a small soft glow around the "
-                       "brightest lamps.")));
+        QStringLiteral("Backed (the default) shows only a small, diffuse glow around the brightest light sources. None draws "
+                       "the halation ring of an unbacked plate."),
+        QStringLiteral("None is an unbacked plate. Light that the emulsion scatters into the glass beyond the critical angle "
+                       "undergoes total internal reflection at the rear surface of the glass and returns to the emulsion as "
+                       "a ring around bright points, with a dark gap inside it.\n\nBacked (the default) has an anti-halation "
+                       "coating on the rear surface that absorbs this light. The residual reflection from the coating "
+                       "returns through the glass as a small, diffuse glow around the brightest light sources.")));
     connect(backing, &Segmented::chosen, this, [this](int i) {
         edit([&](Recipe &r) { r.plateBacked = i == 1 ? std::nullopt : std::optional<bool>(false); });
     });
@@ -2241,13 +2241,15 @@ void Inspector::buildStocks()
     body->addWidget(backingRow);
     auto *printing = new Segmented({QStringLiteral("Contact"), QStringLiteral("Enlarger")});
     printing->setHelp(tips::text(
-        QStringLiteral("Contact, the default, prints the plate as it is. Enlarger prints it about one paper grade harder."),
-        QStringLiteral("Contact (the default): the plate lies on the paper and is exposed under a bare tungsten lamp, as "
-                       "plates were printed about 1920. The paper sees the plate's full measured density range.\n\nEnlarger: "
-                       "a condenser enlarger. Its lens collects little of the light that the silver grains scatter, so the "
-                       "plate prints with about 1.3 times its contact density range (the Callier effect). That is roughly "
-                       "one paper grade harder, with coarser grain, and mid-grey stays mid-grey.\n\nSharpness and halation "
-                       "are the plate's own in both, because the app has no enlarger lens blur or flare.")));
+        QStringLiteral("Contact (the default) prints the plate's full density range. Enlarger prints it with approx. one "
+                       "paper grade higher contrast."),
+        QStringLiteral("Contact (the default) exposes the paper in contact with the plate under a bare tungsten lamp, as was "
+                       "standard practice for plates (approx. 1920), so the paper receives the plate's full measured density "
+                       "range.\n\nEnlarger is a condenser enlarger. Its lens collects only a small part of the light "
+                       "scattered by the silver grains, so the plate prints with approx. 1.3 times its contact density range "
+                       "(the Callier effect). This corresponds to approx. one paper grade higher contrast, with coarser "
+                       "grain. Mid-grey is unchanged.\n\nSharpness and halation are those of the plate in both modes, "
+                       "because the app does not model enlarger lens blur or flare.")));
     connect(printing, &Segmented::chosen, this, [this](int i) {
         edit([&](Recipe &r) { r.contactPrint = i == 0 ? std::nullopt : std::optional<bool>(false); });
     });
@@ -3985,10 +3987,10 @@ void Inspector::buildFilmCharacter()
                                           "estimate from the camera lens's halo, about 20-40 times what each clipped "
                                           "pixel recorded. Lower values give a weaker red halo around lamps, 0% only "
                                           "what the raw recorded; higher values a stronger one. Clipped areas larger "
-                                          "than a lamp (about 1% of the diagonal in radius), such as a lit wall, a "
-                                          "window or a white sky, get less of the estimate the larger they are, since "
-                                          "they are only a few times brighter than the clipping level. Other "
-                                          "highlights are unaffected.")));
+                                          "than a lamp (radius approx. 1% of the diagonal), such as a lit wall, a "
+                                          "window or a white sky, receive less of the estimate as their size "
+                                          "increases, because their luminance is only a few times the clipping level. "
+                                          "Other highlights are unaffected.")));
     lampLight->setSubItem(true);
     body->addWidget(lampLight);
     auto *lampThreshold = slider(QStringLiteral("Threshold"), 10, 95, 50, 0, QStringLiteral("%"), &Recipe::halationThreshold,

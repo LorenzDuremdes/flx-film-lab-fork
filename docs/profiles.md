@@ -655,7 +655,7 @@ carries the one layer three times, each with a third of its density.
   - chart 47, orthochromatic: gamma 1.08, B.S. speed 330, ISO 24;
   - chart 62, panchromatic: gamma 0.80, B.S. speed 80, ISO 7. Its own
     gamma-time plot gives 1.02 at 6 minutes; the curve as drawn is taken. The
-    charts 4 and 47 agree with their plots (1.06 and 1.08 against about 1.1
+    charts 4 and 47 agree with their plots (1.06 and 1.08 against approx. 1.1
     and 1.05).
 
   The charts are halftones of drawings; the curves are followed on the ruled
@@ -675,7 +675,7 @@ carries the one layer three times, each with a third of its density.
   not 1922's. Under daylight the three come out as Mees (*The Photography of
   Colored Objects*, 1919, fig. 11) draws the kinds: the ordinary plate ends
   near 540 nm, the orthochromatic plate has its dip near 515 and a second band
-  at 550 ending near 600, the panchromatic plate runs on to about 680. Mees's
+  at 550 ending near 600, the panchromatic plate runs on to approx. 680. Mees's
   "ordinary orthochromatic plate", 40 parts blue to one green, is weaker than
   chart 47, which gives 4 to 1. The survey gives no granularity or MTF.
   Grain: RMS granularity 20 for all three (15 to 30), from the grain sizes of
@@ -685,7 +685,7 @@ carries the one layer three times, each with a third of its density.
   with length L (Ross 1924: 6.5 to 6.9 µm on a Seed 23 plate), MTF 1/(1 +
   (2πLf)²), drawn by the engine's core and tail as 0.63 L, 1.11 L, weight
   0.56; L scaled by the Bureau's resolution numbers 23, 21, 20: 7.0, 6.4,
-  6.1 µm (`stock_overrides.PLATE_SCATTER`), 50 % at about 23, 25 and 26
+  6.1 µm (`stock_overrides.PLATE_SCATTER`), 50 % at approx. 23, 25 and 26
   cycles/mm against Tri-X's 47. Tri-X's adjacency effect is kept.
   Halation: NBS backed its test plates with black shellac, but plates were
   sold unbacked, and an unbacked plate's halation is a ring, not a film
@@ -733,7 +733,7 @@ carries the one layer three times, each with a third of its density.
   amateurs, Azo and Artura Iris for professionals (Mees 1921, ch. VIII).
   No measured curve of them is online; published are the exposure scale,
   first tint to full black, Special Velox 1:20 (log 1.30) and Artura Iris
-  1:60 (log 1.78), and the deepest black by surface, velvet 4 % reflected
+  1:60 (log 1.78), and the maximum density (D-max) by surface, velvet 4 % reflected
   (D 1.40) and glossy 2 % (D 1.70) (Mees, *Studio Light*, Aug. 1917, and
   1921 p. 72-77). Each takes Multigrade FB Classic grade 1's curve shape,
   densities scaled to its D-max, log exposure stretched about log E 0 so D
