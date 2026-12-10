@@ -7,6 +7,8 @@
 
 #include <QDialog>
 
+#include <atomic>
+#include <memory>
 #include <string>
 #include <utility>
 #include <vector>
@@ -16,6 +18,7 @@ class LinkButton;
 class QCheckBox;
 class QComboBox;
 class QLabel;
+class QProgressBar;
 class QPushButton;
 class QRadioButton;
 class Segmented;
@@ -62,6 +65,10 @@ public:
     void chooseLensCacheLimit(int megabytes);
     void clearLensCache();
     QString lensCacheText() const;       // "52 MB in 15 traced lenses"
+    // Trace all lenses: starts tracing every lens not traced yet in the
+    // background, or stops it after the lens being traced.
+    void traceAllLenses();
+    QString traceAllText() const;        // "22 lenses not traced yet: about 85 MB"
     // Experimental: the lens blur following a depth map (DepthSwitch.h).
     void chooseDepthBlur(bool on);
     // A film in the Film menu or left out; a group's films, every film with
@@ -124,6 +131,7 @@ private:
     Switch *m_sidecars;
     Switch *m_hoverPreview;
     Switch *m_onePanel;
+    Switch *m_fullTooltips;
     QComboBox *m_outputSpace;
     Switch *m_tiles;
     Switch *m_depthBlur;
@@ -131,6 +139,14 @@ private:
     QComboBox *m_lensCacheLimit;
     QLabel *m_lensCache;
     QPushButton *m_clearLensCache;
+    QPushButton *m_traceAll;
+    QLabel *m_traceAllText;
+    QProgressBar *m_traceAllBar;
+    std::shared_ptr<std::atomic<bool>> m_traceStop; // set while Trace all lenses runs
+    int m_traceDone = 0, m_traceTotal = 0;
+    QString m_traceName;                            // the lens being traced
+    bool m_traceStopped = false;
+    void showTraceAll();
     Switch *m_commentEditedWith, *m_commentFilm, *m_commentPaper, *m_commentFilter, *m_commentLens;
     QLabel *m_commentExample;
     QLabel *m_monitor;

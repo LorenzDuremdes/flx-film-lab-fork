@@ -1,8 +1,8 @@
-# Lenses in FLX Film Lab 2.3.0.1
+# Lenses in FLX Film Lab
 
-This list holds all 53 lenses in the *Optical profile* menu and the Lens Browser, oldest first, followed by the three artistic look models. ★ marks the ten base lenses, which the menu shows for the film's format next to your favourites and the lenses used last; every lens is in the Lens Browser (last line of the menu).
+This list holds all 55 lenses in the *Optical profile* menu and the Lens Browser, oldest first, followed by the three artistic look models. ★ marks the ten base lenses, which the menu shows for the film's format next to your favourites and the lenses used last; every lens is in the Lens Browser (last line of the menu).
 
-*Ray-traced from the patent* means the app traces rays through the designer's published prescription (glass, curvatures, spacings, stop). The production lens may differ in glass, spacing or coatings. A reconstruction is built from the lens's known form, focal length and aperture, because no prescription survives. The STF and Otus are fitted or idealized pupils; the look models are not traced from a prescription.
+*Ray-traced from the patent* means the app traces rays through the designer's published prescription (glass, curvatures, spacings, stop). The production lens may differ in glass, spacing or coatings. *From the prescription in a book* is the same, with a prescription that a historian of optics published from the maker's data (Moritz von Rohr, 1899); the book gives only one refractive index per glass, so the glasses' dispersion is chosen as glass of the time. A reconstruction is built from the lens's known form, focal length and aperture, because no prescription survives. The STF and Otus are fitted or idealized pupils; the look models are not traced from a prescription.
 
 How the lenses are traced and checked is described in [optical-profiles.md](optical-profiles.md) and [lens-checks.md](lens-checks.md). This list is made from [tools/optics/library.json](../tools/optics/library.json) and [designs.json](../tools/optics/designs.json).
 
@@ -10,6 +10,8 @@ How the lenses are traced and checked is described in [optical-profiles.md](opti
 | --- | --- | --- | --- | --- |
 | Wollaston meniscus 300 mm f/11 (1812) | whole plate, 6.5x8.5 inch | William Hyde Wollaston | Built from Wollaston's 1812 description: plate glass, curvatures 2:1, stop at 1/8 of the focal length, f/11 (no radii given) | [Wollaston, On a Periscopic Camera Obscura and Microscope, Phil. Trans. 1812](https://www.jstor.org/stable/107325) |
 | Chevalier landscape lens 380 mm f/14 (1839) | whole plate, 16.5x21.5 cm | Charles Chevalier | Reconstruction from its known form (no prescription survives) | [Giroux Daguerreotype camera with Chevalier lens, Leitz auction 17 lot 544](https://www.leitz-auction.com/en/Giroux-Daguerreotype/AI-17-11400) · [Chevalier achromat, Leitz auction 45 lot 315](https://leitz-auction.com/en/Giroux-Daguerreotype-Lens-1839/A01019) · [Oxford, item 119](https://www.mhs.ox.ac.uk/cameras/item119.html) |
+| Petzval portrait lens 150 mm f/3.4 (1840) | round daguerreotype plate, 95 mm | Voigtländer (Joseph Petzval) | Ray-traced from the prescription in a book (von Rohr 1899, p. 250) | [von Rohr 1899](https://archive.org/details/theorieundgesch00rohrgoog) |
+| Steinheil Aplanat 210 mm f/8 (1866) | quarter plate to 4x5 inch | C. A. Steinheil & Söhne (Adolph Steinheil) | Ray-traced from the prescription in a book (von Rohr 1899, p. 294) | [von Rohr 1899](https://archive.org/details/theorieundgesch00rohrgoog) |
 | Protar 240 mm f/18 (1890) | 8x10 inch | Carl Zeiss (Paul Rudolph) | Ray-traced from the patent | [US 444,714](https://patents.google.com/patent/US444714A/en) |
 | Cooke Triplet 150 mm f/6.5 (1893) | 4x5 inch | Taylor, Taylor & Hobson (H. Dennis Taylor) | Ray-traced from the patent | [US 568,052](https://patents.google.com/patent/US568052A/en) |
 | Dagor 150 mm f/7.7 (1893) | 4x5 inch | C. P. Goerz (Emil von Höegh) | Ray-traced from the patent | [US 528,155](https://patents.google.com/patent/US528155A/en) |

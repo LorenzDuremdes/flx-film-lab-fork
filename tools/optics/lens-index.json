@@ -109,6 +109,24 @@
             "sharpness": "sharp",
             "stoppedF": 14
         },
+        "1840-voigtlander-petzval-150": {
+            "cornerEVOpen": -1.88,
+            "mtf50CentreOpen": 1542,
+            "mtf50CentreStopped": 9817,
+            "mtf50CornerOpen": 26,
+            "mtf50CornerStopped": 26,
+            "sharpness": "very sharp",
+            "stoppedF": 8
+        },
+        "1866-steinheil-aplanat-210": {
+            "cornerEVOpen": -2.19,
+            "mtf50CentreOpen": 4860,
+            "mtf50CentreStopped": 4860,
+            "mtf50CornerOpen": 146,
+            "mtf50CornerStopped": 146,
+            "sharpness": "very sharp",
+            "stoppedF": 8
+        },
         "1890-zeiss-protar-240": {
             "cornerEVOpen": -1.15,
             "mtf50CentreOpen": 2478,

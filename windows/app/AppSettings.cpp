@@ -147,6 +147,16 @@ void setPreviewsStockOnHover(bool enabled)
     appSettings().setValue("hoverPreview", enabled);
 }
 
+bool fullTooltips()
+{
+    return appSettings().value("fullTooltips", false).toBool();
+}
+
+void setFullTooltips(bool enabled)
+{
+    appSettings().setValue("fullTooltips", enabled);
+}
+
 bool depthBlurExperiment()
 {
     return appSettings().value("experimentalDepthBlur", false).toBool();

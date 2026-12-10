@@ -483,7 +483,8 @@ LensBrowser::LensBrowser(const AppData &data, QWidget *parent)
     m_computes->setToolTip(QStringLiteral(
         "**When on**, a lens not traced yet is traced for its cell in the background, one at a time. Each lens takes 1 "
         "to 2 s once, and approx. 3.5 MB in the lens cache (Settings, Lenses).\n\n"
-        "**When off**, those cells stay empty."));
+        "**When off**, those cells stay empty.\n\n"
+        "Trace all lenses in Settings > Lenses traces every lens at once."));
     gridLayout->addWidget(m_computes);
     gridLayout->addSpacing(theme::px(16));
     m_bigUse = new QPushButton(QStringLiteral("Use this lens (Enter)"));
@@ -904,7 +905,8 @@ void LensBrowser::showDetail()
         html += QStringLiteral("<p style='margin-top:6px; margin-bottom:0; color:%1'>%2</p>")
                      .arg(theme::secondary().name(),
                           escaped(QStringLiteral("This lens is not computed yet. It is traced from its prescription "
-                              "once, in 1 to 2 s, when it is chosen. Until then the picture does not show it on highlight.")));
+                              "once, in 1 to 2 s, when it is chosen, or together with every other lens by Trace all lenses "
+                              "in Settings > Lenses. Until then the picture does not show it on highlight.")));
     m_detail->setText(html);
 }
 
