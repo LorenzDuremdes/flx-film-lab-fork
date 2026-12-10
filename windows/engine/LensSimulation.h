@@ -307,6 +307,11 @@ struct LensSimulation {
     // The format an optical profile is simulated on (lensFormats): empty
     // follows the film format, "native" keeps the profile's own design frame.
     std::string format;
+    // Follow the film (Optical profile menu): the profile is the lens
+    // lenslib::lensesForFilm picks for the film, picked again whenever the
+    // film or its format changes (Document::setLensFollower). Choosing a lens
+    // yourself ends it.
+    bool followFilm = false;
     // With a profile, simple mode applies the physical blur (Blur strength
     // 100 %, limited only by simpleRadiusCap). Advanced mode exposes Blur
     // strength and Maximum radius. Edits from before this switch open in

@@ -421,6 +421,7 @@ Recipe recipeFromJson(const QJsonObject &o)
     read(lens, "format", r.lens.format);
     if (r.lens.format != "native" && !lensFormat(r.lens.format)) r.lens.format.clear();
     read(lens, "profileId", r.lens.profileId);
+    read(lens, "followFilm", r.lens.followFilm);
     // Without a saved mode the lens keeps its default, Entire image.
     if (lens.contains("mode")) {
         const int renderMode = std::clamp(lens.value("mode").toInt(), 0, 2);
@@ -615,6 +616,7 @@ QJsonObject recipeToJson(const Recipe &r)
             lens.insert(p.key, r.lens.*p.member);
         if (r.lens.wholeImage) lens.insert("focusShape", r.lens.mode);
         if (!r.lens.profileId.empty()) lens.insert("profileId", QString::fromStdString(r.lens.profileId));
+        if (r.lens.followFilm) lens.insert("followFilm", true);
         if (!r.lens.masks.empty()) {
             QJsonArray focusMasks;
             for (const FocusMask &m : r.lens.masks) {
