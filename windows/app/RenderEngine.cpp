@@ -38,6 +38,7 @@
 #include <utility>
 #include <cmath>
 #include "DisplayColour.h"
+#include "ScreenImage.h"
 
 #include <cstdio>
 #include <cstring>
@@ -330,6 +331,8 @@ void RenderEngine::ensureDevice()
     m_renderer = std::move(renderer);
     m_renderer->setSkipsUnchangedFilm(true);
     m_renderer->setMeasuresHistogram(true);
+    // the screen's image at half float, rounded once at the end (ScreenImage)
+    m_renderer->setDeepDisplay(true);
     // The print's exposure kept between a slider's ticks, within a
     // thirty-second of the GPU's memory, as the Mac's within one of Metal's
     // recommended working set; where that is unknown, an 8 GB Mac's 160 MB.
@@ -775,9 +778,6 @@ try
     BuiltSetup built = setupFor(out.resolved, m_picture.width, m_picture.height, m_picturePath.toStdString(), false);
     // while the crop is drawn, the corners levelling leaves empty are transparent
     shape(built.setup, out.map, wholeFrame);
-    // blue first, the screen image's own byte order (QImage::Format_RGB32 on
-    // a little-endian CPU): wrapped as it is read back, not copied or swizzled
-    built.setup.encode.modes.z = 1;
     updateMasks(out.resolved.masks);
     const double tBuild = double(clock.nsecsElapsed()) / 1e6;
     m_renderer->load(built.setup);
@@ -790,20 +790,21 @@ try
     const QSize size = m_renderer->outputSize();
     const int w = size.width(), h = size.height();
     const bool transparent = built.setup.encode.modes.y != 0;
-    const QImage::Format format = transparent ? QImage::Format_ARGB32_Premultiplied : QImage::Format_RGB32;
-    // the readback itself, kept alive by the image and its copies
-    auto *bytes = new QByteArray(std::move(display));
-    QImage image(reinterpret_cast<uchar *>(bytes->data()), w, h, w * 4, format,
-                 [](void *held) { delete static_cast<QByteArray *>(held); }, bytes);
+    // The print at 16 bits, as the renderer encoded it (encode_screen): it is
+    // converted for the screen, and scaled to the window, at that precision,
+    // and rounded to 8 bits once, with dither, where it is drawn (ScreenImage).
+    QImage image = screenimage::fromHalf(reinterpret_cast<const uchar *>(display.constData()), display.size(), w, h,
+                                         transparent);
+    display.clear();
     image.setColorSpace(outputColorSpace(out.resolved.outputColorSpace));
     // For a monitor with a profile of its own, the print goes to it straight
     // from the output space, nothing clipped to sRGB on the way (DisplayColour).
     const QImage shown = displaycolour::active() ? displaycolour::toScreen(image) : QImage();
-    // the print in sRGB: the sidebar's picture, and the screen's elsewhere
+    // the print in sRGB: the sidebar's picture at 8 bits, and the screen's elsewhere
     if (out.resolved.outputColorSpace != "sRGB")
         image.convertToColorSpace(QColorSpace(QColorSpace::SRgb));
-    out.image = image.convertToFormat(format);
-    out.shown = shown.isNull() ? out.image : shown.convertToFormat(format);
+    out.image = screenimage::dithered(image);
+    out.shown = shown.isNull() ? image : shown;
     out.milliseconds = double(clock.nsecsElapsed()) / 1e6;
     if (qEnvironmentVariableIsSet("FLX_GPU_STATS")) {
         const QRhiStats st = m_rhi->statistics();
@@ -1255,6 +1256,8 @@ void RenderEngine::printPart(PartRenderer &part, const Dump &full, const std::st
     if (!part.renderer) {
         part.renderer = std::make_unique<FilmRenderer>(m_rhi.get(), FilmRenderer::Blur::Own);
         part.renderer->setSkipsUnchangedFilm(true);
+        // a part for the screen (the loupe's) at half float, as the preview's print
+        part.renderer->setDeepDisplay(display != nullptr);
     }
     m_partUploaded = box != part.box;
     m_partBox = box;
@@ -1336,10 +1339,11 @@ void RenderEngine::printPart(PartRenderer &part, const Dump &full, const std::st
     if (ox < 0 || oy < 0 || ox + ww > out.width() || oy + wh > out.height())
         fail("the window is not inside what was printed for it");
     if (display) {
-        display->resize(size_t(ww) * wh * 4);
+        const size_t bytes = size_t(part.renderer->displayBytes());
+        display->resize(size_t(ww) * wh * bytes);
         for (int y = 0; y < wh; ++y)
-            std::memcpy(&(*display)[size_t(y) * ww * 4], &screen[(size_t(oy + y) * out.width() + size_t(ox)) * 4],
-                        size_t(ww) * 4);
+            std::memcpy(&(*display)[size_t(y) * ww * bytes],
+                        &screen[(size_t(oy + y) * out.width() + size_t(ox)) * bytes], size_t(ww) * bytes);
     }
     if (linear) {
         linear->resize(size_t(ww) * wh * 4);
@@ -1469,16 +1473,15 @@ try
                      wx, wy, ww, wh, m_partBox.width(), m_partBox.height(), m_partUploaded ? "uploaded" : "as held",
                      free >> 20, most);
     }
-    QImage image(ww, wh, QImage::Format_RGBA8888);
-    for (int y = 0; y < wh; ++y)
-        std::memcpy(image.scanLine(y), &display[size_t(y) * ww * 4], size_t(ww) * 4);
+    // at 16 bits, as the preview's print: the canvas rounds it where it draws it
+    QImage image = screenimage::fromHalf(display.data(), qsizetype(display.size()), ww, wh, false);
     image.setColorSpace(outputColorSpace(resolved.outputColorSpace));
     // for the screen, as the print on the canvas is (DisplayColour)
     if (displaycolour::active())
-        return displaycolour::toScreen(image).convertToFormat(QImage::Format_RGB32);
+        return displaycolour::toScreen(image);
     if (resolved.outputColorSpace != "sRGB")
         image.convertToColorSpace(QColorSpace(QColorSpace::SRgb));
-    return image.convertToFormat(QImage::Format_RGB32);
+    return image;
 } catch (const GpuError &) {
     resetDevice();
     throw;

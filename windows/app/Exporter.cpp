@@ -1,6 +1,7 @@
 #include "Exporter.h"
 
 #include "Resampler.h"
+#include "ScreenImage.h"
 
 #include <QBuffer>
 #include <QFile>
@@ -239,14 +240,21 @@ QSize writeExport(const std::vector<float> &full, int fullWidth, int fullHeight,
         writeTiff(pixels, width, height, space.iccProfile(), metadata, colorSpace == "sRGB", path);
         return QSize(width, height);
     }
+    // The 8-bit formats are rounded with dither, the pattern the screen's is
+    // (ScreenImage): a dark smooth area is only a few 8-bit levels deep, fewer
+    // still in ProPhoto RGB, and rounded to the nearest it shows as bands. A
+    // level that is exactly 0 or 255 stays so.
     QImage image(width, height, QImage::Format_RGB888);
     parallelRows(height, [&](int y0, int y1) {
         for (int y = y0; y < y1; ++y) {
             uchar *row = image.scanLine(y);
             const float *in = &linear[size_t(y) * width * 4];
-            for (int x = 0; x < width; ++x)
+            for (int x = 0; x < width; ++x) {
+                const float threshold = screenimage::threshold(x, y);
                 for (int c = 0; c < 3; ++c)
-                    row[x * 3 + c] = uchar(std::clamp(encode(in[x * 4 + c], proPhoto), 0.0f, 1.0f) * 255 + 0.5f);
+                    row[x * 3 + c] = uchar(std::min(
+                        std::clamp(encode(in[x * 4 + c], proPhoto), 0.0f, 1.0f) * 255 + threshold, 255.0f));
+            }
         }
     });
     image.setColorSpace(space);
