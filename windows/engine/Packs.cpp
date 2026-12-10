@@ -467,6 +467,19 @@ PaperRule paperRuleNamed(const std::string &name)
     return name == "film" ? PaperRule::FollowsFilm : PaperRule::StaysWithKind;
 }
 
+bool paperSuits(const std::vector<PackIndexEntry> &papers, const std::string &reference, const std::string &paper)
+{
+    const PackIndexEntry *ref = nullptr, *now = nullptr;
+    for (const PackIndexEntry &e : papers) {
+        if (e.stock == reference) ref = &e;
+        if (e.stock == paper) now = &e;
+    }
+    if (!ref || !now)
+        return false;
+    return now->channelModel == ref->channelModel && now->use == ref->use && now->support == ref->support
+           && now->group == ref->group;
+}
+
 std::optional<FilmKind> filmKind(const ProfilePack &film)
 {
     if (film.isPositive() || film.isInstantPrint())
