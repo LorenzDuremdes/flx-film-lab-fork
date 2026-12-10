@@ -88,8 +88,11 @@ void groupChecks(PackLibrary &packs)
     std::vector<std::string> titles;
     for (const StockGroup &g : groups)
         titles.push_back(g.title);
-    check(joined(titles) == "Colour negative,Motion picture,Colour slide,Black and white,Instant print",
-          "the groups, instant prints last: " + joined(titles));
+    check(joined(titles) == "Colour negative,Motion picture,Colour slide,Black and white,Instant print,Glass plates",
+          "the groups, instant prints last but for the historic sections: " + joined(titles));
+    const std::vector<StockGroup> papers = stockGroups(packs.paperEntries(), false);
+    check(!papers.empty() && papers.back().title == "Historic papers",
+          "the paper menu's historic section last: " + (papers.empty() ? std::string() : papers.back().title));
     auto stocks = [&](const std::string &title) {
         std::vector<std::string> out;
         for (const StockGroup &g : groups)
