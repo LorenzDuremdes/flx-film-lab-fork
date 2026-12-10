@@ -92,13 +92,13 @@
             "stoppedF": 8
         },
         "1812-wollaston-meniscus-300": {
-            "cornerEVOpen": -0.54,
-            "mtf50CentreOpen": 700,
-            "mtf50CentreStopped": 700,
-            "mtf50CornerOpen": 162,
-            "mtf50CornerStopped": 162,
-            "sharpness": "moderately sharp",
-            "stoppedF": 16
+            "cornerEVOpen": -0.6,
+            "mtf50CentreOpen": 289,
+            "mtf50CentreStopped": 289,
+            "mtf50CornerOpen": 85,
+            "mtf50CornerStopped": 85,
+            "sharpness": "soft",
+            "stoppedF": 11
         },
         "1839-chevalier-landscape-380": {
             "cornerEVOpen": -0.38,
