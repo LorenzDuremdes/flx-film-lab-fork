@@ -1,5 +1,17 @@
 # Windows DNG fork changelog
 
+## Unreleased (a release after the lens browser)
+
+### In short
+
+- **Two lenses from a book of 1899:** the Petzval portrait lens 150 mm f/3.4 (1840) and the Steinheil Aplanat 210 mm f/8 (1866), traced from the tables in Moritz von Rohr's *Theorie und Geschichte des photographischen Objektivs*. The artistic *Petzval portrait look* stays in the menu next to the traced Petzval.
+
+### Details
+
+- **Book prescriptions** (*Prescription published in a book*, counted as real lens data). Von Rohr reduced each lens to f=100 mm and gives radii without signs and only the refractive index nD. The signs follow his drawings; each lens traces to his f within 0.15 %.
+- **Petzval portrait lens (1840)**, p. 250: radii from Voigtländer, glass from Eder; von Rohr assumed the thicknesses himself. Glass dispersion chosen as period glass: crown Abbe 60.5, flint 40.6, so each cemented pair is achromatic. 150 mm, the lens of Voigtländer's all-metal daguerreotype camera, on 6x9 (its round plates were 95 mm across). Traced beyond von Rohr's 12 degrees to the plate's edge, where its curved field and swirl show.
+- **Steinheil Aplanat (1866)**, p. 294: the German twin of Dallmeyer's Rapid Rectilinear, which has no published prescription. Abbe numbers 36.6 and 42.0 from von Rohr's dispersion ratio of the two flints (1.213). As printed, the inner lenses (1.3 thick at f=100) thin to nothing inside the f/8 bundle, so the lens failed the ray-count check; they are 1.5 thick here, which moves f by 0.45 %. 210 mm on 4x5 inch.
+
 ## Unreleased
 
 ### In short

@@ -36,6 +36,53 @@
     ],
     "productMatch": "reconstruction"
   },
+  "1840-voigtlander-petzval-150": {
+    "year": 1840,
+    "maker": "Voigtländer",
+    "designer": "Joseph Petzval",
+    "camera": "Voigtländer all-metal daguerreotype camera",
+    "madeFor": [
+      "6x9"
+    ],
+    "madeForLabel": "round daguerreotype plate, 95 mm",
+    "designType": "petzval",
+    "elements": 4,
+    "groups": 3,
+    "traits": [
+      "swirl",
+      "curved-field"
+    ],
+    "publication": {
+      "title": "Theorie und Geschichte des photographischen Objektivs",
+      "author": "Moritz von Rohr",
+      "published": 1899,
+      "page": 250
+    },
+    "productMatch": "design-family"
+  },
+  "1866-steinheil-aplanat-210": {
+    "year": 1866,
+    "maker": "C. A. Steinheil & Söhne",
+    "designer": "Adolph Steinheil",
+    "camera": "plate cameras",
+    "madeFor": [
+      "4x5"
+    ],
+    "madeForLabel": "quarter plate to 4x5 inch",
+    "designType": "aplanat",
+    "elements": 4,
+    "groups": 2,
+    "traits": [
+      "curved-field"
+    ],
+    "publication": {
+      "title": "Theorie und Geschichte des photographischen Objektivs",
+      "author": "Moritz von Rohr",
+      "published": 1899,
+      "page": 294
+    },
+    "productMatch": "design-family"
+  },
   "1890-zeiss-protar-240": {
     "year": 1890,
     "maker": "Carl Zeiss",

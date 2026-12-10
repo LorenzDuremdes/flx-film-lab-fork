@@ -436,6 +436,226 @@
       "source": "Fixed round stops (a turret or slip-in plate) in front of the lens."
     }
   },
+  "1840-voigtlander-petzval-150": {
+    "name": "Petzval portrait lens 150 mm f/3.4 (1840)",
+    "category": "published-prescription",
+    "source": "https://archive.org/details/theorieundgesch00rohrgoog",
+    "attribution": "Joseph Petzval, made by Voigtländer (1840); prescription as reduced and traced by M. von Rohr, Theorie und Geschichte des photographischen Objektivs (1899), p. 250, Fig. 100; FLX reconstruction",
+    "description": "A lens of 1840 by Joseph Petzval, made by Voigtländer for its all-metal daguerreotype camera of 1841. Known as the first lens computed for photography and the first fast portrait lens, about twenty times faster than the landscape lenses of its day. Sharp in the centre, with a curved field and swirling, softening blur toward the edges; built for portraits for more than half a century.",
+    "assumptions": "Von Rohr's table, reduced to f=100 and traced by him for 1:3.4 over 12 degrees half field: radii from Voigtländer, the air space from Petzval, glass from Eder, stop position from the B.S.F. 1858. The table gives no signs: they follow Fig. 100 and give f=99.93 (r3 concave to the rear; with r3 reversed f is 83.9). The thicknesses of all four lenses and the 0.7 air space are von Rohr's own assumptions. Only nD is given (1.517, 1.575); Abbe numbers chosen by FLX as period glass: crown 60.5 (a hard crown of the time) and flint 40.6, which makes each cemented pair achromatic for C and F as Petzval intended. Stop midway in the 46.6 air space, as in the table. Scaled to 150 mm: the camera's lens was 150 to 160 mm, about f/3.6 to f/3.8, for round plates 95 mm across; given at the f/3.4 von Rohr traced. The field beyond his 12 degrees is traced too, where the Petzval's curved field and swirl come from.",
+    "scale": 1.5011028991203943,
+    "stop": 3,
+    "focalMm": 150,
+    "fieldDegrees": 17.5713,
+    "realAim": true,
+    "bestFocus": true,
+    "taps": 128,
+    "clearField": 0.5,
+    "apertures": [
+      3.4,
+      4,
+      5.6,
+      8,
+      11,
+      16
+    ],
+    "focusM": [
+      1.5,
+      3,
+      10
+    ],
+    "field": [
+      0,
+      0.25,
+      0.5,
+      0.65,
+      0.8,
+      0.9,
+      1
+    ],
+    "signedDefocus": [
+      -1,
+      -0.75,
+      -0.5,
+      -0.25,
+      0,
+      0.25,
+      0.5,
+      0.75,
+      1
+    ],
+    "surfaces": [
+      [
+        52.9,
+        5.8,
+        1.517,
+        60.5,
+        null
+      ],
+      [
+        -41.4,
+        1.5,
+        1.575,
+        40.6,
+        null
+      ],
+      [
+        436.2,
+        23.3,
+        1,
+        0,
+        null
+      ],
+      [
+        0,
+        23.3,
+        1,
+        0,
+        null
+      ],
+      [
+        104.8,
+        2.2,
+        1.575,
+        40.6,
+        null
+      ],
+      [
+        36.8,
+        0.7,
+        1,
+        0,
+        null
+      ],
+      [
+        45.5,
+        3.6,
+        1.517,
+        60.5,
+        null
+      ],
+      [
+        -149.5,
+        0,
+        1,
+        0,
+        null
+      ]
+    ],
+    "nominalFocalTolerance": 0.005,
+    "coating": "none",
+    "pupil": {
+      "blades": 0,
+      "curvature": 1,
+      "source": "Fixed round stops; Waterhouse slip-in stops came in 1858. Modelled as a round stop."
+    }
+  },
+  "1866-steinheil-aplanat-210": {
+    "name": "Steinheil Aplanat 210 mm f/8 (1866)",
+    "category": "published-prescription",
+    "source": "https://archive.org/details/theorieundgesch00rohrgoog",
+    "attribution": "Adolph Steinheil, Aplanat 1st form (1866; Bavarian patent 12 November 1866); prescription after Eder as reduced and traced by M. von Rohr, Theorie und Geschichte des photographischen Objektivs (1899), p. 294, Fig. 110; FLX reconstruction",
+    "description": "A lens of 1866 by Adolph Steinheil. Known as the German twin of Dallmeyer's Rapid Rectilinear of the same year: two cemented flint meniscus pairs placed symmetrically around the stop, which draws straight lines straight. The standard general-purpose lens for landscapes, architecture and groups for half a century; softer than an anastigmat in the corners because the field stays curved.",
+    "assumptions": "Von Rohr's table after Eder, reduced to f=100 and traced by him for 1:8 over 22 degrees half field. Symmetric. One change by FLX: the inner lenses are 1.5 thick instead of the printed 1.3. With 1.3 the inner meniscus thins to nothing 5.8 from the axis, less than the 6.25 an f/8 bundle needs, so the lens as printed reaches only f/8.3 on the axis and its corners keep a fifth of their light; 1.5 (1.45 is the least that passes f/8) moves f by 0.45 %. The table gives no signs: both halves are menisci convex to the outside, as in Fig. 110, and give f=99.86 as printed (99.41 with the thicker inner lenses). Only nD is given (1.61603 outside, 1.58329 inside, both flints). Von Rohr (p. 297) gives the ratio of the two flints' dispersions (yellow to violet) for this type as 1.213; FLX takes 36.6 for the dense flint (a period dense flint, as Schott F4, 1.617/36.6), which by that ratio, applied to C and F, makes the light flint 42.0 (0.3 % axial colour left). Stop midway in the 20.2 air space. Scaled to 210 mm on 4x5 inch (quarter plate to 4x5), 20 degrees half diagonal, within the 22 degrees von Rohr traced. The Rapid Rectilinear itself has no published prescription.",
+    "scale": 2.112399019091983,
+    "stop": 3,
+    "focalMm": 210,
+    "fieldDegrees": 20.0972,
+    "realAim": true,
+    "bestFocus": true,
+    "taps": 128,
+    "clearField": 0.7,
+    "apertures": [
+      8,
+      11,
+      16,
+      22,
+      32
+    ],
+    "focusM": [
+      2,
+      5,
+      15
+    ],
+    "field": [
+      0,
+      0.25,
+      0.5,
+      0.65,
+      0.8,
+      0.9,
+      1
+    ],
+    "signedDefocus": [
+      -1,
+      -0.75,
+      -0.5,
+      -0.25,
+      0,
+      0.25,
+      0.5,
+      0.75,
+      1
+    ],
+    "surfaces": [
+      [
+        25.3,
+        0.8,
+        1.61603,
+        36.6,
+        null
+      ],
+      [
+        10.4,
+        1.5,
+        1.58329,
+        42.0,
+        null
+      ],
+      [
+        35.9,
+        10.1,
+        1,
+        0,
+        null
+      ],
+      [
+        0,
+        10.1,
+        1,
+        0,
+        null
+      ],
+      [
+        -35.9,
+        1.5,
+        1.58329,
+        42.0,
+        null
+      ],
+      [
+        -10.4,
+        0.8,
+        1.61603,
+        36.6,
+        null
+      ],
+      [
+        -25.3,
+        0,
+        1,
+        0,
+        null
+      ]
+    ],
+    "nominalFocalTolerance": 0.005,
+    "coating": "none",
+    "pupil": {
+      "blades": 0,
+      "curvature": 1,
+      "source": "Sold with round Waterhouse slip-in stops; modelled as a round stop."
+    }
+  },
   "1890-zeiss-protar-240": {
     "name": "Protar 240 mm f/18 (1890)",
     "category": "patent-simulation",

@@ -235,6 +235,44 @@
    "widerBlursLessNearFocus": 0
   }
  },
+ "1840-voigtlander-petzval-150": {
+  "accepted": {},
+  "numbers": {
+   "axisPupil": 1,
+   "axisRmsStoppedUm": 0.1,
+   "cornerEVOpen": -1.82,
+   "cornerEVStopped": -0.28,
+   "fieldStep": 1.53,
+   "liveRays": 0.32,
+   "previewRays": 15,
+   "shrinksAwayFromFocus": 0,
+   "stoppingDarkens": 0,
+   "strayRay": 3.9,
+   "taps": 128,
+   "vignettingRises": 0,
+   "widerBlursLess": 0.035,
+   "widerBlursLessNearFocus": 0.037
+  }
+ },
+ "1866-steinheil-aplanat-210": {
+  "accepted": {},
+  "numbers": {
+   "axisPupil": 1,
+   "axisRmsStoppedUm": 0.6,
+   "cornerEVOpen": -2.15,
+   "cornerEVStopped": -0.36,
+   "fieldStep": 1.15,
+   "liveRays": 0.281,
+   "previewRays": 10,
+   "shrinksAwayFromFocus": 0,
+   "stoppingDarkens": 0,
+   "strayRay": 3.44,
+   "taps": 128,
+   "vignettingRises": 0,
+   "widerBlursLess": 0.001,
+   "widerBlursLessNearFocus": 0.061
+  }
+ },
  "1890-zeiss-protar-240": {
   "accepted": {},
   "numbers": {
