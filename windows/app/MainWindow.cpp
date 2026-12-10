@@ -429,10 +429,10 @@ MainWindow::MainWindow(Document &document, MotionDocument &motion, QWidget *pare
     m_resetAll = menuAction(edit, QStringLiteral("Reset &All Settings"), QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_R),
                             this, [this] { m_doc.resetAll(); });
     m_resetAll->setToolTip(tips::text(
-        QStringLiteral("Every setting of this picture back to how a new picture opens. Undo brings them back."),
+        QStringLiteral("Sets every setting of this picture back to how a new picture opens. Undo brings them back."),
         QStringLiteral(
-        "Every setting of this picture back to how a new picture opens with the default film and paper (Settings, "
-        "Film & Paper): film, paper, every slider, lens, white balance, crop, masks and gradients. Undo brings them "
+        "Sets every setting of this picture back to how a new picture opens with the default film and paper (Settings, "
+        "Film & Paper). That covers film, paper, every slider, lens, white balance, crop, masks and gradients. Undo brings them "
         "back.")));
     edit->addSeparator();
     m_crop = menuAction(edit, QStringLiteral("C&rop"), QKeySequence(Qt::CTRL | Qt::Key_R), this,
@@ -442,17 +442,17 @@ MainWindow::MainWindow(Document &document, MotionDocument &motion, QWidget *pare
                          [this] { m_doc.setLoupeOn(!m_doc.loupeOn()); });
     m_loupe->setCheckable(true);
     m_loupe->setToolTip(tips::text(QStringLiteral(
-        "Loupe (Ctrl+L): a round magnifier over the print. Scroll over it, or use the arrow beside this button, to "
-        "change its magnification."), QStringLiteral(
-        "Loupe (Ctrl+L): a round magnifier over the print. Drag it over the print; scroll over it, or use the "
-        "arrow beside this button, to change its magnification.\n\n"
+        "The loupe (Ctrl+L) is a round magnifier over the print. Scroll over it, or use the arrow beside this button, "
+        "to change its magnification."), QStringLiteral(
+        "The loupe (Ctrl+L) is a round magnifier over the print. Drag it over the print, and scroll over it or use the "
+        "arrow beside this button to change its magnification.\n\n"
         "8x shows the print 8 times as large as the window shows it, as a loupe on a print. The Photographic "
-        "names show the same step as a zoom in %, screen pixels per pixel of the export: magnification x the "
-        "print's width on screen / its width in pixels. At the same magnification a picture with more pixels "
-        "gives a lower %, since the window fits more of them into the same width; a larger window gives a "
-        "higher %. 100% shows the export pixel for pixel.\n\n"
+        "names show the same step as a zoom in %, which is screen pixels per pixel of the export, or magnification x "
+        "the print's width on screen / its width in pixels. At the same magnification a picture with more pixels "
+        "gives a lower %, since the window fits more of them into the same width, and a larger window gives a higher "
+        "%. 100% shows the export pixel for pixel.\n\n"
         "Where the loupe needs at most 1024 x 1024 pixels of the export, they are printed at full size as the "
-        "export prints them; at lower zooms it enlarges the preview. While it is open the picture is held at full "
+        "export prints them. At lower zooms it enlarges the preview. While it is open the picture is held at full "
         "size.")));
     m_loupeMenu = new QMenu(QStringLiteral("Loupe &Magnification"), this);
     connect(m_loupeMenu, &QMenu::aboutToShow, this, [this] { listLoupeMagnifications(); });
@@ -548,10 +548,14 @@ MainWindow::MainWindow(Document &document, MotionDocument &motion, QWidget *pare
             m_doc.setFocusMapShown(!m_doc.focusMapShown());
     });
     m_focusMap->setCheckable(true);
-    m_focusMap->setToolTip(QStringLiteral("What the lens keeps sharp, laid over the picture (F): the picture in grey, "
-                                          "untinted where it is sharp, blue behind the focus, orange in front of it, stronger the further "
-                                          "out of focus. With a depth map it shows what lies at the focus point's "
-                                          "depth. Not part of the picture or the export."));
+    m_focusMap->setToolTip(QStringLiteral("Lays a map of what the lens keeps sharp over the picture (F). The map is not "
+                                          "part of the picture or the export.\n\n"
+                                          "The picture turns grey, and the tint is stronger the further a part is out "
+                                          "of focus:\n"
+                                          "- Untinted parts are sharp.\n"
+                                          "- Blue parts lie behind the focus.\n"
+                                          "- Orange parts lie in front of it.\n\n"
+                                          "With a depth map it shows what lies at the focus point's depth."));
     m_logFootage = menuAction(view, QStringLiteral("&Log Footage"), QKeySequence(Qt::Key_Backslash), this,
                               [this] { m_motion.setShowLog(!m_motion.showLog()); });
     m_logFootage->setCheckable(true);
@@ -1046,10 +1050,12 @@ void MainWindow::savePresetDialog()
     auto *aperture = new QCheckBox(QStringLiteral("Save Profile aperture (f/%1)").arg(lens.apertureF, 0, 'g', 3));
     aperture->setChecked(true);
     aperture->setToolTip(tips::text(
-        QStringLiteral("On: the preset opens the lens at this f-number. Off: at the aperture matching the photograph."),
+        QStringLiteral("When on, the preset opens the lens at this f-number. When off, it opens at the aperture "
+            "matching the photograph."),
         QStringLiteral(
-        "On, the preset always opens the lens at this f-number. Off, it opens at the place in the lens's range "
-        "that matches the photograph's own aperture, as choosing the lens does.")));
+        "**When on**, the preset always opens the lens at this f-number.\n\n"
+        "**When off**, it opens at the place in the lens's range that matches the photograph's own aperture, as "
+        "choosing the lens does.")));
     aperture->setVisible(lens.enabled && !lens.profileId.empty());
     layout->addWidget(aperture);
     // The crop: its proportions, orientation and rectangle, not the turns,
@@ -1062,17 +1068,19 @@ void MainWindow::savePresetDialog()
     auto *crop = new QCheckBox(QStringLiteral("Save crop (%1)").arg(proportions));
     crop->setChecked(false);
     crop->setToolTip(QStringLiteral(
-        "On, the preset puts this crop on the picture it is applied to: the same proportions, the same share of "
-        "the frame, from the middle, shrunk where it does not fit. Off, each picture keeps its own crop. "
+        "**When on**, the preset puts this crop on the picture it is applied to, with the same proportions and the same "
+        "share of the frame, from the middle, shrunk where it does not fit.\n\n"
+        "**When off**, each picture keeps its own crop.\n\n"
         "Turns, mirroring and levelling always stay with the picture."));
     crop->setVisible(frame && !shape.cropOnly().isIdentity());
     layout->addWidget(crop);
     auto *follow = new QCheckBox(QStringLiteral("Crop follows the picture's orientation"));
     follow->setChecked(true);
     follow->setToolTip(QStringLiteral(
-        "On, on a picture standing the other way than this one the crop stands the other way too (3:2 becomes "
-        "2:3), as a crop does now. Off, it keeps the orientation it was saved with on every picture: a "
-        "landscape crop stays landscape on an upright picture, and is then smaller."));
+        "**When on**, the crop stands the other way too on a picture that stands the other way than this one (3:2 "
+        "becomes 2:3), as a crop does now.\n\n"
+        "**When off**, it keeps the orientation it was saved with on every picture, so a landscape crop stays "
+        "landscape on an upright picture and is then smaller."));
     follow->setEnabled(false);
     connect(crop, &QCheckBox::toggled, follow, &QWidget::setEnabled);
     // under the crop's box, as a part of it

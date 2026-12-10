@@ -178,6 +178,8 @@ jobs:
 
       - name: Verify the lens atlases and packaged optical exports
         shell: pwsh
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: |
           # the traced lenses' atlases by their SHA-256 (atlas-manifest.json), written for test_optics.py
           $env:FLX_ATLASES = Join-Path $env:RUNNER_TEMP 'atlases'
@@ -193,10 +195,24 @@ jobs:
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           python windows/tools/compare/lens_simulation.py "windows/dist/FLX Film Lab/FLXFilmLab.exe"
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          # every lens through the app with contact sheets: hours for 53 lenses on the runner's software GPU,
-          # so on pushes to branches only; a tag's release run builds the same commit main already checked
-          if ($env:GITHUB_REF -notlike 'refs/tags/*') {
-            python windows/tools/compare/lens_profiles.py "windows/dist/FLX Film Lab/FLXFilmLab.exe" --out lens-sheets
+          # lenses through the app with contact sheets: about 4 minutes a lens on the runner's software GPU,
+          # 4 hours for all 53. A pull request draws only the lenses it adds or changes; a run by hand
+          # draws all of them; pushes and tags draw none. The whole set is drawn on the PC, on its GPU,
+          # with windows\tools\pc\lens-sheets.cmd (docs/lens-checks.md).
+          $sheets = $null
+          if ($env:GITHUB_EVENT_NAME -eq 'workflow_dispatch') { $sheets = @() }
+          elseif ($env:GITHUB_EVENT_NAME -eq 'pull_request') {
+            git fetch --quiet --depth=1 origin $env:BASE_SHA
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+            $changed = (python windows/tools/compare/changed_lenses.py $env:BASE_SHA).Trim()
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+            if ($changed) { $sheets = $changed -split ' ' }
+            else { Write-Output 'No lens added or changed: no contact sheets.' }
+          }
+          if ($null -ne $sheets) {
+            $only = @()
+            if ($sheets.Count) { $only = @('--lenses') + $sheets; Write-Output "Contact sheets for: $sheets" }
+            python windows/tools/compare/lens_profiles.py "windows/dist/FLX Film Lab/FLXFilmLab.exe" --out lens-sheets $only
             if ($LASTEXITCODE) { exit $LASTEXITCODE }
           }
 

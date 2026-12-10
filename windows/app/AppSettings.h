@@ -70,6 +70,11 @@ struct ExportSize {
 // menu closes (on by default); off, only choosing one changes the picture.
 bool previewsStockOnHover();
 void setPreviewsStockOnHover(bool enabled);
+// Tooltips show their full text at once (Settings, General); off, they show
+// the short text and holding Alt shows the full one (Tooltips.h). Off by
+// default.
+bool fullTooltips();
+void setFullTooltips(bool enabled);
 // Single-panel mode (Settings, General): one inspector section open at a time: opening one
 // closes the others, as Lightroom's solo mode. Off by default.
 bool onePanelAtATime();

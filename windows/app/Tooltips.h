@@ -13,7 +13,8 @@ class QApplication;
 // long and has more than one sentence shows its first sentence on hover and
 // all of it with Alt, so texts nobody split read in full but start short.
 // Short tooltips show as they are. Holding Alt when a tooltip appears shows
-// the full text straight away.
+// the full text straight away, and so does every tooltip with Full tooltip
+// text on in Settings (fullTooltips in AppSettings).
 //
 // The texts are QtCore only, so the command-line tools that share the
 // sliders' names (Vocabulary) build without widgets; install() is the app's.
@@ -52,7 +53,8 @@ inline QString firstSentence(const QString &text)
 {
     // a full stop followed by a space or line break and a capital, a digit
     // or a bracket: "f/2.8" stays inside its sentence
-    static const QRegularExpression end(QStringLiteral("[.!?](?=\\s+[A-Z0-9(])"));
+    // (or the ** that opens a bold option name)
+    static const QRegularExpression end(QStringLiteral("[.!?](?=\\s+[A-Z0-9(*])"));
     for (auto it = end.globalMatch(text); it.hasNext();) {
         const auto m = it.next();
         const int at = int(m.capturedEnd());
@@ -80,6 +82,15 @@ inline QString withDetail(const QString &tooltip, const QString &detail)
     if (tooltip.isEmpty()) return detail;
     const Parts parts = split(tooltip);
     return text(parts.brief, (parts.full.isEmpty() ? parts.brief : parts.full) + QStringLiteral("\n\n") + detail);
+}
+
+// Whether a tooltip carries the markup the full text may use: **bold** for
+// an option's name, or a line that starts with "- " for a list item. An
+// empty line between paragraphs needs no mark.
+inline bool marked(const QString &tooltip)
+{
+    return tooltip.contains(QLatin1String("**")) || tooltip.startsWith(QLatin1String("- "))
+        || tooltip.contains(QLatin1String("\n- "));
 }
 
 // Shows every tooltip in the application this way.

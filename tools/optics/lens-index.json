@@ -92,13 +92,13 @@
             "stoppedF": 8
         },
         "1812-wollaston-meniscus-300": {
-            "cornerEVOpen": -0.54,
-            "mtf50CentreOpen": 700,
-            "mtf50CentreStopped": 700,
-            "mtf50CornerOpen": 162,
-            "mtf50CornerStopped": 162,
-            "sharpness": "moderately sharp",
-            "stoppedF": 16
+            "cornerEVOpen": -0.6,
+            "mtf50CentreOpen": 289,
+            "mtf50CentreStopped": 289,
+            "mtf50CornerOpen": 85,
+            "mtf50CornerStopped": 85,
+            "sharpness": "soft",
+            "stoppedF": 11
         },
         "1839-chevalier-landscape-380": {
             "cornerEVOpen": -0.38,
@@ -108,6 +108,24 @@
             "mtf50CornerStopped": 170,
             "sharpness": "sharp",
             "stoppedF": 14
+        },
+        "1840-voigtlander-petzval-150": {
+            "cornerEVOpen": -1.88,
+            "mtf50CentreOpen": 1542,
+            "mtf50CentreStopped": 9817,
+            "mtf50CornerOpen": 26,
+            "mtf50CornerStopped": 26,
+            "sharpness": "very sharp",
+            "stoppedF": 8
+        },
+        "1866-steinheil-aplanat-210": {
+            "cornerEVOpen": -2.19,
+            "mtf50CentreOpen": 4860,
+            "mtf50CentreStopped": 4860,
+            "mtf50CornerOpen": 146,
+            "mtf50CornerStopped": 146,
+            "sharpness": "very sharp",
+            "stoppedF": 8
         },
         "1890-zeiss-protar-240": {
             "cornerEVOpen": -1.15,

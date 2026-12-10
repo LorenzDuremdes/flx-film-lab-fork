@@ -1,11 +1,14 @@
 #include "Tooltips.h"
 
+#include "AppSettings.h"
+
 #include <QApplication>
 #include <QCursor>
 #include <QFontMetrics>
 #include <QHelpEvent>
 #include <QKeyEvent>
 #include <QPointer>
+#include <QStringList>
 #include <QTextDocument>
 #include <QToolTip>
 #include <QWidget>
@@ -16,12 +19,37 @@ namespace tips {
 
 namespace {
 
+// A plain tooltip as rich text. The text may carry a little markup: **bold**
+// for the name of an option, an empty line between paragraphs, and lines
+// that start with "- " for a short list. A list is drawn as a table, so an
+// item that wraps stays clear of its bullet.
 QString html(const QString &text)
 {
     if (Qt::mightBeRichText(text)) return text;
     QString escaped = text.toHtmlEscaped();
-    escaped.replace(QLatin1Char('\n'), QStringLiteral("<br>"));
-    return escaped;
+    static const QRegularExpression bold(QStringLiteral("\\*\\*(.+?)\\*\\*"));
+    escaped.replace(bold, QStringLiteral("<b>\\1</b>"));
+    QString out;
+    bool list = false; // the line before was a list item
+    bool first = true;
+    const QStringList lines = escaped.split(QLatin1Char('\n'));
+    for (const QString &line : lines) {
+        const bool item = line.startsWith(QLatin1String("- "));
+        if (item && !list) out += QStringLiteral("<table cellspacing=\"0\" cellpadding=\"0\">");
+        if (!item && list) out += QStringLiteral("</table>");
+        if (item) {
+            out += QStringLiteral("<tr><td>&bull;&nbsp;</td><td>") + line.mid(2) + QStringLiteral("</td></tr>");
+        } else {
+            // the table ends its own line; an empty line after it still
+            // needs its break
+            if (!first && !(list && !line.isEmpty())) out += QStringLiteral("<br>");
+            out += line;
+        }
+        list = item;
+        first = false;
+    }
+    if (list) out += QStringLiteral("</table>");
+    return out;
 }
 
 class Filter : public QObject
@@ -36,14 +64,19 @@ public:
             if (!widget) return false;
             const QString tooltip = widget->toolTip();
             if (tooltip.isEmpty()) return false;
-            const Parts parts = split(tooltip);
-            // one length only: Qt shows it as it always did
-            if (parts.full.isEmpty()) return false;
+            Parts parts = split(tooltip);
+            if (parts.full.isEmpty()) {
+                // one length only: Qt shows it as it always did, unless it
+                // carries markup, which only this filter draws
+                if (!marked(tooltip)) return false;
+                parts = {QString(), tooltip};
+            }
             auto *help = static_cast<QHelpEvent *>(event);
             m_widget = widget;
             m_position = help->globalPos();
             m_parts = parts;
-            m_full = QGuiApplication::queryKeyboardModifiers() & Qt::AltModifier;
+            m_always = fullTooltips();
+            m_full = m_always || (QGuiApplication::queryKeyboardModifiers() & Qt::AltModifier);
             show();
             help->accept();
             return true;
@@ -56,7 +89,8 @@ public:
             // a lone Alt press and release as "open the menus", and the
             // focus moving to it hides the tooltip.
             if (key->isAutoRepeat()) return true;
-            const bool down = event->type() != QEvent::KeyRelease;
+            // with full tooltips set, the full text shows whatever Alt does
+            const bool down = m_always || event->type() != QEvent::KeyRelease;
             if (m_full != down) {
                 m_full = down;
                 show();
@@ -102,6 +136,7 @@ private:
     QPoint m_position;
     Parts m_parts;
     bool m_full = false;
+    bool m_always = false;     // Settings: full tooltips
     QString m_shown;
 };
 

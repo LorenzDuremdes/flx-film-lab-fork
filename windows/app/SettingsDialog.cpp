@@ -10,6 +10,7 @@
 #include "UpdateCheck.h"
 #include "Widgets.h"
 
+#include <QApplication>
 #include <QCheckBox>
 #include <QComboBox>
 #include <QFrame>
@@ -17,11 +18,14 @@
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QLocale>
+#include <QPointer>
+#include <QProgressBar>
 #include <QPushButton>
 #include <QRadioButton>
 #include <QScrollArea>
 #include <QVBoxLayout>
 
+#include <algorithm>
 #include <set>
 
 namespace {
@@ -233,9 +237,20 @@ QWidget *SettingsDialog::buildGeneral()
     interface->addRow(QStringLiteral("Single-panel mode"), m_onePanel);
     interface->addUnder(explanation(QStringLiteral("Opening an inspector section closes the other sections."),
                                     QStringLiteral(
-        "Opening a section of the inspector closes the other sections, so only one is open. A section's own parts, "
-        "such as Colour crossover, open inside it and close nothing. A number beside a section's name counts its "
-        "settings that differ from how a new picture opens, with or without this.")));
+        "Opening a section of the inspector closes the other sections, so only one is open. A section's own parts, such "
+        "as Colour crossover, open inside it and close nothing.\n\n"
+        "A number beside a section's name counts its settings that differ from how a new picture opens, whether this "
+        "is on or off.")));
+    m_fullTooltips = new Switch;
+    connect(m_fullTooltips, &QAbstractButton::clicked, this, [this](bool on) {
+        setFullTooltips(on);
+        refresh();
+    });
+    interface->addRow(QStringLiteral("Full tooltip text"), m_fullTooltips);
+    interface->addUnder(explanation(QStringLiteral("When on, tooltips show their full text at once, without holding Alt."),
+                                    QStringLiteral(
+        "**When on**, every tooltip shows its full text at once, and Alt changes nothing.\n\n"
+        "**When off**, a tooltip shows its short text and holding Alt shows the full text.")));
     layout->addWidget(interface);
 
     layout->addSpacing(8);
@@ -310,10 +325,11 @@ QWidget *SettingsDialog::buildPreview()
     preview->addRow(QStringLiteral("Preview films, papers and lenses on hover"), m_hoverPreview);
     preview->addUnder(explanation(QStringLiteral("The item under the pointer in an open menu shows on the picture."),
                                   QStringLiteral(
-        "While the Film, Paper or Optical profile menu is open, the film, paper or lens under the pointer is shown "
-        "on the picture; it is applied only when you click it, and the picture returns to the current one when the "
-        "menu closes. A lens not traced yet shows nothing. Each one hovered is rendered, so turn this off if "
-        "hovering feels slow on this computer.")));
+        "While the Film, Paper or Optical profile menu is open, the film, paper or lens under the pointer is shown on "
+        "the picture. It is applied only when you click it, and the picture returns to the current one when the menu "
+        "closes.\n\n"
+        "A lens not traced yet shows nothing. Each one hovered is rendered, so turn this off if hovering feels slow "
+        "on this computer.")));
     layout->addWidget(preview);
 
     layout->addStretch(1);
@@ -334,10 +350,11 @@ QWidget *SettingsDialog::buildLenses()
     m_allBaseLenses = new Switch;
     connect(m_allBaseLenses, &QAbstractButton::clicked, this, [this](bool on) { chooseAllBaseLenses(on); });
     lenses->addRow(QStringLiteral("Show base lenses of all formats"), m_allBaseLenses);
-    lenses->addUnder(explanation(QStringLiteral("On, the Optical profile menu lists every format's base lenses."),
+    lenses->addUnder(explanation(QStringLiteral("When on, the Optical profile menu lists every format's base lenses."),
                                  QStringLiteral(
-        "Off, the Optical profile menu lists the base lenses made for the current Lens format; on, those of "
-        "every format, grouped by format. The Lens Browser lists every lens either way.")));
+        "**When off**, the Optical profile menu lists the base lenses made for the current Lens format.\n\n"
+        "**When on**, it lists those of every format, grouped by format.\n\n"
+        "The Lens Browser lists every lens either way.")));
     m_lensCacheLimit = combo();
     for (int mb : {256, 512, 1024, 2048, 4096})
         m_lensCacheLimit->addItem(mb < 1024 ? QStringLiteral("%1 MB").arg(mb) : QStringLiteral("%1 GB").arg(mb / 1024), mb);
@@ -355,10 +372,35 @@ QWidget *SettingsDialog::buildLenses()
     cacheLayout->addWidget(m_lensCache, 1);
     cacheLayout->addWidget(m_clearLensCache);
     lenses->addUnder(cacheRow);
-    lenses->addUnder(explanation(QStringLiteral("Traced lenses kept on disk, about 3.5 MB each."), QStringLiteral(
-        "Lenses are traced from their prescriptions on this computer, once, and kept on disk: about 3.5 MB each. "
-        "Over the limit, the lenses used longest ago are removed; the base lenses stay. A removed lens is traced "
+    lenses->addUnder(explanation(QStringLiteral("Traced lenses are kept on disk, about 3.5 MB each."), QStringLiteral(
+        "Lenses are traced from their prescriptions on this computer once and kept on disk, at approx. 3.5 MB each.\n\n"
+        "Over the limit, the lenses used longest ago are removed, and the base lenses stay. A removed lens is traced "
         "again when it is next chosen, in 1 to 2 seconds.")));
+    m_traceAllText = new QLabel;
+    m_traceAllText->setFont(theme::label());
+    m_traceAllText->setWordWrap(true);
+    m_traceAll = borderedButton(QStringLiteral("Trace all lenses"));
+    connect(m_traceAll, &QPushButton::clicked, this, [this] { traceAllLenses(); });
+    auto *traceRow = new QWidget;
+    auto *traceLayout = new QHBoxLayout(traceRow);
+    traceLayout->setContentsMargins(0, 0, 0, 0);
+    traceLayout->addWidget(m_traceAllText, 1);
+    traceLayout->addWidget(m_traceAll);
+    lenses->addUnder(traceRow);
+    m_traceAllBar = new QProgressBar;
+    m_traceAllBar->setTextVisible(false);
+    m_traceAllBar->setFixedHeight(theme::px(4));
+    m_traceAllBar->setVisible(false);
+    lenses->addUnder(m_traceAllBar);
+    lenses->addUnder(explanation(QStringLiteral(
+        "Traces every lens not traced yet, so the Lens Browser shows them all and no lens waits when chosen."),
+        QStringLiteral(
+        "A lens that is not traced yet is grey in the Lens Browser, because it has no preview or character data until "
+        "it is traced from its prescription.\n\n"
+        "Trace all lenses traces those lenses now, one after another in the background. Each lens takes 1 to 2 "
+        "seconds on the processor (not the graphics card) and approx. 3.5 MB on disk. The app stays usable meanwhile, "
+        "and Stop ends the tracing after the lens that is being traced.\n\n"
+        "The traced lenses count toward the Lens cache limit, so raise the limit first when they would not all fit.")));
     layout->addWidget(lenses);
 
     // Work that is not finished, off unless turned on here.
@@ -368,14 +410,16 @@ QWidget *SettingsDialog::buildLenses()
     m_depthBlur = new Switch;
     connect(m_depthBlur, &QAbstractButton::clicked, this, [this](bool on) { chooseDepthBlur(on); });
     experimental->addRow(QStringLiteral("Lens blur from a depth map"), m_depthBlur);
-    experimental->addUnder(explanation(QStringLiteral("Adds a depth-map blur to the Lens panel. Unfinished: often wrong at outlines."),
+    experimental->addUnder(explanation(QStringLiteral("Adds an unfinished depth-map blur to the Lens panel, often "
+                                                      "inaccurate at outlines."),
                                        QStringLiteral(
-        "Adds Sharp area from: Focus shape and depth map to the Lens panel. The blur then follows a depth map that "
-        "a depth model (MoGe-2, a 1.3 GB download, run on this computer) estimates from the picture. Not finished "
-        "and often not right visually: the model misplaces outlines and thin or fine things (hair, twigs, fences, "
-        "glass), which shows as hard or stepped edges, halos and bands in the blur, and pictures render more "
-        "slowly. Off, a picture set to use its depth map renders with the focus shape alone and keeps that "
-        "setting for when this is on again.")));
+        "Adds the choice Focus shape and depth map to Sharp area from in the Lens panel. The blur then follows a depth "
+        "map that a depth model (MoGe-2, a 1.3 GB download, run on this computer) estimates from the picture.\n\n"
+        "It is not finished and often renders incorrectly. The model misplaces outlines and thin or fine structures "
+        "(hair, twigs, fences, glass), which shows as hard or stepped edges, halos and bands in the blur, and "
+        "pictures render more slowly.\n\n"
+        "**When off**, a picture set to use its depth map renders with the focus shape alone and keeps that setting "
+        "for when this is on again.")));
     layout->addWidget(experimental);
 
     layout->addStretch(1);
@@ -402,20 +446,27 @@ QWidget *SettingsDialog::buildExport()
     });
     stills->addRow(QStringLiteral("Output colour space"), m_outputSpace);
     stills->addUnder(explanation(QStringLiteral(
-        "Put on a picture whenever settings come to it: a new picture, a preset, pasted settings and Reset All. "
-        "Each picture's own keeps the one it has."), QStringLiteral(
-        "The colour space a picture is printed and exported in, put on it whenever settings come to it: a picture "
-        "opening with no settings of its own, a preset, pasted settings and Reset All. It overrides the one a "
-        "preset or copied picture brings. The Output section still changes it for the picture on screen. Each "
-        "picture's own: a picture keeps the colour space it opens with, a preset's or pasted one included.")));
+        "Applies to a picture whenever it gets settings: as a new picture, from a preset, from pasted settings or with "
+        "Reset All. Each picture's own keeps the one it has."), QStringLiteral(
+        "Sets the colour space a picture is printed and exported in. It is applied to a picture whenever it gets "
+        "settings:\n"
+        "- when it opens with no settings of its own,\n"
+        "- from a preset,\n"
+        "- from pasted settings,\n"
+        "- with Reset All.\n\n"
+        "It overrides the one a preset or copied picture brings. The Output section still changes it for the picture "
+        "on screen.\n\n"
+        "With **Each picture's own**, a picture keeps the colour space it opens with, including one from a preset or "
+        "pasted settings.")));
     m_tiles = new Switch;
     connect(m_tiles, &QAbstractButton::clicked, this, [this](bool on) { chooseRenderInTiles(on); });
     stills->addRow(QStringLiteral("Render in tiles"), m_tiles);
     stills->addUnder(explanation(QStringLiteral(
-        "Less GPU memory, so a large print still exports, but slower. The print is the same."), QStringLiteral(
-        "Export and Export Selected render a still in tiles: less GPU memory, so a large print exports where a "
-        "whole one would run out of it, and slower. The print is the same either way. The same setting as in the "
-        "Output section: kept for every picture, and no preset or pasted settings change it.")));
+        "Uses less GPU memory, so a large print still exports, but more slowly. The print is the same."), QStringLiteral(
+        "Export and Export Selected render a still in tiles. This uses less GPU memory, so a large print exports where "
+        "a whole one would run out of it, but it is slower. The print is the same either way.\n\n"
+        "This is the same setting as in the Output section. It is kept for every picture, and no preset or pasted "
+        "settings change it.")));
     layout->addWidget(stills);
 
     layout->addSpacing(8);
@@ -784,6 +835,7 @@ void SettingsDialog::refresh()
     m_sidecars->setChecked(m_doc.library().savesSidecars());
     m_hoverPreview->setChecked(previewsStockOnHover());
     m_onePanel->setChecked(onePanelAtATime());
+    m_fullTooltips->setChecked(fullTooltips());
     const int space = m_outputSpace->findData(QString::fromStdString(defaultOutputColorSpace()));
     m_outputSpace->setCurrentIndex(space >= 0 ? space : 0);
     m_tiles->setChecked(renderInTiles());
@@ -792,6 +844,7 @@ void SettingsDialog::refresh()
     const int cacheLimit = m_lensCacheLimit->findData(lensCacheLimitMB());
     m_lensCacheLimit->setCurrentIndex(cacheLimit >= 0 ? cacheLimit : m_lensCacheLimit->findData(1024));
     m_lensCache->setText(lensCacheText());
+    showTraceAll();
     const ExportComment comment = exportComment();
     m_commentEditedWith->setChecked(comment.editedWith);
     m_commentFilm->setChecked(comment.film);
@@ -862,21 +915,127 @@ void SettingsDialog::chooseLensCacheLimit(int megabytes)
     setLensCacheLimitMB(megabytes);
     psf::setCacheLimit(qint64(megabytes) * 1024 * 1024);
     m_lensCache->setText(lensCacheText());
+    showTraceAll();
 }
 
 void SettingsDialog::clearLensCache()
 {
     const int removed = psf::clearCache();
-    m_lensCache->setText(removed < 0 ? QStringLiteral("A lens is being traced; try again in a moment.") : lensCacheText());
+    m_lensCache->setText(removed < 0 ? QStringLiteral("A lens is being traced. Try again in a moment.") : lensCacheText());
     if (removed > 0)
         emit lensesChanged();
+    showTraceAll();
+}
+
+namespace {
+// What the lenses not traced yet will take on disk: the traced lenses' mean
+// size, about 3.5 MB before any is traced.
+qint64 untracedBytes(int untraced)
+{
+    const psf::CacheUsage usage = psf::cacheUsage();
+    const qint64 each = usage.lenses > 0 ? usage.bytes / usage.lenses : qint64(3.5 * 1024 * 1024);
+    return each * untraced;
+}
+QString megabytes(qint64 bytes)
+{
+    const double mb = double(bytes) / (1024.0 * 1024.0);
+    return QStringLiteral("%1 MB").arg(mb < 10 ? QString::number(mb, 'f', 1) : QString::number(qRound(mb)));
+}
+// Whether every lens fits under the Lens cache limit once all are traced.
+bool allLensesFit(int untraced)
+{
+    const qint64 limit = qint64(lensCacheLimitMB()) * 1024 * 1024;
+    return limit <= 0 || psf::cacheUsage().bytes + untracedBytes(untraced) <= limit;
+}
+}
+
+QString SettingsDialog::traceAllText() const
+{
+    if (m_traceStop)
+        return m_traceStop->load() ? QStringLiteral("Stopping after %1…").arg(m_traceName)
+             : m_traceTotal > 0    ? QStringLiteral("Tracing %1 of %2: %3").arg(std::min(m_traceDone + 1, m_traceTotal))
+                                         .arg(m_traceTotal).arg(m_traceName)
+                                   : QStringLiteral("Tracing…");
+    const int untraced = psf::untracedCount();
+    QString before;
+    if (m_traceStopped)
+        before = QStringLiteral("Stopped after %1 of %2. ").arg(m_traceDone).arg(m_traceTotal);
+    if (untraced == 0)
+        return before + QStringLiteral("Every lens is traced.");
+    const qint64 needs = untracedBytes(untraced);
+    QString text = before + (untraced == 1
+        ? QStringLiteral("1 lens is not traced yet and needs approx. %1.").arg(megabytes(needs))
+        : QStringLiteral("%1 lenses are not traced yet and need approx. %2.").arg(untraced).arg(megabytes(needs)));
+    if (!allLensesFit(untraced))
+        text += QStringLiteral(" All lenses together would take %1, which is over the Lens cache limit, so raise the limit first.")
+                    .arg(megabytes(psf::cacheUsage().bytes + needs));
+    return text;
+}
+
+void SettingsDialog::showTraceAll()
+{
+    const bool running = bool(m_traceStop);
+    const int untraced = running ? 0 : psf::untracedCount();
+    m_traceAllText->setText(traceAllText());
+    m_traceAll->setText(running ? QStringLiteral("Stop") : QStringLiteral("Trace all lenses"));
+    m_traceAll->setEnabled(running ? !m_traceStop->load() : untraced > 0 && allLensesFit(untraced));
+    m_traceAllBar->setVisible(running);
+    if (running) {
+        m_traceAllBar->setRange(0, std::max(1, m_traceTotal));
+        m_traceAllBar->setValue(m_traceDone);
+    }
+    m_clearLensCache->setEnabled(!running);
+}
+
+void SettingsDialog::traceAllLenses()
+{
+    if (m_traceStop) {
+        // the lens being traced finishes; the rest stays untraced
+        m_traceStop->store(true);
+        showTraceAll();
+        return;
+    }
+    const int untraced = psf::untracedCount();
+    if (untraced == 0 || !allLensesFit(untraced)) {
+        showTraceAll();
+        return;
+    }
+    auto stop = std::make_shared<std::atomic<bool>>(false);
+    m_traceStop = stop;
+    m_traceDone = 0;
+    m_traceTotal = 0;
+    m_traceStopped = false;
+    QPointer<SettingsDialog> self(this);
+    const int count = psf::prepareAll(stop, [self, stop](int done, int total, const QString &name) {
+        QMetaObject::invokeMethod(qApp, [self, stop, done, total, name] {
+            if (!self || self->m_traceStop != stop) return;
+            self->m_traceDone = done;
+            self->m_traceTotal = total;
+            if (!name.isEmpty())
+                self->m_traceName = name;
+            // a finished lens: the Lens panel and the Lens Browser show it traced
+            if (done > 0) {
+                emit self->lensesChanged();
+                self->m_lensCache->setText(self->lensCacheText());
+            }
+            if (name.isEmpty()) {
+                // the end: every lens, or stopped
+                self->m_traceStopped = done < total;
+                self->m_traceStop.reset();
+            }
+            self->showTraceAll();
+        }, Qt::QueuedConnection);
+    });
+    if (count == 0)
+        m_traceStop.reset();
+    showTraceAll();
 }
 
 QString SettingsDialog::lensCacheText() const
 {
     const psf::CacheUsage usage = psf::cacheUsage();
     if (usage.lenses == 0)
-        return QStringLiteral("No traced lenses on disk.");
+        return QStringLiteral("There are no traced lenses on disk.");
     const double mb = double(usage.bytes) / (1024.0 * 1024.0);
     return QStringLiteral("%1 MB in %2 traced %3").arg(mb < 10 ? QString::number(mb, 'f', 1) : QString::number(qRound(mb)))
         .arg(usage.lenses).arg(usage.lenses == 1 ? QStringLiteral("lens") : QStringLiteral("lenses"));

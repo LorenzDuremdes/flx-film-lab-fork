@@ -19,6 +19,8 @@ Lenses that were tried for the lens library and did not make it into the menu, w
 | Russar 70 mm f/8, US 2,516,724 Example II | Which sold Russar this aerial example became is not stated; named after the patent's year (1946). |
 | Super-Takumar 50 mm f/1.4 (1966), US 3,451,745 | The patent's only example is an f/1.2 design (f = 100, 42 degrees); the production lens has the same seven elements in six groups but opens to f/1.4. Used at f/1.4 and marked `design-family`. |
 | Canon 35 mm f/1.8 (1956), US 2,854,890 | The description and claim 2 differ in r10 (4.250 / 4.259) and in V7 (53.5 / 55.3); the description's values are used. Release year: sources give April 1956 and 1957. |
+| Petzval portrait lens 150 mm f/3.4 (1840), von Rohr 1899 p. 250 | The thicknesses of all four lenses and one air space are von Rohr's own assumptions, and the table gives only nD: the Abbe numbers (crown 60.5, flint 40.6) are FLX's choice of period glass, set so each cemented pair is achromatic. |
+| Steinheil Aplanat 210 mm f/8 (1866), von Rohr 1899 p. 294 | As printed (inner lenses 1.3 thick at f=100) the inner menisci thin to nothing inside the f/8 bundle: f/8.3 on the axis and a fifth of the light in the corners, a hard fail. The inner lenses are made 1.5 thick, which moves f by 0.45 %. Only nD is given: the Abbe numbers (36.6 and 42.0) follow von Rohr's dispersion ratio 1.213 from a chosen dense flint. |
 
 ## Not available as a source
 
@@ -26,7 +28,7 @@ Lenses that were tried for the lens library and did not make it into the menu, w
 |---|---|
 | Biotar 58 mm f/2 (Helios-44's model) | DE 485,798 scan could not be reached; the Speed Panchro took its place in batch 1. |
 | Mamiya Sekor SF C 150 mm f/4, Fujinon GW690 90 mm f/3.5, Fujinon GSW690 65 mm f/5.6 | Japanese patents without a PDF on Google Patents. |
-| Petzval portrait lens (1840), Rapid Rectilinear (1866) | Prescriptions are probably in von Rohr 1899 (public domain), which was not reachable. |
+| Rapid Rectilinear (Dallmeyer, 1866) | No published prescription: von Rohr 1899 has only Dallmeyer's wide-angle rectilinear (p. 214, without refractive indices, not traced) and says the rapid form came about the end of 1868 (p. 215). The Steinheil Aplanat of 1866, the same type, is in the menu in its place. |
 | Trioplan, Noct-Nikkor, Noctilux, Canon 50 mm f/0.95, Pentax 67 105 mm f/2.4, Xenotar 80 mm f/2.8, Plasmat / Symmar, Imagon, Verito | No patent with a full prescription found. |
 | Flektogon 20 mm f/4 (1963) | GB 978,797 has no PDF on Google Patents (batch 4). |
 
@@ -41,3 +43,4 @@ Lenses that were tried for the lens library and did not make it into the menu, w
 | Kodak Petzval-type lens (1948) | US 2,500,046 (Schade) | A projection and cine lens with a field flattener; no camera lens to match it to. |
 | Super-Symmar HM 120 mm f/5.6 | US 4,773,745 was given for it, but that patent is a compact wide-angle lens (Schitthof, Schneider, 1988) | Patent number to be found again. |
 | Planar 80 mm f/2.8 for the Graflex XL | US 2,799,207, Embodiment I (read once) | Skipped: which product it matches is unclear, and it would repeat the Planar 80 mm already in the menu. |
+| Other lenses in von Rohr 1899 | Tables with radii, thicknesses and nD (no dispersion): French landscape lens (p. 93), Dallmeyer Triple achromatic (170), Globe lens (174), Ross Doublet (177), Dallmeyer Rapid landscape lens (178), Schroeder Concentric (234), Petzval Orthoskop (250), Busch Pantoskop (281), Steinheil Aplanat 2nd form and Landschaftsaplanat (298), Portraitaplanat 1874 (301), Antiplanet (303), Mittenzwei portrait lenses (343, 344), Rudolph anastigmats (357 to 374), Goerz Doppel-Anastigmat (376), Collinear II (385) | Book read (archive.org `theorieundgesch00rohrgoog`, public domain); not transcribed. |

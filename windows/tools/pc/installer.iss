@@ -56,7 +56,8 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 ; The object model, for brush focus masks' Find object: 805 MB, so not in
 ; the installer; the brush's panel offers the same download
 ; (app\DepthModel.cpp, ModelDownload::objectModel).
-Name: "objectmodel"; Description: "Download the object model now (805 MB). Without it the brush's panel offers the download when Find object is first wanted."; GroupDescription: "Find object for brush focus masks:"; Flags: unchecked
+Name: "objectmodel"; Description: "Download the object model now (805 MB). Without it, the brush's panel offers the "
+                                  "download when Find object is first used."; GroupDescription: "Find object for brush focus masks:"; Flags: unchecked
 
 [Files]
 Source: "dist\FLX Film Lab\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs

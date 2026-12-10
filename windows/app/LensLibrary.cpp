@@ -147,7 +147,7 @@ QString formatLine(const PsfInfo &lens, const QString &usedOn, double designDiag
     if (!lens.madeForLabel.isEmpty())
         made += QStringLiteral(" (") + lens.madeForLabel + QStringLiteral(")");
     if (!usedOn.isEmpty() && lens.madeFor.contains(usedOn))
-        return made + QStringLiteral(". Simulated on %1: the lens at its own size.").arg(formatLabel(usedOn));
+        return made + QStringLiteral(". Simulated on %1, with the lens at its own size.").arg(formatLabel(usedOn));
     // the format it was made for that is nearest the one it is used on
     const double target = usedOn.isEmpty() ? designDiagonalUsed : formatDiagonal(usedOn);
     QString nearest = own;
@@ -164,8 +164,8 @@ QString formatLine(const PsfInfo &lens, const QString &usedOn, double designDiag
         ? QStringLiteral("on the diagonal its prescription was entered at, %1 mm").arg(qRound(target))
         : QStringLiteral("on %1").arg(formatLabel(usedOn));
     if (std::abs(scale - 1) < 0.03)
-        return made + QStringLiteral(". Simulated %1: about the lens's own size.").arg(where);
-    return made + QStringLiteral(". Simulated %1: the lens is scaled to %2x, so the framing stays and the blur "
+        return made + QStringLiteral(". Simulated %1, at about the lens's own size.").arg(where);
+    return made + QStringLiteral(". Simulated %1, with the lens scaled to %2x, so the framing stays and the blur "
                                  "becomes %3.")
                       .arg(where, scaleText(scale), scale < 1 ? QStringLiteral("smaller") : QStringLiteral("larger"));
 }

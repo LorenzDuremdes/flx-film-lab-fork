@@ -277,13 +277,13 @@
     "nominalFocalTolerance": 0.01
   },
   "1812-wollaston-meniscus-300": {
-    "name": "Wollaston meniscus 300 mm f/16 (1812)",
+    "name": "Wollaston meniscus 300 mm f/11 (1812)",
     "category": "historical-reconstruction",
-    "source": "https://en.wikipedia.org/wiki/History_of_photographic_lens_design",
-    "attribution": "William Hyde Wollaston, periscopic meniscus (1812); FLX reconstruction, no prescription survives",
-    "description": "A lens of 1812 by William Hyde Wollaston. Known as the first lens made specifically for the camera: a single crown-glass meniscus with its hollow side to the subject behind a small stop, which gave a flatter image than the biconvex lenses before it. The type Niépce is thought to have used for the first photographs. Not corrected for colour: soft, with colour fringes toward the corners.",
-    "assumptions": "No prescription survives; only the form is recorded. Sourced: in 1812 Wollaston used his meniscus lens in the camera obscura, one uncorrected element mounted with the concave side to the subject and a stop in front of it, reasonably sharp over a wide field (Wikipedia, History of photographic lens design, citing Kingslake, A History of the Photographic Lens, 1989, pp. 23-26). Chosen by FLX, as no source gives figures: f/16, about 45 degrees, 300 mm, crown glass, the radii and the stop distance. Radii and stop distance were chosen for the flattest meridional field at f/16 over 24 degrees (f=100: stop 17 in front, r1 -58, r2 -27.3, thickness 3), crown nd 1.5168, Abbe 60; traced 96.8 and scaled to 300 mm for a whole plate (6.5x8.5 inch). Not corrected for colour, as Wollaston's lens was not.",
-    "scale": 3.0999741668819425,
+    "source": "https://www.jstor.org/stable/107325",
+    "attribution": "William Hyde Wollaston, periscopic meniscus (1812); FLX reconstruction from his description, which gives no radii",
+    "description": "A lens of 1812 by William Hyde Wollaston. Known as the first lens made specifically for the camera: a single plate-glass meniscus with its hollow side to the subject behind a small stop, which gave a flatter image than the biconvex lenses before it. The type Niépce is thought to have used for the first photographs. Not corrected for colour: soft, with colour fringes toward the corners.",
+    "assumptions": "Built from Wollaston's own description (On a Periscopic Camera Obscura and Microscope, Philosophical Transactions 102, 1812): a meniscus of plate glass (index 1.505, his m = 1.98) with its concave side to the objects, curvatures about two to one, focus about 22 inches, lens 4 inches across, a circular opening 2 inches across at about one eighth of the focal length in front of the concave side (f/11), designed for a 60-degree field. No radii or thickness are given. Chosen by FLX: curvatures exactly 2:1 and the radii from his thin-lens focus (f=100: stop 12.5 in front, r1 -52.513, r2 -26.257), thickness 3, Abbe 60 for plate glass, f/16 and f/22 as smaller stops; traced 100.15 and scaled to 300 mm for a whole plate (6.5x8.5 inch), which uses 49 of the 60 degrees. Not corrected for colour, as Wollaston's lens was not.",
+    "scale": 2.995495557005853,
     "stop": 0,
     "focalMm": 300,
     "fieldDegrees": 24.3714,
@@ -292,9 +292,9 @@
     "taps": 128,
     "clearField": 0.8,
     "apertures": [
+      11,
       16,
-      22,
-      32
+      22
     ],
     "focusM": [
       2.5,
@@ -324,20 +324,20 @@
     "surfaces": [
       [
         0,
-        17,
+        12.5,
         1,
         0,
         null
       ],
       [
-        -58,
+        -52.513,
         3,
-        1.5168,
+        1.505,
         60,
         null
       ],
       [
-        -27.329,
+        -26.257,
         0,
         1,
         0,
@@ -355,10 +355,10 @@
   "1839-chevalier-landscape-380": {
     "name": "Chevalier landscape lens 380 mm f/14 (1839)",
     "category": "historical-reconstruction",
-    "source": "https://en.wikipedia.org/wiki/History_of_photographic_lens_design",
+    "source": "https://www.leitz-auction.com/en/Giroux-Daguerreotype/AI-17-11400",
     "attribution": "Charles Chevalier, achromatic landscape lens of the Giroux daguerreotype camera (1839); FLX reconstruction, no prescription survives",
     "description": "A lens of 1839 by Charles Chevalier, fitted to the Giroux camera that sold the daguerreotype process. Known as the lens of the first commercial camera: a cemented achromatic meniscus behind a stop, slow and soft at the edges, made for whole-plate landscapes.",
-    "assumptions": "No prescription survives; only the form and rough figures are recorded, and the sources differ. Form: an achromatic meniscus of crown and flint, reversed so the concave flint side faces the subject, with a stop in front (Wikipedia, History of photographic lens design). Focal length and speed: almost 40 cm at f/16 (Wikipedia); a Giroux lens sold by Leitz Photographica Auction, about 300 mm with a 22 mm stop, f/13.6; Chevalier and Lerebours lenses of the Daguerreotype cameras f/14 to f/17 (camera-wiki.org). A similar lens at Oxford (History of Science Museum, item 118) is a 380 mm singlet with its stop 60 mm in front. Chosen by FLX: 380 mm, f/14 and the stop at 0.158 of the focal length in front (60 mm at 380 mm); cemented, which no source states; period-like glasses (flint nd 1.6164 Abbe 36.6, crown nd 1.5168 Abbe 64.2) achromatised for C and F; bending for the flattest meridional field at f/14 over 25 degrees (f=100: stop 15.8 in front, r1 -234.08, r2 58, r3 -36.013, thicknesses 1.5 and 4); traced 98.08 and scaled to 380 mm for a whole plate (16.5x21.5 cm).",
+    "assumptions": "No prescription survives; the sources give only the form and rough figures, and they differ. Sourced: a Giroux Daguerreotype camera of 1839 sold by Leitz Photographica Auction (auction 17, lot 544) has its original doublet lens by Charles Chevalier, focal length 38 cm, in a brass mount that acts as the aperture. A separate Giroux lens (Leitz, auction 45, lot 315) is Chevalier's achromat, 71 mm across, about 300 mm, 22 mm opening, f/13.6. A signed Chevalier landscape lens at the History of Science Museum, Oxford (item 119, c. 1840) is 400 mm f/14 with its stop 60 mm in front; the museum calls it a singlet. Camerapedia: Chevalier made achromatic meniscus lenses for the 1839 Giroux cameras. Form, from Wikipedia (History of photographic lens design): an achromatic meniscus of crown and flint, the concave flint side to the subject, stop in front. Chosen by FLX: 380 mm, f/14, the stop at 0.158 of the focal length in front (60 mm at 380 mm), cemented (no source states it), period-like glasses (flint nd 1.6164 Abbe 36.6, crown nd 1.5168 Abbe 64.2) achromatised for C and F, and the bending for the flattest meridional field at f/14 over 25 degrees (f=100: stop 15.8 in front, r1 -234.08, r2 58, r3 -36.013, thicknesses 1.5 and 4); traced 98.08 and scaled to 380 mm for a whole plate (16.5x21.5 cm).",
     "scale": 3.874356652882114,
     "stop": 0,
     "focalMm": 380,
@@ -434,6 +434,226 @@
       "blades": 0,
       "curvature": 1,
       "source": "Fixed round stops (a turret or slip-in plate) in front of the lens."
+    }
+  },
+  "1840-voigtlander-petzval-150": {
+    "name": "Petzval portrait lens 150 mm f/3.4 (1840)",
+    "category": "published-prescription",
+    "source": "https://archive.org/details/theorieundgesch00rohrgoog",
+    "attribution": "Joseph Petzval, made by Voigtländer (1840); prescription as reduced and traced by M. von Rohr, Theorie und Geschichte des photographischen Objektivs (1899), p. 250, Fig. 100; FLX reconstruction",
+    "description": "A lens of 1840 by Joseph Petzval, made by Voigtländer for its all-metal daguerreotype camera of 1841. Known as the first lens computed for photography and the first fast portrait lens, about twenty times faster than the landscape lenses of its day. Sharp in the centre, with a curved field and swirling, softening blur toward the edges; built for portraits for more than half a century.",
+    "assumptions": "Von Rohr's table, reduced to f=100 and traced by him for 1:3.4 over 12 degrees half field: radii from Voigtländer, the air space from Petzval, glass from Eder, stop position from the B.S.F. 1858. The table gives no signs: they follow Fig. 100 and give f=99.93 (r3 concave to the rear; with r3 reversed f is 83.9). The thicknesses of all four lenses and the 0.7 air space are von Rohr's own assumptions. Only nD is given (1.517, 1.575); Abbe numbers chosen by FLX as period glass: crown 60.5 (a hard crown of the time) and flint 40.6, which makes each cemented pair achromatic for C and F as Petzval intended. Stop midway in the 46.6 air space, as in the table. Scaled to 150 mm: the camera's lens was 150 to 160 mm, about f/3.6 to f/3.8, for round plates 95 mm across; given at the f/3.4 von Rohr traced. The field beyond his 12 degrees is traced too, where the Petzval's curved field and swirl come from.",
+    "scale": 1.5011028991203943,
+    "stop": 3,
+    "focalMm": 150,
+    "fieldDegrees": 17.5713,
+    "realAim": true,
+    "bestFocus": true,
+    "taps": 128,
+    "clearField": 0.5,
+    "apertures": [
+      3.4,
+      4,
+      5.6,
+      8,
+      11,
+      16
+    ],
+    "focusM": [
+      1.5,
+      3,
+      10
+    ],
+    "field": [
+      0,
+      0.25,
+      0.5,
+      0.65,
+      0.8,
+      0.9,
+      1
+    ],
+    "signedDefocus": [
+      -1,
+      -0.75,
+      -0.5,
+      -0.25,
+      0,
+      0.25,
+      0.5,
+      0.75,
+      1
+    ],
+    "surfaces": [
+      [
+        52.9,
+        5.8,
+        1.517,
+        60.5,
+        null
+      ],
+      [
+        -41.4,
+        1.5,
+        1.575,
+        40.6,
+        null
+      ],
+      [
+        436.2,
+        23.3,
+        1,
+        0,
+        null
+      ],
+      [
+        0,
+        23.3,
+        1,
+        0,
+        null
+      ],
+      [
+        104.8,
+        2.2,
+        1.575,
+        40.6,
+        null
+      ],
+      [
+        36.8,
+        0.7,
+        1,
+        0,
+        null
+      ],
+      [
+        45.5,
+        3.6,
+        1.517,
+        60.5,
+        null
+      ],
+      [
+        -149.5,
+        0,
+        1,
+        0,
+        null
+      ]
+    ],
+    "nominalFocalTolerance": 0.005,
+    "coating": "none",
+    "pupil": {
+      "blades": 0,
+      "curvature": 1,
+      "source": "Fixed round stops; Waterhouse slip-in stops came in 1858. Modelled as a round stop."
+    }
+  },
+  "1866-steinheil-aplanat-210": {
+    "name": "Steinheil Aplanat 210 mm f/8 (1866)",
+    "category": "published-prescription",
+    "source": "https://archive.org/details/theorieundgesch00rohrgoog",
+    "attribution": "Adolph Steinheil, Aplanat 1st form (1866; Bavarian patent 12 November 1866); prescription after Eder as reduced and traced by M. von Rohr, Theorie und Geschichte des photographischen Objektivs (1899), p. 294, Fig. 110; FLX reconstruction",
+    "description": "A lens of 1866 by Adolph Steinheil. Known as the German twin of Dallmeyer's Rapid Rectilinear of the same year: two cemented flint meniscus pairs placed symmetrically around the stop, which draws straight lines straight. The standard general-purpose lens for landscapes, architecture and groups for half a century; softer than an anastigmat in the corners because the field stays curved.",
+    "assumptions": "Von Rohr's table after Eder, reduced to f=100 and traced by him for 1:8 over 22 degrees half field. Symmetric. One change by FLX: the inner lenses are 1.5 thick instead of the printed 1.3. With 1.3 the inner meniscus thins to nothing 5.8 from the axis, less than the 6.25 an f/8 bundle needs, so the lens as printed reaches only f/8.3 on the axis and its corners keep a fifth of their light; 1.5 (1.45 is the least that passes f/8) moves f by 0.45 %. The table gives no signs: both halves are menisci convex to the outside, as in Fig. 110, and give f=99.86 as printed (99.41 with the thicker inner lenses). Only nD is given (1.61603 outside, 1.58329 inside, both flints). Von Rohr (p. 297) gives the ratio of the two flints' dispersions (yellow to violet) for this type as 1.213; FLX takes 36.6 for the dense flint (a period dense flint, as Schott F4, 1.617/36.6), which by that ratio, applied to C and F, makes the light flint 42.0 (0.3 % axial colour left). Stop midway in the 20.2 air space. Scaled to 210 mm on 4x5 inch (quarter plate to 4x5), 20 degrees half diagonal, within the 22 degrees von Rohr traced. The Rapid Rectilinear itself has no published prescription.",
+    "scale": 2.112399019091983,
+    "stop": 3,
+    "focalMm": 210,
+    "fieldDegrees": 20.0972,
+    "realAim": true,
+    "bestFocus": true,
+    "taps": 128,
+    "clearField": 0.7,
+    "apertures": [
+      8,
+      11,
+      16,
+      22,
+      32
+    ],
+    "focusM": [
+      2,
+      5,
+      15
+    ],
+    "field": [
+      0,
+      0.25,
+      0.5,
+      0.65,
+      0.8,
+      0.9,
+      1
+    ],
+    "signedDefocus": [
+      -1,
+      -0.75,
+      -0.5,
+      -0.25,
+      0,
+      0.25,
+      0.5,
+      0.75,
+      1
+    ],
+    "surfaces": [
+      [
+        25.3,
+        0.8,
+        1.61603,
+        36.6,
+        null
+      ],
+      [
+        10.4,
+        1.5,
+        1.58329,
+        42.0,
+        null
+      ],
+      [
+        35.9,
+        10.1,
+        1,
+        0,
+        null
+      ],
+      [
+        0,
+        10.1,
+        1,
+        0,
+        null
+      ],
+      [
+        -35.9,
+        1.5,
+        1.58329,
+        42.0,
+        null
+      ],
+      [
+        -10.4,
+        0.8,
+        1.61603,
+        36.6,
+        null
+      ],
+      [
+        -25.3,
+        0,
+        1,
+        0,
+        null
+      ]
+    ],
+    "nominalFocalTolerance": 0.005,
+    "coating": "none",
+    "pupil": {
+      "blades": 0,
+      "curvature": 1,
+      "source": "Sold with round Waterhouse slip-in stops; modelled as a round stop."
     }
   },
   "1890-zeiss-protar-240": {
