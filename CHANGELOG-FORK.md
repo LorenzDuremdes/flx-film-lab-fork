@@ -4,10 +4,11 @@
 
 ### In short
 
-- **30 more lenses, from 1812 to 1969,** each traced from its patent's table, read twice against the scan, and drawn on the test chart:
+- **43 more lenses, from 1812 to 1981,** each traced from its patent's table, read twice against the scan, and drawn on the test chart:
   - Wollaston meniscus (1812) and Chevalier landscape lens (1839) as reconstructions, Cooke Triplet and Dagor (1893), Hypergon and Heliar (1900), Dynar (1903), Ernostar (1924), Speed Panchro (1930), Color-Heliar (1949), Retrofocus (1950), Planar 80 mm (1954).
   - Dogmar (1914), a box-camera achromat (1923), Angulon (1930), Topogon (1933), Aero-Ektar (1942), Apo-Lanthar (1954), Sonnar 150 mm (1957), Biometar 80 mm (1959), Takumar 6x7 300 mm (1969).
   - Protar (1890), the first Planar (1896), Unar (1899), Biogon 35 mm (1936), Russar (1946), Speed Panchro II 75 mm (1949), Ultragon (1951), Super-Angulon 90 mm f/8 (1954) and 75 mm f/5.6 (1966).
+  - 35 mm camera era: Retrofocus 28 mm (1952), Canon 35 mm f/1.8 and W-Nikkor 3.5 cm f/1.8 (1956), Distagon 35 mm f/4 (1958), Summilux 35 mm f/1.4 (1960), Nikkor-S Auto 50 mm f/1.4 (1962), Hologon 15 mm f/8 and Super-Takumar 50 mm f/1.4 (1966), Nikkor-N Auto 24 mm f/2.8 (1967), Nikkor-N Auto 35 mm f/1.4 (1970), Nikkor 135 mm f/2 (1975), Nikkor 85 mm f/1.4 and 180 mm f/2.8 ED (1981).
 - **Lens Browser** (last line of the *Optical profile* menu): search, filters, favourites, undo/redo, and *Open previews*, full screen with one large preview and a strip of small ones; format label on each lens; lens cache size and limit in Settings.
 - **Feather along object** for focus masks: the feather runs along the masked object instead of in all directions, and a thin object keeps its full mask.
 - **Feather on gradient focus masks**, so two opposite gradients blend more smoothly.

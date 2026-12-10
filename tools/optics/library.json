@@ -531,6 +531,27 @@
     },
     "productMatch": "by-specification"
   },
+  "1952-angenieux-retrofocus-28": {
+    "year": 1952,
+    "maker": "Angénieux",
+    "designer": "Pierre Angénieux",
+    "camera": "35 mm single-lens reflex cameras",
+    "madeFor": [
+      "35mm"
+    ],
+    "designType": "retrofocus",
+    "elements": 6,
+    "groups": 6,
+    "traits": [
+      "neutral"
+    ],
+    "patent": {
+      "number": "US 2,696,758",
+      "example": "the example",
+      "published": 1954
+    },
+    "productMatch": "by-specification"
+  },
   "1954-schneider-super-angulon-90": {
     "year": 1954,
     "maker": "Schneider Kreuznach",
@@ -594,6 +615,27 @@
     },
     "productMatch": "by-specification"
   },
+  "1956-canon-35": {
+    "year": 1956,
+    "maker": "Canon Camera",
+    "designer": "Jiro Mukai",
+    "camera": "Canon rangefinders (Leica thread mount)",
+    "madeFor": [
+      "35mm"
+    ],
+    "designType": "double-gauss",
+    "elements": 7,
+    "groups": 4,
+    "traits": [
+      "glow"
+    ],
+    "patent": {
+      "number": "US 2,854,890",
+      "example": "the embodiment",
+      "published": 1958
+    },
+    "productMatch": "by-specification"
+  },
   "1956-nikkor-n-50": {
     "year": 1956,
     "maker": "Nippon Kogaku",
@@ -616,6 +658,27 @@
     "productMatch": "by-specification",
     "baseReason": "one of the fastest lenses of its time, low contrast and glow wide open"
   },
+  "1956-w-nikkor-35": {
+    "year": 1956,
+    "maker": "Nippon Kogaku",
+    "designer": "Hideo Azuma",
+    "camera": "Nikon S",
+    "madeFor": [
+      "35mm"
+    ],
+    "designType": "double-gauss",
+    "elements": 7,
+    "groups": 5,
+    "traits": [
+      "glow"
+    ],
+    "patent": {
+      "number": "US 2,896,506",
+      "example": "the embodiment",
+      "published": 1959
+    },
+    "productMatch": "by-specification"
+  },
   "1957-zeiss-sonnar-150": {
     "year": 1957,
     "maker": "Carl Zeiss",
@@ -636,6 +699,27 @@
       "published": 1955
     },
     "productMatch": "by-specification"
+  },
+  "1958-zeiss-distagon-35": {
+    "year": 1958,
+    "maker": "Carl Zeiss",
+    "designer": "Helmut Eismann, Günther Lange",
+    "camera": "Contarex",
+    "madeFor": [
+      "35mm"
+    ],
+    "designType": "retrofocus",
+    "elements": 7,
+    "groups": 4,
+    "traits": [
+      "neutral"
+    ],
+    "patent": {
+      "number": "US 3,038,380",
+      "example": "the example",
+      "published": 1962
+    },
+    "productMatch": "design-family"
   },
   "1959-zeiss-jena-biometar-80": {
     "year": 1959,
@@ -658,6 +742,70 @@
     },
     "productMatch": "by-specification"
   },
+  "1960-leitz-summilux-35": {
+    "year": 1960,
+    "maker": "Ernst Leitz",
+    "designer": "Walter Mandler",
+    "camera": "Leica M",
+    "madeFor": [
+      "35mm"
+    ],
+    "designType": "double-gauss",
+    "elements": 7,
+    "groups": 5,
+    "traits": [
+      "glow"
+    ],
+    "patent": {
+      "number": "US 2,975,673",
+      "example": "Table 1",
+      "published": 1961
+    },
+    "productMatch": "by-specification"
+  },
+  "1962-nikkor-s-auto-50": {
+    "year": 1962,
+    "maker": "Nippon Kogaku",
+    "designer": "Zenji Wakimoto, Yoshiyuki Shimizu",
+    "camera": "Nikon F",
+    "madeFor": [
+      "35mm"
+    ],
+    "designType": "double-gauss",
+    "elements": 7,
+    "groups": 5,
+    "traits": [
+      "glow"
+    ],
+    "patent": {
+      "number": "US 3,560,079",
+      "example": "1",
+      "published": 1971
+    },
+    "productMatch": "by-specification"
+  },
+  "1966-asahi-super-takumar-50": {
+    "year": 1966,
+    "maker": "Asahi Kogaku",
+    "designer": "Tomokazu Kazamaki, Yasuo Takahashi",
+    "camera": "Asahi Pentax Spotmatic (M42)",
+    "madeFor": [
+      "35mm"
+    ],
+    "designType": "double-gauss",
+    "elements": 7,
+    "groups": 6,
+    "traits": [
+      "glow",
+      "smooth-blur"
+    ],
+    "patent": {
+      "number": "US 3,451,745",
+      "example": "1",
+      "published": 1969
+    },
+    "productMatch": "design-family"
+  },
   "1966-schneider-super-angulon-75": {
     "year": 1966,
     "maker": "Schneider Kreuznach",
@@ -679,6 +827,48 @@
     },
     "productMatch": "by-specification"
   },
+  "1966-zeiss-hologon-15": {
+    "year": 1966,
+    "maker": "Carl Zeiss",
+    "designer": "Erhard Glatzel",
+    "camera": "Contarex and the Zeiss Ikon Hologon Ultrawide",
+    "madeFor": [
+      "35mm"
+    ],
+    "designType": "hologon",
+    "elements": 3,
+    "groups": 3,
+    "traits": [
+      "wide-angle-falloff"
+    ],
+    "patent": {
+      "number": "US 3,661,447",
+      "example": "Table I",
+      "published": 1972
+    },
+    "productMatch": "by-specification"
+  },
+  "1967-nikkor-n-auto-24": {
+    "year": 1967,
+    "maker": "Nippon Kogaku",
+    "designer": "Yoshiyuki Shimizu",
+    "camera": "Nikon F",
+    "madeFor": [
+      "35mm"
+    ],
+    "designType": "retrofocus",
+    "elements": 9,
+    "groups": 7,
+    "traits": [
+      "neutral"
+    ],
+    "patent": {
+      "number": "US 3,622,227",
+      "example": "I",
+      "published": 1971
+    },
+    "productMatch": "by-specification"
+  },
   "1969-asahi-takumar-300": {
     "year": 1969,
     "maker": "Asahi Optical",
@@ -697,6 +887,49 @@
       "number": "US 3,467,462",
       "example": "Fig. 1",
       "published": 1969
+    },
+    "productMatch": "by-specification"
+  },
+  "1970-nikkor-n-auto-35": {
+    "year": 1970,
+    "maker": "Nippon Kogaku",
+    "designer": "Yoshiyuki Shimizu",
+    "camera": "Nikon F",
+    "madeFor": [
+      "35mm"
+    ],
+    "designType": "retrofocus",
+    "elements": 9,
+    "groups": 7,
+    "traits": [
+      "glow",
+      "wide-angle-falloff"
+    ],
+    "patent": {
+      "number": "US 3,576,360",
+      "example": "Embodiment 1",
+      "published": 1971
+    },
+    "productMatch": "by-specification"
+  },
+  "1975-nikkor-135": {
+    "year": 1975,
+    "maker": "Nippon Kogaku",
+    "designer": "Sei Matsui",
+    "camera": "Nikon F-mount reflex cameras",
+    "madeFor": [
+      "35mm"
+    ],
+    "designType": "tele",
+    "elements": 6,
+    "groups": 4,
+    "traits": [
+      "smooth-blur"
+    ],
+    "patent": {
+      "number": "US 4,062,630",
+      "example": "I",
+      "published": 1977
     },
     "productMatch": "by-specification"
   },
@@ -722,6 +955,48 @@
     },
     "productMatch": "by-specification",
     "baseReason": "portrait lens with an adjustable soft-focus ring"
+  },
+  "1981-nikkor-180-ed": {
+    "year": 1981,
+    "maker": "Nikon",
+    "designer": "Sei Matsui",
+    "camera": "Nikon F-mount reflex cameras",
+    "madeFor": [
+      "35mm"
+    ],
+    "designType": "tele",
+    "elements": 5,
+    "groups": 5,
+    "traits": [
+      "neutral"
+    ],
+    "patent": {
+      "number": "US 4,338,001",
+      "example": "Embodiment 1",
+      "published": 1982
+    },
+    "productMatch": "by-specification"
+  },
+  "1981-nikkor-85": {
+    "year": 1981,
+    "maker": "Nikon",
+    "designer": "Daijiro Fujie",
+    "camera": "Nikon F-mount reflex cameras",
+    "madeFor": [
+      "35mm"
+    ],
+    "designType": "double-gauss",
+    "elements": 7,
+    "groups": 5,
+    "traits": [
+      "smooth-blur"
+    ],
+    "patent": {
+      "number": "US 4,396,256",
+      "example": "Embodiment 1",
+      "published": 1983
+    },
+    "productMatch": "by-specification"
   },
   "1983-olympus-reflex-500": {
     "year": 1983,

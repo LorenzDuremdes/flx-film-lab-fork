@@ -735,11 +735,19 @@ void lensCharacter(const std::string &coating, const Rows &surfaces, double &gla
             before = after;
         }
         if (wi == 1) {
-            double sum = 0;
+            // Neumaier-compensated, as Python's sum() of floats (3.12 and
+            // later): with 14 coated surfaces the exact sum lies on a rounding
+            // boundary (91 x 0.015^2 = 0.020475) and a plain sum rounds down.
+            double sum = 0, compensation = 0;
             bool any = false;
             for (size_t i = 0; i < reflect.size(); ++i)
-                for (size_t j = i+1; j < reflect.size(); ++j) { sum += reflect[i]*reflect[j]; any = true; }
-            glare = sum; glareIsInt = !any;
+                for (size_t j = i+1; j < reflect.size(); ++j) {
+                    const double term = reflect[i]*reflect[j], total = sum+term;
+                    compensation += std::fabs(sum) >= std::fabs(term) ? (sum-total)+term : (term-total)+sum;
+                    sum = total;
+                    any = true;
+                }
+            glare = sum+compensation; glareIsInt = !any;
         }
         double product = 1;
         for (double r : reflect) product *= 1-r;
