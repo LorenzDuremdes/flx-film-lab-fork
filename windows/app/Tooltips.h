@@ -13,7 +13,8 @@ class QApplication;
 // long and has more than one sentence shows its first sentence on hover and
 // all of it with Alt, so texts nobody split read in full but start short.
 // Short tooltips show as they are. Holding Alt when a tooltip appears shows
-// the full text straight away.
+// the full text straight away, and so does every tooltip with Full tooltip
+// text on in Settings (fullTooltips in AppSettings).
 //
 // The texts are QtCore only, so the command-line tools that share the
 // sliders' names (Vocabulary) build without widgets; install() is the app's.

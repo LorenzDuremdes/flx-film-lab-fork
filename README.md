@@ -1562,7 +1562,9 @@ In the Windows fork, the comment settings above move to a fourth tab,
 - **Comment in exported files**, with **Lens** as a fifth item.
 
 The fork also splits the General tab so that no tab needs scrolling. General
-keeps Text size, Control names, *Single-panel mode*, Save settings beside
+keeps Text size, Control names, *Single-panel mode*, *Full tooltip text*
+(every tooltip shows its full text at once instead of only while Alt is
+held), Save settings beside
 images and Updates. **Preview** holds Preview size, Monitor and *Preview films,
 papers and lenses on hover*. **Lenses** holds *Show base lenses of all
 formats*, the lens cache limit with *Clear lens cache*, *Trace all lenses*
