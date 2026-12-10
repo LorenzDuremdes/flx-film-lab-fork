@@ -27,6 +27,7 @@
 #include "Diffraction.h"
 #include "FocusMap.h"
 #include "LensGuides.h"
+#include "LensLibrary.h"
 #include "Filters.h"
 #include "HEVCLevels.h"
 #include "Motion.h"
@@ -1208,6 +1209,193 @@ void presetCropChecks()
     check(!named(QStringLiteral("No crop")).crop, "a preset saved without one has none");
 }
 
+// The lens list's rules (app/LensLibrary): format labels, the line about the
+// format, search, every filter with its counts, the sorts and their
+// headings, the short list, the kept state; and 300 rows arranged quickly.
+static void lensListChecks()
+{
+    std::printf("the lens list: labels, search, filters, sorting, short list\n");
+    auto lens = [](const char *id, const char *name, int year, QStringList madeFor, const char *type, QStringList traits,
+                   double f, double focal, double diagonal, const char *category, bool base, const char *sharpness) {
+        PsfInfo p;
+        p.id = QString::fromUtf8(id);
+        p.name = QString::fromUtf8(name);
+        p.year = year;
+        p.madeFor = madeFor;
+        p.designType = QString::fromUtf8(type);
+        p.traits = traits;
+        p.apertureMin = f;
+        p.apertureMax = 16;
+        p.focalLengthMm = focal;
+        p.diagonalMm = diagonal;
+        p.category = QString::fromUtf8(category);
+        p.base = base;
+        p.sharpness = QString::fromUtf8(sharpness);
+        p.mtf50CentreOpen = QString::fromUtf8(sharpness) == "very sharp" ? 1800 : QString::fromUtf8(sharpness) == "soft" ? 300 : 900;
+        return p;
+    };
+    std::vector<PsfInfo> lenses = {
+        lens("builtin:1902-tessar", "Tessar 75 mm (1902)", 1902, {"4x5", "5x7"}, "tessar", {"neutral"}, 5.5, 75, 43.3, "patent-simulation", true, "sharp"),
+        lens("builtin:1932-sonnar", "Sonnar 5 cm f/1.5 (1932)", 1932, {"35mm"}, "sonnar", {"glow", "curved-field"}, 1.5, 50, 43.3, "patent-simulation", true, "moderately sharp"),
+        lens("builtin:1953-planar", "Planar 80 mm f/2.8 (1953)", 1953, {"6x6"}, "double-gauss", {"neutral"}, 2.8, 80, 79.2, "patent-simulation", true, "very sharp"),
+        lens("builtin:1839-chevalier", "Chevalier (1839)", 1839, {"8x10"}, "landscape", {"soft-focus"}, 16, 400, 313, "historical-reconstruction", false, "soft"),
+        lens("builtin:art-1-petzval", "Petzval look", 1840, {"35mm"}, "petzval", {"swirl"}, 2.2, 85, 43.3, "artistic", true, ""),
+        lens("imported", "Imported profile", 0, {}, "", {}, 2, 50, 43.3, "measured", false, ""),
+    };
+    // labels and the format line
+    check(lenslib::rowLabel(lenses[0]) == QStringLiteral("4x5–5x7") && lenslib::rowLabel(lenses[1]) == "35 mm"
+              && lenslib::rowLabel(lenses[5]).isEmpty() && lenslib::formatLabel("half-frame") == "half/cine",
+          "format labels: one format, a range, none");
+    check(lenslib::formatLine(lenses[2], "6x6") == "Made for 6x6. Simulated on 6x6: the lens at its own size.",
+          "a lens on its own format: at its own size");
+    const QString scaled = lenslib::formatLine(lenses[3], "35mm");
+    check(scaled.startsWith("Made for 8x10 (diagonal 313 mm). Simulated on 35 mm: the lens is scaled to 0.14x")
+              && scaled.endsWith("the blur becomes smaller."),
+          ("an 8x10 lens on 35 mm is scaled down: " + scaled).toStdString());
+    check(lenslib::formatLine(lenses[0], "8x10").contains("scaled to 1.5x") && lenslib::formatLine(lenses[0], "8x10").contains("larger"),
+          "a lens made for 4x5 to 5x7 on 8x10: scaled from the nearest, 5x7");
+    LensSimulation l;
+    check(lenslib::effectiveFormat(l, "35 mm") == "35mm" && lenslib::effectiveFormat(l, "120") == "6x9", "Lens format follows the film");
+    l.format = "4x5";
+    check(lenslib::effectiveFormat(l, "35 mm") == "4x5", "Lens format chosen");
+    l.format = "native";
+    check(lenslib::effectiveFormat(l, "35 mm").isEmpty(), "the profile's own design format has no key");
+    // search: every term, in any field
+    auto found = [&](const QString &search) {
+        QStringList ids;
+        for (const PsfInfo &p : lenses) if (lenslib::matches(p, search)) ids << p.id;
+        return ids.join(',');
+    };
+    check(found("sonnar 1.5") == "builtin:1932-sonnar", "search: name and speed");
+    check(found("SOFT 8x10") == "builtin:1839-chevalier" && found("8×10") == "builtin:1839-chevalier", "search: trait and format, case and × ignored");
+    check(found("1953") == "builtin:1953-planar" && found("reconstruction") == "builtin:1839-chevalier", "search: year and kind");
+    check(found("").count(',') == 5 && found("nothing-like-this").isEmpty(), "search: empty matches all, a miss matches none");
+    // every filter, and its counts
+    using F = lenslib::Facet;
+    auto passing = [&](const lenslib::Filters &filters, const QString &current = "35mm") {
+        QStringList ids;
+        for (const PsfInfo &p : lenses) if (lenslib::passes(p, filters, current)) ids << p.id;
+        return ids.join(',');
+    };
+    lenslib::Filters filters;
+    filters.chosen[F::Format] = {"5x7", "6x6"};
+    check(passing(filters) == "builtin:1902-tessar,builtin:1953-planar", "Format: either format (or)");
+    filters.chosen[F::Format] = {"current"};
+    check(passing(filters) == "builtin:1932-sonnar,builtin:art-1-petzval", "Format: the current Lens format");
+    filters = {};
+    filters.chosen[F::Era] = {"before 1890"};
+    check(passing(filters) == "builtin:1839-chevalier,builtin:art-1-petzval", "Era");
+    filters = {};
+    filters.chosen[F::Angle] = {"normal"};
+    check(passing(filters) == "builtin:1932-sonnar,builtin:1953-planar,builtin:1839-chevalier,imported", "Angle of view");
+    filters = {};
+    filters.chosen[F::Speed] = {"up to f/2"};
+    check(passing(filters) == "builtin:1932-sonnar,imported", "Speed");
+    filters.chosen[F::Speed] = {"f/1.4 and faster", "up to f/2.8"};
+    check(passing(filters) == "builtin:1953-planar,builtin:art-1-petzval", "Speed: two classes");
+    filters = {};
+    filters.chosen[F::Design] = {"tessar"};
+    check(passing(filters) == "builtin:1902-tessar", "Design");
+    filters = {};
+    filters.chosen[F::Character] = {"glow", "swirl"};
+    check(passing(filters) == "builtin:1932-sonnar,builtin:art-1-petzval", "Character");
+    filters = {};
+    filters.chosen[F::Sharpness] = {"not modelled"};
+    check(passing(filters) == "builtin:art-1-petzval,imported", "Sharpness");
+    filters = {};
+    filters.realOnly = true;
+    check(passing(filters) == "builtin:1902-tessar,builtin:1932-sonnar,builtin:1953-planar,imported", "Real lens data only");
+    filters.chosen[F::Character] = {"neutral"};
+    filters.search = "planar";
+    check(passing(filters) == "builtin:1953-planar", "filters and search together (and)");
+    filters = {};
+    filters.chosen[F::Format] = {"35mm"};
+    check(lenslib::countWith(lenses, filters, "35mm", F::Format, "6x6") == 1
+              && lenslib::countWith(lenses, filters, "35mm", F::Character, "glow") == 1
+              && lenslib::countWith(lenses, filters, "35mm", F::Character, "soft-focus") == 0,
+          "counts: within a filter as if chosen too, across filters what is left");
+    check(lenslib::optionsOf(F::Design, lenses).contains("double-gauss") && lenslib::optionsOf(F::Format, lenses).first() == "current",
+          "the options: the design types the lenses have; Current Lens format first");
+    // sorting and headings
+    auto order = [&](lenslib::SortKey key, bool ascending, const QString &current = "35mm") {
+        QStringList out;
+        for (const auto &row : lenslib::arrange(lenses, {}, current, key, ascending))
+            out << (row.isHeading() ? "[" + row.heading + "]" : lenses[size_t(row.lens)].id.section(':', -1));
+        return out.join(' ');
+    };
+    check(order(lenslib::SortKey::Format, true) == "[35 mm (current Lens format) · 2] art-1-petzval 1932-sonnar [6x6 · 1] 1953-planar "
+                                                  "[4x5 · 1] 1902-tessar [8x10 · 1] 1839-chevalier [Other · 1] imported",
+          ("by format, the current first: " + order(lenslib::SortKey::Format, true)).toStdString());
+    check(order(lenslib::SortKey::Format, true, "5x7").startsWith("[5x7 (current Lens format) · 1] 1902-tessar"),
+          "a lens made for several formats sits under the current one");
+    check(order(lenslib::SortKey::Format, false).startsWith("[35 mm (current Lens format) · 2] 1932-sonnar art-1-petzval [8x10 · 1]"),
+          "by format, descending: the current still first");
+    check(order(lenslib::SortKey::Name, true) == "1839-chevalier imported art-1-petzval 1953-planar 1932-sonnar 1902-tessar",
+          ("by name, no headings: " + order(lenslib::SortKey::Name, true)).toStdString());
+    check(order(lenslib::SortKey::Year, true).startsWith("[Before 1890 · 2] 1839-chevalier art-1-petzval [1890–1929 · 1]")
+              && order(lenslib::SortKey::Year, true).endsWith("[Year unknown · 1] imported"),
+          ("by year: " + order(lenslib::SortKey::Year, true)).toStdString());
+    check(order(lenslib::SortKey::Speed, true).startsWith("[Up to f/2 · 2] 1932-sonnar imported [Up to f/2.8 · 2] art-1-petzval 1953-planar"),
+          ("by speed: " + order(lenslib::SortKey::Speed, true)).toStdString());
+    check(order(lenslib::SortKey::Sharpness, false).startsWith("[Very sharp · 1] 1953-planar")
+              && order(lenslib::SortKey::Sharpness, false).contains("[Not modelled · 2]"),
+          ("by sharpness: " + order(lenslib::SortKey::Sharpness, false)).toStdString());
+    check(order(lenslib::SortKey::Angle, true).startsWith("[Normal · 4]"),
+          ("by angle of view: " + order(lenslib::SortKey::Angle, true)).toStdString());
+    // the kept state
+    {
+        lenslib::Filters kept;
+        kept.chosen[F::Design] = {"sonnar", "tessar"};
+        kept.realOnly = true;
+        kept.search = "not kept";
+        lenslib::Filters back;
+        lenslib::SortKey key;
+        bool ascending = true;
+        lenslib::readState(lenslib::storeState(kept, lenslib::SortKey::Speed, false), back, key, ascending);
+        check(back.chosen[F::Design] == kept.chosen[F::Design] && back.realOnly && back.search.isEmpty()
+                  && key == lenslib::SortKey::Speed && !ascending,
+              "filters and sort are kept, the search is not");
+    }
+    // the short list
+    auto groups = [&](const QStringList &favourites, const QStringList &recent, const QString &format, bool all,
+                      const QString &current) {
+        QStringList out;
+        for (const auto &g : lenslib::shortList(lenses, favourites, recent, format, all, current)) {
+            out << "[" + g.heading + "]";
+            for (int i : g.lenses) out << lenses[size_t(i)].id.section(':', -1);
+        }
+        return out.join(' ');
+    };
+    check(groups({}, {}, "35mm", false, "") == "[Base lenses · 35 mm] 1932-sonnar art-1-petzval",
+          ("base lenses of the current format: " + groups({}, {}, "35mm", false, "")).toStdString());
+    check(groups({}, {}, "35mm", true, "") == "[Base lenses · 35 mm] 1932-sonnar art-1-petzval [Base lenses · 6x6] 1953-planar "
+                                              "[Base lenses · 4x5] 1902-tessar",
+          "every format's with the setting, the current first");
+    check(groups({}, {}, "645", false, "").contains("[Base lenses · 35 mm]"), "a format with no base lens: every format's");
+    check(groups({"builtin:1953-planar"}, {"builtin:1839-chevalier", "builtin:1953-planar"}, "35mm", false, "imported")
+              == "[Favourites] 1953-planar [Recent] imported 1839-chevalier [Base lenses · 35 mm] 1932-sonnar art-1-petzval",
+          "favourites, then recent (the lens in use among them), then base lenses, none twice");
+    // 300 rows: arranged at once, so typing in the search does not lag
+    std::vector<PsfInfo> many;
+    for (int i = 0; i < 300; ++i) {
+        PsfInfo p = lenses[size_t(i % 5)];
+        p.id += QString::number(i);
+        p.name += QString::number(i);
+        p.year += i % 90;
+        many.push_back(p);
+    }
+    QElapsedTimer clock;
+    clock.start();
+    size_t rows = 0;
+    for (int k = 0; k < lenslib::kSortCount; ++k)
+        rows += lenslib::arrange(many, {}, "35mm", lenslib::SortKey(k), true).size();
+    lenslib::Filters typed;
+    typed.search = "sonnar 1.5";
+    const int hits = lenslib::countPassing(many, typed, "35mm");
+    const qint64 ms = clock.elapsed();
+    check(rows >= 6 * 300 && hits == 60 && ms < 500, "300 lenses: every sort and a search in " + std::to_string(ms) + " ms");
+}
+
 static void lensGuideChecks()
 {
     using lensguides::Part;
@@ -2263,6 +2451,7 @@ int main(int argc, char **argv)
         commentChecks(packs);
         ovalChecks(packs);
         lensGuideChecks();
+        lensListChecks();
         {
             QTemporaryDir opticsDir;
             check(opticsDir.isValid(), "temporary profile library");
@@ -2309,9 +2498,11 @@ int main(int argc, char **argv)
                 bool looksLast = true;
                 for (int i = 1; i < order.size(); ++i)
                     if (look.match(order[i - 1]).hasMatch() && !look.match(order[i]).hasMatch()) looksLast = false;
-                bool named = true;
+                bool named = true, byAge = true;
                 for (const QString &id : order) if (!byYear.match(id).hasMatch() && !look.match(id).hasMatch()) named = false;
-                check(order == current && looksLast && named && order.value(0) == "builtin:1902-zeiss-tessar-75",
+                for (int i = 1; i < order.size(); ++i)
+                    if (byYear.match(order[i]).hasMatch() && order[i].mid(8, 4) < order[i - 1].mid(8, 4)) byAge = false;
+                check(order == current && looksLast && named && byAge && byYear.match(order.value(0)).hasMatch(),
                       "lens menu runs from old to new");
                 // Every lens in the menu loads (a traced one is traced here); one
                 // that does not says why instead of leaving the menu silently.

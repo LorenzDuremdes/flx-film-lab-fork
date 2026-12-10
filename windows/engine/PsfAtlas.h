@@ -63,6 +63,28 @@ struct PsfInfo {
     // this f-number (designs.json axialLimit); 0 when it reaches its widest.
     double axialLimitF = 0;
     LensCharacter character;
+    // The lens list's data (tools/optics/library.json and lens-index.json),
+    // read without tracing; empty or 0 where a lens has none (an imported
+    // profile).
+    int year = 0;                 // the year the lens came out
+    QString maker, designer, camera;
+    QStringList madeFor;          // lensFormats keys, the lens's own format first
+    QString madeForLabel;         // a historical plate size or cine format, when it differs
+    QString designType;           // tessar, sonnar, double-gauss, ...
+    int elements = 0, groups = 0;
+    QStringList traits;           // soft-focus, swirl, soap-bubble, donut, glow, curved-field, neutral, ...
+    QString patentNumber, patentExample;
+    int patentPublished = 0;
+    QString productMatch;         // stated, by-specification, design-family; model or look for the others
+    bool base = false;            // in the short list, traced after install
+    QString baseReason;
+    // From flxlens-audit (lens-index.json): in focus on the lens's own
+    // format, without diffraction. MTF50 in line pairs per picture height,
+    // 0 where the model draws no blur of its own in focus.
+    double mtf50CentreOpen = 0, mtf50CornerOpen = 0, mtf50CentreStopped = 0, mtf50CornerStopped = 0;
+    double stoppedF = 0;          // the aperture of the "Stopped" numbers
+    double cornerEVOpen = 0;      // corner illumination wide open, EV
+    QString sharpness;            // soft, moderately sharp, sharp, very sharp; empty: not modelled
 };
 namespace psf {
 // Set at startup when --library supplies an isolated application directory.
@@ -86,6 +108,17 @@ std::shared_ptr<const PsfSlice> slice(const QString &id, double aperture, double
 // Why a lens could not be traced or read (empty: it could, or it was not
 // tried yet). slice() then returns nothing; the Lens panel shows this.
 QString traceError(const QString &id);
+// The lens cache (Settings, General, Lenses): the built-in lenses traced on
+// this computer, about 3.5 MB each.
+struct CacheUsage { qint64 bytes = 0; int lenses = 0; };
+CacheUsage cacheUsage();
+// Removes every traced lens; each is traced again when it is next used (the
+// base lenses at the next start). -1 while a trace runs, nothing removed.
+int clearCache();
+// Keep the cache under `bytes` (0: no limit). After each trace the lenses
+// used longest ago are removed first; the base lenses and the lens just
+// traced stay.
+void setCacheLimit(qint64 bytes);
 // A slice of the profile in `bytes` (a .flxpsf), as slice() samples it, for
 // tools that check atlases outside the app's lens directories
 // (flxlens-audit). Throws on an invalid profile.

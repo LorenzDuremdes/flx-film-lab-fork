@@ -149,7 +149,9 @@ class OpticsChecks(unittest.TestCase):
         menu = [k for k in menu_keys() if not (k[:2].isdigit() and k[2] == '-')
                 and k not in ('tronnier-50','litten-triplet','crown-singlet')]
         # Oldest first, then the three look models.
-        self.assertEqual(menu[0], '1902-zeiss-tessar-75')
+        real = [k for k in menu if not k.startswith('art-')]
+        self.assertTrue(real and all(k[:4].isdigit() for k in real))
+        self.assertEqual(real, sorted(real, key=lambda k: k[:4]))
         self.assertEqual(menu[-3:], ['art-1-petzval','art-2-trioplan','art-3-anamorphic'])
         profiles = {k: load(k) for k in menu}
         for key, p in profiles.items():
@@ -201,6 +203,11 @@ class OpticsChecks(unittest.TestCase):
         self.assertAlmostEqual(sum(w for x,y,w in samples)/65535,.75,places=4)
         self.assertEqual(p['azimuthDeg'],[0,180])
         self.assertEqual(p['category'],'artistic')
+
+    def test_library(self):
+        # every menu lens has the lens list's data (check_library.py)
+        from check_library import problems
+        self.assertEqual(problems(), [])
 
     def test_reject_invalid(self):
         for key,value in [('azimuthDeg',[0,360]),('taps',0),('license',''),('category','unknown'),('kernels',[])]:

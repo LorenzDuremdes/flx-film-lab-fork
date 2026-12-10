@@ -6,6 +6,7 @@
 #include <QCoreApplication>
 #include <QVariantMap>
 
+#include <algorithm>
 #include <memory>
 #include <optional>
 
@@ -239,4 +240,81 @@ bool foldersByDateShot()
 void setFoldersByDateShot(bool byDate)
 {
     appSettings().setValue(kFolderOrderKey, byDate ? QStringLiteral("dateShot") : QStringLiteral("name"));
+}
+
+QStringList favouriteLenses()
+{
+    return appSettings().value("lensFavourites").toStringList();
+}
+
+void setFavouriteLenses(const QStringList &ids)
+{
+    appSettings().setValue("lensFavourites", ids);
+}
+
+QStringList recentLenses()
+{
+    return appSettings().value("lensRecent").toStringList();
+}
+
+void noteRecentLens(const QString &id, int kept)
+{
+    if (id.isEmpty())
+        return;
+    QStringList recent = recentLenses();
+    recent.removeAll(id);
+    recent.prepend(id);
+    while (recent.size() > kept)
+        recent.removeLast();
+    appSettings().setValue("lensRecent", recent);
+}
+
+bool showsAllBaseLenses()
+{
+    return appSettings().value("lensAllBase", false).toBool();
+}
+
+void setShowsAllBaseLenses(bool all)
+{
+    appSettings().setValue("lensAllBase", all);
+}
+
+QString lensBrowserState()
+{
+    return appSettings().value("lensBrowser").toString();
+}
+
+void setLensBrowserState(const QString &state)
+{
+    appSettings().setValue("lensBrowser", state);
+}
+
+int lensPreviewHeight()
+{
+    return std::clamp(appSettings().value("lensPreviewHeight", 100).toInt(), 20, 100);
+}
+
+void setLensPreviewHeight(int percent)
+{
+    appSettings().setValue("lensPreviewHeight", percent);
+}
+
+bool lensGridComputes()
+{
+    return appSettings().value("lensGridComputes", true).toBool();
+}
+
+void setLensGridComputes(bool on)
+{
+    appSettings().setValue("lensGridComputes", on);
+}
+
+int lensCacheLimitMB()
+{
+    return std::max(0, appSettings().value("lensCacheLimitMB", 1024).toInt());
+}
+
+void setLensCacheLimitMB(int megabytes)
+{
+    appSettings().setValue("lensCacheLimitMB", std::max(0, megabytes));
 }

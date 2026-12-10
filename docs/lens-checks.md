@@ -26,6 +26,8 @@ What to do when it fails:
 
 `minRays` below a quarter of the rays also needs a written `minRaysReason`.
 
+**The lens list's data.** Every lens in the menu also needs its entry in [library.json](../tools/optics/library.json): the year it came out, maker, designer, camera, `madeFor` (the `lensFormats` keys it was made for, its own first, with `madeForLabel` for a historical plate or cine size), `designType`, `traits`, elements and groups, the patent (number, example, year published), `productMatch` (how sure it is that the example is the lens sold: `stated`, `by-specification` or `design-family`; `reconstruction`, `model` or `look` for the others) and, for a base lens, `baseReason`. A traced lens is a base lens through `"base": true` in designs.json. `check_library.py` (also in `test_optics.py`) fails for a lens without them, so the list's filters and sorting never meet an empty field. Its numbers (sharpness in focus, corner fall-off) are in [lens-index.json](../tools/optics/lens-index.json), written by `flxlens-audit --index tools/optics/lens-index.json`: run it with every new lens and every change that moves the audit's numbers.
+
 The Sonnar 5 cm f/1.5 and the Nikkor-N 5 cm f/1.1 match their patent scans to every digit (checked 2026-12-08) and reach about f/1.78 and f/1.2 on the axis: both are declared.
 
 ## 2. Numbers on the atlas: `flxlens-audit`
@@ -40,7 +42,7 @@ It traces every lens of `designs.json` (C++, about a second each) and reads the 
 | --- | --- | --- | --- |
 | `liveRays` | hard | below 25 % | a cell with so few rays that the spot falls apart into dots |
 | `previewRays` | hard | below 6 | the same in the preview, which reads a quarter or half of the rays |
-| `widerBlursLess` | hard | 10 % | a wider aperture drawing less blur than a smaller one, at least half out of focus and below *Maximum radius* (the fault PR 38 repaired) |
+| `widerBlursLess` | hard | 25 % | a wider aperture drawing less blur than a smaller one, at least half out of focus and below *Maximum radius* (the fault PR 38 repaired, 48 % and more). Below 25 % it can be the real lens: old lenses with much spherical aberration focus each aperture at its own best focus (focus shift), up to 19 % in the Dagor of 1893 |
 | `axisPupil` | soft | below 90 % | the share of the widest aperture's axial bundle that reaches the image, after a central obstruction |
 | `widerBlursLessNearFocus` | soft | 10 % | the same near the focus, where each aperture's own best focus (focus shift) and a curved field may cause it |
 | `strayRay` | soft | 4.5 | a cell's outermost ray far beyond its spread: it sets the spot's cut-off and prefilter |

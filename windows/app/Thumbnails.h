@@ -15,6 +15,7 @@
 #include <vector>
 
 class ThumbnailWorker;
+struct Look;
 
 // The sidebar's pictures, 256 px on the long side (ThumbnailStore,
 // FolderBrowser.swift).
@@ -109,5 +110,27 @@ private:
     // what forgetAll has let go: a preview read before it lands nowhere
     int m_round = 0;
     QThreadPool m_previews;
+    std::unique_ptr<ThumbnailWorker> m_worker;
+};
+
+// The lens browser's comparison grid (LensBrowser.h): the picture on screen
+// rendered small through one lens after another, on a renderer of its own
+// on a thread of low priority (ThumbnailWorker), one render at a time, so
+// the large picture does not wait. The picture is decoded once and kept for
+// the renders after it.
+class LensGridRenderer
+{
+public:
+    explicit LensGridRenderer(const AppData &data);
+    ~LensGridRenderer();
+    // `path` with `look`, `side` px on its long side; `done` on the main
+    // thread with the picture (null when it failed or was dropped) and the
+    // time the render took. A lens not traced yet is traced first.
+    void render(const QString &path, const Look &look, int side, QObject *receiver,
+                std::function<void(QImage image, double milliseconds)> done);
+    // Drop every render not started yet.
+    void cancelAll();
+
+private:
     std::unique_ptr<ThumbnailWorker> m_worker;
 };

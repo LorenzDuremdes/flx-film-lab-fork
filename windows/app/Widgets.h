@@ -244,6 +244,8 @@ public:
     // before a choice is reported, closed.
     std::function<void(int index)> hovered;
     std::function<void()> closed;
+    // Just before the menu opens: to list its choices afresh.
+    std::function<void()> aboutToShow;
 
 protected:
     void paintEvent(QPaintEvent *) override;
@@ -258,8 +260,10 @@ public:
     explicit Choice(const QString &title, QWidget *parent = nullptr);
     void setTitle(const QString &title);
     void clear();
+    // Text after a tab shows in the menu's right column (as a shortcut does),
+    // not on the button.
     void addItem(const QString &text, const QVariant &value);
-    // a group's name, which is not a choice
+    // a group's name, which is not a choice; an empty one is a line only
     void addHeader(const QString &text);
     void setCurrent(const QVariant &value);         // no signal
     QVariant current() const;
