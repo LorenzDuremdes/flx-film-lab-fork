@@ -78,6 +78,7 @@ set(ENGINE_KERNELS
     engine/shaders/grain_even_mean.comp
     engine/shaders/grain_restore_mean.comp
     engine/shaders/encode_display.comp
+    engine/shaders/encode_screen.comp
     engine/shaders/apply_curves.comp
     engine/shaders/histogram_rgb.comp
     engine/shaders/apply_geometry.comp
@@ -394,6 +395,7 @@ set(APP_SOURCES
     app/UpdateCheck.cpp
     app/SelfTest.cpp
     app/DisplayColour.cpp
+    app/ScreenImage.cpp
     app/DepthModel.cpp
 )
 qt_add_executable(FLXFilmLab ${APP_SOURCES} ${ENGINE_SOURCES} ${MOTION_SOURCES}

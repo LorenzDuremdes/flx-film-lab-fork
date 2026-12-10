@@ -2,6 +2,7 @@
 #include "DepthMap.h"
 #include "DepthSwitch.h"
 #include "DisplayColour.h"
+#include "ScreenImage.h"
 #include "FocusMap.h"
 #include "FocusField.h"
 
@@ -212,11 +213,15 @@ void Canvas::paintEvent(QPaintEvent *)
             p.setBrush(QColor::fromRgbF(0, 0, 0, std::min(a, 1.0)));
             p.drawRoundedRect(QRectF(target).adjusted(-i * 0.6, -i * 0.6 + 5, i * 0.6, i * 0.6 + 5), i * 0.6, i * 0.6);
         }
-        // the frame scaled once to the pixels it fills, with a good filter
+        // The frame scaled once to the pixels it fills, with a good filter: the
+        // print at the 16 bits it comes in, and rounded to the screen's 8 only
+        // then, with dither (ScreenImage), so a dark smooth area keeps its
+        // gradient where the scaling has averaged its grain away.
         const qreal dpr = devicePixelRatioF();
         const QSize pixels = (QSizeF(target.size()) * dpr).toSize();
         if (m_scaledKey != image.cacheKey() || m_scaledSize != pixels) {
-            m_scaled = QPixmap::fromImage(image.scaled(pixels, Qt::IgnoreAspectRatio, Qt::SmoothTransformation));
+            m_scaled = QPixmap::fromImage(
+                screenimage::dithered(image.scaled(pixels, Qt::IgnoreAspectRatio, Qt::SmoothTransformation)));
             m_scaled.setDevicePixelRatio(dpr);
             m_scaledKey = image.cacheKey();
             m_scaledSize = pixels;
@@ -1703,28 +1708,53 @@ namespace {
 // `image` drawn so that its pixel (0, 0) lands at `corner` and each of its
 // pixels takes `zoom` pixels of the screen: one to one where zoom is 1,
 // averaged down into `cache` where it is under 1, filtered up where over.
+// The print comes at 16 bits (ScreenImage) and is rounded to the screen's 8
+// here, after the scaling, with dither.
 void drawZoomed(QPainter &p, const QImage &image, QPointF corner, double zoom, qreal dpr, QImage &cache, qint64 &key,
                 QSize &size)
 {
     if (image.isNull())
         return;
-    if (std::abs(zoom - 1) < 1e-6) {
-        // whole pixels of the screen, so none is filtered
-        QImage one = image;
-        one.setDevicePixelRatio(dpr);
-        p.drawImage(QPointF(std::round(corner.x() * dpr) / dpr, std::round(corner.y() * dpr) / dpr), one);
-        return;
-    }
-    if (zoom < 1) {
-        const QSize wanted(std::max(1, int(std::lround(image.width() * zoom))),
-                           std::max(1, int(std::lround(image.height() * zoom))));
+    const bool deep = screenimage::isDeep(image);
+    // whole pixels of the screen, so none is filtered (nor a dither blurred)
+    const QPointF whole(std::round(corner.x() * dpr) / dpr, std::round(corner.y() * dpr) / dpr);
+    if (zoom < 1 + 1e-6) {
+        const bool same = std::abs(zoom - 1) < 1e-6;
+        const QSize wanted = same ? image.size()
+                                  : QSize(std::max(1, int(std::lround(image.width() * zoom))),
+                                          std::max(1, int(std::lround(image.height() * zoom))));
+        if (same && !deep) {
+            QImage one = image;
+            one.setDevicePixelRatio(dpr);
+            p.drawImage(whole, one);
+            return;
+        }
         if (key != image.cacheKey() || size != wanted) {
-            cache = image.scaled(wanted, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
+            cache = screenimage::dithered(
+                same ? image : image.scaled(wanted, Qt::IgnoreAspectRatio, Qt::SmoothTransformation));
             cache.setDevicePixelRatio(dpr);
             key = image.cacheKey();
             size = wanted;
         }
-        p.drawImage(corner, cache);
+        p.drawImage(same || deep ? whole : corner, cache);
+        return;
+    }
+    if (deep) {
+        // only what the painter's clip shows of it (the loupe's circle), in the
+        // screen's pixels: blended between the print's pixels at 16 bits
+        const QPointF origin = corner * dpr;
+        const QRectF covered(origin, QSizeF(image.width(), image.height()) * zoom);
+        const QRectF clip = p.hasClipping() ? p.clipBoundingRect() : QRectF(p.window());
+        const QRectF seen = QRectF(clip.topLeft() * dpr, clip.size() * dpr).adjusted(-1, -1, 1, 1) & covered;
+        const QRect device = QRectF(QPointF(std::floor(seen.left()), std::floor(seen.top())),
+                                    QPointF(std::ceil(seen.right()), std::ceil(seen.bottom()))).toRect()
+                             & QRect(QPoint(int(std::lround(covered.left())), int(std::lround(covered.top()))),
+                                     QPoint(int(std::lround(covered.right())) - 1, int(std::lround(covered.bottom())) - 1));
+        if (device.isEmpty())
+            return;
+        QImage part = screenimage::magnified(image, origin, zoom, device);
+        part.setDevicePixelRatio(dpr);
+        p.drawImage(QPointF(device.topLeft()) / dpr, part);
         return;
     }
     p.setRenderHint(QPainter::SmoothPixmapTransform);
