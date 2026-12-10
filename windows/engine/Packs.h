@@ -188,6 +188,12 @@ struct StockGroup {
     std::vector<PackIndexEntry> entries;
 };
 std::vector<StockGroup> stockGroups(const std::vector<PackIndexEntry> &entries, bool films);
+// Whether `paper` suits a film whose reference paper is `reference`: a paper
+// of the same kind (black-and-white or colour, still or motion picture,
+// paper or print film), and of the same section of the picker (a historic
+// paper for a 1920 plate, today's papers for today's films). The reference paper
+// suits itself. False when either is not in `papers`.
+bool paperSuits(const std::vector<PackIndexEntry> &papers, const std::string &reference, const std::string &paper);
 
 // The films the Film menu lists, as Settings' Films tab leaves them
 // (FilmMenu). The setting keeps the hidden films' stock names,

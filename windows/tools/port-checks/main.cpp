@@ -121,6 +121,15 @@ void groupChecks(PackLibrary &packs)
     for (const StockGroup &g : papers)
         noInstant = noInstant && g.title != "Instant print";
     check(noInstant, "the paper picker has no instant prints");
+    const auto &all = packs.paperEntries();
+    check(paperSuits(all, "kodak_portra_endura", "kodak_ektacolor_edge") && paperSuits(all, "kodak_2383", "kodak_2393")
+              && paperSuits(all, "artura_iris_glossy_1920", "velox_special_velvet_1920"),
+          "a paper of the reference's kind suits the film: the reference paper link is not offered");
+    check(!paperSuits(all, "kodak_portra_endura", "ilford_multigrade_rc_deluxe")
+              && !paperSuits(all, "ilford_multigrade_rc_deluxe", "velox_special_velvet_1920")
+              && !paperSuits(all, "artura_iris_glossy_1920", "ilford_multigrade_rc_deluxe")
+              && !paperSuits(all, "kodak_portra_endura", "kodak_2383"),
+          "another kind, or a historic paper for today's film and the reverse, does not");
 }
 
 // The films Settings' Films tab leaves in the Film menu (tests/app's

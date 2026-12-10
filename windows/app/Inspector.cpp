@@ -2173,10 +2173,15 @@ void Inspector::buildStocks()
         onPaper->setChecked(printing);
         paper->setVisible(printing);
         paper->setCurrent(QString::fromStdString(r.printStock));
+        // offered only while the paper does not suit the film: a paper of the
+        // reference's kind (and section) is one of several right ones
         bool suggest = false;
-        if (printing && f && !f->targetPrint.empty() && f->targetPrint != r.printStock)
-            for (const PackIndexEntry &e : m_doc.packs().paperEntries())
+        if (printing && f && !f->targetPrint.empty() && f->targetPrint != r.printStock) {
+            const auto &papers = m_doc.packs().paperEntries();
+            for (const PackIndexEntry &e : papers)
                 suggest = suggest || e.stock == f->targetPrint;
+            suggest = suggest && !paperSuits(papers, f->targetPrint, r.printStock);
+        }
         reference->setVisible(suggest);
     });
 }

@@ -9,6 +9,7 @@
 - **Glass-plate halation:** backed plates (the default) show a small soft glow around bright lamps; Backing None draws the ring an unbacked plate reflects. Plate format control.
 - **Plate proportions in the crop menu:** a new 7:5 (5x7 plate); with a glass plate chosen the menu names the plate beside 4:3 (9x12 cm), 5:4 (4x5, 8x10) and 7:5.
 - **Follow the film keeps a fitting lens:** choosing another of the lenses listed for the film keeps following it, and the lens is not switched back to the first one.
+- **Suggestion links treat the right choices as a set:** *Use this film's reference paper* shows only while the paper does not suit the film (another kind, or a historic paper for a film of today and the reverse); *Follow the film format* not for a Lens format the size of the film's.
 - **Contact printing for the plates:** Printing Contact (default) exposes the paper under a bare tungsten lamp, as plates were printed about 1920; Enlarger uses the enlarger's lamp.
 - **Print at Real Size** (View menu, Ctrl+0): the print on screen at its real size, the negative's frame 1:1 as a contact print, so a plate's grain and halation show as on the print in the hand.
 - **Two contact papers of 1920** (reconstructions): Velox Special and Artura Iris, under *Historic papers*; the plates print on Artura Iris.
