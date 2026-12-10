@@ -60,6 +60,11 @@ private:
     std::map<std::string, QPointer<QWidget>> m_focusMaskRows;
     void refresh();
     void showChangeCounts();
+    // what the sections' counts compare the picture's settings with
+    PanelReference panelReference();
+    Look currentLook();
+    // a click on a section's count: that section's settings back to `reference`
+    void resetPanel(InspectorPanel panel);
     void edit(const std::function<void(Recipe &)> &change);
 
     // A slider presented by a ControlSpec, stored as the physical value.
