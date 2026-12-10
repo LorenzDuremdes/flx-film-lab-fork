@@ -13,6 +13,7 @@
 #include <optional>
 #include <vector>
 
+class LensBigView;
 class LensGridRenderer;
 class LensRowsModel;
 class LensRowDelegate;
@@ -73,6 +74,10 @@ signals:
     // Double click, Enter or Use this lens.
     void lensChosen(const QString &id);
     void favouritesChanged();
+    // Ctrl+Z / Ctrl+Y in the window past what was done in it, or on a lens
+    // chosen in it: the picture's undo and redo.
+    void undoEdit();
+    void redoEdit();
     // The window closed: the picture shows the lens chosen again.
     void closed();
 
@@ -95,6 +100,23 @@ private:
     void dropWaiting();
     QImage cellImage(const QString &id) const;
     QString cellStatus(const QString &id) const;
+    // Compare: the large picture and the strip's width
+    void showBig();
+    void stripWidth();
+    int bigSide() const;
+    // Undo and redo of what is done in the window: a lens highlighted, a
+    // star, the filters and sort, a lens chosen (the picture's own step)
+    struct Step {
+        enum Kind { Highlight, Favourite, Filters, Chosen } kind;
+        QString before, after;
+    };
+    void record(const Step &step);
+    void replay(const Step &step, bool forward);
+    void undo();
+    void redo();
+    std::vector<Step> m_undo, m_redo;
+    bool m_replaying = false;
+    QString m_lastHighlight, m_lastState;
 
     std::vector<PsfInfo> m_lenses;
     QString m_currentFormat, m_currentId;
@@ -103,7 +125,13 @@ private:
     lenslib::SortKey m_sort = lenslib::SortKey::Format;
     bool m_ascending = true;
     bool m_grid = false;
-    QSize m_listSize;
+    QRect m_listGeometry;
+    QWidget *m_bigBox;
+    LensBigView *m_big;
+    QLabel *m_bigCaption;
+    QPushButton *m_bigUse, *m_back;
+    QHash<QString, QString> m_bigKey;   // the key of each lens's large render now
+    QHash<QString, QImage> m_lastBig;
 
     LensRowsModel *m_model;
     LensRowDelegate *m_delegate;

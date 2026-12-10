@@ -609,6 +609,9 @@ void Inspector::buildLens()
             });
             connect(m_lensBrowser, &LensBrowser::favouritesChanged, this, [this] { refresh(); });
             connect(m_lensBrowser, &LensBrowser::closed, this, [this] { m_doc.endStockPreview(); });
+            // Ctrl+Z / Ctrl+Y in the browser past its own steps: the picture's
+            connect(m_lensBrowser, &LensBrowser::undoEdit, this, [this] { m_doc.history().undo(); });
+            connect(m_lensBrowser, &LensBrowser::redoEdit, this, [this] { m_doc.history().redo(); });
         }
         if (!open && !m_lensBrowser->isVisible())
             return;
@@ -636,9 +639,13 @@ void Inspector::buildLens()
             const QPoint at = mapToGlobal(QPoint(0, 0));
             const QRect screen = this->screen() ? this->screen()->availableGeometry() : QRect();
             int x = at.x() - m_lensBrowser->width() - theme::px(8);
-            if (screen.isValid())
-                x = std::max(screen.left(), x);
-            m_lensBrowser->move(x, std::max(screen.isValid() ? screen.top() : 0, at.y()));
+            int y = at.y();
+            if (screen.isValid()) {
+                // always wholly on the screen
+                x = std::clamp(x, screen.left(), std::max(screen.left(), screen.right() - m_lensBrowser->width()));
+                y = std::clamp(y, screen.top(), std::max(screen.top(), screen.bottom() - m_lensBrowser->height()));
+            }
+            m_lensBrowser->move(x, y);
         }
         m_lensBrowser->show();
         m_lensBrowser->raise();

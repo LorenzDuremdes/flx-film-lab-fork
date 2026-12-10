@@ -21,7 +21,9 @@
 #include <QPainter>
 #include <QPushButton>
 #include <QScrollArea>
+#include <QScreen>
 #include <QScrollBar>
+#include <QShortcut>
 #include <QSlider>
 #include <QStyledItemDelegate>
 #include <QTimer>
@@ -256,6 +258,45 @@ private:
     LensRowsModel *m_model;
 };
 
+// Compare on this picture: the lens highlighted, rendered as large as the
+// screen allows, fitted; until it arrives, the strip's small render scaled up.
+class LensBigView : public QWidget
+{
+public:
+    void show(const QImage &image, const QString &status)
+    {
+        m_image = image;
+        m_status = status;
+        update();
+    }
+
+protected:
+    void paintEvent(QPaintEvent *) override
+    {
+        QPainter p(this);
+        p.fillRect(rect(), QColor(0x14, 0x14, 0x14));
+        if (!m_image.isNull()) {
+            p.setRenderHint(QPainter::SmoothPixmapTransform);
+            const qreal ratio = devicePixelRatioF();
+            const QSizeF fitted = QSizeF(m_image.size()).scaled(QSizeF(size()), Qt::KeepAspectRatio);
+            const QRectF at((width() - fitted.width()) / 2, (height() - fitted.height()) / 2, fitted.width(), fitted.height());
+            Q_UNUSED(ratio);
+            p.drawImage(at, m_image);
+        }
+        if (!m_status.isEmpty()) {
+            p.setFont(theme::panelSmall());
+            const QRect box = QRect(0, 0, width(), theme::px(26));
+            p.fillRect(box, QColor(0, 0, 0, 140));
+            p.setPen(theme::secondary());
+            p.drawText(box, Qt::AlignCenter, m_status);
+        }
+    }
+
+private:
+    QImage m_image;
+    QString m_status;
+};
+
 namespace {
 
 QToolButton *menuButton(const QString &text)
@@ -411,7 +452,34 @@ LensBrowser::LensBrowser(const AppData &data, QWidget *parent)
     m_view->setFrameShape(QFrame::NoFrame);
     m_view->setStyleSheet(QStringLiteral("QListView { background: %1; }").arg(theme::window().name()));
     m_view->installEventFilter(this);
-    layout->addWidget(m_view, 1);
+    // in Compare, the large picture at the left and the cells in a strip at the right
+    m_bigBox = new QWidget;
+    auto *bigLayout = new QVBoxLayout(m_bigBox);
+    bigLayout->setContentsMargins(0, 0, 0, 0);
+    bigLayout->setSpacing(theme::px(6));
+    m_big = new LensBigView;
+    m_big->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
+    bigLayout->addWidget(m_big, 1);
+    auto *bigBar = new QHBoxLayout;
+    m_bigCaption = new QLabel;
+    m_bigCaption->setFont(theme::panelLabel());
+    m_bigCaption->setTextFormat(Qt::PlainText);
+    bigBar->addWidget(m_bigCaption, 1);
+    m_bigUse = new QPushButton(QStringLiteral("Use this lens (Enter)"));
+    m_bigUse->setFont(theme::panelSmall());
+    m_bigUse->setCursor(Qt::PointingHandCursor);
+    bigBar->addWidget(m_bigUse);
+    m_back = new QPushButton(QStringLiteral("Back to the list (Esc)"));
+    m_back->setFont(theme::panelSmall());
+    m_back->setCursor(Qt::PointingHandCursor);
+    bigBar->addWidget(m_back);
+    bigLayout->addLayout(bigBar);
+    m_bigBox->setVisible(false);
+    auto *body = new QHBoxLayout;
+    body->setSpacing(theme::px(8));
+    body->addWidget(m_bigBox, 1);
+    body->addWidget(m_view, 1);
+    layout->addLayout(body, 1);
 
     m_detailBox = new QWidget;
     auto *detailLayout = new QVBoxLayout(m_detailBox);
@@ -473,6 +541,7 @@ LensBrowser::LensBrowser(const AppData &data, QWidget *parent)
     connect(m_cellSize, &QSlider::valueChanged, this, [this](int value) {
         setLensGridCellSize(value);
         m_delegate->side = value;
+        stripWidth();
         m_view->doItemsLayout();
         dropWaiting();
         scheduleGrid(300);
@@ -484,10 +553,33 @@ LensBrowser::LensBrowser(const AppData &data, QWidget *parent)
         scheduleGrid(0);
     });
     connect(m_use, &QPushButton::clicked, this, [this] { chooseHighlighted(); });
+    connect(m_bigUse, &QPushButton::clicked, this, [this] { chooseHighlighted(); });
+    connect(m_back, &QPushButton::clicked, this, [this] { setGrid(false); });
+    // Ctrl+Z and Ctrl+Y undo and redo what was done here, then the picture's edits
+    for (const QKeySequence &keys : {QKeySequence(QKeySequence::Undo)}) {
+        auto *shortcut = new QShortcut(keys, this);
+        connect(shortcut, &QShortcut::activated, this, [this] { undo(); });
+    }
+    for (const QKeySequence &keys : {QKeySequence(Qt::CTRL | Qt::Key_Y), QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_Z)}) {
+        auto *shortcut = new QShortcut(keys, this);
+        connect(shortcut, &QShortcut::activated, this, [this] { redo(); });
+    }
     connect(m_view, &QListView::doubleClicked, this, [this](const QModelIndex &) { chooseHighlighted(); });
     connect(m_view->selectionModel(), &QItemSelectionModel::currentChanged, this, [this](const QModelIndex &) {
+        const QString id = highlighted();
+        if (!m_replaying && !m_lastHighlight.isEmpty() && !id.isEmpty() && id != m_lastHighlight)
+            record({Step::Highlight, m_lastHighlight, id});
+        if (!id.isEmpty())
+            m_lastHighlight = id;
         showDetail();
-        emit lensHighlighted(highlighted());
+        if (m_grid) {
+            // the large picture follows; the picture under the window stays as it is
+            showBig();
+            dropWaiting();
+            scheduleGrid(0);
+        } else {
+            emit lensHighlighted(id);
+        }
     });
     connect(m_view->verticalScrollBar(), &QScrollBar::valueChanged, this, [this] {
         if (!m_grid)
@@ -499,6 +591,7 @@ LensBrowser::LensBrowser(const AppData &data, QWidget *parent)
     m_delegate->starClicked = [this](const QString &id) { toggleFavourite(id); };
 
     m_realOnly->setChecked(m_filters.realOnly);
+    m_lastState = lenslib::storeState(m_filters, m_sort, m_ascending);
     resize(theme::px(560), theme::px(640));
 }
 
@@ -544,6 +637,8 @@ void LensBrowser::setPicture(const QString &path, std::function<std::optional<Lo
         m_renders.clear();
         m_keyOf.clear();
         m_lastRender.clear();
+        m_bigKey.clear();
+        m_lastBig.clear();
         dropWaiting();
     }
     m_path = path;
@@ -764,7 +859,76 @@ void LensBrowser::showDetail()
 
 void LensBrowser::storeState()
 {
-    setLensBrowserState(lenslib::storeState(m_filters, m_sort, m_ascending));
+    const QString state = lenslib::storeState(m_filters, m_sort, m_ascending);
+    if (!m_replaying && state != m_lastState)
+        record({Step::Filters, m_lastState, state});
+    m_lastState = state;
+    setLensBrowserState(state);
+}
+
+void LensBrowser::record(const Step &step)
+{
+    m_undo.push_back(step);
+    if (m_undo.size() > 200)
+        m_undo.erase(m_undo.begin());
+    m_redo.clear();
+}
+
+void LensBrowser::replay(const Step &step, bool forward)
+{
+    m_replaying = true;
+    switch (step.kind) {
+    case Step::Highlight:
+        highlight(forward ? step.after : step.before);
+        break;
+    case Step::Favourite:
+        toggleFavourite(step.before);
+        break;
+    case Step::Filters: {
+        const QString search = m_filters.search;
+        lenslib::readState(forward ? step.after : step.before, m_filters, m_sort, m_ascending);
+        m_filters.search = search;
+        {
+            const QSignalBlocker quiet(m_realOnly);
+            m_realOnly->setChecked(m_filters.realOnly);
+        }
+        storeState();
+        rebuild();
+        break;
+    }
+    case Step::Chosen:
+        if (forward)
+            emit redoEdit();
+        else
+            emit undoEdit();
+        break;
+    }
+    m_replaying = false;
+}
+
+void LensBrowser::undo()
+{
+    if (m_undo.empty()) {
+        // nothing done here: the picture's own edits
+        emit undoEdit();
+        return;
+    }
+    const Step step = m_undo.back();
+    m_undo.pop_back();
+    m_redo.push_back(step);
+    replay(step, false);
+}
+
+void LensBrowser::redo()
+{
+    if (m_redo.empty()) {
+        emit redoEdit();
+        return;
+    }
+    const Step step = m_redo.back();
+    m_redo.pop_back();
+    m_undo.push_back(step);
+    replay(step, true);
 }
 
 void LensBrowser::toggleFavourite(const QString &id)
@@ -775,6 +939,8 @@ void LensBrowser::toggleFavourite(const QString &id)
     else
         favourites << id;
     setFavouriteLenses(favourites);
+    if (!m_replaying)
+        record({Step::Favourite, id, id});
     m_model->favourites = QSet<QString>(favourites.begin(), favourites.end());
     m_view->viewport()->update();
     emit favouritesChanged();
@@ -799,8 +965,10 @@ void LensBrowser::step(int rows)
 void LensBrowser::chooseHighlighted()
 {
     const QString id = highlighted();
-    if (!id.isEmpty())
-        emit lensChosen(id);
+    if (id.isEmpty() || id == m_currentId)
+        return;
+    record({Step::Chosen, m_currentId, id});
+    emit lensChosen(id);
 }
 
 void LensBrowser::setGrid(bool on)
@@ -815,29 +983,79 @@ void LensBrowser::setGrid(bool on)
     m_delegate->grid = on;
     m_gridBar->setVisible(on);
     m_detailBox->setVisible(!on);
+    m_bigBox->setVisible(on);
     if (on) {
-        m_listSize = size();
-        m_view->setViewMode(QListView::IconMode);
-        m_view->setFlow(QListView::LeftToRight);
-        m_view->setWrapping(true);
-        m_view->setMovement(QListView::Static);
-        m_view->setSpacing(theme::px(4));
-        resize(std::max(width(), theme::px(1180)), std::max(height(), theme::px(780)));
+        // full screen on the app's screen: the lens highlighted large, the
+        // others in a strip at the right; the picture under the window goes
+        // back to the lens in use, so it is not rendered twice
+        emit lensHighlighted(QString());
+        m_listGeometry = geometry();
+        if (QWidget *main = parentWidget())
+            if (QScreen *screen = main->screen())
+                setGeometry(screen->geometry());
+        stripWidth();
+        showFullScreen();
         scheduleGrid(0);
     } else {
         dropWaiting();
         m_gridTimer->stop();
-        m_view->setViewMode(QListView::ListMode);
-        m_view->setFlow(QListView::TopToBottom);
-        m_view->setWrapping(false);
-        m_view->setSpacing(0);
-        if (m_listSize.isValid())
-            resize(m_listSize);
+        m_view->setMinimumWidth(0);
+        m_view->setMaximumWidth(QWIDGETSIZE_MAX);
+        showNormal();
+        if (m_listGeometry.isValid())
+            setGeometry(m_listGeometry);
+        emit lensHighlighted(highlighted());
     }
     m_view->doItemsLayout();
+    showBig();
     const QModelIndex current = m_view->currentIndex();
     if (current.isValid())
         m_view->scrollTo(current);
+}
+
+void LensBrowser::stripWidth()
+{
+    if (!m_grid)
+        return;
+    const int width = m_delegate->side + theme::px(8) + m_view->verticalScrollBar()->sizeHint().width() + 2;
+    m_view->setFixedWidth(width);
+}
+
+int LensBrowser::bigSide() const
+{
+    const qreal ratio = m_big->devicePixelRatioF();
+    return std::clamp(int(std::max(m_big->width(), m_big->height()) * ratio), 512, 2560);
+}
+
+void LensBrowser::showBig()
+{
+    if (!m_grid)
+        return;
+    const PsfInfo *lens = m_model->lensAt(m_view->currentIndex().row());
+    if (!lens) {
+        m_big->show(QImage(), QStringLiteral("Choose a lens in the strip at the right"));
+        m_bigCaption->clear();
+        m_bigUse->setEnabled(false);
+        return;
+    }
+    QStringList caption{lens->name};
+    if (const QString label = lenslib::rowLabel(*lens); !label.isEmpty())
+        caption << label;
+    caption << lenslib::sharpnessOf(*lens);
+    if (lens->id == m_currentId)
+        caption << QStringLiteral("in use");
+    m_bigCaption->setText(caption.join(QStringLiteral(" · ")));
+    m_bigUse->setEnabled(lens->id != m_currentId);
+    const QString key = m_bigKey.value(lens->id);
+    if (const auto it = m_renders.constFind(key); !key.isEmpty() && it != m_renders.constEnd()) {
+        m_big->show(*it, QString());
+        return;
+    }
+    const QImage interim = m_lastBig.value(lens->id, cellImage(lens->id));
+    m_big->show(interim, m_path.isEmpty() ? QStringLiteral("No picture")
+                     : m_notComputed.contains(lens->id) ? QStringLiteral("Not computed yet")
+                     : m_model->ready.contains(lens->id) ? QStringLiteral("Rendering…")
+                                                         : QStringLiteral("Computing lens…"));
 }
 
 void LensBrowser::scheduleGrid(int milliseconds)
@@ -856,9 +1074,38 @@ void LensBrowser::fillGrid()
 {
     if (!m_grid || !isVisible() || !m_lookFor || m_path.isEmpty())
         return;
-    const QRect shown = m_view->viewport()->rect();
     const int side = m_delegate->side;
     const bool computes = m_computes->isChecked();
+    // the large picture first, so it is the next render
+    if (const PsfInfo *lens = m_model->lensAt(m_view->currentIndex().row())) {
+        const std::optional<Look> look = m_lookFor(lens->id);
+        const bool ready = psf::isReady(lens->id);
+        if (look && (ready || computes)) {
+            const int big = bigSide();
+            const QString key = ThumbnailStore::printKey(m_path, *look, big);
+            m_bigKey.insert(lens->id, key);
+            if (!m_renders.contains(key) && !m_waiting.contains(key)) {
+                m_waiting.insert(key);
+                const QString id = lens->id;
+                m_renderer->render(m_path, *look, big, this, [this, key, id, big](QImage image, double ms) {
+                    m_waiting.remove(key);
+                    if (image.isNull())
+                        return;
+                    flxlog::line("lens compare: %s at %d px in %.1f ms", qPrintable(id), big, ms);
+                    if (m_renders.size() > 300)
+                        m_renders.clear();
+                    m_renders.insert(key, image);
+                    m_lastBig.insert(id, image);
+                    m_model->ready.insert(id);
+                    if (highlighted() == id)
+                        showBig();
+                });
+            }
+        } else if (!ready && !computes) {
+            m_notComputed.insert(lens->id);
+        }
+    }
+    const QRect shown = m_view->viewport()->rect();
     // the cells in view, top to bottom
     for (int row = 0; row < int(m_model->rows.size()); ++row) {
         const PsfInfo *lens = m_model->lensAt(row);
@@ -899,6 +1146,8 @@ void LensBrowser::fillGrid()
                     showDetail();
             }
             m_view->viewport()->update();
+            if (highlighted() == id)
+                showBig();
         });
     }
     m_view->viewport()->update();
@@ -952,30 +1201,21 @@ bool LensBrowser::eventFilter(QObject *watched, QEvent *e)
         auto *key = static_cast<QKeyEvent *>(e);
         // the arrows go through the rows (in the grid, Left and Right through
         // the cells), Enter uses the lens, from the search field too
-        const int across = m_grid ? 1 : 0;
+        if (key->matches(QKeySequence::Undo)) {
+            undo();
+            return true;
+        }
+        if (key->matches(QKeySequence::Redo) || (key->key() == Qt::Key_Y && key->modifiers() == Qt::ControlModifier)) {
+            redo();
+            return true;
+        }
         switch (key->key()) {
         case Qt::Key_Down:
-            if (m_grid && watched == m_view)
-                break;
             step(1);
             return true;
         case Qt::Key_Up:
-            if (m_grid && watched == m_view)
-                break;
             step(-1);
             return true;
-        case Qt::Key_Right:
-            if (across && watched == m_view) {
-                step(1);
-                return true;
-            }
-            break;
-        case Qt::Key_Left:
-            if (across && watched == m_view) {
-                step(-1);
-                return true;
-            }
-            break;
         case Qt::Key_Return:
         case Qt::Key_Enter:
             chooseHighlighted();
@@ -984,7 +1224,7 @@ bool LensBrowser::eventFilter(QObject *watched, QEvent *e)
             break;
         }
     }
-    if (watched == m_view && e->type() == QEvent::Resize && m_grid) {
+    if (watched == m_view && e->type() == QEvent::Resize) {
         // the headings span the new width
         QTimer::singleShot(0, this, [this] { m_view->doItemsLayout(); });
         scheduleGrid(200);
