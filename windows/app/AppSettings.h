@@ -84,12 +84,12 @@ void setDefaultOutputColorSpace(const std::string &space);
 ExportSize exportSize();
 void setExportSize(const ExportSize &size);
 
-// Settings, General, Experimental: the lens blur following a depth map the
+// Settings, Lenses, Experimental: the lens blur following a depth map the
 // app makes of the picture (DepthSwitch.h). Off unless turned on.
 bool depthBlurExperiment();
 void setDepthBlurExperiment(bool enabled);
 
-// What an exported picture's or clip's comment names (Settings, General; the
+// What an exported picture's or clip's comment names (Settings, Export; the
 // Mac's ExportComment), under the Mac's names: all three unless set.
 ExportComment exportComment();
 void setExportComment(const ExportComment &comment);
@@ -122,6 +122,6 @@ int lensPreviewHeight();
 void setLensPreviewHeight(int percent);
 bool lensGridComputes();
 void setLensGridComputes(bool on);
-// The lens cache's limit in MB (Settings, General, Lenses), 0 for none.
+// The lens cache's limit in MB (Settings, Lenses), 0 for none.
 int lensCacheLimitMB();
 void setLensCacheLimitMB(int megabytes);

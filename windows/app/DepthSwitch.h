@@ -19,7 +19,7 @@ struct DepthMap;
 // (Document::makeDepthMap). A picture with a map has its lens blur follow
 // the map, and the Lens panel shows the depth's own sliders.
 
-// The depth map's blur is an experiment, off unless Settings, General,
+// The depth map's blur is an experiment, off unless Settings, Lenses,
 // Experimental turns it on (depthBlurExperiment in AppSettings, read at
 // launch and on each change) or the test switch FLX_DEPTH_DIR below is set.
 // Off, no picture has a map: the Lens panel offers no depth map and no model
