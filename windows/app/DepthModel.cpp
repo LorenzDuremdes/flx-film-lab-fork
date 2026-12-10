@@ -129,7 +129,7 @@ void ModelDownload::done()
     if (!hash.addData(m_part.get()) || hash.result().toHex() != m_sha256) {
         // not the file expected: nothing of it is kept, so the next try starts afresh
         m_part->remove();
-        stop(QStringLiteral("the downloaded file of %1 is not the one expected; nothing of it was kept").arg(m_what));
+        stop(QStringLiteral("the downloaded file of %1 is not the expected one, and nothing of it was kept").arg(m_what));
         return;
     }
     m_part->close();
