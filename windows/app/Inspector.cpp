@@ -545,14 +545,15 @@ void Inspector::buildLens()
         *menuKey = menuKeyNow();
         picker->clear();
         picker->addItem(QStringLiteral("Custom Lens (procedural)"), QString());
-        // Follow the film: the lenses that fit it, the one it picks first
+        // Lens for this film: the lenses that fit it, the one it picks first
         const QString filmFormat = lenslib::filmLensFormat(filmFormatKey(r));
         const int year = lenslib::filmYear(r.filmStock);
         const std::vector<int> forFilm = lenslib::lensesForFilm(*profiles, filmFormat, year);
-        if (!forFilm.empty() && !r.lens.followFilm)
-            picker->addItem(QStringLiteral("Follow the film\t") +
-                                (*profiles)[size_t(lenslib::filmPick(*profiles, forFilm, current))].name,
-                            followValue);
+        if (!forFilm.empty()) {
+            const PsfInfo &pick = (*profiles)[size_t(lenslib::filmPick(*profiles, forFilm, current))];
+            if (pick.id != current)
+                picker->addItem(QStringLiteral("Lens for this film\t") + pick.name, followValue);
+        }
         for (const auto &group : lenslib::shortList(*profiles, favourites, recent, format, showsAllBaseLenses(), current,
                                                     forFilm, lenslib::forFilmHeading(filmFormat, year))) {
             picker->addHeader(group.heading);
@@ -644,8 +645,8 @@ void Inspector::buildLens()
         applyProfile(start, QString::fromStdString(r.lens.profileId));
         return start.lens;
     };
-    // A lens chosen yourself: following the film goes on while the lens
-    // fits the film (one of lensesForFilm), and ends with one that does not.
+    // Whether a lens fits the film (one of lensesForFilm): one that does not
+    // says so under the lens, with a link to a lens for this film.
     auto fitsFilm = [this, profiles](const Recipe &r, const QString &id) {
         for (int i : lenslib::lensesForFilm(*profiles, lenslib::filmLensFormat(filmFormatKey(r)),
                                             lenslib::filmYear(r.filmStock)))
@@ -653,10 +654,10 @@ void Inspector::buildLens()
                 return true;
         return false;
     };
-    auto chooseProfile = [this, applyProfile, fitsFilm](QString id) {
+    auto chooseProfile = [this, applyProfile](QString id) {
         edit([&](Recipe &r) {
             applyProfile(r, id);
-            r.lens.followFilm = r.lens.followFilm && fitsFilm(r, id);
+            r.lens.followFilm = false;
         });
         noteRecentLens(id);
     };
@@ -664,7 +665,7 @@ void Inspector::buildLens()
     // shows the lens highlighted in it, if traced; its grid renders the
     // picture through each lens with this picture's settings, only the lens
     // changed as choosing it would.
-    auto showBrowser = [this, profiles, applyProfile, fitsFilm, selected](bool open) {
+    auto showBrowser = [this, profiles, applyProfile, selected](bool open) {
         if (!m_lensBrowser) {
             if (!open)
                 return;
@@ -676,10 +677,10 @@ void Inspector::buildLens()
                 }
                 m_doc.previewEdit([applyProfile, id](Recipe &r) { applyProfile(r, id); });
             });
-            connect(m_lensBrowser, &LensBrowser::lensChosen, this, [this, applyProfile, fitsFilm](const QString &id) {
+            connect(m_lensBrowser, &LensBrowser::lensChosen, this, [this, applyProfile](const QString &id) {
                 edit([&](Recipe &r) {
                     applyProfile(r, id);
-                    r.lens.followFilm = r.lens.followFilm && fitsFilm(r, id);
+                    r.lens.followFilm = false;
                 });
                 noteRecentLens(id);
                 m_doc.endStockPreview();
@@ -733,31 +734,30 @@ void Inspector::buildLens()
         m_lensBrowser->activateWindow();
         m_lensBrowser->highlight(QString::fromStdString(m_doc.recipe().lens.profileId));
     };
-    // Follow the film: the lens picked again as the film or its format
-    // changes, in the same step (Document::setLensFollower); a lens of the
-    // film's format is used at the film's format
-    m_doc.setLensFollower([this, profiles, applyProfile, apertureLimit](Recipe &r) {
+    // A lens for this film (the menu's first item and the link under a lens
+    // that does not fit): picks one of lensesForFilm once, when asked. The
+    // lens is never changed by itself when the film or its format changes:
+    // a lens that no longer fits says so, with this link (Lorenz, 2026-12-10).
+    // The scene stays: the focus distance as set (no nearer than the new lens
+    // focuses), the f-number where the new lens has it, else the nearest end
+    // of its range.
+    auto filmLensPick = [this, profiles](const Recipe &r) {
         const std::vector<int> fit =
             lenslib::lensesForFilm(*profiles, lenslib::filmLensFormat(filmFormatKey(r)), lenslib::filmYear(r.filmStock));
-        // a lens that fits the film stays; only one that does not is replaced
-        const int pick = lenslib::filmPick(*profiles, fit, QString::fromStdString(r.lens.profileId));
+        return lenslib::filmPick(*profiles, fit, QString::fromStdString(r.lens.profileId));
+    };
+    auto useFilmLens = [profiles, applyProfile, apertureLimit, filmLensPick](Recipe &r) {
+        const int pick = filmLensPick(r);
+        r.lens.followFilm = false;
         if (pick < 0)
             return;
         const QString id = (*profiles)[size_t(pick)].id;
         if (id.toStdString() == r.lens.profileId)
             return;
-        const bool enabled = r.lens.enabled;   // a lens turned off stays off
         const bool hadLens = !r.lens.profileId.empty();
         const double apertureF = r.lens.apertureF;
         const double focusMetres = r.lens.focusMetres;
         applyProfile(r, id);
-        r.lens.enabled = enabled;
-        // The follower changes the lens for the film, not the scene: the focus
-        // distance stays as set (no nearer than the new lens focuses), and so
-        // does the f-number where the new lens reaches it, else the nearest end
-        // of its range. A larger plate then blurs more at the same distance and
-        // f-number, as it did. A lens chosen by hand keeps its place in the
-        // range instead (applyProfile).
         if (hadLens) {
             const PsfInfo &p = (*profiles)[size_t(pick)];
             r.lens.focusMetres = std::max(focusMetres, double(p.focusMin));
@@ -765,12 +765,12 @@ void Inspector::buildLens()
             r.lens.apertureF = p.apertureMin < limit ? std::clamp(apertureF, double(p.apertureMin), limit)
                                                      : double(p.apertureMin);
         }
-    });
-    connect(picker, &Choice::chosen, this, [this, picker, chooseProfile, showBrowser](const QVariant &v) {
+    };
+    connect(picker, &Choice::chosen, this, [this, picker, chooseProfile, showBrowser, useFilmLens](const QVariant &v) {
         const QString id = v.toString();
         if (id == followValue) {
             edit([&](Recipe &r) {
-                r.lens.followFilm = true;
+                useFilmLens(r);
                 r.lens.format.clear();   // and on the film's format
             });
             noteRecentLens(QString::fromStdString(m_doc.recipe().lens.profileId));
@@ -790,16 +790,14 @@ void Inspector::buildLens()
     // hovering a lens in the open menu shows it until the menu closes, as for
     // films and papers (Settings, Preview); a lens not traced yet shows
     // nothing, and leaving the menu shows the lens in use
-    connect(picker, &Choice::hovered, this, [this, profiles, applyProfile](const QVariant &v) {
+    connect(picker, &Choice::hovered, this, [this, profiles, applyProfile, filmLensPick, useFilmLens](const QVariant &v) {
         if (!previewsStockOnHover())
             return;
         QString id = v.toString();
-        if (id == followValue) {
-            // the lens Follow the film picks
-            const Recipe &r = m_doc.recipe();
-            const std::vector<int> fit = lenslib::lensesForFilm(
-                *profiles, lenslib::filmLensFormat(filmFormatKey(r)), lenslib::filmYear(r.filmStock));
-            const int pick = lenslib::filmPick(*profiles, fit, QString::fromStdString(r.lens.profileId));
+        const bool forFilm = id == followValue;
+        if (forFilm) {
+            // the lens Lens for this film picks
+            const int pick = filmLensPick(m_doc.recipe());
             id = pick < 0 ? QString() : (*profiles)[size_t(pick)].id;
         }
         if (!v.isValid() || id.isEmpty() || id == browseValue || id.toStdString() == m_doc.recipe().lens.profileId
@@ -807,7 +805,13 @@ void Inspector::buildLens()
             m_doc.endStockPreview();
             return;
         }
-        m_doc.previewEdit([applyProfile, id](Recipe &r) { applyProfile(r, id); });
+        if (forFilm)
+            m_doc.previewEdit([useFilmLens](Recipe &r) {
+                useFilmLens(r);
+                r.lens.format.clear();
+            });
+        else
+            m_doc.previewEdit([applyProfile, id](Recipe &r) { applyProfile(r, id); });
     });
     connect(picker, &Choice::hoverEnded, this, [this] { m_doc.endStockPreview(); });
     auto *importButton = addButton(QStringLiteral("Import lens profile…"));
@@ -823,6 +827,9 @@ void Inspector::buildLens()
     });
     body->addWidget(picker);
     body->addWidget(info);
+    auto *filmLens = new LinkButton(QString());
+    body->addWidget(filmLens);
+    connect(filmLens, &QPushButton::clicked, this, [this, useFilmLens] { edit([&](Recipe &r) { useFilmLens(r); }); });
     // The traced lenses come as prescriptions and are traced on this
     // computer, once after an install or update, on a worker thread. Until
     // a lens is traced its menu entry has no character data and choosing it
@@ -935,7 +942,7 @@ void Inspector::buildLens()
         edit([&](Recipe &r) { r.lens.format = own; });
     });
     m_refreshers.push_back([this, picker, info, ownFormat, selected, displayedLegacy, populate, fillMenu, menuKey, menuKeyNow,
-                            showBrowser] {
+                            showBrowser, profiles, fitsFilm, filmLensPick, filmLens] {
         auto id = QString::fromStdString(m_doc.recipe().lens.profileId);
         const Recipe &r = m_doc.recipe();
         const QString format = lenslib::effectiveFormat(r.lens, filmFormatKey(r));
@@ -955,15 +962,24 @@ void Inspector::buildLens()
             {"generic-design", "Generic optical design family"}, {"artistic", "Artistically inspired approximation"}
         };
         const QString formatLine = p ? lenslib::formatLine(*p, format, p->diagonalMm) : QString();
-        // while it follows the film: why this lens
+        // a lens that does not fit the film says so, first; it is never
+        // changed by itself
         QString follows;
-        if (p && r.lens.followFilm) {
+        const int pick = p ? filmLensPick(r) : -1;
+        const bool misfit = p && pick >= 0 && !fitsFilm(r, id);
+        if (misfit) {
             const QString filmFormat = lenslib::filmLensFormat(filmFormatKey(r));
             const int year = lenslib::filmYear(r.filmStock);
-            follows = QStringLiteral("Follows the film: a lens for %1%2. A lens that does not fit the film stops this.\n")
-                          .arg(lenslib::formatLabel(filmFormat),
-                               year > 0 ? QStringLiteral(", from %1 or earlier").arg(year) : QString());
+            const bool newer = year > 0 && p->year > year;
+            follows = (newer ? QStringLiteral("Not a lens for this film: made in %1, after the film (%2).\n")
+                                   .arg(p->year).arg(year)
+                             : QStringLiteral("Not a lens for this film: not made for %1%2.\n")
+                                   .arg(lenslib::formatLabel(filmFormat),
+                                        year > 0 ? QStringLiteral(" (lenses of %1 or earlier)").arg(year) : QString()));
         }
+        filmLens->setVisible(misfit);
+        if (misfit)
+            filmLens->setText(QStringLiteral("Use a lens for this film: %1").arg((*profiles)[size_t(pick)].name));
         info->setText(p ? follows + (formatLine.isEmpty() ? QString() : formatLine + "\n") +
                           (p->description.isEmpty() ? QString() : p->description + "\n") +
                           origin.value(p->category) + " · " + p->attribution : id.isEmpty() ?
