@@ -424,8 +424,13 @@ void Inspector::buildLens()
     // lenses for the format stop down (lensApertureLimit), in third stops.
     auto apertureLimit = [this](const PsfInfo &p) {
         const Recipe &r = m_doc.recipe();
+        // the film's own frame: a glass plate's Plate format, so Follow film
+        // format stops down as far as choosing that format does
+        auto [frameLong, frameShort] = std::pair<double, double>{r.frameLongMM(), r.frameShortMM()};
+        if (const ProfilePack *film = m_doc.filmPack(); film && film->isGlassPlate())
+            std::tie(frameLong, frameShort) = r.plateFrameMM();
         return lensApertureLimit(p.apertureMin, p.apertureMax,
-                                 lensFormatDiagonal(r.lens, p.diagonalMm, r.frameLongMM(), r.frameShortMM()));
+                                 lensFormatDiagonal(r.lens, p.diagonalMm, frameLong, frameShort));
     };
     auto defaultAperture = [this, apertureLimit](const PsfInfo &p) {
         return lensMatchingAperture(m_doc.photoAperture(), m_doc.photoWidestAperture(), m_doc.photoSmallestAperture(),

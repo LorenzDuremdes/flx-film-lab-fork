@@ -886,9 +886,14 @@ void Document::applyPreset(const Preset &preset)
         const QString id = QString::fromStdString(lens.profileId);
         for (const PsfInfo &p : psf::catalog(psf::isLegacy(id) ? id : QString()))
             if (p.id == id) {
+                auto frame = std::pair<double, double>{look.recipe.frameLongMM(), look.recipe.frameShortMM()};
+                try {
+                    if (m_packs->pack(look.recipe.filmStock).isGlassPlate())
+                        frame = look.recipe.plateFrameMM();
+                } catch (const std::exception &) {
+                }
                 const double limit = lensApertureLimit(
-                    p.apertureMin, p.apertureMax,
-                    lensFormatDiagonal(lens, p.diagonalMm, look.recipe.frameLongMM(), look.recipe.frameShortMM()));
+                    p.apertureMin, p.apertureMax, lensFormatDiagonal(lens, p.diagonalMm, frame.first, frame.second));
                 lens.apertureF = lensMatchingAperture(taken, photoWidestAperture(), photoSmallestAperture(),
                                                       p.apertureMin, std::max(limit, p.apertureMin));
             }
