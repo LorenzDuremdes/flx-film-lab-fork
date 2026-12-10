@@ -133,7 +133,10 @@ function(flx_profiles target)
     # SHA-256, which generate.py --check and flxlens-trace --check require.
     qt_add_resources(${target} "${target}_designs" PREFIX "/lens-designs"
         BASE ${CMAKE_CURRENT_SOURCE_DIR}/../tools/optics
-        FILES ${CMAKE_CURRENT_SOURCE_DIR}/../tools/optics/designs.json)
+        FILES ${CMAKE_CURRENT_SOURCE_DIR}/../tools/optics/designs.json
+              # the lens list's data and numbers, read without tracing
+              ${CMAKE_CURRENT_SOURCE_DIR}/../tools/optics/library.json
+              ${CMAKE_CURRENT_SOURCE_DIR}/../tools/optics/lens-index.json)
     # Atlases of the look models and fitted pupils (tools/optics/basis.py),
     # which the C++ tracer does not make.
     qt_add_resources(${target} "${target}_psf" PREFIX "/lens-profiles" BASE engine/data/lens-profiles

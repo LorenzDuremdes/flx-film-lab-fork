@@ -39,6 +39,8 @@
       "enum": [
         "measured",
         "patent-simulation",
+        "published-prescription",
+        "historical-reconstruction",
         "generic-design",
         "artistic"
       ]

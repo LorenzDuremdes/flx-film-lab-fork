@@ -202,6 +202,11 @@ class OpticsChecks(unittest.TestCase):
         self.assertEqual(p['azimuthDeg'],[0,180])
         self.assertEqual(p['category'],'artistic')
 
+    def test_library(self):
+        # every menu lens has the lens list's data (check_library.py)
+        from check_library import problems
+        self.assertEqual(problems(), [])
+
     def test_reject_invalid(self):
         for key,value in [('azimuthDeg',[0,360]),('taps',0),('license',''),('category','unknown'),('kernels',[])]:
             f=asymmetric_fixture()

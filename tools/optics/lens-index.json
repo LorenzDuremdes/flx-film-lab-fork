@@ -1,0 +1,212 @@
+{
+    "_comment": "Written by flxlens-audit --index: the lens list's sharpness numbers (MTF50 in lp/ph on the lens's own format, in focus, no diffraction).",
+    "lenses": {
+        "01-apodized-stf": {
+            "cornerEVOpen": -0.07,
+            "mtf50CentreOpen": 0,
+            "mtf50CentreStopped": 0,
+            "mtf50CornerOpen": 0,
+            "mtf50CornerStopped": 0,
+            "sharpness": "",
+            "stoppedF": 8
+        },
+        "02-soap-bubble": {
+            "cornerEVOpen": -0.13,
+            "mtf50CentreOpen": 308,
+            "mtf50CentreStopped": 8883,
+            "mtf50CornerOpen": 308,
+            "mtf50CornerStopped": 8883,
+            "sharpness": "soft",
+            "stoppedF": 8
+        },
+        "03-petzval": {
+            "cornerEVOpen": -0.41,
+            "mtf50CentreOpen": 0,
+            "mtf50CentreStopped": 0,
+            "mtf50CornerOpen": 34,
+            "mtf50CornerStopped": 94,
+            "sharpness": "",
+            "stoppedF": 8
+        },
+        "04-ultra-fast": {
+            "cornerEVOpen": -1.65,
+            "mtf50CentreOpen": 182,
+            "mtf50CentreStopped": 11621,
+            "mtf50CornerOpen": 59,
+            "mtf50CornerStopped": 1067,
+            "sharpness": "soft",
+            "stoppedF": 4
+        },
+        "05-soft-focus": {
+            "cornerEVOpen": -0.07,
+            "mtf50CentreOpen": 0,
+            "mtf50CentreStopped": 0,
+            "mtf50CornerOpen": 0,
+            "mtf50CornerStopped": 0,
+            "sharpness": "",
+            "stoppedF": 8
+        },
+        "06-modern-apo": {
+            "cornerEVOpen": -0.18,
+            "mtf50CentreOpen": 0,
+            "mtf50CentreStopped": 0,
+            "mtf50CornerOpen": 0,
+            "mtf50CornerStopped": 0,
+            "sharpness": "",
+            "stoppedF": 8
+        },
+        "07-anamorphic": {
+            "cornerEVOpen": -0.5,
+            "mtf50CentreOpen": 0,
+            "mtf50CentreStopped": 0,
+            "mtf50CornerOpen": 0,
+            "mtf50CornerStopped": 0,
+            "sharpness": "",
+            "stoppedF": 8
+        },
+        "08-mirror": {
+            "cornerEVOpen": -0.01,
+            "mtf50CentreOpen": 0,
+            "mtf50CentreStopped": 0,
+            "mtf50CornerOpen": 0,
+            "mtf50CornerStopped": 0,
+            "sharpness": "",
+            "stoppedF": 8
+        },
+        "09-sonnar": {
+            "cornerEVOpen": -0.28,
+            "mtf50CentreOpen": 226,
+            "mtf50CentreStopped": 14180,
+            "mtf50CornerOpen": 111,
+            "mtf50CornerStopped": 436,
+            "sharpness": "soft",
+            "stoppedF": 8
+        },
+        "10-tessar": {
+            "cornerEVOpen": -0.25,
+            "mtf50CentreOpen": 308,
+            "mtf50CentreStopped": 464,
+            "mtf50CornerOpen": 111,
+            "mtf50CornerStopped": 145,
+            "sharpness": "soft",
+            "stoppedF": 8
+        },
+        "1902-zeiss-tessar-75": {
+            "cornerEVOpen": -0.25,
+            "mtf50CentreOpen": 308,
+            "mtf50CentreStopped": 464,
+            "mtf50CornerOpen": 111,
+            "mtf50CornerStopped": 145,
+            "sharpness": "soft",
+            "stoppedF": 8
+        },
+        "1932-zeiss-sonnar-50": {
+            "cornerEVOpen": -1.77,
+            "mtf50CentreOpen": 537,
+            "mtf50CentreStopped": 2037,
+            "mtf50CornerOpen": 56,
+            "mtf50CornerStopped": 630,
+            "sharpness": "moderately sharp",
+            "stoppedF": 8
+        },
+        "1956-nikkor-n-50": {
+            "cornerEVOpen": -2.11,
+            "mtf50CentreOpen": 147,
+            "mtf50CentreStopped": 2117,
+            "mtf50CornerOpen": 129,
+            "mtf50CornerStopped": 526,
+            "sharpness": "soft",
+            "stoppedF": 8
+        },
+        "1978-minolta-varisoft-85": {
+            "cornerEVOpen": -0.48,
+            "mtf50CentreOpen": 34,
+            "mtf50CentreStopped": 501,
+            "mtf50CornerOpen": 48,
+            "mtf50CornerStopped": 516,
+            "sharpness": "soft",
+            "stoppedF": 8
+        },
+        "1983-olympus-reflex-500": {
+            "cornerEVOpen": -0.16,
+            "mtf50CentreOpen": 3556,
+            "mtf50CentreStopped": 3556,
+            "mtf50CornerOpen": 1121,
+            "mtf50CornerStopped": 1121,
+            "sharpness": "very sharp",
+            "stoppedF": 8
+        },
+        "1999-minolta-stf-135": {
+            "cornerEVOpen": -0.07,
+            "mtf50CentreOpen": 0,
+            "mtf50CentreStopped": 0,
+            "mtf50CornerOpen": 0,
+            "mtf50CornerStopped": 0,
+            "sharpness": "",
+            "stoppedF": 8
+        },
+        "2013-zeiss-otus-55": {
+            "cornerEVOpen": -0.42,
+            "mtf50CentreOpen": 0,
+            "mtf50CentreStopped": 0,
+            "mtf50CornerOpen": 0,
+            "mtf50CornerStopped": 0,
+            "sharpness": "",
+            "stoppedF": 8
+        },
+        "art-1-petzval": {
+            "cornerEVOpen": -0.41,
+            "mtf50CentreOpen": 0,
+            "mtf50CentreStopped": 0,
+            "mtf50CornerOpen": 34,
+            "mtf50CornerStopped": 94,
+            "sharpness": "",
+            "stoppedF": 8
+        },
+        "art-2-trioplan": {
+            "cornerEVOpen": -0.13,
+            "mtf50CentreOpen": 308,
+            "mtf50CentreStopped": 8883,
+            "mtf50CornerOpen": 308,
+            "mtf50CornerStopped": 8883,
+            "sharpness": "soft",
+            "stoppedF": 8
+        },
+        "art-3-anamorphic": {
+            "cornerEVOpen": -0.5,
+            "mtf50CentreOpen": 0,
+            "mtf50CentreStopped": 0,
+            "mtf50CornerOpen": 0,
+            "mtf50CornerStopped": 0,
+            "sharpness": "",
+            "stoppedF": 8
+        },
+        "crown-singlet": {
+            "cornerEVOpen": -0.13,
+            "mtf50CentreOpen": 34,
+            "mtf50CentreStopped": 169,
+            "mtf50CornerOpen": 9,
+            "mtf50CornerStopped": 21,
+            "sharpness": "soft",
+            "stoppedF": 8
+        },
+        "litten-triplet": {
+            "cornerEVOpen": -0.18,
+            "mtf50CentreOpen": 93,
+            "mtf50CentreStopped": 755,
+            "mtf50CornerOpen": 87,
+            "mtf50CornerStopped": 184,
+            "sharpness": "soft",
+            "stoppedF": 8
+        },
+        "tronnier-50": {
+            "cornerEVOpen": -0.34,
+            "mtf50CentreOpen": 478,
+            "mtf50CentreStopped": 11082,
+            "mtf50CornerOpen": 40,
+            "mtf50CornerStopped": 1500,
+            "sharpness": "soft",
+            "stoppedF": 8
+        }
+    }
+}
