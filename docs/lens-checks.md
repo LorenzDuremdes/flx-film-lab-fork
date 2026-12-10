@@ -88,5 +88,5 @@ Claude looks at every contact sheet and the list of flags of a new batch; Lorenz
 ## Not covered
 
 - The checks compare the renderer with itself and with the atlas; they do not compare a lens with photographs taken through it.
-- A change to the shared lens code (shaders, renderer) without a lens's data changing draws no contact sheet on GitHub: `flxlens-audit` and `lens_simulation.py` still run, and the sheets are drawn on the PC.
+- A change to the shared lens code (shaders, renderer) that changes no lens's data draws no contact sheet on GitHub. `flxlens-audit` and `lens_simulation.py` still run, and the sheets are then drawn on the PC.
 - The render rig draws the profile's blur (highlights, gather); slices with a depth map, focus masks, lens character, diffraction and stars are only in the packaged-app check.
