@@ -116,6 +116,9 @@ private:
     std::array<Section *, kPanelCount> m_panels{};      // in InspectorPanel's order
     // The lens the chosen optical profile opens with (buildLens).
     std::function<LensSimulation(const Recipe &)> m_lensStart;
+    // "⚠ The lens … was not made for …": the yellow note under the film's
+    // format when the lens does not fit the film; empty when it fits or no lens
+    std::function<QString(const Recipe &)> m_lensMisfit;
     // The lens catalogue read again and the Optical profile menu listed (buildLens).
     std::function<void()> m_listLenses;
     // The Lens Browser (LensBrowser.h), made when first opened.

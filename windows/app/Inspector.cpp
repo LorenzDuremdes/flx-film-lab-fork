@@ -766,6 +766,24 @@ void Inspector::buildLens()
                                                      : double(p.apertureMin);
         }
     };
+    // the same note for the film's format in Film & Paper, naming the lens
+    m_lensMisfit = [this, profiles, fitsFilm, filmLensPick](const Recipe &r) {
+        if (!r.lens.enabled || r.lens.profileId.empty())
+            return QString();
+        const QString id = QString::fromStdString(r.lens.profileId);
+        const PsfInfo *p = nullptr;
+        for (const auto &l : *profiles)
+            if (l.id == id)
+                p = &l;
+        if (!p || filmLensPick(r) < 0 || fitsFilm(r, id))
+            return QString();
+        const int year = lenslib::filmYear(r.filmStock);
+        if (year > 0 && p->year > year)
+            return QStringLiteral("\u26A0 The lens %1 was made in %2, after this film (%3). It still works as set.")
+                .arg(p->name).arg(p->year).arg(year);
+        return QStringLiteral("\u26A0 The lens %1 was not made for %2, the format of this film. It still works as set.")
+            .arg(p->name, lenslib::formatLabel(lenslib::filmLensFormat(filmFormatKey(r))));
+    };
     connect(picker, &Choice::chosen, this, [this, picker, chooseProfile, showBrowser, useFilmLens](const QVariant &v) {
         const QString id = v.toString();
         if (id == followValue) {
@@ -2107,6 +2125,16 @@ void Inspector::buildStocks()
             [this](int i) { edit([&](Recipe &r) { r.filmFormat = i == 0 ? "35 mm" : "120"; }); });
     auto *formatRow = labelled(QStringLiteral("Film format"), format);
     body->addWidget(formatRow);
+    // a lens that does not fit the film: the Lens section's yellow note, here too
+    auto misfitLabel = [] {
+        auto *label = new QLabel;
+        label->setWordWrap(true);
+        label->setTextFormat(Qt::PlainText);
+        label->setStyleSheet(QStringLiteral("color: #e3b341;"));
+        return label;
+    };
+    auto *formatMisfit = misfitLabel();
+    body->addWidget(formatMisfit);
 
     // An instant print in place of the format: its own frame, and a choice of
     // the processing temperatures its sheet plots, each its own curves.
@@ -2138,6 +2166,8 @@ void Inspector::buildStocks()
     });
     auto *plateFormatRow = labelled(QStringLiteral("Plate format"), plateFormat);
     body->addWidget(plateFormatRow);
+    auto *plateMisfit = misfitLabel();
+    body->addWidget(plateMisfit);
     auto *backing = new Segmented({QStringLiteral("None"), QStringLiteral("Backed")});
     backing->setHelp(QStringLiteral(
         "None is an unbacked plate. Light that the emulsion scatters into the glass beyond the critical angle is "
@@ -2212,6 +2242,11 @@ void Inspector::buildStocks()
         formatRow->setVisible(!instant && !plate);
         instantNote->setVisible(instant);
         plateFormatRow->setVisible(plate);
+        const QString misfit = m_lensMisfit ? m_lensMisfit(r) : QString();
+        formatMisfit->setText(misfit);
+        plateMisfit->setText(misfit);
+        formatMisfit->setVisible(!misfit.isEmpty() && !instant && !plate);
+        plateMisfit->setVisible(!misfit.isEmpty() && plate);
         backingRow->setVisible(plate);
         printingRow->setVisible(plate);
         printing->setCurrent(r.contactPrint.value_or(true) ? 0 : 1);
