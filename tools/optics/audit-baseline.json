@@ -198,18 +198,20 @@
   }
  },
  "1812-wollaston-meniscus-300": {
-  "accepted": {},
+  "accepted": {
+   "shrinksAwayFromFocus": "Wollaston's f/11 uncorrected meniscus has a strongly curved field: at field 0.9 the blur shrinks by 0.175 moving toward the curved image surface, away from the flat focus plane. Physical for this lens; contact sheet viewed 2026-12-10, corners smear as expected and preview matches export."
+  },
   "numbers": {
    "axisPupil": 1,
-   "axisRmsStoppedUm": 3.1,
-   "cornerEVOpen": -0.54,
+   "axisRmsStoppedUm": 5.8,
+   "cornerEVOpen": -0.6,
    "cornerEVStopped": -0.54,
-   "fieldStep": 1.13,
-   "liveRays": 1,
-   "previewRays": 32,
-   "shrinksAwayFromFocus": 0,
+   "fieldStep": 1.38,
+   "liveRays": 0.961,
+   "previewRays": 31,
+   "shrinksAwayFromFocus": 0.175,
    "stoppingDarkens": 0,
-   "strayRay": 2.03,
+   "strayRay": 2.8,
    "taps": 128,
    "vignettingRises": 0,
    "widerBlursLess": 0,

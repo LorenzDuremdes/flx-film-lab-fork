@@ -5,6 +5,7 @@
 ### In short
 
 - **Two lenses from a book of 1899:** the Petzval portrait lens 150 mm f/3.4 (1840) and the Steinheil Aplanat 210 mm f/8 (1866), traced from the tables in Moritz von Rohr's *Theorie und Geschichte des photographischen Objektivs*. The artistic *Petzval portrait look* stays in the menu next to the traced Petzval.
+- **Lens sources you can check.** Every lens without a patent now names a specific technical document: Wollaston's own 1812 paper, the Leitz and Oxford Chevalier lenses, Minolta's STF patent, the ZEISS Otus 1.4/55 datasheet, Cook's anamorphic attachment patent, and reviews and a Zeiss article for the Petzval and Trioplan looks. The Wollaston meniscus now follows that paper: plate glass, f/11, the stop at an eighth of the focal length. It is noticeably softer than before.
 - **Texts proofread.** The fork's own tooltips, notes and settings texts, the README and the docs are rewritten as complete sentences, without the *On: … Off: …* shorthand. `docs/windows-lens-simulation.md` is now `docs/windows-lens-emulation.md`.
 - **Tooltips in paragraphs.** The full text of the fork's tooltips is laid out with a paragraph per option of a switch, the option's name in bold, an empty line before what lower and higher values do, and short lists.
 - **Reset one section with a click.** Click the count of changed settings beside a section's title (Lens, Film & Paper, The Print …) to set only that section back to how a new picture opens. Ctrl+Z brings it back.
