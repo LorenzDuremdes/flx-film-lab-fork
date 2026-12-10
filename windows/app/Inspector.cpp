@@ -673,7 +673,7 @@ void Inspector::buildLens()
         chooseProfile(id);
     });
     // hovering a lens in the open menu shows it until the menu closes, as for
-    // films and papers (Settings, General); a lens not traced yet shows
+    // films and papers (Settings, Preview); a lens not traced yet shows
     // nothing, and leaving the menu shows the lens in use
     connect(picker, &Choice::hovered, this, [this, applyProfile](const QVariant &v) {
         if (!previewsStockOnHover())
@@ -1887,7 +1887,7 @@ void Inspector::buildStocks()
 
     auto *film = new StockPicker(QStringLiteral("Film"), stockGroups(m_doc.packs().filmEntries(), true));
     connect(film, &Choice::chosen, this, [this](const QVariant &v) { m_doc.selectFilm(v.toString().toStdString()); });
-    // hovering in the open menu shows a film until the menu closes (Settings, General)
+    // hovering in the open menu shows a film until the menu closes (Settings, Preview)
     connect(film, &Choice::hovered, this, [this](const QVariant &v) {
         if (previewsStockOnHover())
             m_doc.previewFilm(v.toString().toStdString());

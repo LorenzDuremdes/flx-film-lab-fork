@@ -33,6 +33,13 @@ inline QString text(const QString &brief, const QString &full)
     return brief + QChar(kSeparator) + full;
 }
 
+// A tooltip that shows its full text on hover, without a short one: for a
+// control whose short text already shows beside it.
+inline QString wholeText(const QString &full)
+{
+    return full.isEmpty() ? full : QString(QChar(kSeparator)) + full;
+}
+
 // The tooltip's two parts: the short text and the full one (empty when the
 // tooltip has only one length).
 struct Parts {

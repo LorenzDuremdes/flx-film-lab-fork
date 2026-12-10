@@ -27,17 +27,20 @@ class Switch;
 // launches. What belongs to a picture, its output colour space among it,
 // stays in the inspector and travels with its settings and presets; Export
 // can put one colour space on every picture over them. Each change applies at
-// once; the window stays open beside the app's. Four tabs: General, with
-// Experimental for unfinished work; Film & Paper, what a picture opens with and how the paper follows the film; Films,
-// which the Film menu lists; and Export, how exports are made and what their
-// comment says.
+// once; the window stays open beside the app's. Six tabs, each short enough
+// to need no scrolling: General, the interface, the library and updates;
+// Preview, how the picture is drawn on screen; Lenses, the lens list and
+// cache, with Experimental for unfinished lens work; Film & Paper, what a
+// picture opens with and how the paper follows the film; Films, which the
+// Film menu lists; and Export, how exports are made and what their comment
+// says.
 class SettingsDialog : public QDialog
 {
     Q_OBJECT
 public:
     explicit SettingsDialog(Document &document, QWidget *parent = nullptr);
 
-    enum class Page { General, FilmAndPaper, Films, Export };
+    enum class Page { General, Preview, Lenses, FilmAndPaper, Films, Export };
     void showPage(Page page);
     Page page() const { return m_page; }
 
@@ -106,6 +109,8 @@ protected:
 
 private:
     QWidget *buildGeneral();
+    QWidget *buildPreview();
+    QWidget *buildLenses();
     QWidget *buildFilmAndPaper();
     QWidget *buildFilms();
     QWidget *buildExport();
@@ -113,7 +118,7 @@ private:
     Document &m_doc;
     Page m_page = Page::General;
     Segmented *m_tabs;
-    QWidget *m_general, *m_filmAndPaper, *m_films, *m_export;
+    QWidget *m_general, *m_previewPage, *m_lensesPage, *m_filmAndPaper, *m_films, *m_export;
     Segmented *m_textSize;
     QComboBox *m_names, *m_preview;
     Switch *m_sidecars;
