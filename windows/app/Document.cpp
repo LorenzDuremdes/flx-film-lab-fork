@@ -1735,8 +1735,19 @@ void Document::duplicateFocusMask(const std::string &id, bool invert)
     if (kind.isEmpty())
         kind = QStringLiteral("Mask");
     copy.name = numberedName(kind, r.lens.masks);
-    if (invert)
+    if (invert && copy.shape == int(MaskShape::Gradient) && copy.points.size() >= 2) {
+        // A gradient's other side is the other side of the picture: its
+        // lines mirrored through the middle of the print in view, so a
+        // gradient over the lower part gets its copy over the upper part,
+        // fading the other way (Invert would keep the line where it is).
+        const PointD centre = framePoints({{0.5, 0.5}}).front();
+        for (FocusMaskPoint &p : copy.points) {
+            p.x = 2 * centre.x - p.x;
+            p.y = 2 * centre.y - p.y;
+        }
+    } else if (invert) {
         copy.inverted = !copy.inverted;
+    }
     const std::string name = invert ? "Duplicate and Invert Focus Mask" : "Duplicate Focus Mask";
     r.lens.masks.insert(it + 1, copy);
     m_selected = copy.id;

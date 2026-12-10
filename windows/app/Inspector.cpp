@@ -2821,7 +2821,8 @@ void Inspector::buildFocusMasks(QVBoxLayout *body)
                 copy->setToolTip(QStringLiteral(
                     "Duplicate this mask below it. Duplicate and Invert: the copy has Invert the other way, so it "
                     "acts exactly where this mask does not, for example to deblur the subject with one and blur "
-                    "everything else with the other."));
+                    "everything else with the other. A gradient's copy is mirrored to the other side of the picture "
+                    "instead (a gradient over the bottom gets one over the top, fading the other way)."));
                 auto *copyMenu = new QMenu(copy);
                 connect(copyMenu->addAction(QStringLiteral("Duplicate")), &QAction::triggered, this,
                         [this, id] { m_doc.duplicateFocusMask(id, false); });
