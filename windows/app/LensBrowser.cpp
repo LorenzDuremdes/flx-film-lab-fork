@@ -353,6 +353,7 @@ LensBrowser::LensBrowser(const AppData &data, QWidget *parent)
     chrome->addLayout(filters);
 
     auto *third = new QHBoxLayout;
+    m_sortHome = third;
     third->setSpacing(theme::px(8));
     m_realOnly = new QCheckBox(QStringLiteral("Real lens data only"));
     m_realOnly->setFont(theme::panelSmall());
@@ -363,6 +364,7 @@ LensBrowser::LensBrowser(const AppData &data, QWidget *parent)
     third->addWidget(m_realOnly);
     third->addStretch(1);
     auto *sortLabel = new QLabel(QStringLiteral("Sort"));
+    m_sortLabel = sortLabel;
     sortLabel->setFont(theme::panelSmall());
     third->addWidget(sortLabel);
     m_sortBox = new QComboBox;
@@ -390,6 +392,7 @@ LensBrowser::LensBrowser(const AppData &data, QWidget *parent)
     // the grid's own controls, shown with it
     m_gridBar = new QWidget;
     auto *gridLayout = new QHBoxLayout(m_gridBar);
+    m_previewBar = gridLayout;
     gridLayout->setContentsMargins(0, 0, 0, 0);
     auto *sizeLabel = new QLabel(QStringLiteral("Cell size"));
     sizeLabel->setFont(theme::panelSmall());
@@ -940,6 +943,19 @@ void LensBrowser::setGrid(bool on)
     }
     m_delegate->grid = on;
     m_gridBar->setVisible(on);
+    // the sort goes along: at the head of the previews' bar, back in the list's row after
+    if (on) {
+        m_previewBar->insertWidget(0, m_sortLabel);
+        m_previewBar->insertWidget(1, m_sortBox);
+        m_previewBar->insertWidget(2, m_direction);
+        m_previewBar->insertSpacing(3, theme::px(16));
+    } else {
+        m_sortHome->addWidget(m_sortLabel);
+        m_sortHome->addWidget(m_sortBox);
+        m_sortHome->addWidget(m_direction);
+        if (QLayoutItem *gap = m_previewBar->itemAt(0); gap && gap->spacerItem())
+            delete m_previewBar->takeAt(0);
+    }
     m_chrome->setVisible(!on);
     m_detailBox->setVisible(!on);
     showHeadings(!on);

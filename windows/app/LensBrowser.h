@@ -19,6 +19,7 @@ class LensRowDelegate;
 struct AppData;
 class QCheckBox;
 class QComboBox;
+class QHBoxLayout;
 class QLabel;
 class QLineEdit;
 class QListView;
@@ -126,6 +127,8 @@ private:
     bool m_grid = false;
     QRect m_listGeometry;
     QWidget *m_chrome;
+    QHBoxLayout *m_sortHome = nullptr, *m_previewBar = nullptr;
+    QLabel *m_sortLabel = nullptr;
     QPushButton *m_bigUse, *m_back;
 
     LensRowsModel *m_model;
