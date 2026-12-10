@@ -10,7 +10,7 @@ Every lens in the menu goes through three gates before it ships. A lens that fai
 
 ## 1. The prescription
 
-At the widest aperture, on the axis, at every traced focus distance, the whole green bundle must reach the image. A ray lost there means the prescription does not reach its stated speed: a transcription error, or a patent example slower than its claim. The trace then stops with the f-number the prescription does reach. A rim ray that the clear diameters clip is rounding: up to 2 % slower passes. A ray that only a central obstruction blocks (a mirror lens) is no loss. With a soft-focus ring the check runs at the spacing the prescription gives, for which the clear diameters are sized.
+At the widest aperture, on the axis, at every traced focus distance, the whole green bundle must reach the image. A ray lost there means the prescription does not reach its stated speed, which is either a transcription error or a patent example slower than its claim. The trace then stops with the f-number the prescription does reach. A rim ray that the clear diameters clip counts as rounding, so a result up to 2 % slower passes. A ray that only a central obstruction blocks (a mirror lens) is no loss. With a soft-focus ring the check runs at the spacing the prescription gives, for which the clear diameters are sized.
 
 What to do when it fails:
 
@@ -66,20 +66,20 @@ A new lens without flags passes and is added with `--write-baseline`, which keep
 
 ## 3. Pictures through the real kernels
 
-**In the cloud: `render_rig.py`.** Runs the app's `lens_highlights.comp`, `lens_reduce.comp` and `lens_bokeh.comp`, unchanged, through OpenGL 4.5 compute on Mesa's llvmpipe (or any GPU), with the slices `flxlens-audit --dump` wrote. The chart: a dark ground, a grey patch, fine checks, and three point lights at 0, 0.45 and 0.85 of the way to the corner. Drawn with the whole frame behind the focus, on the lens's own format and on 8x10, at Bokeh 100, 50 and 25 %, in export quality, and at 100 % also in preview quality. Each picture is also drawn without its point lights; the difference is their light alone.
+**In the cloud: `render_rig.py`.** It runs the app's `lens_highlights.comp`, `lens_reduce.comp` and `lens_bokeh.comp`, unchanged, through OpenGL 4.5 compute on Mesa's llvmpipe (or any GPU), with the slices `flxlens-audit --dump` wrote. The chart has a dark ground, a grey patch, fine checks, and three point lights at 0, 0.45 and 0.85 of the way to the corner. It is drawn with the whole frame behind the focus, on the lens's own format and on 8x10, at Bokeh 100, 50 and 25 %, in export quality, and at 100 % also in preview quality. Each picture is also drawn without its point lights; the difference is their light alone.
 
 ```
 flxlens-audit --dump /tmp/dump
 python tools/optics/render_rig.py /tmp/dump --out /tmp/sheets
 ```
 
-Needs numpy, moderngl and Pillow; all 23 lenses take about 15 minutes on four cores. It checks: finite and not negative; the grey patch within 1 % and without ripple (under 0.5 %); each point light keeps 90 to 110 % of its light (where its spot lies inside the frame); each spot's RMS radius against LensSpot's prediction (0.7 to 1.6 times; measured 0.97 to 1.12 on the shipped lenses); preview and export the same spot within 20 %. Light and RMS are measured over the pixels nearer each point than the others, since large spots overlap; the grey patch is judged only where no spot is wider than its distance to the patch's edges.
+It needs numpy, moderngl and Pillow, and all 23 lenses take about 15 minutes on four cores. It checks that the picture is finite and not negative, that the grey patch is within 1 % and without ripple (under 0.5 %), that each point light keeps 90 to 110 % of its light (where its spot lies inside the frame), that each spot's RMS radius is 0.7 to 1.6 times LensSpot's prediction (measured 0.97 to 1.12 on the shipped lenses), and that preview and export draw the same spot within 20 %. Light and RMS are measured over the pixels nearer each point than the others, since large spots overlap; the grey patch is judged only where no spot is wider than its distance to the patch's edges.
 
 **A point on the optical axis** (fixed). The gather turns the lens's spot, at every pixel, towards that pixel's direction from the centre. Within a spot's radius of the centre the pixels around a point turned the spot each its own way, so the point's light was not kept: in export quality within about 20 %, in the preview down to 53 % for the Nikkor and 15 % for the Zuiko Reflex's ring. `lens_bokeh.comp` now draws the spot unturned within one spot radius of the axis and blends to turned at five. `render_rig.py` still reports a fault at the centre point apart, as `axis:` in amber.
 
 **Preview against export** (fixed). The preview reads a quarter of the 128 rays (half of 64). It took every fourth pair of the atlas's golden-angle spiral, which turns by 190 degrees from one to the next, so a disc of 20 to 60 px came out as a four-armed pinwheel; it now takes from each group of four pairs the one nearest a golden-angle spiral of its own. It also widened each ray's prefilter by sqrt(stride), which drew a small aberrated spot up to a third larger than the export (the Nikkor's corner at f/1.1); now by stride^(1/4). The contact sheets show the preview next to the export.
 
-**In the release build: `lens_profiles.py`.** The packaged app exports a synthetic DNG of the same kind for every lens in the menu, wide open and two stops down, own format and 8x10, whole and in tiles, through the whole lens stage (slices, character, diffraction) on the runner's GPU. It checks: not blank, finite, the grey patch flat, tiles equal to the whole frame, and a smaller aperture never drawing a larger spot. The contact sheets are kept as the workflow's `lens-contact-sheets` artifact.
+**In the release build: `lens_profiles.py`.** The packaged app exports a synthetic DNG of the same kind for every lens in the menu, wide open and two stops down, own format and 8x10, whole and in tiles, through the whole lens stage (slices, character, diffraction) on the runner's GPU. It checks that the picture is not blank and is finite, that the grey patch is flat, that tiles equal the whole frame, and that a smaller aperture never draws a larger spot. The contact sheets are kept as the workflow's `lens-contact-sheets` artifact.
 
 ## Who looks
 

@@ -4,6 +4,7 @@
 
 ### In short
 
+- **Texts proofread.** The fork's own tooltips, notes and settings texts, the README and the docs are rewritten as complete sentences, without the *On: … Off: …* shorthand. `docs/windows-lens-simulation.md` is now `docs/windows-lens-emulation.md`.
 - **Reset one section with a click.** Click the count of changed settings beside a section's title (Lens, Film & Paper, The Print …) to set only that section back to how a new picture opens. Ctrl+Z brings it back.
 - **Shorter Settings tabs.** General is split into General, Preview and Lenses (with Experimental), so no tab needs scrolling. The fork's own settings show one line under the control; hovering it shows the full text. Updates moves back to General, as upstream has it.
 - **No depth model in the installer.** Its *Download the depth model now* option is gone, because the depth-map blur is experimental. Once it is turned on in Settings, the Lens panel offers the download.
