@@ -38,7 +38,8 @@ int lens(const Recipe &now, const PanelReference &reference)
           + differs(l.highlightFollowsPrint != d.highlightFollowsPrint)
           + differs(l.falloffLocked != d.falloffLocked) + differs(l.falloffMode != d.falloffMode)
           + differs(l.focusShapeOn != d.focusShapeOn)
-          + differs(l.advancedBlur != d.advancedBlur) + differs(l.format != d.format);
+          + differs(l.advancedBlur != d.advancedBlur) + differs(l.format != d.format)
+          + differs(l.followFilm != d.followFilm);
     // the focus area's centre is one place, dragged as one
     n += differs(l.cx != start.cx || l.cy != start.cy);
     for (const LensControl &c : lensControls)

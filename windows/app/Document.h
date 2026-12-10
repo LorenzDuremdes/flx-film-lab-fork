@@ -76,6 +76,11 @@ public:
 
     const Recipe &recipe() const { return m_edits.recipe; }
     void setRecipe(const Recipe &recipe);
+    // Picks the lens again for a recipe whose lens follows the film
+    // (LensSimulation::followFilm): run on every edit, and on a film shown
+    // while hovering it, so the film and its lens change in one step. Undo,
+    // paste and opening an image keep the lens they bring.
+    void setLensFollower(std::function<void(Recipe &)> follow) { m_lensFollower = std::move(follow); }
     WhiteBalance whiteBalance() const { return m_edits.whiteBalance; }
     void setWhiteBalance(WhiteBalance wb);
     double customTemperature() const { return m_edits.customTemperature; }
@@ -572,6 +577,7 @@ private:
     // the recipe shown while hovering over a film or paper (previewFilm)
     std::optional<Recipe> m_hoverRecipe;
     std::pair<bool, std::string> m_hoverStock;  // film (true) or paper, waiting for m_hoverTimer
+    std::function<void(Recipe &)> m_lensFollower;
     std::function<void(Recipe &)> m_hoverEdit;  // previewEdit's, waiting for m_hoverTimer
     void showHoveredStock();
     int m_effectMask = 0;

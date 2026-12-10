@@ -329,6 +329,8 @@ void Document::setRecipe(const Recipe &recipe)
     scheduleRecord();
     const std::string oldFilm = m_edits.recipe.filmStock;
     m_edits.recipe = recipe;
+    if (!m_applyingEdits && recipe.lens.followFilm && m_lensFollower)
+        m_lensFollower(m_edits.recipe);
     if (!m_applyingEdits) {
         // the film's reference light sets the decode's white balance, so
         // changing stock in that mode decodes again
@@ -712,6 +714,8 @@ void Document::showHoveredStock()
         // remembering anything
         PaperMemory memory = paperMemory();
         m_hoverRecipe = pickingFilm(m_edits.recipe, stock, *m_packs, paperRule(), memory);
+        if (m_hoverRecipe->lens.followFilm && m_lensFollower)
+            m_lensFollower(*m_hoverRecipe);
     } else {
         Recipe next = m_edits.recipe;
         next.printStock = stock;
