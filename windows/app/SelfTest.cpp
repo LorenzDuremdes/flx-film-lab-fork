@@ -13,6 +13,7 @@
 #include "MotionInspector.h"
 #include "RawUnpack.h"
 #include "Resampler.h"
+#include "ScreenImage.h"
 #include "SettingsDialog.h"
 #include "Theme.h"
 #include "Thumbnails.h"
@@ -34,6 +35,7 @@
 #include <QImageReader>
 #include <QMouseEvent>
 #include <QPushButton>
+#include <QRgba64>
 #include <QLabel>
 #include <QListView>
 #include <QAbstractScrollArea>
@@ -574,8 +576,36 @@ void displayChecks(Document &doc, MotionDocument &motion, const QString &scratch
         doc.screenChanged();
         doc.setRecipe(r);
     });
-    check(doc.shownImage().convertToFormat(QImage::Format_RGB32) == doc.displayImage().convertToFormat(QImage::Format_RGB32),
+    // (the screen's at 16 bits, rounded as the canvas rounds it: ScreenImage)
+    check(screenimage::isDeep(doc.shownImage())
+              && screenimage::dithered(doc.shownImage()).convertToFormat(QImage::Format_RGB32)
+                     == doc.displayImage().convertToFormat(QImage::Format_RGB32),
           QStringLiteral("on an sRGB monitor the screen is given the sRGB print"));
+    // A dark gradient three 8-bit levels deep, as a blurred shadow is: rounded
+    // with dither it keeps its slope, each column's mean within a fifth of a
+    // level of the 16 bits, where rounding to the nearest leaves three flat steps.
+    QImage ramp(256, 64, QImage::Format_RGBX64);
+    for (int y = 0; y < ramp.height(); ++y) {
+        auto *line = reinterpret_cast<QRgba64 *>(ramp.scanLine(y));
+        for (int x = 0; x < ramp.width(); ++x) {
+            const quint16 v = quint16(5 * 257 + x * 3);
+            line[x] = QRgba64::fromRgba64(v, v, v, 65535);
+        }
+    }
+    const QImage rounded = screenimage::dithered(ramp);
+    double off = 0;
+    bool neutral = rounded.format() == QImage::Format_RGB32;
+    for (int x = 0; x < ramp.width(); ++x) {
+        double sum = 0;
+        for (int y = 0; y < ramp.height(); ++y) {
+            const QRgb c = rounded.pixel(x, y);
+            neutral = neutral && qRed(c) == qGreen(c) && qGreen(c) == qBlue(c);
+            sum += qRed(c);
+        }
+        off = std::max(off, std::abs(sum / ramp.height() - (5 * 257 + x * 3) / 257.0));
+    }
+    check(neutral && off < 0.2,
+          QStringLiteral("a 16-bit gradient rounded with dither keeps its slope: %1 of a level off at most").arg(off, 0, 'f', 3));
 }
 
 // Settings (File > Settings…): Text size makes the panels again at its size,

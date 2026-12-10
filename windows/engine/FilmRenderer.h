@@ -65,16 +65,25 @@ public:
     struct Histogram {
         std::vector<uint32_t> after, before;
     };
-    // Runs them, reading back the screen's 8-bit image (RGBA), the linear
-    // print (RGBA float32) and the histogram, each where asked for; the
-    // histogram only when measured (setMeasuresHistogram).
+    // Runs them, reading back the screen's image (8-bit RGBA, or half float
+    // with setDeepDisplay), the linear print (RGBA float32) and the
+    // histogram, each where asked for; the histogram only when measured
+    // (setMeasuresHistogram).
     double render(std::vector<uint8_t> *display, std::vector<float> *linear, Histogram *histogram = nullptr);
-    // The same for the app's screen: its 8-bit image as read back, not copied
-    // (a QImage can wrap it), with the histogram.
+    // The same for the app's screen: its image as read back, not copied
+    // (a QImage can wrap the 8-bit one), with the histogram.
     double render(QByteArray *display, Histogram *histogram);
     // Whether the passes laid out from now on measure the histogram: the
     // preview's do.
     void setMeasuresHistogram(bool measures) { m_measuresHistogram = measures; }
+    // The app's screen image at half float, not yet rounded to 8 bits
+    // (encode_screen): RGBA, red first, 8 bytes a pixel, in the output
+    // space's curve. The app rounds it once, with dither, after converting
+    // and scaling it for the screen. Off, the default, it is the 8-bit image
+    // (encode_display). Takes effect at the next setPicture.
+    void setDeepDisplay(bool deep) { m_displayFormat = deep ? QRhiTexture::RGBA16F : QRhiTexture::RGBA8; }
+    // How many bytes a pixel of the screen image read back takes: 4, or 8.
+    int displayBytes() const { return m_displayMade == QRhiTexture::RGBA16F ? 8 : 4; }
 
     QSize size() const { return m_size; }
     // the print's: the frame's, or a shaped print's own
@@ -176,6 +185,9 @@ private:
                 *m_correction = nullptr, *m_correctionBlurred = nullptr, *m_printedMap = nullptr,
                 *m_displayMap = nullptr;
     QRhiTexture::Format m_intermediate = QRhiTexture::RGBA32F;
+    // the screen image's format asked for, and the one its textures were made in
+    QRhiTexture::Format m_displayFormat = QRhiTexture::RGBA8, m_displayMade = QRhiTexture::RGBA8;
+    const char *encodePass() const { return m_displayMade == QRhiTexture::RGBA16F ? "encode_screen" : "encode_display"; }
     // A shaped print's own textures, at its size: the negative shaped, the
     // same with its grain, two scratch textures, the print and its copy for
     // the screen.

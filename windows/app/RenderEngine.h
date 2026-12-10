@@ -106,8 +106,11 @@ public:
     Source setPicture(DecodedPicture &&picture, const QString &path);
 
     struct Output {
-        QImage image;                   // in sRGB
-        QImage shown;                   // for the screen: the monitor's colour where it has a profile (DisplayColour)
+        QImage image;                   // in sRGB, at 8 bits (rounded with dither, ScreenImage)
+        // for the screen: the monitor's colour where it has a profile
+        // (DisplayColour), still at 16 bits; the canvas rounds it once it has
+        // scaled it (ScreenImage)
+        QImage shown;
         Recipe resolved;                // the recipe as printed, every metered value in
         Metered metered;
         GeometryMap map;                // where the image's pixels come from in the frame
@@ -170,6 +173,7 @@ public:
         DraftPart,      // the lens run for this part, as the preview draws it
         Part            // the lens run for this part, as the export draws it
     };
+    // The image is for the screen, at 16 bits as Output::shown is.
     QImage renderLoupe(const Recipe &recipe, QPointF centre, int width, int height, QRect *window = nullptr,
                        QSize *print = nullptr, bool *lensFramePending = nullptr, bool draftParts = false,
                        PartLens *lens = nullptr);
@@ -236,7 +240,8 @@ private:
     // `window` of the whole print of `full` at full size, printed as part of
     // it (RenderSetup::Part): with margins that add up every kernel's radius
     // that reaches into it, the box at most `most` pixels a side. Its screen
-    // image, its linear print, each where asked for, `window` alone.
+    // image (half float, 8 bytes a pixel, where the part's renderer was made
+    // for one), its linear print, each where asked for, `window` alone.
     void printPart(PartRenderer &part, const Dump &full, const std::string &picture, const Recipe &resolved,
                    const QRect &window, int most, std::vector<uint8_t> *display, std::vector<float> *linear,
                    const RenderSetup *film = nullptr, bool draftLens = false);
