@@ -56,6 +56,8 @@ public:
     void listLenses();
 
 private:
+    // the film format the lens follows: a glass plate's size, else Film format
+    std::string filmFormatKey(const Recipe &r);
     // each focus mask's row in the Lens panel, to scroll to (Document::revealFocusMask)
     std::map<std::string, QPointer<QWidget>> m_focusMaskRows;
     void refresh();

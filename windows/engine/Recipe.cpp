@@ -224,6 +224,10 @@ Recipe recipeFromJson(const QJsonObject &o)
     read(o, "scatterScale", r.scatterScale);
     if (o.value("cameraSharpness").isBool())
         r.cameraSharpness = o.value("cameraSharpness").toBool();
+    if (o.value("plateBacked").isBool())
+        r.plateBacked = o.value("plateBacked").toBool();
+    if (o.value("plateFormat").isString())
+        r.plateFormat = o.value("plateFormat").toString().toStdString();
     read(o, "grainEnabled", r.grainEnabled);
     read(o, "grainAmount", r.grainAmount);
     read(o, "grainScale", r.grainScale);
@@ -573,6 +577,10 @@ QJsonObject recipeToJson(const Recipe &r)
     }
     if (r.cameraSharpness)
         o.insert("cameraSharpness", *r.cameraSharpness);
+    if (r.plateBacked)
+        o.insert("plateBacked", *r.plateBacked);
+    if (r.plateFormat)
+        o.insert("plateFormat", QString::fromStdString(*r.plateFormat));
     if (r.scanFilm)
         o.insert("scanFilm", *r.scanFilm);
     if (r.processingTemperature)
@@ -691,4 +699,21 @@ QJsonObject recipeToJson(const Recipe &r)
     if (r.curves)
         o.insert("curves", printCurvesToJson(*r.curves));
     return o;
+}
+
+std::string Recipe::plateFormatKey() const
+{
+    for (const PlateFormat &f : plateFormats)
+        if (plateFormat && *plateFormat == f.key)
+            return f.key;
+    return "4x5";
+}
+
+std::pair<double, double> Recipe::plateFrameMM() const
+{
+    const std::string key = plateFormatKey();
+    for (const PlateFormat &f : plateFormats)
+        if (key == f.key)
+            return {f.longMM, f.shortMM};
+    return {120, 96};
 }

@@ -465,7 +465,8 @@ BuiltSetup SetupBuilder::build(const Recipe &recipe, float exposureEV, int width
     // always seen as it is.
     const bool scanFilm = film.isViewedDirectly(recipe.scanFilm);
     // the frame the picture is laid on: an instant print's own, or the format's
-    const auto [frameLong, frameShort] = film.frame(recipe.frameLongMM(), recipe.frameShortMM());
+    const auto [frameLong, frameShort] = film.isGlassPlate() ? recipe.plateFrameMM()
+                                                             : film.frame(recipe.frameLongMM(), recipe.frameShortMM());
     const LensFilterRef *lensFilter = film.lensFilter(recipe.lensFilter);
 
     // the enlarger
@@ -732,6 +733,12 @@ BuiltSetup SetupBuilder::build(const Recipe &recipe, float exposureEV, int width
         s.halation.glassThicknessUm = h.glassThicknessUm;
         s.halation.glassIndex = h.glassIndex;
         s.halation.glassTransmittance = h.glassTransmittance;
+        // A backed plate: the backing takes the light the glass would send
+        // back, leaving the film-like glow of the bounces it does not stop.
+        if (h.glassThicknessUm > 0 && recipe.plateBacked.value_or(false)) {
+            s.halation.glassThicknessUm = 0;
+            std::fill(std::begin(s.halation.halationStrength), std::end(s.halation.halationStrength), h.backedStrength);
+        }
         // A clipped lamp's halation is drawn from the light it really had,
         // estimated from the camera lens's near halo as for the diffraction
         // stars: 1 / (pi c) times each clipped pixel, c at about twice the

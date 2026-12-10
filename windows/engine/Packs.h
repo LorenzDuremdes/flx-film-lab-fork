@@ -64,6 +64,7 @@ struct HalationDefaults {
     bool renormalize = false;
     float glassThicknessUm = 0, glassIndex = 1.52f;   // an unbacked glass plate's ring, 0 for none
     float glassTransmittance = 1;                     // the emulsion's, straight through
+    float backedStrength = 0;                         // with a backing: the bounces' strength in its place
 };
 
 struct GrainDefaults {
@@ -121,6 +122,8 @@ struct ProfilePack {
     // films): a positive on a paper support, seen by reflection, which the
     // engine shows as it shows a slide, white-pointed on its base, the paper.
     bool isInstantPrint() const { return isFilmStage() && support == "paper"; }
+    // an unbacked glass plate's ring in its halation: sized by Plate format
+    bool isGlassPlate() const { return halation && halation->glassThicknessUm > 0; }
     // Seen as it is, not printed: a slide off the light table unless scanFilm
     // says otherwise, an instant print always.
     bool isViewedDirectly(const std::optional<bool> &scanFilm) const

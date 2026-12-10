@@ -1,6 +1,7 @@
 #include "LensLibrary.h"
 
 #include "LensSimulation.h"
+#include "Recipe.h"
 
 #include <QHash>
 #include <QRegularExpression>
@@ -127,6 +128,9 @@ QString effectiveFormat(const LensSimulation &lens, const std::string &filmForma
         return {};
     if (lensFormat(lens.format))
         return QString::fromStdString(lens.format);
+    for (const PlateFormat &p : plateFormats)          // a glass plate's size
+        if (filmFormat == p.key)
+            return QString::fromLatin1(p.lensKey);
     return filmFormat == "35 mm" ? QStringLiteral("35mm") : QStringLiteral("6x9");
 }
 

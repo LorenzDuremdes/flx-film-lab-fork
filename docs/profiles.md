@@ -694,9 +694,11 @@ carries the one layer three times, each with a third of its density.
   surrounded by a dark ring beyond which is another bright ring"). Its
   strength, 0.026 of the exposure, is an estimate
   (`stock_overrides.GLASS_HALATION`); the second ring at 2r_c, weaker again,
-  is left out. On a 4×5 inch plate the ring is 2 % of the long side, on a
-  35 mm frame 7 %: choose a plate format for a plate's look. Halation Size
-  scales the glass's thickness; Halation at 0 is a backed plate.
+  is left out. The plates take Plate format in place of Film format (9×12 cm,
+  4×5, 5×7 or 8×10 inch; 4×5 unless chosen): on 4×5 the ring is 2 % of the
+  long side. Halation Size scales the glass's thickness. Backing: Backed
+  leaves the films' Gaussian glow at their strength (0.015) in place of the
+  ring.
 - **Kodak 2302** (H-1-2302, 2022): its D-97 curves, its spectral sensitivity
   (D-min + 0.2) and, from its granularity plot, its base, traced off bitmaps;
   projected as agx's 2383, mid-grey printing at 18.4% transmission. The sheet

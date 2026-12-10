@@ -971,8 +971,10 @@ about 680 nm, weaker in green and red than a modern film. Their speed points
 come out at about ISO 27, 24 and 7 (`docs/profiles.md`). They are unbacked
 plates: a bright point draws the ring an unbacked plate's glass reflects back
 to the emulsion: a dark gap, then a thin light ring about 2.6 mm out on the
-plate. A plate format (4×5 or larger) gives it a plate's proportions. Halation
-Size sets the glass's thickness; Halation at 0 makes a backed plate.
+plate. The plates have their own *Plate format* (9x12 cm, 4x5, 5x7 or 8x10
+inch) in place of Film format, and *Backing*: Backed is a plate with an
+anti-halation coating, which leaves only a film's faint glow. Halation Size
+sets the glass's thickness.
 
 - **The film is panchromatic, and bluer than the eye.** Each film sees the
   scene through its own measured spectral sensitivity, so an unfiltered blue

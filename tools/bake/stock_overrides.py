@@ -209,10 +209,13 @@ GROUP = {
 # (0.2), the share scattered beyond the critical angle (1 - 1/n^2, 0.57 for
 # an even hemisphere), taken up again on its way back (0.8), and of that
 # what the slantwise crossings leave (0.29): 0.2 x 0.57 x 0.8 x 0.29 = 0.026.
-# Halation at 0 makes a backed plate.
+# A backed plate (Film & Paper, Backing) keeps the films' Gaussian glow at
+# their strength, halationBackedStrength (bw_mtf.HALATION_STRENGTH).
+# Their size is Plate format in the app (Recipe::plateFormats), 4x5 inch,
+# the common American camera plate of 1922, unless chosen otherwise.
 GLASS_PLATES = ("nbs_1922_ordinary_plate", "nbs_1922_orthochromatic_plate", "nbs_1922_panchromatic_plate")
 GLASS_HALATION = {"halationGlassThicknessUm": 1500.0, "halationGlassIndex": 1.52, "halationGlassTransmittance": 0.2,
-                  "halationStrength": [0.026] * 3}
+                  "halationStrength": [0.026] * 3, "halationBackedStrength": 0.015}
 
 
 def reference_light(profile):

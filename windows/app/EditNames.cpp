@@ -102,6 +102,8 @@ std::vector<std::string> recipeChangeNames(const Recipe &a, const Recipe &b, Voc
     add(a.halationThreshold != b.halationThreshold, "Halation Lamp Threshold");
     add(a.scatterAmount != b.scatterAmount || a.scatterScale != b.scatterScale, "Scatter");
     add(a.cameraSharpness != b.cameraSharpness, "Sharpness");
+    add(a.plateBacked != b.plateBacked, "Plate Backing");
+    add(a.plateFormat != b.plateFormat, "Plate Format");
     add(a.grainEnabled != b.grainEnabled || a.grainAmount != b.grainAmount, "Grain");
     add(a.grainScale != b.grainScale, "Grain Size");
     add(a.glareEnabled != b.glareEnabled || a.glareAmount != b.glareAmount, "Glare");

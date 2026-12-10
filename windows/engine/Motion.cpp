@@ -222,6 +222,8 @@ MotionLook MotionLook::carryingLook(double defaultGrade) const
     r.scatterAmount = recipe.scatterAmount;
     r.scatterScale = recipe.scatterScale;
     r.cameraSharpness = recipe.cameraSharpness;
+    r.plateBacked = recipe.plateBacked;
+    r.plateFormat = recipe.plateFormat;
     r.grainEnabled = recipe.grainEnabled;
     r.grainAmount = recipe.grainAmount;
     r.grainScale = recipe.grainScale;

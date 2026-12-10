@@ -174,6 +174,12 @@ QString filterFactor(float factor)
 
 } // namespace
 
+std::string Inspector::filmFormatKey(const Recipe &r)
+{
+    const ProfilePack *f = m_doc.filmPack();
+    return f && f->isGlassPlate() ? r.plateFormatKey() : r.filmFormat;
+}
+
 Inspector::Inspector(Document &document, QWidget *parent)
     : QScrollArea(parent), m_doc(document)
 {
@@ -482,7 +488,7 @@ void Inspector::buildLens()
     auto menuKey = std::make_shared<QString>();
     auto menuKeyNow = [this, profiles] {
         const Recipe &r = m_doc.recipe();
-        return QStringList{lenslib::effectiveFormat(r.lens, r.filmFormat), QString::fromStdString(r.lens.profileId),
+        return QStringList{lenslib::effectiveFormat(r.lens, filmFormatKey(r)), QString::fromStdString(r.lens.profileId),
                            favouriteLenses().join(QLatin1Char(',')), recentLenses().join(QLatin1Char(',')),
                            QString::number(showsAllBaseLenses()), QString::number(profiles->size())}
             .join(QLatin1Char('|'));
@@ -490,7 +496,7 @@ void Inspector::buildLens()
     auto fillMenu = [this, picker, profiles, menuKey, menuKeyNow] {
         const Recipe &r = m_doc.recipe();
         const QString current = QString::fromStdString(r.lens.profileId);
-        const QString format = lenslib::effectiveFormat(r.lens, r.filmFormat);
+        const QString format = lenslib::effectiveFormat(r.lens, filmFormatKey(r));
         const QStringList favourites = favouriteLenses(), recent = recentLenses();
         *menuKey = menuKeyNow();
         picker->clear();
@@ -620,7 +626,7 @@ void Inspector::buildLens()
             return;
         const Recipe &r = m_doc.recipe();
         const PsfInfo *p = selected();
-        m_lensBrowser->setLenses(*profiles, lenslib::effectiveFormat(r.lens, r.filmFormat), p ? p->diagonalMm : 0,
+        m_lensBrowser->setLenses(*profiles, lenslib::effectiveFormat(r.lens, filmFormatKey(r)), p ? p->diagonalMm : 0,
                                  QString::fromStdString(r.lens.profileId));
         m_lensBrowser->setPicture(m_doc.hasImage() ? m_doc.filePath() : QString(),
                                   [this, applyProfile](const QString &id) -> std::optional<Look> {
@@ -815,7 +821,7 @@ void Inspector::buildLens()
                             showBrowser] {
         auto id = QString::fromStdString(m_doc.recipe().lens.profileId);
         const Recipe &r = m_doc.recipe();
-        const QString format = lenslib::effectiveFormat(r.lens, r.filmFormat);
+        const QString format = lenslib::effectiveFormat(r.lens, filmFormatKey(r));
         if (*displayedLegacy != (psf::isLegacy(id) ? id : QString())) populate();
         else if (*menuKey != menuKeyNow())
             fillMenu();
@@ -1463,7 +1469,8 @@ QString Inspector::lensNote(double LensSimulation::*member, const PsfInfo &profi
     }
     const LensCharacter &c = slice->character;
     double frameLong = r.frameLongMM(), frameShort = r.frameShortMM();
-    if (const ProfilePack *film = m_doc.filmPack()) std::tie(frameLong, frameShort) = film->frame(frameLong, frameShort);
+    if (const ProfilePack *film = m_doc.filmPack())
+        std::tie(frameLong, frameShort) = film->isGlassPlate() ? r.plateFrameMM() : film->frame(frameLong, frameShort);
     if (frameLong <= 0 || frameShort <= 0) { frameLong = 36; frameShort = 24; }
     auto num = [](double v, int digits = 2) { return QString::number(v, 'g', digits); };
     auto pct = [](double v) {
@@ -1917,6 +1924,35 @@ void Inspector::buildStocks()
     auto processingBuilt = std::make_shared<std::vector<float>>();
     auto processing = std::make_shared<Segmented *>(nullptr);
 
+    // A glass plate in place of the format: its own size, and whether it has
+    // an anti-halation backing.
+    QStringList plateLabels;
+    for (const PlateFormat &pf : plateFormats)
+        plateLabels << QString::fromLatin1(pf.key);
+    auto *plateFormat = new Segmented(plateLabels);
+    plateFormat->setHelp(QStringLiteral(
+        "The plate's size, image area: 9x12 cm (115 x 85 mm), 4x5 inch (120 x 96 mm), 5x7 inch (170 x 120 mm) or "
+        "8x10 inch (245 x 195 mm). It sets the pixel pitch as Film format does for film: on a larger plate the "
+        "grain and the halation ring, about 2.6 mm out whatever the size, are smaller against the picture."));
+    connect(plateFormat, &Segmented::chosen, this, [this](int i) {
+        if (i < 0 || size_t(i) >= std::size(plateFormats))
+            return;
+        const std::string key = plateFormats[size_t(i)].key;
+        edit([&](Recipe &r) { r.plateFormat = key == "4x5" ? std::nullopt : std::optional<std::string>(key); });
+    });
+    auto *plateFormatRow = labelled(QStringLiteral("Plate format"), plateFormat);
+    body->addWidget(plateFormatRow);
+    auto *backing = new Segmented({QStringLiteral("None"), QStringLiteral("Backed")});
+    backing->setHelp(QStringLiteral(
+        "None: an unbacked plate. Light the emulsion scatters into the glass beyond the critical angle is reflected "
+        "whole by the glass's back and comes back as a ring around bright points, a dark gap inside it. Backed: a "
+        "dark coating on the back takes that light up, leaving only a faint glow, as on film."));
+    connect(backing, &Segmented::chosen, this, [this](int i) {
+        edit([&](Recipe &r) { r.plateBacked = i == 1 ? std::optional<bool>(true) : std::nullopt; });
+    });
+    auto *backingRow = labelled(QStringLiteral("Backing"), backing);
+    body->addWidget(backingRow);
+
     auto *sharpness = new Segmented({QStringLiteral("Film"), QStringLiteral("Camera")});
     sharpness->setHelp(QStringLiteral(
         "Film: detail as the film renders it. Scattering inside the emulsion softens the finest detail and "
@@ -1961,8 +1997,15 @@ void Inspector::buildStocks()
         sharpness->setCurrent(r.keepsCameraSharpness() ? 1 : 0);
         const ProfilePack *f = m_doc.filmPack();
         const bool instant = f && f->isInstantPrint();
-        formatRow->setVisible(!instant);
+        const bool plate = f && f->halation && f->halation->glassThicknessUm > 0;
+        formatRow->setVisible(!instant && !plate);
         instantNote->setVisible(instant);
+        plateFormatRow->setVisible(plate);
+        backingRow->setVisible(plate);
+        backing->setCurrent(r.plateBacked.value_or(false) ? 1 : 0);
+        for (size_t i = 0; i < std::size(plateFormats); ++i)
+            if (r.plateFormatKey() == plateFormats[i].key)
+                plateFormat->setCurrent(int(i));
         processingRow->setVisible(instant && f->processing);
         if (instant) {
             const auto [frameLong, frameShort] = f->frame(r.frameLongMM(), r.frameShortMM());

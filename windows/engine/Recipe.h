@@ -8,6 +8,7 @@
 
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 // A recipe as the Mac app saves it (Recipe.swift, its Codable form), the
@@ -166,6 +167,11 @@ struct Recipe {
     // from what share of the frame's peak a highlight counts as a lamp, %
     double halationThreshold = 50;
     std::optional<bool> cameraSharpness;
+    // A glass plate with an anti-halation backing: no ring from the glass,
+    // the film-like glow of what the backing leaves (Film & Paper, Backing)
+    std::optional<bool> plateBacked;
+    // A glass plate's size (plateFormats); none is 4x5. Films keep filmFormat.
+    std::optional<std::string> plateFormat;
     bool grainEnabled = true;
     double grainAmount = 1, grainScale = 1;
     bool glareEnabled = true;
@@ -204,6 +210,20 @@ struct Recipe {
     // The format's frame, long side by short, mm (FilmFormat.frameMM).
     double frameLongMM() const { return filmFormat == "35 mm" ? 36 : 84; }
     double frameShortMM() const { return filmFormat == "35 mm" ? 24 : 56; }
+    // A glass plate's frame, long side by short, mm (plateFormats)
+    std::pair<double, double> plateFrameMM() const;
+    std::string plateFormatKey() const;
+};
+
+// The glass plates' sizes, image area long side by short, mm: a European
+// 9x12 cm plate and the American inch plates, whose image areas the lens
+// formats share (lensFormats), so a lens following the film sees them.
+struct PlateFormat { const char *key, *lensKey; double longMM, shortMM; };
+inline constexpr PlateFormat plateFormats[] = {
+    {"9x12 cm", "4x5", 115, 85},
+    {"4x5", "4x5", 120, 96},
+    {"5x7", "5x7", 170, 120},
+    {"8x10", "8x10", 245, 195},
 };
 
 Recipe recipeFromJson(const QJsonObject &json);
