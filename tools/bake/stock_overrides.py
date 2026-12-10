@@ -182,6 +182,19 @@ WIDE_GRADES = ("harman_phoenix_200",)
 # (R200.5), short of the -49 that would print it as hard as Portra 400.
 DEFAULT_CONTRAST = {"harman_phoenix_200": -30}
 
+# Glass plates sold without a backing (the NBS 1922 plates, which NBS itself
+# backed for its tests): their halation is the ring the glass's back surface
+# reflects (FilmRenderer::halation, glassRing in windows/engine/Filters.h) in
+# place of a film base's Gaussian glow. Thickness 1.5 mm and index 1.52 are a
+# camera plate's ordinary soda-lime glass; the strength, the share of the
+# exposure the ring carries, is an estimate: of the light the emulsion lets
+# through (some 20 %), the share scattered beyond the critical angle
+# (1 - 1/n^2, 0.57 for an even hemisphere) and taken up again by the emulsion
+# on its way back (some 80 %): 0.2 x 0.57 x 0.8 = 0.09. Halation at 0 makes
+# a backed plate.
+GLASS_PLATES = ("nbs_1922_ordinary_plate", "nbs_1922_orthochromatic_plate", "nbs_1922_panchromatic_plate")
+GLASS_HALATION = {"halationGlassThicknessUm": 1500.0, "halationGlassIndex": 1.52, "halationStrength": [0.09] * 3}
+
 
 def reference_light(profile):
     """An agx profile in the light its sheet balances it for (`REFERENCE_LIGHT`),

@@ -66,6 +66,9 @@ set(ENGINE_KERNELS
     engine/shaders/accumulate_scaled.comp
     engine/shaders/halation_lamps.comp
     engine/shaders/halation_add.comp
+    engine/shaders/halation_ring_reduce.comp
+    engine/shaders/halation_ring.comp
+    engine/shaders/halation_ring_up.comp
     engine/shaders/film_log.comp
     engine/shaders/film_develop.comp
     engine/shaders/couplers_amount.comp

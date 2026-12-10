@@ -968,7 +968,10 @@ each kind; the survey names no makers. The ordinary plate sees only violet and
 blue (to about 540 nm) and takes only the blue filter; the orthochromatic plate
 adds a band at 550 nm and sees nothing past 600; the panchromatic plate sees to
 about 680 nm, weaker in green and red than a modern film. Their speed points
-come out at about ISO 27, 24 and 7 (`docs/profiles.md`).
+come out at about ISO 27, 24 and 7 (`docs/profiles.md`). They are unbacked
+plates: a bright point draws the ring an unbacked plate's glass reflects back
+to the emulsion, a sharp edge about 2.6 mm out on the plate, fading outwards.
+Halation Size sets the glass's thickness; Halation at 0 makes a backed plate.
 
 - **The film is panchromatic, and bluer than the eye.** Each film sees the
   scene through its own measured spectral sensitivity, so an unfiltered blue

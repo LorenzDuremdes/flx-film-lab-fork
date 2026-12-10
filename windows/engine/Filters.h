@@ -29,3 +29,19 @@ std::vector<double> cloudFilter(double sigma);
 // from 1, Apple's own approximation, within 1e-3 of a pixel-integrated
 // Gaussian, which is what this uses there, over 4 sigma. Sums to one.
 std::vector<float> gaussianTaps(float sigma);
+
+// The halation ring of an unbacked glass plate (FilmRenderer::halation).
+// Light the emulsion scatters into the glass beyond the critical angle,
+// tan(theta_c) = 1 / sqrt(n^2 - 1), is reflected whole at the glass's back
+// and comes back to the emulsion at r = 2 t tan(theta): nothing inside
+// r_c = 2 t tan(theta_c), a sharp edge there. For light scattered evenly
+// over the hemisphere (Lambert), the light per area falls as cos^4(theta) =
+// (1 + (r / 2t)^2)^-2 beyond it. Drawn out to where 90 % of that light is,
+// on the picture reduced `factor` times so the edge is some 12 pixels out.
+struct GlassRing {
+    float radius = 0;       // r_c in pixels of the picture; 0 for no ring
+    float reach = 0;        // the outermost radius drawn, in pixels
+    float tanCritical = 0;  // tan(theta_c)
+    int factor = 1;         // the reduction the ring is drawn at
+};
+GlassRing glassRing(float thicknessUm, float index, float scale, float pitchUm);

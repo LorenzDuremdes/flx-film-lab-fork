@@ -729,6 +729,8 @@ BuiltSetup SetupBuilder::build(const Recipe &recipe, float exposureEV, int width
         s.halation.bounces = h.bounces;
         s.halation.bounceDecay = h.bounceDecay;
         s.halation.renormalize = h.renormalize;
+        s.halation.glassThicknessUm = h.glassThicknessUm;
+        s.halation.glassIndex = h.glassIndex;
         // A clipped lamp's halation is drawn from the light it really had,
         // estimated from the camera lens's near halo as for the diffraction
         // stars: 1 / (pi c) times each clipped pixel, c at about twice the

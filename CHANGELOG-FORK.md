@@ -5,11 +5,13 @@
 ### In short
 
 - **Three dry plates of 1922:** an ordinary (blue-sensitive), an orthochromatic and a panchromatic plate, read off the Bureau of Standards' survey (NBS Scientific Paper 439).
+- **Glass-plate halation:** the plates draw the ring an unbacked glass plate reflects around bright points.
 - **Albumen paper, gold-toned (trial):** a paper whose silver image is purple-brown, to check that a toned print renders; a reconstruction, not for release as it is.
 
 ### Details
 
-- **Ordinary, orthochromatic and panchromatic plate (1922).** Each is one chart of NBS Scientific Paper 439 (Davis and Walters, 1922): the 6 minute curve in pyro (charts 4, 47 and 62; speed points about ISO 27, 24 and 7), the wedge spectrogram for the shape of the spectral sensitivity, and the chart's Wratten filter factors for its level past the blue (within 4 % on the orthochromatic plate, 4 to 18 % on the panchromatic). The ordinary plate takes only the blue filter, the orthochromatic plate blue, green and yellow. The panchromatic chart's own gamma plot says 1.02 at 6 minutes where its curve measures 0.80; the curve is taken. Grain and sharpness are estimates; a glass plate's halation is not modelled. Details in `docs/profiles.md`.
+- **Ordinary, orthochromatic and panchromatic plate (1922).** Each is one chart of NBS Scientific Paper 439 (Davis and Walters, 1922): the 6 minute curve in pyro (charts 4, 47 and 62; speed points about ISO 27, 24 and 7), the wedge spectrogram for the shape of the spectral sensitivity, and the chart's Wratten filter factors for its level past the blue (within 4 % on the orthochromatic plate, 4 to 18 % on the panchromatic). The ordinary plate takes only the blue filter, the orthochromatic plate blue, green and yellow. The panchromatic chart's own gamma plot says 1.02 at 6 minutes where its curve measures 0.80; the curve is taken. Grain and sharpness are estimates. Details in `docs/profiles.md`.
+- **Halation of an unbacked glass plate.** The engine can draw halation as the ring the glass's back surface reflects, from the glass's thickness and refractive index: nothing inside 2t·tan θc, a sharp edge there, fading as cos⁴θ beyond. The three plates use it (1.5 mm, n 1.52, strength 0.09, an estimate). Halation Size scales the thickness; Halation at 0 is a backed plate.
 
 ## 2.3.0.1 (2026-12-10)
 

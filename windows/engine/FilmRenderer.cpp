@@ -34,6 +34,12 @@ struct HalationBlock {
     Vec4 strength;
     IVec4 renormalize;
 };
+struct RingBlock {
+    Vec4 params;                    // r_c, the reach, tan(theta_c), in reduced pixels
+};
+struct FactorBlock {
+    IVec4 params;                   // the reduction
+};
 struct CouplersBlock {
     Vec4 matrix[3];
 };
@@ -173,6 +179,8 @@ uint64_t FilmRenderer::filmKey(const RenderSetup &s) const
     h.value(a.bounces);
     h.value(a.bounceDecay);
     h.value(a.renormalize);
+    h.value(a.glassThicknessUm);
+    h.value(a.glassIndex);
     h.value(a.lampGain);
     h.value(a.lampPeak);
     h.value(a.lampThreshold);
@@ -260,7 +268,10 @@ QRhiTexture *FilmRenderer::halation(QRhiTexture *source, QRhiTexture *destinatio
                         h.halationStrength[2] * amount, 0};
     const float sigmaH = meanOf(h.halationFirstSigmaUm, 3) * float(r.halationScale) / m_pitch;
     const int bounces = std::max(h.bounces, 1);
-    if (!(std::max({strength.x, strength.y, strength.z}) > 0 && sigmaH > 0.05f))
+    // An unbacked glass plate: Halation Size scales the glass's thickness.
+    const GlassRing ring = glassRing(h.glassThicknessUm, h.glassIndex, float(r.halationScale), m_pitch);
+    const bool glass = h.glassThicknessUm > 0;
+    if (!(std::max({strength.x, strength.y, strength.z}) > 0 && (glass ? ring.radius > 0 : sigmaH > 0.05f)))
         return current;
     std::vector<float> decay;
     float decaySum = 0;
@@ -281,7 +292,25 @@ QRhiTexture *FilmRenderer::halation(QRhiTexture *source, QRhiTexture *destinatio
     // With the clipped lamps' light, the bounces spread that; the exposure
     // they are added to stays the one the raw recorded.
     QRhiTexture *spread = lamps ? lamps : current;
-    for (int k = 0; k < bounces; ++k) {
+    if (glass) {
+        // the ring, drawn on the picture reduced so its edge is some 12
+        // pixels out, then back at full size into the sum
+        const QSize full = m_passSize;
+        const int f = ring.factor;
+        const QSize low((full.width() + f - 1) / f, (full.height() + f - 1) / f);
+        QRhiTexture *reduced = texture(QRhiTexture::RGBA32F, low, true);
+        QRhiTexture *drawn = texture(QRhiTexture::RGBA32F, low, true);
+        m_passSize = low;
+        pass("halation_ring_reduce", {input(0, spread), B::imageStore(1, kCompute, reduced, 0),
+                                      B::uniformBuffer(2, kCompute, uniform(FactorBlock{{f, 0, 0, 0}}))});
+        const RingBlock u{{ring.radius / float(f), ring.reach / float(f), ring.tanCritical, 0}};
+        pass("halation_ring", {input(0, reduced), B::imageStore(1, kCompute, drawn, 0),
+                               B::uniformBuffer(2, kCompute, uniform(u))});
+        m_passSize = full;
+        pass("halation_ring_up", {input(0, drawn), B::imageStore(1, kCompute, accum, 0),
+                                  B::uniformBuffer(2, kCompute, uniform(FactorBlock{{f, 0, 0, 0}}))});
+    }
+    for (int k = 0; !glass && k < bounces; ++k) {
         blur(spread, blurTarget, std::max(sigmaH * std::sqrt(float(k + 1)), 0.05f));
         const AccumulateBlock u{{decay[k], 0, 0, 0}, {k == 0 ? 1 : 0, 0, 0, 0}};
         pass("accumulate_scaled", {input(0, blurTarget), B::imageLoadStore(1, kCompute, accum, 0),

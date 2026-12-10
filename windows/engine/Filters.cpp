@@ -99,3 +99,21 @@ std::vector<float> gaussianTaps(float sigma)
         taps.push_back(float(v / total));
     return taps;
 }
+
+GlassRing glassRing(float thicknessUm, float index, float scale, float pitchUm)
+{
+    GlassRing g;
+    if (!(thicknessUm > 0 && index > 1 && scale > 0 && pitchUm > 0))
+        return g;
+    g.tanCritical = 1 / std::sqrt(index * index - 1);
+    const float radius = 2 * thicknessUm * g.tanCritical * scale / pitchUm;
+    if (!(radius >= 1))
+        return g;
+    g.radius = radius;
+    // the light beyond r: (1 + x_c^2) / (1 + x^2), x = r / 2t; 10 % left out
+    const float xc = g.tanCritical;
+    const float xMax = std::sqrt((1 + xc * xc) / 0.1f - 1);
+    g.reach = radius * xMax / xc;
+    g.factor = std::max(1, int(std::lround(radius / 12)));
+    return g;
+}

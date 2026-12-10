@@ -62,6 +62,7 @@ struct HalationDefaults {
     int bounces = 1;
     float bounceDecay = 0;
     bool renormalize = false;
+    float glassThicknessUm = 0, glassIndex = 1.52f;   // an unbacked glass plate's ring, 0 for none
 };
 
 struct GrainDefaults {

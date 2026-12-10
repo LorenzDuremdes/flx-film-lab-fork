@@ -679,8 +679,18 @@ carries the one layer three times, each with a third of its density.
   "ordinary orthochromatic plate", 40 parts blue to one green, is weaker than
   chart 47, which gives 4 to 1. No granularity or MTF: classical-emulsion
   estimates as for FP4 Plus (`bake_packs.BW_RMS_GRANULARITY`) and Tri-X's MTF.
-  The halation of an unbacked glass plate is not modelled: the profiles take
-  the films' halation.
+  Halation: NBS backed its test plates with black shellac, but plates were
+  sold unbacked, and an unbacked plate's halation is a ring, not a film
+  base's glow. Light the emulsion scatters into the glass beyond the critical
+  angle (tan θc = 1/√(n²−1)) is reflected whole by the glass's back and comes
+  back at r = 2t·tan θ: nothing inside r_c = 2t·tan θc, a sharp edge there,
+  and for light scattered evenly over the hemisphere cos⁴θ a unit of area
+  beyond it. The engine draws that ring (`glassRing`, `FilmRenderer::halation`)
+  for glass 1.5 mm thick, n 1.52: r_c 2.6 mm on the plate, drawn out to the
+  radius holding 90 % of its light (12 mm). Its strength, 0.09 of the
+  exposure, is an estimate (`stock_overrides.GLASS_HALATION`); the second ring
+  at 2r_c, weaker again, is left out. Halation Size scales the glass's
+  thickness; Halation at 0 is a backed plate.
 - **Kodak 2302** (H-1-2302, 2022): its D-97 curves, its spectral sensitivity
   (D-min + 0.2) and, from its granularity plot, its base, traced off bitmaps;
   projected as agx's 2383, mid-grey printing at 18.4% transmission. The sheet

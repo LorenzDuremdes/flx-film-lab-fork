@@ -385,6 +385,8 @@ def stock_defaults(profile) -> dict:
         out["grain"] = grain.grain_defaults(profile, BW_RMS_GRANULARITY)
         if profile.info.channel_model == "bw":
             out = bw_defaults(profile, out)
+        if profile.info.stock in stock_overrides.GLASS_PLATES:
+            out["halation"].update(stock_overrides.GLASS_HALATION)
     return out
 
 
