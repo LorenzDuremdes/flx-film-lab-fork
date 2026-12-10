@@ -314,7 +314,7 @@ PackLibrary::PackLibrary(const QString &directory)
             const QJsonObject o = v.toObject();
             auto text = [&](const char *k) { return o.value(k).toString().toStdString(); };
             out.push_back({text("stock"), text("name"), text("type"), text("support"), text("targetPrint"),
-                           text("channelModel"), text("use")});
+                           text("channelModel"), text("use"), text("group")});
         }
         return out;
     };
@@ -380,11 +380,26 @@ const std::vector<float> &PackLibrary::tcLut(const ProfilePack &pack, const Lens
 std::vector<StockGroup> stockGroups(const std::vector<PackIndexEntry> &entries, bool films)
 {
     std::vector<PackIndexEntry> monochrome, still, cine, instant;
-    for (const PackIndexEntry &e : entries)
+    // stocks the index gives a section of their own (the historic plates and
+    // papers), after the others, in the order the index first names them
+    std::vector<StockGroup> own;
+    for (const PackIndexEntry &e : entries) {
+        if (e.group.empty())
+            continue;
+        auto g = std::find_if(own.begin(), own.end(), [&](const StockGroup &o) { return o.title == e.group; });
+        if (g == own.end())
+            own.push_back({e.group, {e}});
+        else
+            g->entries.push_back(e);
+    }
+    for (const PackIndexEntry &e : entries) {
+        if (!e.group.empty())
+            continue;
         (films && e.isInstantPrint() ? instant
          : e.isMonochrome()          ? monochrome
          : e.isMotionPicture()       ? cine
                                      : still).push_back(e);
+    }
     std::vector<StockGroup> parts;
     if (films) {
         StockGroup negative{"Colour negative", {}}, slide{"Colour slide", {}};
@@ -394,6 +409,8 @@ std::vector<StockGroup> stockGroups(const std::vector<PackIndexEntry> &entries, 
     } else {
         parts = {{"Colour", still}, {"Motion picture", cine}, {"Black and white", monochrome}};
     }
+    for (StockGroup &g : own)
+        parts.push_back(std::move(g));
     std::vector<StockGroup> out;
     for (StockGroup &g : parts)
         if (!g.entries.empty())

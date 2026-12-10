@@ -758,6 +758,8 @@ def main() -> int:
             "channelModel": pack["channelModel"],
             "use": pack["use"],
         }
+        if pack["stock"] in stock_overrides.GROUP:
+            entry["group"] = stock_overrides.GROUP[pack["stock"]]
         index["filming" if pack["stage"] == "filming" else "printing"].append(entry)
         shape = tc_lut_shapes.get(stock)
         print(f"  {stock:34s} {pack['stage']:8s} {pack['type']:8s}"

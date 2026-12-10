@@ -5,6 +5,7 @@
 ### In short
 
 - **Three dry plates of 1922:** an ordinary (blue-sensitive), an orthochromatic and a panchromatic plate, read off the Bureau of Standards' survey (NBS Scientific Paper 439).
+- **Own sections for historic material:** the plates under *Glass plates* in the film picker, the albumen trial under *Historic papers* in the paper picker.
 - **Glass-plate halation:** the plates draw the ring an unbacked glass plate reflects around bright points.
 - **Albumen paper, gold-toned (trial):** a paper whose silver image is purple-brown, to check that a toned print renders; a reconstruction, not for release as it is.
 

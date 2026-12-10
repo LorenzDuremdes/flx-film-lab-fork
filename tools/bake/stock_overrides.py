@@ -192,6 +192,15 @@ DEFAULT_CONTRAST = {"harman_phoenix_200": -30}
 # (1 - 1/n^2, 0.57 for an even hemisphere) and taken up again by the emulsion
 # on its way back (some 80 %): 0.2 x 0.57 x 0.8 = 0.09. Halation at 0 makes
 # a backed plate.
+# Stocks the pickers list in a section of their own, after the others
+# (`group` in index.json): the historic processes, apart from today's films
+# and papers (Lorenz, 2026-12-10).
+GROUP = {
+    "nbs_1922_ordinary_plate": "Glass plates",
+    "nbs_1922_orthochromatic_plate": "Glass plates",
+    "nbs_1922_panchromatic_plate": "Glass plates",
+    "albumen_gold_toned_trial": "Historic papers",
+}
 GLASS_PLATES = ("nbs_1922_ordinary_plate", "nbs_1922_orthochromatic_plate", "nbs_1922_panchromatic_plate")
 GLASS_HALATION = {"halationGlassThicknessUm": 1500.0, "halationGlassIndex": 1.52, "halationStrength": [0.09] * 3}
 

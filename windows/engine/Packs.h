@@ -172,6 +172,7 @@ struct SharedData {
 // A stock as the index lists it (PackIndexEntry).
 struct PackIndexEntry {
     std::string stock, name, type, support, targetPrint, channelModel, use;
+    std::string group;      // a section of its own in the pickers (historic processes), else empty
     bool isMonochrome() const { return channelModel == "bw"; }
     bool isMotionPicture() const { return use == "cine"; }
     bool isInstantPrint() const { return support == "paper"; }   // a film that is its own print
