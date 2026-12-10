@@ -21,7 +21,8 @@ const QHash<QString, QString> &designNames()
         {"heliar", "Heliar"}, {"dagor", "Dagor"}, {"plasmat", "Plasmat"}, {"double-gauss", "Double Gauss"},
         {"sonnar", "Sonnar"}, {"ernostar", "Ernostar"}, {"biogon", "Biogon"}, {"retrofocus", "Retrofocus"},
         {"telephoto", "Telephoto"}, {"mirror", "Mirror"}, {"soft-focus", "Soft focus"},
-        {"apodization", "Apodization"}, {"anamorphic", "Anamorphic"}, {"meniscus", "Meniscus"}};
+        {"apodization", "Apodization"}, {"anamorphic", "Anamorphic"}, {"meniscus", "Meniscus"},
+        {"chevalier", "Chevalier achromat"}, {"hypergon", "Hypergon"}};
     return names;
 }
 
@@ -30,7 +31,7 @@ const QHash<QString, QString> &traitNames()
     static const QHash<QString, QString> names = {
         {"soft-focus", "Soft focus"}, {"swirl", "Swirl"}, {"soap-bubble", "Soap bubble"}, {"donut", "Donut"},
         {"cat-eye", "Cat's eye"}, {"glow", "Glow"}, {"curved-field", "Curved field"}, {"neutral", "Neutral"},
-        {"smooth-blur", "Smooth blur"}, {"oval-blur", "Oval blur"}};
+        {"smooth-blur", "Smooth blur"}, {"oval-blur", "Oval blur"}, {"wide-angle-falloff", "Wide-angle fall-off"}};
     return names;
 }
 
