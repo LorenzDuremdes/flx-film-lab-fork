@@ -2005,10 +2005,11 @@ void Inspector::buildStocks()
     auto *backing = new Segmented({QStringLiteral("None"), QStringLiteral("Backed")});
     backing->setHelp(QStringLiteral(
         "None: an unbacked plate. Light the emulsion scatters into the glass beyond the critical angle is reflected "
-        "whole by the glass's back and comes back as a ring around bright points, a dark gap inside it. Backed: a "
-        "dark coating on the back takes that light up, leaving only a faint glow, as on film."));
+        "whole by the glass's back and comes back as a ring around bright points, a dark gap inside it. Backed (the "
+        "default): a dark coating on the back takes that light up; what the coating itself still reflects comes "
+        "back through the glass as a small soft glow around the brightest lamps."));
     connect(backing, &Segmented::chosen, this, [this](int i) {
-        edit([&](Recipe &r) { r.plateBacked = i == 1 ? std::optional<bool>(true) : std::nullopt; });
+        edit([&](Recipe &r) { r.plateBacked = i == 1 ? std::nullopt : std::optional<bool>(false); });
     });
     auto *backingRow = labelled(QStringLiteral("Backing"), backing);
     body->addWidget(backingRow);
@@ -2062,7 +2063,7 @@ void Inspector::buildStocks()
         instantNote->setVisible(instant);
         plateFormatRow->setVisible(plate);
         backingRow->setVisible(plate);
-        backing->setCurrent(r.plateBacked.value_or(false) ? 1 : 0);
+        backing->setCurrent(r.plateBacked.value_or(true) ? 1 : 0);
         for (size_t i = 0; i < std::size(plateFormats); ++i)
             if (r.plateFormatKey() == plateFormats[i].key)
                 plateFormat->setCurrent(int(i));

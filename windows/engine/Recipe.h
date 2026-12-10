@@ -168,7 +168,8 @@ struct Recipe {
     double halationThreshold = 50;
     std::optional<bool> cameraSharpness;
     // A glass plate with an anti-halation backing: no ring from the glass,
-    // the film-like glow of what the backing leaves (Film & Paper, Backing)
+    // the soft glow of what the backing still reflects (Film & Paper,
+    // Backing); none is backed, false an unbacked plate with its ring
     std::optional<bool> plateBacked;
     // A glass plate's size (plateFormats); none is 4x5. Films keep filmFormat.
     std::optional<std::string> plateFormat;

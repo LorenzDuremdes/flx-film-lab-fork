@@ -703,18 +703,19 @@ carries the one layer three times, each with a third of its density.
   emulsion takes the returning light up as it takes the direct light), with
   McRae's T (0.09 blue, 0.35 green, red taken as green) weighted by what
   exposes each plate in daylight, plus 7 % for the Fresnel part: ordinary
-  0.054, orthochromatic 0.086, panchromatic 0.128
-  (`stock_overrides.GLASS_STRENGTH`; the weighting an estimate). The second
+  0.054, orthochromatic 0.086, panchromatic 0.128. The weighting is an
+  estimate, uncertain by a factor of 2 to 3; the plates take its low end, a
+  third: 0.018, 0.029, 0.043 (`stock_overrides.GLASS_STRENGTH`). The second
   ring at 2r_c, 14 % of the first, is left out. The plates take Plate format
   in place of Film format (9×12 cm, 4×5, 5×7 or 8×10 inch; 4×5 unless
   chosen): on 4×5 the ring is 2 % of the long side. Halation Size scales the
-  glass's thickness. Backing: Backed removes the reflection at the glass's
+  glass's thickness. Backing, Backed unless None is chosen: Backed removes the reflection at the glass's
   back, so no ring, but the backing's pigment (lampblack in shellac or
   caramel) still reflects some 4 % diffusely back through the same glass
   (an estimate): a soft glow of the glass's scale, (1 + (r/1.96t)²)^−2.3,
   the two legs through the glass convolved, half at 1.17 t, a tenth at
-  2.6 t, at 0.066 of the unbacked strength (0.04 / 0.608): 0.0036, 0.0057,
-  0.0084 (Mees fig. 99: no rings, "irregular blotches of light reflected
+  2.6 t, at 0.066 of the unbacked strength (0.04 / 0.608): 0.0012, 0.0019,
+  0.0028 (Mees fig. 99: no rings, "irregular blotches of light reflected
   from the back of the glass").
 - **Velox Special, velvet** and **Artura Iris, glossy** (1920,
   reconstructions; `tools/bake/contact_papers_1920.py`). A 1922 plate was

@@ -217,7 +217,10 @@ GROUP = {
 # number per plate, weighted by what exposes it in daylight: ordinary (blue
 # only) 0.05, orthochromatic (about 4 blue to 1 green) 0.08, panchromatic
 # (about half blue, half green and red) 0.12, each 7 % more for the Fresnel
-# part inside the ring (research 2026-12-10, the weighting an estimate).
+# part inside the ring (research 2026-12-10, the weighting an estimate):
+# 0.054, 0.086, 0.128. That weighting is uncertain by a factor of 2 to 3;
+# the plates take its low end, a third (Lorenz 2026-12-10, so the Halation
+# slider need not be lowered for every picture): 0.018, 0.029, 0.043.
 # A backed plate (Film & Paper, Backing) has no ring: the backing's pigment
 # reflects some 4 % (lampblack in shellac or caramel, an estimate) diffusely
 # back through the glass, a soft glow of the glass's scale (glassRing,
@@ -228,9 +231,9 @@ GROUP = {
 GLASS_PLATES = ("nbs_1922_ordinary_plate", "nbs_1922_orthochromatic_plate", "nbs_1922_panchromatic_plate")
 GLASS_HALATION = {"halationGlassThicknessUm": 1500.0, "halationGlassIndex": 1.52}
 GLASS_STRENGTH = {
-    "nbs_1922_ordinary_plate": 0.054,
-    "nbs_1922_orthochromatic_plate": 0.086,
-    "nbs_1922_panchromatic_plate": 0.128,
+    "nbs_1922_ordinary_plate": 0.018,
+    "nbs_1922_orthochromatic_plate": 0.029,
+    "nbs_1922_panchromatic_plate": 0.043,
 }
 GLASS_BACKED_STRENGTH = {stock: round(s * 0.04 / 0.608, 4) for stock, s in GLASS_STRENGTH.items()}
 

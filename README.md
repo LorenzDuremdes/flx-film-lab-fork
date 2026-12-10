@@ -975,7 +975,8 @@ come out at about ISO 27, 24 and 7 (`docs/profiles.md`). They are unbacked
 plates: a bright point draws the ring an unbacked plate's glass reflects back
 to the emulsion: a dark gap, then a thin light ring about 2.6 mm out on the
 plate. The plates have their own *Plate format* (9x12 cm, 4x5, 5x7 or 8x10
-inch) in place of Film format, and *Backing*: Backed is a plate with an
+inch) in place of Film format, and *Backing* (Backed by default; None for
+the full rings): Backed is a plate with an
 anti-halation coating on the glass's back: no ring, only a small soft glow
 around the brightest lamps from what the coating itself still reflects. Halation Size
 sets the glass's thickness. The ring's strength follows each plate's

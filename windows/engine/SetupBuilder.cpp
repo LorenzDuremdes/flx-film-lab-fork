@@ -742,7 +742,7 @@ BuiltSetup SetupBuilder::build(const Recipe &recipe, float exposureEV, int width
         // A backed plate: the backing takes the reflection at the glass's
         // back, so no ring; what its pigment reflects diffusely comes back
         // through the same glass as a soft glow, at its own strength.
-        if (h.glassThicknessUm > 0 && recipe.plateBacked.value_or(false)) {
+        if (h.glassThicknessUm > 0 && recipe.plateBacked.value_or(true)) {
             s.halation.glassBacked = true;
             std::fill(std::begin(s.halation.halationStrength), std::end(s.halation.halationStrength), h.backedStrength);
         }
