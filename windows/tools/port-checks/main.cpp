@@ -2286,9 +2286,11 @@ int main(int argc, char **argv)
                 bool looksLast = true;
                 for (int i = 1; i < order.size(); ++i)
                     if (look.match(order[i - 1]).hasMatch() && !look.match(order[i]).hasMatch()) looksLast = false;
-                bool named = true;
+                bool named = true, byAge = true;
                 for (const QString &id : order) if (!byYear.match(id).hasMatch() && !look.match(id).hasMatch()) named = false;
-                check(order == current && looksLast && named && order.value(0) == "builtin:1902-zeiss-tessar-75",
+                for (int i = 1; i < order.size(); ++i)
+                    if (byYear.match(order[i]).hasMatch() && order[i].mid(8, 4) < order[i - 1].mid(8, 4)) byAge = false;
+                check(order == current && looksLast && named && byAge && byYear.match(order.value(0)).hasMatch(),
                       "lens menu runs from old to new");
                 // Every lens in the menu loads (a traced one is traced here); one
                 // that does not says why instead of leaving the menu silently.

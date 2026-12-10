@@ -13,6 +13,9 @@
 //                   accepted flags stay, its numbers are replaced
 // --json            write the results to this file
 // --dump            write the slices tools/optics/render_rig.py draws
+// --index           write the lens list's numbers (tools/optics/lens-index.json):
+//                   MTF50 in focus at the centre and the corner, wide open and
+//                   at f/8, the sharpness class and corner fall-off wide open
 // Without IDs every lens is checked. Exit 1 when a lens has a flag the
 // reference does not accept for it, or a number got worse than the
 // reference allows; docs/lens-checks.md explains each check.
@@ -28,6 +31,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QSaveFile>
+#include <array>
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -66,7 +70,7 @@ struct Check {
 const Check kChecks[] = {
     {"liveRays", false, 0.02, 0.25, true, "a cell keeps only %1 of its rays in the export"},
     {"previewRays", false, 0.5, 6, true, "a cell keeps only %1 rays in the preview"},
-    {"widerBlursLess", true, 0.02, 0.10, true, "a wider aperture blurs %1 less out of focus, below Maximum radius"},
+    {"widerBlursLess", true, 0.02, 0.25, true, "a wider aperture blurs %1 less out of focus, below Maximum radius"},
     {"axisPupil", false, 0.005, 0.9, false, "only %1 of the widest aperture's axial bundle reaches the image"},
     {"widerBlursLessNearFocus", true, 0.02, 0.10, false, "a wider aperture blurs %1 less near the focus"},
     {"strayRay", true, 0.2, 4.5, false, "outermost ray %1 times the spread"},
@@ -200,7 +204,10 @@ Result audit(const Lens &lens, const QString &dumpDir) {
                         }
                     // A wider aperture must blur more. Near the focus (|look| below 0.5) the
                     // atlas focuses each aperture at its own best focus (focus shift) and a
-                    // curved field crosses the focus there: a soft check. Further out a hard one.
+                    // curved field crosses the focus there: a soft check. Further out a hard one,
+                    // from 25 %: the focus shift of old lenses with much spherical aberration
+                    // reaches there too (Dagor 19 %, Color-Heliar 14 %, Planar 12 %), the
+                    // fault PR 38 repaired gave 48 % and more.
                     if (const auto it = previous.find(k); it != previous.end())
                         for (size_t i = 0; i < rms.size(); ++i) {
                             const double look = -1 + 2.0 * double(i % lookSteps) / (lookSteps - 1);
@@ -282,6 +289,72 @@ Result audit(const Lens &lens, const QString &dumpDir) {
     return result;
 }
 
+// MTF50 of a slice's in-focus spot in line pairs per picture height on the
+// lens's own format (taken as 3:2), as the Lens panel's sharpness line
+// computes it (Inspector::lensNote) without diffraction: the geometric MTF of
+// the green rays, averaged over eight directions. 0: the spot has no blur of
+// its own (a model's sharp core).
+double mtf50(const PsfSlice &slice, int fieldNode) {
+    const int nf = int(slice.data[0].x), nd = int(slice.data[0].y), taps = int(slice.data[0].w);
+    if (taps <= 0) return 0;
+    int focus = 0;
+    for (int d = 0; d < nd; ++d) if (std::abs(slice.data[1 + nf + d].x) < 1e-6) focus = d;
+    const size_t cell = size_t(fieldNode) * nd + focus;
+    const size_t base = size_t(slice.data[0].z) + (cell * 3 + 1) * size_t(taps);
+    const double toMm = slice.supportPerDiagonal * slice.diagonalMm;
+    std::vector<std::array<double, 3>> rays;
+    double mass = 0;
+    for (int i = 0; i < taps && base + i < slice.data.size(); ++i) {
+        const Vec4 &v = slice.data[base + i];
+        if (v.z <= 0) continue;
+        rays.push_back({v.x / v.z * toMm, v.y / v.z * toMm, v.z});
+        mass += v.z;
+    }
+    if (mass <= 0) return 0;
+    auto mtf = [&](double nu) {
+        double sum = 0;
+        for (int k = 0; k < 8; ++k) {
+            const double a = k * 3.14159265358979 / 8, cx = std::cos(a), cy = std::sin(a);
+            double re = 0, im = 0;
+            for (const auto &ray : rays) {
+                const double phase = 2 * 3.14159265358979 * nu * (ray[0] * cx + ray[1] * cy);
+                re += ray[2] * std::cos(phase);
+                im += ray[2] * std::sin(phase);
+            }
+            sum += std::hypot(re, im) / mass;
+        }
+        return sum / 8;
+    };
+    double f = 0.5;
+    while (f < 2000 && mtf(f) > 0.5) f *= 1.01;
+    if (f >= 2000) return 0;
+    const double shortSide = slice.diagonalMm * 2 / std::sqrt(13.0);
+    return std::round(f * shortSide);
+}
+
+// The lens list's numbers for one lens (lens-index.json), at the farthest
+// focus distance it was traced at.
+QJsonObject indexEntry(const Lens &lens) {
+    const QJsonObject o = QJsonDocument::fromJson(lens.bytes).object();
+    const std::vector<double> apertures = numbers(o, "aperture"), focus = numbers(o, "focusM");
+    const double open = apertures.front(), stopped = std::clamp(8.0, apertures.front(), apertures.back());
+    const auto wide = psf::sliceOf(lens.bytes, open, focus.back());
+    const auto shut = psf::sliceOf(lens.bytes, stopped, focus.back());
+    const int corner = int(wide->data[0].x) - 1;
+    QJsonObject e;
+    e["mtf50CentreOpen"] = mtf50(*wide, 0);
+    e["mtf50CornerOpen"] = mtf50(*wide, corner);
+    e["stoppedF"] = stopped;
+    e["mtf50CentreStopped"] = mtf50(*shut, 0);
+    e["mtf50CornerStopped"] = mtf50(*shut, corner);
+    e["cornerEVOpen"] = std::round(wide->cornerEV * 100) / 100;
+    // the Lens panel's bands (README, Sharpness of the lens in focus)
+    const double centre = e["mtf50CentreOpen"].toDouble();
+    e["sharpness"] = centre <= 0 ? QString() : centre < 500 ? QStringLiteral("soft") : centre < 1000 ? QStringLiteral("moderately sharp")
+                   : centre < 1500 ? QStringLiteral("sharp") : QStringLiteral("very sharp");
+    return e;
+}
+
 QByteArray readAll(const QString &path) {
     QFile f(path);
     if (!f.open(QIODevice::ReadOnly)) throw std::runtime_error(("cannot read " + path).toStdString());
@@ -293,7 +366,7 @@ QByteArray readAll(const QString &path) {
 int main(int argc, char **argv) {
     QCoreApplication app(argc, argv);
     QString designsPath = "tools/optics/designs.json", profiles = "windows/engine/data/lens-profiles",
-            baselinePath = "tools/optics/audit-baseline.json", jsonPath, dumpDir;
+            baselinePath = "tools/optics/audit-baseline.json", jsonPath, dumpDir, indexPath;
     bool writeBaseline = false;
     QStringList only;
     const QStringList args = app.arguments();
@@ -306,6 +379,7 @@ int main(int argc, char **argv) {
         else if (a == "--write-baseline") writeBaseline = true;
         else if (a == "--json") jsonPath = value();
         else if (a == "--dump") dumpDir = value();
+        else if (a == "--index") indexPath = value();
         else if (a.startsWith("--")) { std::fprintf(stderr, "unknown option %s\n", qPrintable(a)); return 2; }
         else only << a;
     }
@@ -337,10 +411,11 @@ int main(int argc, char **argv) {
         if (!dumpDir.isEmpty()) QDir().mkpath(dumpDir);
         QJsonObject baseline;
         if (QFile::exists(baselinePath)) baseline = QJsonDocument::fromJson(readAll(baselinePath)).object();
-        QJsonObject results, written = baseline;
+        QJsonObject results, written = baseline, index;
         int failures = untraceable;
         for (const Lens &lens : lenses) {
             const Result r = audit(lens, dumpDir);
+            if (!indexPath.isEmpty()) index[lens.id] = indexEntry(lens);
             QJsonObject entry = r.numbers;
             entry["flags"] = QJsonArray::fromStringList(r.flags);
             results[lens.id] = entry;
@@ -372,6 +447,18 @@ int main(int argc, char **argv) {
         if (!jsonPath.isEmpty()) {
             QSaveFile f(jsonPath);
             if (f.open(QIODevice::WriteOnly)) { f.write(QJsonDocument(results).toJson()); f.commit(); }
+        }
+        if (!indexPath.isEmpty()) {
+            // the lenses not audited this time keep their entries
+            QJsonObject all;
+            if (QFile::exists(indexPath)) all = QJsonDocument::fromJson(readAll(indexPath)).object().value("lenses").toObject();
+            for (auto it = index.begin(); it != index.end(); ++it) all[it.key()] = it.value();
+            QSaveFile f(indexPath);
+            const QJsonObject file{{"_comment", "Written by flxlens-audit --index: the lens list's sharpness numbers "
+                                                "(MTF50 in lp/ph on the lens's own format, in focus, no diffraction)."},
+                                   {"lenses", all}};
+            if (!f.open(QIODevice::WriteOnly) || f.write(QJsonDocument(file).toJson()) < 0 || !f.commit())
+                throw std::runtime_error("cannot write the index");
         }
         if (writeBaseline) {
             QSaveFile f(baselinePath);

@@ -63,6 +63,28 @@ struct PsfInfo {
     // this f-number (designs.json axialLimit); 0 when it reaches its widest.
     double axialLimitF = 0;
     LensCharacter character;
+    // The lens list's data (tools/optics/library.json and lens-index.json),
+    // read without tracing; empty or 0 where a lens has none (an imported
+    // profile).
+    int year = 0;                 // the year the lens came out
+    QString maker, designer, camera;
+    QStringList madeFor;          // lensFormats keys, the lens's own format first
+    QString madeForLabel;         // a historical plate size or cine format, when it differs
+    QString designType;           // tessar, sonnar, double-gauss, ...
+    int elements = 0, groups = 0;
+    QStringList traits;           // soft-focus, swirl, soap-bubble, donut, glow, curved-field, neutral, ...
+    QString patentNumber, patentExample;
+    int patentPublished = 0;
+    QString productMatch;         // stated, by-specification, design-family; model or look for the others
+    bool base = false;            // in the short list, traced after install
+    QString baseReason;
+    // From flxlens-audit (lens-index.json): in focus on the lens's own
+    // format, without diffraction. MTF50 in line pairs per picture height,
+    // 0 where the model draws no blur of its own in focus.
+    double mtf50CentreOpen = 0, mtf50CornerOpen = 0, mtf50CentreStopped = 0, mtf50CornerStopped = 0;
+    double stoppedF = 0;          // the aperture of the "Stopped" numbers
+    double cornerEVOpen = 0;      // corner illumination wide open, EV
+    QString sharpness;            // soft, moderately sharp, sharp, very sharp; empty: not modelled
 };
 namespace psf {
 // Set at startup when --library supplies an isolated application directory.

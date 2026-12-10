@@ -674,6 +674,8 @@ void Inspector::buildLens()
         picker->setCurrent(p ? id : QString());
         static const QHash<QString, QString> origin = {
             {"measured", "Measured physical lens profile"}, {"patent-simulation", "Patent-derived optical design"},
+            {"published-prescription", "Prescription published in a book"},
+            {"historical-reconstruction", "Reconstruction: no prescription survives"},
             {"generic-design", "Generic optical design family"}, {"artistic", "Artistically inspired approximation"}
         };
         info->setText(p ? (p->description.isEmpty() ? QString() : p->description + "\n") +
@@ -1443,6 +1445,10 @@ QString Inspector::lensNote(double LensSimulation::*member, const PsfInfo &profi
         // how far to trust the number
         if (profile.category == QStringLiteral("patent-simulation"))
             detail << QStringLiteral("An estimate from the patent design: production lenses are usually softer.");
+        else if (profile.category == QStringLiteral("published-prescription"))
+            detail << QStringLiteral("An estimate from a published prescription: production lenses are usually softer.");
+        else if (profile.category == QStringLiteral("historical-reconstruction"))
+            detail << QStringLiteral("An estimate from a reconstruction: no prescription of the lens survives.");
         else if (profile.category == QStringLiteral("artistic"))
             detail << QStringLiteral("A look model, not a traced lens.");
         else

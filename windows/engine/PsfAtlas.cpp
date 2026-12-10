@@ -9,6 +9,7 @@
 #include <QFile>
 #include <QJsonArray>
 #include <QJsonDocument>
+#include <QJsonObject>
 #include <QRegularExpression>
 #include <QSaveFile>
 #include <QStandardPaths>
@@ -79,7 +80,8 @@ Profile parse(const QByteArray &bytes, const QString &id) {
     require(!o.contains("description") || (o.value("description").isString() &&
             o.value("description").toString().size() <= 4096), "Invalid profile description.");
     p.info.description = o.value("description").toString().trimmed();
-    require(QStringList{"measured","patent-simulation","generic-design","artistic"}.contains(p.info.category),
+    require(QStringList{"measured","patent-simulation","published-prescription","historical-reconstruction",
+                        "generic-design","artistic"}.contains(p.info.category),
             "Unknown provenance category.");
     require(o.value("supportMm").toDouble()>0 && o.value("focalLengthMm").toDouble()>0 &&
             o.value("fieldDegrees").toDouble()>0 && o.value("fieldDegrees").toDouble()<90,"Invalid optical scale.");
@@ -500,6 +502,63 @@ PsfInfo designInfo(const QString &id, const BuiltinDesign &design) {
     if (const auto *limit = d.find("axialLimit")) if (const auto *f = limit->find("fNumber")) info.axialLimitF = f->toDouble();
     return info;
 }
+// The lens list's data for the built-in lenses (tools/optics/library.json)
+// and the audit's numbers (lens-index.json), keyed by the lens's file stem.
+// Read once; neither file is required (the tools run without them).
+const QJsonObject &libraryFile(const char *path) {
+    static std::mutex mutex;
+    static std::map<std::string, QJsonObject> files;
+    std::lock_guard lock(mutex);
+    auto it = files.find(path);
+    if (it == files.end()) {
+        QFile f(QString::fromLatin1(path));
+        QJsonObject o;
+        if (f.open(QIODevice::ReadOnly)) o = QJsonDocument::fromJson(f.readAll()).object();
+        it = files.emplace(path, o).first;
+    }
+    return it->second;
+}
+void addLibrary(PsfInfo &info) {
+    if (!info.id.startsWith("builtin:")) return;
+    const QString stem = info.id.mid(8);
+    const QJsonObject l = libraryFile(":/lens-designs/library.json").value(stem).toObject();
+    auto strings = [](const QJsonValue &v) {
+        QStringList out;
+        for (const auto &s : v.toArray()) out << s.toString();
+        return out;
+    };
+    info.year = l.value("year").toInt();
+    info.maker = l.value("maker").toString();
+    info.designer = l.value("designer").toString();
+    info.camera = l.value("camera").toString();
+    info.madeFor = strings(l.value("madeFor"));
+    info.madeForLabel = l.value("madeForLabel").toString();
+    info.designType = l.value("designType").toString();
+    info.elements = l.value("elements").toInt();
+    info.groups = l.value("groups").toInt();
+    info.traits = strings(l.value("traits"));
+    const QJsonObject patent = l.value("patent").toObject();
+    info.patentNumber = patent.value("number").toString();
+    info.patentExample = patent.value("example").toString();
+    info.patentPublished = patent.value("published").toInt();
+    info.productMatch = l.value("productMatch").toString();
+    info.baseReason = l.value("baseReason").toString();
+    // a traced design's "base" is in designs.json (it is traced after install)
+    if (const BuiltinDesign *design = designFor(info.id)) {
+        const auto *base = design->json.find("base");
+        info.base = base && base->truthy();
+    } else {
+        info.base = l.value("base").toBool();
+    }
+    const QJsonObject n = libraryFile(":/lens-designs/lens-index.json").value("lenses").toObject().value(stem).toObject();
+    info.mtf50CentreOpen = n.value("mtf50CentreOpen").toDouble();
+    info.mtf50CornerOpen = n.value("mtf50CornerOpen").toDouble();
+    info.mtf50CentreStopped = n.value("mtf50CentreStopped").toDouble();
+    info.mtf50CornerStopped = n.value("mtf50CornerStopped").toDouble();
+    info.stoppedF = n.value("stoppedF").toDouble();
+    info.cornerEVOpen = n.value("cornerEVOpen").toDouble();
+    info.sharpness = n.value("sharpness").toString();
+}
 // Parsed menu entries, so the menu reads each profile once per session and
 // not its rays at every rebuild. Keyed by file, its size and time.
 std::mutex infoMutex;
@@ -569,7 +628,7 @@ std::vector<PsfInfo> psf::catalog(const QString &currentLegacy) {
     if (isLegacy(currentLegacy)) ids << currentLegacy;
     std::vector<PsfInfo> result;
     for (const QString &id : ids) {
-        try { result.push_back(infoFor(id)); }
+        try { result.push_back(infoFor(id)); addLibrary(result.back()); }
         catch (const std::exception &) { continue; }
     }
     return result;
