@@ -478,7 +478,7 @@ LensBrowser::LensBrowser(const AppData &data, QWidget *parent)
     m_computes->setChecked(lensGridComputes());
     m_computes->setToolTip(QStringLiteral(
         "On, a lens not traced yet is traced for its cell, in the background, one at a time: 1 to 2 s per lens, "
-        "once, about 3.5 MB each in the lens cache (Settings, General). Off, those cells stay empty."));
+        "once, about 3.5 MB each in the lens cache (Settings, Lenses). Off, those cells stay empty."));
     gridLayout->addWidget(m_computes);
     gridLayout->addSpacing(theme::px(16));
     m_bigUse = new QPushButton(QStringLiteral("Use this lens (Enter)"));
