@@ -242,10 +242,10 @@ QWidget *SettingsDialog::buildGeneral()
         refresh();
     });
     interface->addRow(QStringLiteral("Full tooltip text"), m_fullTooltips);
-    interface->addUnder(explanation(QStringLiteral("On, tooltips show their full text at once, without holding Alt."),
+    interface->addUnder(explanation(QStringLiteral("When on, tooltips show their full text at once, without holding Alt."),
                                     QStringLiteral(
-        "Off, a tooltip shows its short text and holding Alt shows the full text. On, every tooltip shows its full "
-        "text at once, and Alt changes nothing.")));
+        "When on, every tooltip shows its full text at once, and Alt changes nothing.\n\n"
+        "When off, a tooltip shows its short text and holding Alt shows the full text.")));
     layout->addWidget(interface);
 
     layout->addSpacing(8);
