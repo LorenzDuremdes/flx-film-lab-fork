@@ -47,6 +47,8 @@ Each stock from its maker's own sheet in `film spec sheets/`:
   Kodak 2302, the release print film it is printed on (H-1-5222 in its
   editions of 2003 and 2022, H-1-2302): `kodak_bw_cine_sheets`. 2302 is the
   first black-and-white print film here, projected like agx's 2383.
+- Three dry plates of 1922, ordinary, orthochromatic and panchromatic, off the
+  Bureau of Standards' survey (NBS Scientific Paper 439): `nbs_1922_plates`.
 
 Unlike `build_profiles.py`, nothing here is inherited from a donor: a
 black-and-white emulsion is one silver layer with a flat spectral density, so
@@ -1444,6 +1446,8 @@ def main() -> int:
                      use="cine", target_print=PRINT_2302_STOCK, densitometer="status_M", created="2026-11-08",
                      cross_check=lambda shift: f"a meter's ISO 2720 mid-tone at EI {DOUBLEX.iso} would sit "
                                                f"{metered - normal:+.3f} decades from it"))
+    import nbs_1922_plates
+    nbs_1922_plates.main()
     return 0
 
 

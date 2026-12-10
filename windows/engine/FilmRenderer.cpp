@@ -5,6 +5,7 @@
 #include "GpuError.h"
 
 #include "Filters.h"
+#include "LensSimulation.h"
 
 #include <QElapsedTimer>
 #include <QFile>
@@ -29,10 +30,21 @@ struct AccumulateBlock {
 };
 struct LampsBlock {
     Vec4 lamp;
+    Vec4 area;                      // K, the share's reduction
+};
+struct MaskBlock {
+    Vec4 lamp;
+    IVec4 params;                   // the reduction
 };
 struct HalationBlock {
     Vec4 strength;
     IVec4 renormalize;
+};
+struct RingBlock {
+    Vec4 params;                    // r_c, the reach, in reduced pixels; tan(theta_c); n
+};
+struct FactorBlock {
+    IVec4 params;                   // the reduction
 };
 struct CouplersBlock {
     Vec4 matrix[3];
@@ -173,9 +185,13 @@ uint64_t FilmRenderer::filmKey(const RenderSetup &s) const
     h.value(a.bounces);
     h.value(a.bounceDecay);
     h.value(a.renormalize);
+    h.value(a.glassThicknessUm);
+    h.value(a.glassIndex);
+    h.value(a.glassBacked);
     h.value(a.lampGain);
     h.value(a.lampPeak);
     h.value(a.lampThreshold);
+    h.value(a.lampAreaK);
     h.bytes(s.grain.tableDensityMax, sizeof s.grain.tableDensityMax);
     h.bytes(s.grain.cloudUm, sizeof s.grain.cloudUm);
     h.value(s.grain.samples);
@@ -255,12 +271,17 @@ QRhiTexture *FilmRenderer::halation(QRhiTexture *source, QRhiTexture *destinatio
     }
 
     // back-reflection
-    const float amount = float(r.halationAmount);
+    // An unbacked glass plate: Halation Size scales the glass's thickness.
+    // Its strength is all the light the glass sends back; the ring drawn
+    // holds the part of it within the reach.
+    const GlassRing ring = glassRing(h.glassThicknessUm, h.glassIndex, float(r.halationScale), m_pitch, h.glassBacked);
+    const bool glass = h.glassThicknessUm > 0;
+    const float amount = float(r.halationAmount) * (glass ? ring.share : 1.0f);
     const Vec4 strength{h.halationStrength[0] * amount, h.halationStrength[1] * amount,
                         h.halationStrength[2] * amount, 0};
     const float sigmaH = meanOf(h.halationFirstSigmaUm, 3) * float(r.halationScale) / m_pitch;
     const int bounces = std::max(h.bounces, 1);
-    if (!(std::max({strength.x, strength.y, strength.z}) > 0 && sigmaH > 0.05f))
+    if (!(std::max({strength.x, strength.y, strength.z}) > 0 && (glass ? ring.radius > 0 : sigmaH > 0.05f)))
         return current;
     std::vector<float> decay;
     float decaySum = 0;
@@ -281,7 +302,25 @@ QRhiTexture *FilmRenderer::halation(QRhiTexture *source, QRhiTexture *destinatio
     // With the clipped lamps' light, the bounces spread that; the exposure
     // they are added to stays the one the raw recorded.
     QRhiTexture *spread = lamps ? lamps : current;
-    for (int k = 0; k < bounces; ++k) {
+    if (glass) {
+        // the ring, drawn on the picture reduced so its edge is some 10
+        // pixels out, then back at full size into the sum
+        const QSize full = m_passSize;
+        const int f = ring.factor;
+        const QSize low((full.width() + f - 1) / f, (full.height() + f - 1) / f);
+        QRhiTexture *reduced = texture(QRhiTexture::RGBA32F, low, true);
+        QRhiTexture *drawn = texture(QRhiTexture::RGBA32F, low, true);
+        m_passSize = low;
+        pass("halation_ring_reduce", {input(0, spread), B::imageStore(1, kCompute, reduced, 0),
+                                      B::uniformBuffer(2, kCompute, uniform(FactorBlock{{f, 0, 0, 0}}))});
+        const RingBlock u{{ring.radius / float(f), ring.reach / float(f), ring.tanCritical, ring.index}};
+        pass("halation_ring", {input(0, reduced), B::imageStore(1, kCompute, drawn, 0),
+                               B::uniformBuffer(2, kCompute, uniform(u))});
+        m_passSize = full;
+        pass("halation_ring_up", {input(0, drawn), B::imageStore(1, kCompute, accum, 0),
+                                  B::uniformBuffer(2, kCompute, uniform(FactorBlock{{f, 0, 0, 0}}))});
+    }
+    for (int k = 0; !glass && k < bounces; ++k) {
         blur(spread, blurTarget, std::max(sigmaH * std::sqrt(float(k + 1)), 0.05f));
         const AccumulateBlock u{{decay[k], 0, 0, 0}, {k == 0 ? 1 : 0, 0, 0, 0}};
         pass("accumulate_scaled", {input(0, blurTarget), B::imageLoadStore(1, kCompute, accum, 0),
@@ -594,9 +633,37 @@ void FilmRenderer::load(const RenderSetup &s)
         QRhiTexture *lamps = nullptr;
         if (s.halation.lampGain > 0 && s.recipe.halationAmount > 0) {
             lamps = texture(QRhiTexture::RGBA32F, m_size, true);
-            const LampsBlock u{{s.halation.lampGain, s.halation.lampPeak, s.halation.lampThreshold, 0}};
+            const Vec4 lamp{s.halation.lampGain, s.halation.lampPeak, s.halation.lampThreshold, 0};
+            // the clipped share around each pixel, on the picture reduced
+            // to some 256 pixels along the frame's long side
+            const double longPx = s.recipe.frameLongMM * 1000 / m_pitch;
+            const double diagonalPx = std::hypot(s.recipe.frameLongMM, s.recipe.frameShortMM) * 1000 / m_pitch;
+            const int f = std::max(1, int(std::ceil(longPx / 256)));
+            const QSize low((m_size.width() + f - 1) / f, (m_size.height() + f - 1) / f);
+            QRhiTexture *share = texture(QRhiTexture::RGBA32F, low, true);
+            const bool fade = s.halation.lampAreaK > 0;
+            if (fade) {
+                QRhiTexture *temp = texture(QRhiTexture::RGBA32F, low, true);
+                const QSize full = m_passSize;
+                m_passSize = low;
+                pass("halation_lamp_mask", {input(0, source), B::imageStore(1, kCompute, share, 0),
+                                            B::uniformBuffer(2, kCompute, uniform(MaskBlock{lamp, {f, 0, 0, 0}}))});
+                // a plain Gaussian, edges clamped (not the Mac's measured kernels)
+                const std::vector<float> taps = gaussianTaps(float(lensLampAreaSigma * diagonalPx / f));
+                std::vector<Vec4> weights;
+                for (float t : taps)
+                    weights.push_back({t, t, t, 0});
+                QRhiBuffer *w = storage(weights.data(), weights.size() * sizeof(Vec4));
+                const int radius = int(taps.size() / 2);
+                pass("grain_convolve", {input(0, share), B::imageStore(1, kCompute, temp, 0), B::bufferLoad(2, kCompute, w),
+                                        B::uniformBuffer(3, kCompute, uniform(ConvolveBlock{{radius, 0, 0, 0}}))});
+                pass("grain_convolve", {input(0, temp), B::imageStore(1, kCompute, share, 0), B::bufferLoad(2, kCompute, w),
+                                        B::uniformBuffer(3, kCompute, uniform(ConvolveBlock{{radius, 1, 0, 0}}))});
+                m_passSize = full;
+            }
+            const LampsBlock u{lamp, {fade ? s.halation.lampAreaK : 0.0f, float(f), 0, 0}};
             pass("halation_lamps", {input(0, source), input(1, raw), B::imageStore(2, kCompute, lamps, 0),
-                                    B::uniformBuffer(3, kCompute, uniform(u))});
+                                    B::uniformBuffer(3, kCompute, uniform(u)), input(4, share)});
         }
         exposed = halation(raw, rawB, scratchA, scratchB, lamps);
     }

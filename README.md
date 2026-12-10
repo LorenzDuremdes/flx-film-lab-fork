@@ -4,7 +4,7 @@ Based on FLX Film Lab 2.3.0. This fork adds to Windows Stills:
 
 - **DxO PureRAW 6 import.** Open three-channel linear DNGs directly, including uncompressed, lossless JPEG and High-Fidelity JPEG XL files.
 - **Tiled export.** **Render in tiles** is an on/off switch in the inspector's Output section and in Settings, Export. It renders Export and Export Selected in tiles, which uses less GPU memory, so a high-resolution print exports where a whole one would run out of it, at the cost of speed. The print is the same either way. It is one setting for the app, kept between pictures and launches, and presets and pasted settings do not change it.
-- **Lens emulation.** The Lens panel shapes the light before it reaches the film: bokeh, highlight boost, diffraction, vignetting and the lens's other characteristics are computed in linear light. Choose one of [53 lenses](docs/lenses.md), from a Wollaston meniscus (1812) to the Otus (2013), most traced from their patents, a labelled look model, a procedural aperture, or import your own profile. Adjust focus and fall-off directly on the photo. A line under the lens gives its sharpness in focus. The traced lenses ship as prescriptions and are traced once on your computer by the app's C++ tracer ([why](#the-lens-tracer-in-c)). See [Lens Emulation](#lens-emulation).
+- **Lens emulation.** The Lens panel shapes the light before it reaches the film: bokeh, highlight boost, diffraction, vignetting and the lens's other characteristics are computed in linear light. Choose one of [55 lenses](docs/lenses.md), from a Wollaston meniscus (1812) to the Otus (2013), most traced from their patents, a labelled look model, a procedural aperture, or import your own profile. Adjust focus and fall-off directly on the photo. A line under the lens gives its sharpness in focus. The traced lenses ship as prescriptions and are traced once on your computer by the app's C++ tracer ([why](#the-lens-tracer-in-c)). See [Lens Emulation](#lens-emulation).
 - **Blur from a depth map (experimental).** *Sharp area from: Focus shape and depth map* lets a depth model's estimate of the scene set the blur outside the focus shape, so that what lies at the focus distance stays sharp and the rest blurs by its own distance. The estimate is often wrong at outlines and fine detail, and the blur shows it; the focus shape alone stays the default and the dependable way. It is in the app as groundwork for when depth estimation gets better, and off until turned on under *Settings > Lenses > Experimental*. See [Blur from a depth map](#blur-from-a-depth-map-experimental).
 - **Round loupe.** The loupe magnifies the print as the window shows it, by the steps real loupes are made in (2x, 3x, 4x, 5x, 6x, 8x, 10x, 16x), or shows it at 100%. See [The loupe](#magnifications-windows).
 - **Reset all settings.** Edit > Reset All Settings (Ctrl+Shift+R), or the link under the last inspector section, returns the picture on screen to how a new picture opens with the default film and paper. Undo brings everything back in one step.
@@ -24,7 +24,7 @@ It is called emulation because a traced lens is not a filter that imitates a loo
 
 ### Lenses in the base package
 
-**[All 53 lenses of this release](docs/lenses.md)** are listed with what each was made for and its patent. The *Optical profile* menu shows the base lenses below that suit the film's format, your favourites and the lenses used last; every lens is in the Lens Browser (last line of the menu).
+**[All 55 lenses](docs/lenses.md)** are listed with what each was made for and its patent. The *Optical profile* menu shows the base lenses below that suit the film's format, your favourites and the lenses used last; every lens is in the Lens Browser (last line of the menu).
 
 Each name ends with the year the lens came out; the text under the menu opens with that year and says what the lens is known for. Real lenses come first, oldest to newest, then three look models. Sources and transcriptions are listed in [docs/optical-profiles.md](docs/optical-profiles.md#shipped-profiles).
 
@@ -63,6 +63,7 @@ A patent example is the designer's published version of the lens; the production
 - **Profile focus distance** sets where the lens is focused, from its close focus. Switching lenses keeps its place in the lens's focus range (on a log scale), like the aperture. Lenses with spherical aberration (Sonnar, Nikkor-N, Varisoft) are focused at their sharpest plane for the chosen aperture, as when focusing at the taking aperture, so the sharp area of the focus mask is the sharpest part of the picture.
 - **Background / foreground** places the blur outside the sharp region. Negative values put it behind the subject, positive in front. The default, −0.5, is a background at twice the focus distance; −1 is at infinity.
 - **Lens format** follows the film format under Film & Paper by default (35 mm, 120 as 6x9, or an instant film's frame). Any format from 110 (17 x 13 mm) to 8x10 inch can be chosen, or the profile's own design format. The lens is scaled so the picture keeps its framing, so at the same f-number a larger format blurs more. After you choose another format, the link **Follow the film format** under the menu switches back to the film's format, as **Use this film's reference paper** does for the paper.
+- **Lens for this film** (top of the *Optical profile* menu) picks a lens for the film once: one made for its format (for a glass plate its Plate format) and, for a film with a year such as the 1922 plates, of that year or earlier. Real lens data comes first, then a lens of about normal angle of view, then the newest. The focus distance and f-number stay as set where the new lens has them. The lens is never changed by itself: when the film or its format changes and the lens no longer fits, a yellow note under it says why (the lens still works as set), with a link to one that does. The menu's first group, *For this film*, lists the lenses that fit.
 - **Physical blur.** With a profile, the lens, aperture, format, focus distance and the photograph's focal length from its metadata set the blur size. At the same f-number and distance, blur relative to the frame grows with the square of the focal length. It is limited to 12% of the long edge. **Advanced blur controls** expose Blur strength and Maximum radius.
 
 ### Focus area
@@ -195,6 +196,8 @@ c = 0.015 · (N_open / N)^1.5      near halo of aberrations: 15% wide open, appr
 - Mist, snow or a dirty lens widen the halo. That matters because a wider halo clips a larger area around the same lamp, so R grows and E = R²/c would overestimate the lamp: a street lamp in fog would get far brighter stars than the same lamp on a clear night. To correct for it, the halo is measured at 2R: a clean 1/r² halo is a quarter of the clipping level there. Where it is h instead, with h above a quarter, c becomes c · 4h, which lowers the estimate by the same factor the halo widened.
 - The spikes' share of the light is the Fourier transform of the iris, which Lendermann et al. (2018) validated against photographs of a real 7-blade iris.
 
+**Large clipped areas.** The estimate holds for a lamp: a small source the raw clips out to its halo. A lit wall, a window or a white sky is clipped by its own picture and is only a few times the clipping level, yet every clipped pixel of it would get a lamp's 20–40×, laid flat over its inside, which brightens a large light and draws no star. So a clipped area keeps the full extra light up to a lamp's size, a radius of 1% of the diagonal; beyond it the extra light falls with the area, (1% / R)², and well inside a large area it is none. The size is read from the whole frame once, so the loupe and the export agree: the frame's light against its peak, averaged to approx. 256 pixels on the long side; the cores above Threshold blurred with a Gaussian of 3% of the diagonal give the clipped share s around each point, and −ln(1 − s) the area there (`lampAreaWeights` in LensSimulation.h). Halation's Lamp light uses the same rule. Known limits: a single small window keeps a lamp's star; a strongly blown lamp larger than 1% of the diagonal gets the star of a 1% lamp; lamps within 3% of each other share one allowance.
+
 **Upper bound.** The estimate is capped at a lamp of 50,000 cd/m². The photograph's f-number, shutter time t and ISO give the scene luminance at which the sensor clips (ISO 12232's saturation-based speed):
 
 ```
@@ -264,7 +267,7 @@ A lamp in a raw file is clipped: its recorded light stops at the sensor's white,
 
   approx. 21× at f/2 or without metadata, approx. 37× at f/8 where diffraction joins in.
 - Only the light the halation spreads is raised; the exposure itself stays what the raw recorded. A pixel the Highlight boost already lifted keeps what it has, so no light is counted twice.
-- Indented under Halation are **Lamp light** (0–200%, where 100% is the estimate and 0% is only the recorded light) and **Threshold** (as for the stars).
+- Indented under Halation are **Lamp light** (0–200%, where 100% is the estimate and 0% is only the recorded light) and **Threshold** (as for the stars). Clipped areas larger than a lamp (radius approx. 1% of the diagonal), such as a lit wall or a white sky, get less of the estimate the larger they are: they are clipped by their own picture, not by a lamp's halo, and are only a few times the clipping level.
 - It works with the lens off.
 
 **Order in the pipeline.**
@@ -968,6 +971,37 @@ back. A paper chosen on purpose for a kind of film stays with it, and comes back
 when you return to that kind; Settings can have each film bring its own paper
 instead (*Settings*).
 
+Three dry plates of 1922, **Ordinary plate (1922)**, **Orthochromatic plate
+(1922)** and **Panchromatic plate (1922)**, are built from the Bureau of
+Standards' survey of American plates (NBS Scientific Paper 439), one chart
+of each kind; the survey names no makers. The ordinary plate is sensitive
+only to violet and blue (spectral sensitivity to approx. 540 nm) and takes
+only the blue filter; the orthochromatic plate has a second sensitivity band
+at 550 nm and no sensitivity beyond 600 nm; the panchromatic plate is
+sensitive to approx. 680 nm, with lower green and red sensitivity than a
+modern panchromatic film. Their speed points come out at approx. ISO 27, 24
+and 7 (`docs/profiles.md`). A bright point on an unbacked plate draws the
+ring that the plate's glass reflects back to the emulsion, which is a dark
+gap and then a thin light ring approx. 2.6 mm out on the plate. The plates
+have their own *Plate format* (9x12 cm, 4x5, 5x7 or 8x10 inch) in place of
+Film format, and a *Backing* control. *Backed* (the default) is a plate with
+an anti-halation coating on the glass's back, which shows no ring and only a
+small soft glow around the brightest lamps from what the coating itself
+still reflects. *None* draws the full rings. Halation Size sets the glass's
+thickness. The ring's strength follows each plate's measured emulsion
+transmittance (the orthochromatic plate's is strongest), and larger plates
+have thicker glass, so the ring is wider in millimetres. The plates print by
+default on **Artura Iris, glossy (1920)**, a silver chloride contact paper,
+and **Velox Special, velvet (1920)** is the other. Both are reconstructions
+from their published exposure scale and maximum density (D-max), and both
+are under *Historic papers*. With *Printing* set to Contact (the default)
+the plate lies on the paper, which then sees its full measured density.
+Enlarger is a condenser enlarger, whose lens misses most of the light that
+the silver grains scatter, so the paper sees 1.3 times the plate's density
+(the Callier factor; Mees 1942 gives 1.25 for a practical projection printer
+and 1.6 in collimated light). That is approx. one paper grade higher in
+contrast, with coarser grain and mid-grey unchanged.
+
 - **The film is panchromatic, and bluer than the eye.** Each film sees the
   scene through its own measured spectral sensitivity, so an unfiltered blue
   sky prints lighter and a red darker than their luminance — what yellow and
@@ -1566,11 +1600,15 @@ In the Windows fork, the comment settings above move to a fourth tab,
 - **Comment in exported files**, with **Lens** as a fifth item.
 
 The fork also splits the General tab so that no tab needs scrolling. General
-keeps Text size, Control names, *Single-panel mode*, Save settings beside
+keeps Text size, Control names, *Single-panel mode*, *Full tooltip text*
+(every tooltip shows its full text at once instead of only while Alt is
+held), Save settings beside
 images and Updates. **Preview** holds Preview size, Monitor and *Preview films,
 papers and lenses on hover*. **Lenses** holds *Show base lenses of all
-formats*, the lens cache limit with *Clear lens cache*, and **Experimental**
-(*Lens blur from a depth map*). The fork's own settings show one line under
+formats*, the lens cache limit with *Clear lens cache*, *Trace all lenses*
+(which traces every lens that is not traced yet in the background, so that
+none is grey in the Lens Browser; the 48 traced lenses take approx. 1 to 2
+minutes and 175 MB, and a Stop button ends it), and **Experimental** (*Lens blur from a depth map*). The fork's own settings show one line under
 the control; hovering that line shows the full text.
 
 ## Motion mode: log video

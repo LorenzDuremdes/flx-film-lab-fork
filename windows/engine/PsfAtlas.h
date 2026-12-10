@@ -2,6 +2,7 @@
 #include "Setup.h"
 #include <QStringList>
 #include <algorithm>
+#include <atomic>
 #include <functional>
 #include <memory>
 
@@ -108,6 +109,15 @@ bool isReady(const QString &id);
 // before each lens with its name, and once more with done == total at the
 // end. Every other traced lens is traced when it is first chosen.
 int prepareBuiltins(std::function<void(int done, int total, const QString &name)> progress);
+// The built-in lenses not traced yet (the Lens Browser's grey lenses).
+int untracedCount();
+// Traces every built-in lens not in the cache yet, as prepareBuiltins does
+// (Settings, Lenses, Trace all lenses); returns how many it traces. Setting
+// *stop ends it once the lens being traced is done: progress then gets
+// done < total with an empty name. The cache's limit does not remove the
+// lenses this run traced.
+int prepareAll(std::shared_ptr<std::atomic<bool>> stop,
+               std::function<void(int done, int total, const QString &name)> progress);
 // softFocus: the soft-focus ring, 0 sharp to 1 softest; ignored by profiles without one.
 // A built-in lens not traced yet is traced first, which takes a second or two.
 std::shared_ptr<const PsfSlice> slice(const QString &id, double aperture, double focusM, double softFocus = 1);

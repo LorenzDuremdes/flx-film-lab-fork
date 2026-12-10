@@ -4,6 +4,7 @@
 #include <QDateTime>
 #include <QFileInfo>
 #include <QHash>
+#include <QSet>
 #include <QCryptographicHash>
 #include <QDir>
 #include <QFile>
@@ -447,6 +448,9 @@ void removeTraced(const QString &atlasPath) {
 }
 std::mutex traceMutex;              // one trace at a time; it uses every core
 std::atomic<qint64> cacheLimit{0};  // bytes, 0 for none (setCacheLimit)
+// Under traceMutex: the lenses prepareAll traced in its last run, which the
+// cache's limit does not remove (Settings checks first that they fit).
+QSet<QString> preparedPaths;
 // A traced lens read from the cache counts as used now, for the cache's
 // limit: its access time, which nothing else here reads or sets.
 void markUsed(const QString &path) {
@@ -472,6 +476,7 @@ void pruneCacheLocked(const QString &keep) {
         if (total <= limit) break;
         const QString name = f.fileName();
         if (f.absoluteFilePath() == QFileInfo(keep).absoluteFilePath()) continue;
+        if (preparedPaths.contains(f.absoluteFilePath())) continue;
         if (name.size() > 24 && isBaseDesign(name.chopped(24))) continue;
         const qint64 size = f.size();
         if (QFile::remove(f.absoluteFilePath())) total -= size;
@@ -727,30 +732,65 @@ bool psf::isReady(const QString &id) {
     if (!lock.owns_lock()) return QFileInfo::exists(tracedPath(id, *design));
     return isTracedLocked(id, *design);
 }
-int psf::prepareBuiltins(std::function<void(int done, int total, const QString &name)> progress) {
-    // Only the base lenses: with many lenses, tracing all at the first start
-    // took minutes. The rest is traced when first chosen (a second or two).
-    std::vector<std::pair<QString, QString>> missing; // id, name
+namespace {
+// The built-in lenses not traced yet: every one, or only the base lenses.
+std::vector<std::pair<QString, QString>> untraced(bool all) { // id, name
+    std::vector<std::pair<QString, QString>> missing;
     for (const auto &[stem, design] : builtinDesigns()) {
         const QString id = "builtin:" + stem;
         const auto *base = design.json.find("base");
-        if (!base || !base->truthy() || isLegacy(id) || psf::isReady(id)) continue;
+        if ((!all && (!base || !base->truthy())) || psf::isLegacy(id) || psf::isReady(id)) continue;
         const auto *name = design.json.find("name");
         missing.emplace_back(id, name ? QString::fromStdString(name->text) : stem);
     }
-    if (missing.empty()) return 0;
-    std::thread([missing, progress] {
+    return missing;
+}
+// Traces `missing` one after another on a worker thread (each trace uses
+// every core); `stop`, when given, ends it before the next lens.
+void traceInBackground(std::vector<std::pair<QString, QString>> missing, std::shared_ptr<std::atomic<bool>> stop,
+                       bool keep, std::function<void(int done, int total, const QString &name)> progress) {
+    std::thread([missing = std::move(missing), stop, keep, progress] {
         const int total = int(missing.size());
-        for (int i = 0; i < total; ++i) {
-            if (progress) progress(i, total, missing[size_t(i)].second);
+        int done = 0;
+        for (; done < total && !(stop && stop->load()); ++done) {
+            if (progress) progress(done, total, missing[size_t(done)].second);
+            const QString &id = missing[size_t(done)].first;
+            const BuiltinDesign *design = designFor(id);
+            if (keep) {
+                std::lock_guard lock(traceMutex);
+                preparedPaths.insert(QFileInfo(tracedPath(id, *design)).absoluteFilePath());
+            }
             // Trace, then read its menu entry once, so the menu needs no parse.
-            const QString &id = missing[size_t(i)].first;
-            try { (void)tracedBytes(id, *designFor(id)); (void)infoFor(id); noteError(id, {}); }
+            try { (void)tracedBytes(id, *design); (void)infoFor(id); noteError(id, {}); }
             catch (const std::exception &error) { noteError(id, QString::fromUtf8(error.what())); }
         }
-        if (progress) progress(total, total, QString());
+        if (progress) progress(done, total, QString());
     }).detach();
-    return int(missing.size());
+}
+}
+int psf::prepareBuiltins(std::function<void(int done, int total, const QString &name)> progress) {
+    // Only the base lenses: with many lenses, tracing all at the first start
+    // took minutes. The rest is traced when first chosen (a second or two),
+    // or all at once from Settings (prepareAll).
+    auto missing = untraced(false);
+    const int count = int(missing.size());
+    if (count > 0) traceInBackground(std::move(missing), nullptr, false, std::move(progress));
+    return count;
+}
+int psf::untracedCount() {
+    return int(untraced(true).size());
+}
+int psf::prepareAll(std::shared_ptr<std::atomic<bool>> stop,
+                    std::function<void(int done, int total, const QString &name)> progress) {
+    auto missing = untraced(true);
+    const int count = int(missing.size());
+    if (count == 0) return 0;
+    {
+        std::lock_guard lock(traceMutex);
+        preparedPaths.clear();
+    }
+    traceInBackground(std::move(missing), std::move(stop), true, std::move(progress));
+    return count;
 }
 psf::CacheUsage psf::cacheUsage() {
     CacheUsage usage;

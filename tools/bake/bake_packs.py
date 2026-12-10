@@ -213,6 +213,15 @@ BW_RMS_GRANULARITY.update({
     "ilford_fp4_plus": apx_step(125),
     "ilford_pan_f_plus": apx_step(50),
     "ilford_ortho_plus": apx_step(80),
+    # The Bureau's survey of 1922 (NBS Sci. Paper 439) gives a resolution
+    # number but no granularity. From the grain sizes of Eastman medium-speed
+    # emulsions measured in 1922 (Wightman, Trivelli and Sheppard), through
+    # Nutting's and Selwyn's relation, RMS = 15.5 sqrt(area-weighted grain
+    # area in um^2): about 20 (15 to 30), for all three (research 2026-12-10,
+    # project files historic-processes/plates-grain-sharpness.md).
+    "nbs_1922_ordinary_plate": 20.0,
+    "nbs_1922_orthochromatic_plate": 20.0,
+    "nbs_1922_panchromatic_plate": 20.0,
     # Polaroid publishes no granularity, and its prints, seen at their own
     # size, show next to none: an estimate, 4 for Polapan Pro 100's fine
     # silver, stepped to Type 553's ISO 800 as Agfa's range steps with speed.
@@ -245,6 +254,10 @@ def bw_defaults(profile, out: dict) -> dict:
     hal.update(scatterCoreUm=[fit["scatterCoreUm"]] * 3,
                scatterTailUm=[fit["scatterTailUm"]] * 3,
                scatterTailWeight=[fit["scatterTailWeight"]] * 3)
+    if profile.info.stock in stock_overrides.PLATE_SCATTER:
+        # a 1922 plate's own emulsion scatter, Tri-X's adjacency kept
+        core, tail, weight = stock_overrides.PLATE_SCATTER[profile.info.stock]
+        hal.update(scatterCoreUm=[core] * 3, scatterTailUm=[tail] * 3, scatterTailWeight=[weight] * 3)
     if not edge:
         # A print with no adjacency effect (Polaroid's): the scatter alone, with
         # the black-and-white films' halation the fit is made with (a slide's,
@@ -378,6 +391,10 @@ def stock_defaults(profile) -> dict:
         out["grain"] = grain.grain_defaults(profile, BW_RMS_GRANULARITY)
         if profile.info.channel_model == "bw":
             out = bw_defaults(profile, out)
+        if profile.info.stock in stock_overrides.GLASS_PLATES:
+            out["halation"].update(stock_overrides.GLASS_HALATION)
+            out["halation"]["halationStrength"] = [stock_overrides.GLASS_STRENGTH[profile.info.stock]] * 3
+            out["halation"]["halationBackedStrength"] = stock_overrides.GLASS_BACKED_STRENGTH[profile.info.stock]
     return out
 
 
@@ -749,6 +766,8 @@ def main() -> int:
             "channelModel": pack["channelModel"],
             "use": pack["use"],
         }
+        if pack["stock"] in stock_overrides.GROUP:
+            entry["group"] = stock_overrides.GROUP[pack["stock"]]
         index["filming" if pack["stage"] == "filming" else "printing"].append(entry)
         shape = tc_lut_shapes.get(stock)
         print(f"  {stock:34s} {pack['stage']:8s} {pack['type']:8s}"

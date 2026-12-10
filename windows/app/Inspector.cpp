@@ -173,6 +173,44 @@ QString filterFactor(float factor)
     return QStringLiteral("%1×, %2 stops").arg(factor, 0, 'f', 1).arg(std::log2(std::max(factor, 1.0f)), 0, 'f', 1);
 }
 
+// "Tessar 75 mm (1902)" -> "Tessar": a lens's name up to its focal length,
+// for "The Tessar was not made for 8x10"
+QString lensShortName(const QString &name)
+{
+    QStringList kept;
+    for (const QString &word : name.split(QLatin1Char(' '), Qt::SkipEmptyParts)) {
+        if (word.front().isDigit() || word.front() == QLatin1Char('('))
+            break;
+        kept << word;
+    }
+    return kept.isEmpty() ? name : kept.join(QLatin1Char(' '));
+}
+// A short description under the film or paper for the fork's own stocks,
+// which have no maker's name to say what they are.
+QString stockDescription(const std::string &stock)
+{
+    static const QHash<QString, QString> text = {
+        {QStringLiteral("nbs_1922_ordinary_plate"),
+         QStringLiteral("A glass plate (1922) sensitive only to violet and blue, so reds and greens print dark. "
+                        "Read from the Bureau of Standards' survey of American plates.")},
+        {QStringLiteral("nbs_1922_orthochromatic_plate"),
+         QStringLiteral("A glass plate (1922) sensitive to blue and green but not to red, so reds print dark. Read from "
+                        "the Bureau of Standards' survey of American plates.")},
+        {QStringLiteral("nbs_1922_panchromatic_plate"),
+         QStringLiteral("A glass plate (1922) sensitive to all colours, with lower green and red sensitivity than a film of "
+                        "today. Read from the Bureau of Standards' survey of American plates.")},
+        {QStringLiteral("artura_iris_glossy_1920"),
+         QStringLiteral("A glossy silver chloride contact paper for professionals (approx. 1920) with a warm black. "
+                        "Reconstructed from its published exposure scale and maximum density (D-max).")},
+        {QStringLiteral("velox_special_velvet_1920"),
+         QStringLiteral("A velvet silver chloride contact paper for amateurs (approx. 1920) with a neutral black. "
+                        "Reconstructed from its published exposure scale and maximum density (D-max).")},
+        {QStringLiteral("albumen_gold_toned_trial"),
+         QStringLiteral("A trial of a gold-toned albumen print (19th century) with a purple-brown image. Its colour is "
+                        "an estimate, and it is not meant for release as it is.")},
+    };
+    return text.value(QString::fromStdString(stock));
+}
 // An error phrase such as "the depth model could not be downloaded", shown as a sentence of its own.
 QString capitalised(QString text)
 {
@@ -181,6 +219,17 @@ QString capitalised(QString text)
     return text;
 }
 } // namespace
+
+std::string Inspector::filmFormatKey(const Recipe &r)
+{
+    // the recipe's own film, which a film being chosen or hovered is already
+    const ProfilePack *f = nullptr;
+    try {
+        f = &m_doc.packs().pack(r.filmStock);
+    } catch (const std::exception &) {
+    }
+    return f && f->isGlassPlate() ? r.plateFormatKey() : r.filmFormat;
+}
 
 Inspector::Inspector(Document &document, QWidget *parent)
     : QScrollArea(parent), m_doc(document)
@@ -410,8 +459,13 @@ void Inspector::buildLens()
     // lenses for the format stop down (lensApertureLimit), in third stops.
     auto apertureLimit = [this](const PsfInfo &p) {
         const Recipe &r = m_doc.recipe();
+        // the film's own frame: a glass plate's Plate format, so Follow film
+        // format stops down as far as choosing that format does
+        auto [frameLong, frameShort] = std::pair<double, double>{r.frameLongMM(), r.frameShortMM()};
+        if (const ProfilePack *film = m_doc.filmPack(); film && film->isGlassPlate())
+            std::tie(frameLong, frameShort) = r.plateFrameMM();
         return lensApertureLimit(p.apertureMin, p.apertureMax,
-                                 lensFormatDiagonal(r.lens, p.diagonalMm, r.frameLongMM(), r.frameShortMM()));
+                                 lensFormatDiagonal(r.lens, p.diagonalMm, frameLong, frameShort));
     };
     auto defaultAperture = [this, apertureLimit](const PsfInfo &p) {
         return lensMatchingAperture(m_doc.photoAperture(), m_doc.photoWidestAperture(), m_doc.photoSmallestAperture(),
@@ -530,11 +584,14 @@ void Inspector::buildLens()
     // lens browser with every lens. A lens not traced yet says so: hovering
     // it shows nothing, as tracing it would hold up the menu.
     static const QString browseValue = QStringLiteral("browse:");
+    static const QString followValue = QStringLiteral("film:");
     // what the short list depends on, to list it again only when that changes
     auto menuKey = std::make_shared<QString>();
     auto menuKeyNow = [this, profiles] {
         const Recipe &r = m_doc.recipe();
-        return QStringList{lenslib::effectiveFormat(r.lens, r.filmFormat), QString::fromStdString(r.lens.profileId),
+        return QStringList{lenslib::effectiveFormat(r.lens, filmFormatKey(r)), QString::fromStdString(r.lens.profileId),
+                           QString::fromStdString(filmFormatKey(r)), QString::number(lenslib::filmYear(r.filmStock)),
+                           QString::number(r.lens.followFilm),
                            favouriteLenses().join(QLatin1Char(',')), recentLenses().join(QLatin1Char(',')),
                            QString::number(showsAllBaseLenses()), QString::number(profiles->size())}
             .join(QLatin1Char('|'));
@@ -542,12 +599,22 @@ void Inspector::buildLens()
     auto fillMenu = [this, picker, profiles, menuKey, menuKeyNow] {
         const Recipe &r = m_doc.recipe();
         const QString current = QString::fromStdString(r.lens.profileId);
-        const QString format = lenslib::effectiveFormat(r.lens, r.filmFormat);
+        const QString format = lenslib::effectiveFormat(r.lens, filmFormatKey(r));
         const QStringList favourites = favouriteLenses(), recent = recentLenses();
         *menuKey = menuKeyNow();
         picker->clear();
         picker->addItem(QStringLiteral("Custom Lens (procedural)"), QString());
-        for (const auto &group : lenslib::shortList(*profiles, favourites, recent, format, showsAllBaseLenses(), current)) {
+        // Lens for this film: the lenses that fit it, the one it picks first
+        const QString filmFormat = lenslib::filmLensFormat(filmFormatKey(r));
+        const int year = lenslib::filmYear(r.filmStock);
+        const std::vector<int> forFilm = lenslib::lensesForFilm(*profiles, filmFormat, year);
+        if (!forFilm.empty()) {
+            const PsfInfo &pick = (*profiles)[size_t(lenslib::filmPick(*profiles, forFilm, current))];
+            if (pick.id != current)
+                picker->addItem(QStringLiteral("Lens for this film\t") + pick.name, followValue);
+        }
+        for (const auto &group : lenslib::shortList(*profiles, favourites, recent, format, showsAllBaseLenses(), current,
+                                                    forFilm, lenslib::forFilmHeading(filmFormat, year))) {
             picker->addHeader(group.heading);
             for (int i : group.lenses) {
                 const PsfInfo &p = (*profiles)[size_t(i)];
@@ -637,8 +704,20 @@ void Inspector::buildLens()
         applyProfile(start, QString::fromStdString(r.lens.profileId));
         return start.lens;
     };
+    // Whether a lens fits the film (one of lensesForFilm): one that does not
+    // says so under the lens, with a link to a lens for this film.
+    auto fitsFilm = [this, profiles](const Recipe &r, const QString &id) {
+        for (int i : lenslib::lensesForFilm(*profiles, lenslib::filmLensFormat(filmFormatKey(r)),
+                                            lenslib::filmYear(r.filmStock)))
+            if ((*profiles)[size_t(i)].id == id)
+                return true;
+        return false;
+    };
     auto chooseProfile = [this, applyProfile](QString id) {
-        edit([&](Recipe &r) { applyProfile(r, id); });
+        edit([&](Recipe &r) {
+            applyProfile(r, id);
+            r.lens.followFilm = false;
+        });
         noteRecentLens(id);
     };
     // The Lens Browser: a window beside the panel. The picture
@@ -658,7 +737,10 @@ void Inspector::buildLens()
                 m_doc.previewEdit([applyProfile, id](Recipe &r) { applyProfile(r, id); });
             });
             connect(m_lensBrowser, &LensBrowser::lensChosen, this, [this, applyProfile](const QString &id) {
-                edit([&](Recipe &r) { applyProfile(r, id); });
+                edit([&](Recipe &r) {
+                    applyProfile(r, id);
+                    r.lens.followFilm = false;
+                });
                 noteRecentLens(id);
                 m_doc.endStockPreview();
             });
@@ -672,7 +754,7 @@ void Inspector::buildLens()
             return;
         const Recipe &r = m_doc.recipe();
         const PsfInfo *p = selected();
-        m_lensBrowser->setLenses(*profiles, lenslib::effectiveFormat(r.lens, r.filmFormat), p ? p->diagonalMm : 0,
+        m_lensBrowser->setLenses(*profiles, lenslib::effectiveFormat(r.lens, filmFormatKey(r)), p ? p->diagonalMm : 0,
                                  QString::fromStdString(r.lens.profileId));
         m_lensBrowser->setPicture(m_doc.hasImage() ? m_doc.filePath() : QString(),
                                   [this, applyProfile](const QString &id) -> std::optional<Look> {
@@ -711,8 +793,66 @@ void Inspector::buildLens()
         m_lensBrowser->activateWindow();
         m_lensBrowser->highlight(QString::fromStdString(m_doc.recipe().lens.profileId));
     };
-    connect(picker, &Choice::chosen, this, [this, picker, chooseProfile, showBrowser](const QVariant &v) {
+    // A lens for this film (the menu's first item and the link under a lens
+    // that does not fit): picks one of lensesForFilm once, when asked. The
+    // lens is never changed by itself when the film or its format changes:
+    // a lens that no longer fits says so, with this link (Lorenz, 2026-12-10).
+    // The scene stays: the focus distance as set (no nearer than the new lens
+    // focuses), the f-number where the new lens has it, else the nearest end
+    // of its range.
+    auto filmLensPick = [this, profiles](const Recipe &r) {
+        const std::vector<int> fit =
+            lenslib::lensesForFilm(*profiles, lenslib::filmLensFormat(filmFormatKey(r)), lenslib::filmYear(r.filmStock));
+        return lenslib::filmPick(*profiles, fit, QString::fromStdString(r.lens.profileId));
+    };
+    auto useFilmLens = [profiles, applyProfile, apertureLimit, filmLensPick](Recipe &r) {
+        const int pick = filmLensPick(r);
+        r.lens.followFilm = false;
+        if (pick < 0)
+            return;
+        const QString id = (*profiles)[size_t(pick)].id;
+        if (id.toStdString() == r.lens.profileId)
+            return;
+        const bool hadLens = !r.lens.profileId.empty();
+        const double apertureF = r.lens.apertureF;
+        const double focusMetres = r.lens.focusMetres;
+        applyProfile(r, id);
+        if (hadLens) {
+            const PsfInfo &p = (*profiles)[size_t(pick)];
+            r.lens.focusMetres = std::max(focusMetres, double(p.focusMin));
+            const double limit = apertureLimit(p);
+            r.lens.apertureF = p.apertureMin < limit ? std::clamp(apertureF, double(p.apertureMin), limit)
+                                                     : double(p.apertureMin);
+        }
+    };
+    // the same note for the film's format in Film & Paper, naming the lens
+    m_lensMisfit = [this, profiles, fitsFilm, filmLensPick](const Recipe &r) {
+        if (!r.lens.enabled || r.lens.profileId.empty())
+            return QString();
+        const QString id = QString::fromStdString(r.lens.profileId);
+        const PsfInfo *p = nullptr;
+        for (const auto &l : *profiles)
+            if (l.id == id)
+                p = &l;
+        if (!p || filmLensPick(r) < 0 || fitsFilm(r, id))
+            return QString();
+        const int year = lenslib::filmYear(r.filmStock);
+        if (year > 0 && p->year > year)
+            return QStringLiteral("\u26A0 The %1 was made in %2, after this film (%3). It still works as set.")
+                .arg(lensShortName(p->name)).arg(p->year).arg(year);
+        return QStringLiteral("\u26A0 The %1 was not made for %2, the format of this film. It still works as set.")
+            .arg(lensShortName(p->name), lenslib::formatLabel(lenslib::filmLensFormat(filmFormatKey(r))));
+    };
+    connect(picker, &Choice::chosen, this, [this, picker, chooseProfile, showBrowser, useFilmLens](const QVariant &v) {
         const QString id = v.toString();
+        if (id == followValue) {
+            edit([&](Recipe &r) {
+                useFilmLens(r);
+                r.lens.format.clear();   // and on the film's format
+            });
+            noteRecentLens(QString::fromStdString(m_doc.recipe().lens.profileId));
+            return;
+        }
         if (id == browseValue) {
             // the button keeps the lens in use
             const QString current = QString::fromStdString(m_doc.recipe().lens.profileId);
@@ -727,16 +867,28 @@ void Inspector::buildLens()
     // hovering a lens in the open menu shows it until the menu closes, as for
     // films and papers (Settings, Preview); a lens not traced yet shows
     // nothing, and leaving the menu shows the lens in use
-    connect(picker, &Choice::hovered, this, [this, applyProfile](const QVariant &v) {
+    connect(picker, &Choice::hovered, this, [this, profiles, applyProfile, filmLensPick, useFilmLens](const QVariant &v) {
         if (!previewsStockOnHover())
             return;
-        const QString id = v.toString();
-        if (!v.isValid() || id == browseValue || id.toStdString() == m_doc.recipe().lens.profileId
+        QString id = v.toString();
+        const bool forFilm = id == followValue;
+        if (forFilm) {
+            // the lens Lens for this film picks
+            const int pick = filmLensPick(m_doc.recipe());
+            id = pick < 0 ? QString() : (*profiles)[size_t(pick)].id;
+        }
+        if (!v.isValid() || id.isEmpty() || id == browseValue || id.toStdString() == m_doc.recipe().lens.profileId
             || !psf::isReady(id)) {
             m_doc.endStockPreview();
             return;
         }
-        m_doc.previewEdit([applyProfile, id](Recipe &r) { applyProfile(r, id); });
+        if (forFilm)
+            m_doc.previewEdit([useFilmLens](Recipe &r) {
+                useFilmLens(r);
+                r.lens.format.clear();
+            });
+        else
+            m_doc.previewEdit([applyProfile, id](Recipe &r) { applyProfile(r, id); });
     });
     connect(picker, &Choice::hoverEnded, this, [this] { m_doc.endStockPreview(); });
     auto *importButton = addButton(QStringLiteral("Import lens profile…"));
@@ -751,7 +903,17 @@ void Inspector::buildLens()
         }
     });
     body->addWidget(picker);
+    // a lens that does not fit the film: a yellow line of its own under the
+    // lens, then a link to one that does
+    auto *misfitNote = new QLabel;
+    misfitNote->setWordWrap(true);
+    misfitNote->setTextFormat(Qt::PlainText);
+    misfitNote->setStyleSheet(QStringLiteral("color: #e3b341;"));
+    body->addWidget(misfitNote);
+    auto *filmLens = new LinkButton(QString());
+    body->addWidget(filmLens);
     body->addWidget(info);
+    connect(filmLens, &QPushButton::clicked, this, [this, useFilmLens] { edit([&](Recipe &r) { useFilmLens(r); }); });
     // The traced lenses come as prescriptions and are traced on this
     // computer, once after an install or update, on a worker thread. Until
     // a lens is traced its menu entry has no character data and choosing it
@@ -872,10 +1034,10 @@ void Inspector::buildLens()
         edit([&](Recipe &r) { r.lens.format = own; });
     });
     m_refreshers.push_back([this, picker, info, ownFormat, selected, displayedLegacy, populate, fillMenu, menuKey, menuKeyNow,
-                            showBrowser] {
+                            showBrowser, profiles, fitsFilm, filmLensPick, filmLens, misfitNote] {
         auto id = QString::fromStdString(m_doc.recipe().lens.profileId);
         const Recipe &r = m_doc.recipe();
-        const QString format = lenslib::effectiveFormat(r.lens, r.filmFormat);
+        const QString format = lenslib::effectiveFormat(r.lens, filmFormatKey(r));
         if (*displayedLegacy != (psf::isLegacy(id) ? id : QString())) populate();
         else if (*menuKey != menuKeyNow())
             fillMenu();
@@ -883,7 +1045,15 @@ void Inspector::buildLens()
         const auto *p = selected();
         picker->setCurrent(p ? id : QString());
         const QString own = p ? lenslib::ownFormat(*p) : QString();
-        ownFormat->setVisible(p && !own.isEmpty() && !p->madeFor.contains(format));
+        // On a glass plate the plate is the frame: a lens of another size is
+        // flagged in yellow with a lens for the plate instead, so no link
+        // offers to simulate the plate at the lens's size.
+        bool plate = false;
+        try {
+            plate = m_doc.packs().pack(r.filmStock).isGlassPlate();
+        } catch (const std::exception &) {
+        }
+        ownFormat->setVisible(p && !own.isEmpty() && !p->madeFor.contains(format) && !plate);
         ownFormat->setText(QStringLiteral("Use this lens's own format (%1)").arg(lenslib::formatLabel(own)));
         static const QHash<QString, QString> origin = {
             {"measured", "Measured physical lens profile"}, {"patent-simulation", "Patent-derived optical design"},
@@ -892,8 +1062,26 @@ void Inspector::buildLens()
             {"generic-design", "Generic optical design family"}, {"artistic", "Artistically inspired approximation"}
         };
         const QString formatLine = p ? lenslib::formatLine(*p, format, p->diagonalMm) : QString();
-        info->setText(p ? (formatLine.isEmpty() ? QString() : formatLine + "\n") +
-                          (p->description.isEmpty() ? QString() : p->description + "\n") +
+        // a lens that does not fit the film says so in yellow; it is never
+        // changed by itself, and it still renders as it always does
+        const int pick = p ? filmLensPick(r) : -1;
+        const bool misfit = p && pick >= 0 && !fitsFilm(r, id);
+        if (misfit) {
+            const int year = lenslib::filmYear(r.filmStock);
+            const bool newer = year > 0 && p->year > year;
+            misfitNote->setText(
+                newer ? QStringLiteral("\u26A0 This lens was made in %1, after this film (%2). It still works as set.")
+                            .arg(p->year).arg(year)
+                      : QStringLiteral("\u26A0 This lens was not made for %1, the format of this film. It still works "
+                                       "as set.")
+                            .arg(lenslib::formatLabel(lenslib::filmLensFormat(filmFormatKey(r)))));
+            filmLens->setText(QStringLiteral("Use a lens for this film: %1").arg((*profiles)[size_t(pick)].name));
+        }
+        misfitNote->setVisible(misfit);
+        filmLens->setVisible(misfit);
+        // format, description and source as paragraphs of their own
+        info->setText(p ? (formatLine.isEmpty() ? QString() : formatLine + "\n\n") +
+                          (p->description.isEmpty() ? QString() : p->description + "\n\n") +
                           origin.value(p->category) + " · " + p->attribution : id.isEmpty() ?
                       QStringLiteral("Artistically inspired procedural approximation") :
                       QStringLiteral("This profile is unavailable, so the Custom Lens is used. Import the original "
@@ -1109,17 +1297,30 @@ void Inspector::buildLens()
                 edit([&](Recipe &r) { r.lens.format = v.toString().toStdString(); });
             });
             // As with the film's reference paper: a link back to following
-            // the film format, shown only while another format is chosen.
+            // the film format, shown only while another format is chosen,
+            // not one the same size as the film's (35 mm on 35 mm film, 4x5
+            // on a 4x5 plate), which already gives what following gives.
             auto *followFilm = new LinkButton(QStringLiteral("Follow the film format"));
             body->addWidget(followFilm);
             connect(followFilm, &QPushButton::clicked, this, [this] {
                 edit([&](Recipe &r) { r.lens.format.clear(); });
             });
             m_refreshers.push_back([this, format, followFilm, selected] {
-                const auto &l = m_doc.recipe().lens;
+                const Recipe &r = m_doc.recipe();
+                const auto &l = r.lens;
                 format->setVisible(selected() != nullptr);
                 format->setCurrent(QString::fromStdString(l.format));
-                followFilm->setVisible(selected() != nullptr && !l.format.empty());
+                bool sameAsFilm = false;
+                if (const LensFormat *chosen = lensFormat(l.format)) {
+                    const std::string key = filmFormatKey(r);
+                    std::pair<double, double> frame{r.frameLongMM(), r.frameShortMM()};
+                    for (const PlateFormat &plate : plateFormats)
+                        if (key == plate.key)
+                            frame = {plate.longMM, plate.shortMM};
+                    sameAsFilm = lenslib::filmLensFormat(key) == QString::fromLatin1(chosen->key)
+                                 && chosen->longMM == frame.first && chosen->shortMM == frame.second;
+                }
+                followFilm->setVisible(selected() != nullptr && !l.format.empty() && !sameAsFilm);
             });
         }
         if (p.member == &LensSimulation::amount) {
@@ -1576,7 +1777,8 @@ QString Inspector::lensNote(double LensSimulation::*member, const PsfInfo &profi
     }
     const LensCharacter &c = slice->character;
     double frameLong = r.frameLongMM(), frameShort = r.frameShortMM();
-    if (const ProfilePack *film = m_doc.filmPack()) std::tie(frameLong, frameShort) = film->frame(frameLong, frameShort);
+    if (const ProfilePack *film = m_doc.filmPack())
+        std::tie(frameLong, frameShort) = film->isGlassPlate() ? r.plateFrameMM() : film->frame(frameLong, frameShort);
     if (frameLong <= 0 || frameShort <= 0) { frameLong = 36; frameShort = 24; }
     auto num = [](double v, int digits = 2) { return QString::number(v, 'g', digits); };
     auto pct = [](double v) {
@@ -1948,9 +2150,23 @@ void Inspector::buildCrop()
         // each proportion named as the crop would stand on this picture
         const std::optional<PointD> frame = m_doc.turnedFrame();
         const bool upright = g.portrait.value_or(frame && frame->y > frame->x);
-        for (int i = 0; i < aspect->combo()->count(); ++i)
-            aspect->combo()->setItemText(
-                i, QString::fromStdString(cropAspectLabel(CropAspect(aspect->combo()->itemData(i).toInt()), upright)));
+        // on a glass plate, the plates each proportion is
+        const Recipe &rec = m_doc.recipe();
+        bool plate = false;
+        try {
+            plate = m_doc.packs().pack(rec.filmStock).isGlassPlate();
+        } catch (const std::exception &) {
+        }
+        for (int i = 0; i < aspect->combo()->count(); ++i) {
+            const CropAspect a = CropAspect(aspect->combo()->itemData(i).toInt());
+            QString label = QString::fromStdString(cropAspectLabel(a, upright));
+            if (plate) {
+                if (a == CropAspect::FourThree) label += QStringLiteral("\t9x12 cm plate");
+                else if (a == CropAspect::FiveFour) label += QStringLiteral("\t4x5 and 8x10 plates");
+                else if (a == CropAspect::SevenFive) label += QStringLiteral("\t5x7 plate");
+            }
+            aspect->combo()->setItemText(i, label);
+        }
         aspect->setCurrent(int(g.aspect));
         swap->setEnabled(image && g.aspect != CropAspect::Free);
         custom->setVisible(g.aspect == CropAspect::Custom);
@@ -1985,6 +2201,17 @@ void Inspector::buildStocks()
     });
     connect(film, &Choice::hoverEnded, this, [this] { m_doc.endStockPreview(); });
     body->addWidget(film);
+    // the fork's own stocks say in small text what they are
+    auto descriptionLabel = [] {
+        auto *label = new QLabel;
+        label->setWordWrap(true);
+        label->setTextFormat(Qt::PlainText);
+        label->setFont(theme::panelSmall());
+        label->setStyleSheet(QStringLiteral("color: %1;").arg(theme::secondary().name()));
+        return label;
+    };
+    auto *filmDescription = descriptionLabel();
+    body->addWidget(filmDescription);
 
     auto *format = new Segmented({QStringLiteral("35 mm"), QStringLiteral("120")});
     format->setHelp(QStringLiteral(
@@ -1996,6 +2223,16 @@ void Inspector::buildStocks()
             [this](int i) { edit([&](Recipe &r) { r.filmFormat = i == 0 ? "35 mm" : "120"; }); });
     auto *formatRow = labelled(QStringLiteral("Film format"), format);
     body->addWidget(formatRow);
+    // a lens that does not fit the film: the Lens section's yellow note, here too
+    auto misfitLabel = [] {
+        auto *label = new QLabel;
+        label->setWordWrap(true);
+        label->setTextFormat(Qt::PlainText);
+        label->setStyleSheet(QStringLiteral("color: #e3b341;"));
+        return label;
+    };
+    auto *formatMisfit = misfitLabel();
+    body->addWidget(formatMisfit);
 
     // An instant print in place of the format: its own frame, and a choice of
     // the processing temperatures its sheet plots, each its own curves.
@@ -2008,12 +2245,67 @@ void Inspector::buildStocks()
     auto processingBuilt = std::make_shared<std::vector<float>>();
     auto processing = std::make_shared<Segmented *>(nullptr);
 
+    // A glass plate in place of the format: its own size, and whether it has
+    // an anti-halation backing.
+    QStringList plateLabels;
+    for (const PlateFormat &pf : plateFormats)
+        plateLabels << QString::fromLatin1(pf.key);
+    auto *plateFormat = new Segmented(plateLabels);
+    plateFormat->setHelp(tips::text(
+        QStringLiteral("Sets the dimensions of the plate's image area. On a larger plate the grain and the halation ring are "
+                       "smaller relative to the picture."),
+        QStringLiteral("Sets the dimensions of the plate's image area.\n\n- 9x12 cm is 115 x 85 mm.\n- 4x5 inch is 120 x 96 "
+                       "mm.\n- 5x7 inch is 170 x 120 mm.\n- 8x10 inch is 245 x 195 mm.\n\nIt sets the pixel pitch in the "
+                       "same way as Film format does for film. On a larger plate the grain and the halation ring, which has "
+                       "a radius of approx. 2.6 mm regardless of the plate size, are smaller relative to the picture.")));
+    connect(plateFormat, &Segmented::chosen, this, [this](int i) {
+        if (i < 0 || size_t(i) >= std::size(plateFormats))
+            return;
+        const std::string key = plateFormats[size_t(i)].key;
+        edit([&](Recipe &r) { r.plateFormat = key == "4x5" ? std::nullopt : std::optional<std::string>(key); });
+    });
+    auto *plateFormatRow = labelled(QStringLiteral("Plate format"), plateFormat);
+    body->addWidget(plateFormatRow);
+    auto *plateMisfit = misfitLabel();
+    body->addWidget(plateMisfit);
+    auto *backing = new Segmented({QStringLiteral("None"), QStringLiteral("Backed")});
+    backing->setHelp(tips::text(
+        QStringLiteral("Backed (the default) shows only a small, diffuse glow around the brightest light sources. None draws "
+                       "the halation ring of an unbacked plate."),
+        QStringLiteral("**None** is an unbacked plate. Light that the emulsion scatters into the glass beyond the critical angle "
+                       "undergoes total internal reflection at the rear surface of the glass and returns to the emulsion as "
+                       "a ring around bright points, with a dark gap inside it.\n\n**Backed** (the default) has an anti-halation "
+                       "coating on the rear surface that absorbs this light. The residual reflection from the coating "
+                       "returns through the glass as a small, diffuse glow around the brightest light sources.")));
+    connect(backing, &Segmented::chosen, this, [this](int i) {
+        edit([&](Recipe &r) { r.plateBacked = i == 1 ? std::nullopt : std::optional<bool>(false); });
+    });
+    auto *backingRow = labelled(QStringLiteral("Backing"), backing);
+    body->addWidget(backingRow);
+    auto *printing = new Segmented({QStringLiteral("Contact"), QStringLiteral("Enlarger")});
+    printing->setHelp(tips::text(
+        QStringLiteral("Contact (the default) prints the plate's full density range. Enlarger prints it with approx. one "
+                       "paper grade higher contrast."),
+        QStringLiteral("**Contact** (the default) exposes the paper in contact with the plate under a bare tungsten lamp, as was "
+                       "standard practice for plates (approx. 1920), so the paper receives the plate's full measured density "
+                       "range.\n\n**Enlarger** is a condenser enlarger. Its lens collects only a small part of the light "
+                       "scattered by the silver grains, so the plate prints with approx. 1.3 times its contact density range "
+                       "(the Callier effect). This corresponds to approx. one paper grade higher contrast, with coarser "
+                       "grain. Mid-grey is unchanged.\n\nSharpness and halation are those of the plate in both modes, "
+                       "because the app does not model enlarger lens blur or flare.")));
+    connect(printing, &Segmented::chosen, this, [this](int i) {
+        edit([&](Recipe &r) { r.contactPrint = i == 0 ? std::nullopt : std::optional<bool>(false); });
+    });
+    auto *printingRow = labelled(QStringLiteral("Printing"), printing);
+    body->addWidget(printingRow);
+
     auto *sharpness = new Segmented({QStringLiteral("Film"), QStringLiteral("Camera")});
-    sharpness->setHelp(QStringLiteral(
-        "Film: detail as the film renders it. Scattering inside the emulsion softens the finest detail and "
-        "development's edge effects lift coarser edges, so on 35 mm a high-resolution file's finest detail softens "
-        "as the film's would. Camera: the camera file's own detail, with the film's colour, tone, halation and "
-        "grain."));
+    sharpness->setHelp(tips::text(
+        QStringLiteral("Film softens the finest detail as the film would. Camera keeps the camera file's own detail."),
+        QStringLiteral("**Film** renders detail as the film does. Scattering inside the emulsion softens the finest detail, and "
+                       "development's edge effects lift coarser edges, so on 35 mm a high-resolution file's finest detail "
+                       "softens as the film's would.\n\n**Camera** keeps the camera file's own detail, with the film's colour, tone, "
+                       "halation and grain.")));
     connect(sharpness, &Segmented::chosen, this, [this](int i) {
         edit([&](Recipe &r) { r.cameraSharpness = i == 1 ? std::optional<bool>(true) : std::nullopt; });
     });
@@ -2035,6 +2327,8 @@ void Inspector::buildStocks()
     });
     connect(paper, &Choice::hoverEnded, this, [this] { m_doc.endStockPreview(); });
     body->addWidget(paper);
+    auto *paperDescription = descriptionLabel();
+    body->addWidget(paperDescription);
 
     auto *reference = new LinkButton(QStringLiteral("Use this film's reference paper"));
     connect(reference, &QPushButton::clicked, this, [this] {
@@ -2048,12 +2342,28 @@ void Inspector::buildStocks()
         // the films Settings leaves in the menu, and the one in use
         film->setGroups(stockGroups(filmmenu::shown(m_doc.packs().filmEntries(), hiddenFilms(), r.filmStock), true));
         film->setCurrent(QString::fromStdString(r.filmStock));
+        filmDescription->setText(stockDescription(r.filmStock));
+        filmDescription->setVisible(!filmDescription->text().isEmpty());
         format->setCurrent(r.filmFormat == "35 mm" ? 0 : 1);
         sharpness->setCurrent(r.keepsCameraSharpness() ? 1 : 0);
         const ProfilePack *f = m_doc.filmPack();
         const bool instant = f && f->isInstantPrint();
-        formatRow->setVisible(!instant);
+        const bool plate = f && f->halation && f->halation->glassThicknessUm > 0;
+        formatRow->setVisible(!instant && !plate);
         instantNote->setVisible(instant);
+        plateFormatRow->setVisible(plate);
+        const QString misfit = m_lensMisfit ? m_lensMisfit(r) : QString();
+        formatMisfit->setText(misfit);
+        plateMisfit->setText(misfit);
+        formatMisfit->setVisible(!misfit.isEmpty() && !instant && !plate);
+        plateMisfit->setVisible(!misfit.isEmpty() && plate);
+        backingRow->setVisible(plate);
+        printingRow->setVisible(plate);
+        printing->setCurrent(r.contactPrint.value_or(true) ? 0 : 1);
+        backing->setCurrent(r.plateBacked.value_or(true) ? 1 : 0);
+        for (size_t i = 0; i < std::size(plateFormats); ++i)
+            if (r.plateFormatKey() == plateFormats[i].key)
+                plateFormat->setCurrent(int(i));
         processingRow->setVisible(instant && f->processing);
         if (instant) {
             const auto [frameLong, frameShort] = f->frame(r.frameLongMM(), r.frameShortMM());
@@ -2106,10 +2416,17 @@ void Inspector::buildStocks()
         onPaper->setChecked(printing);
         paper->setVisible(printing);
         paper->setCurrent(QString::fromStdString(r.printStock));
+        paperDescription->setText(stockDescription(r.printStock));
+        paperDescription->setVisible(!paperDescription->text().isEmpty());
+        // offered only while the paper does not suit the film: a paper of the
+        // reference's kind (and section) is one of several right ones
         bool suggest = false;
-        if (printing && f && !f->targetPrint.empty() && f->targetPrint != r.printStock)
-            for (const PackIndexEntry &e : m_doc.packs().paperEntries())
+        if (printing && f && !f->targetPrint.empty() && f->targetPrint != r.printStock) {
+            const auto &papers = m_doc.packs().paperEntries();
+            for (const PackIndexEntry &e : papers)
                 suggest = suggest || e.stock == f->targetPrint;
+            suggest = suggest && !paperSuits(papers, f->targetPrint, r.printStock);
+        }
         reference->setVisible(suggest);
     });
 }
@@ -3767,7 +4084,9 @@ void Inspector::buildFilmCharacter()
                                "- Lower values give a weaker red halo around lamps, down to only what the raw "
                                "recorded at 0%.\n"
                                "- Higher values give a stronger one.\n\n"
-                               "Other highlights are unaffected.")));
+                               "Clipped areas larger than a lamp (radius approx. 1% of the diagonal), such as a lit wall, "
+                               "a window or a white sky, receive less of the estimate as their size increases, because "
+                               "their luminance is only a few times the clipping level. Other highlights are unaffected.")));
     lampLight->setSubItem(true);
     body->addWidget(lampLight);
     auto *lampThreshold = slider(QStringLiteral("Threshold"), 10, 95, 50, 0, QStringLiteral("%"), &Recipe::halationThreshold,

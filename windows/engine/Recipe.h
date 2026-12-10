@@ -8,6 +8,7 @@
 
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 // A recipe as the Mac app saves it (Recipe.swift, its Codable form), the
@@ -166,6 +167,16 @@ struct Recipe {
     // from what share of the frame's peak a highlight counts as a lamp, %
     double halationThreshold = 50;
     std::optional<bool> cameraSharpness;
+    // A glass plate with an anti-halation backing: no ring from the glass,
+    // the soft glow of what the backing still reflects (Film & Paper,
+    // Backing); none is backed, false an unbacked plate with its ring
+    std::optional<bool> plateBacked;
+    // A glass plate printed by contact, the plate on the paper under a bare
+    // tungsten lamp, the print the plate's size; none is contact, false an
+    // enlarger's lamp (Film & Paper, Printing)
+    std::optional<bool> contactPrint;
+    // A glass plate's size (plateFormats); none is 4x5. Films keep filmFormat.
+    std::optional<std::string> plateFormat;
     bool grainEnabled = true;
     double grainAmount = 1, grainScale = 1;
     bool glareEnabled = true;
@@ -208,6 +219,24 @@ struct Recipe {
     // The format's frame, long side by short, mm (FilmFormat.frameMM).
     double frameLongMM() const { return filmFormat == "35 mm" ? 36 : 84; }
     double frameShortMM() const { return filmFormat == "35 mm" ? 24 : 56; }
+    // A glass plate's frame, long side by short, mm (plateFormats)
+    std::pair<double, double> plateFrameMM() const;
+    double plateGlassMM() const;     // the plate's glass thickness, mm
+    std::string plateFormatKey() const;
+};
+
+// The glass plates' sizes, image area long side by short, mm: a European
+// 9x12 cm plate and the American inch plates, whose image areas the lens
+// formats share (lensFormats), so a lens following the film sees them. The
+// glass's thickness, mm, sets the halation ring's size (glassRing): 1.5 mm
+// for the small plates, thicker glass for the large ones, an estimate (no
+// period figures found; research 2026-12-10).
+struct PlateFormat { const char *key, *lensKey; double longMM, shortMM, glassMM; };
+inline constexpr PlateFormat plateFormats[] = {
+    {"9x12 cm", "4x5", 115, 85, 1.5},
+    {"4x5", "4x5", 120, 96, 1.5},
+    {"5x7", "5x7", 170, 120, 1.8},
+    {"8x10", "8x10", 245, 195, 2.2},
 };
 
 Recipe recipeFromJson(const QJsonObject &json);

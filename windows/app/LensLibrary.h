@@ -120,8 +120,36 @@ struct ShortGroup {
     QString heading;
     std::vector<int> lenses; // indexes into the lenses
 };
+// With `forFilm` (lensesForFilm, while the lens follows the film) the
+// menu opens with those lenses, at most 5, under `forFilmHeading`.
 std::vector<ShortGroup> shortList(const std::vector<PsfInfo> &lenses, const QStringList &favourites,
                                   const QStringList &recent, const QString &currentFormat, bool allBase,
-                                  const QString &currentId);
+                                  const QString &currentId, const std::vector<int> &forFilm = {},
+                                  const QString &forFilmHeading = {});
+
+// Follow the film (Optical profile): the lens a photographer of the film's
+// time would have used on its format.
+// The year a film or plate came out, for the lens it is given; 0 when the
+// film is still made or the year is not known, so any lens of its format
+// fits. The 1922 plates of NBS Scientific Paper 439: 1922.
+int filmYear(const std::string &stock);
+// The lensFormats key a film's own frame matches: a glass plate's size
+// (plateFormats), "35 mm" film 35mm, 120 film 6x9.
+QString filmLensFormat(const std::string &filmFormat);
+// The lenses that fit a film, best first; the first is the one Follow the
+// film picks. Made for the film's format (`formatKey`), else the nearest
+// format any lens was made for; not newer than `year` when there are such
+// lenses (year 0: any). Then in this order: real lens data before
+// reconstructions and looks; a lens of about normal angle of view on its
+// format (40 to 60 degrees diagonal) before wide and long ones; a base lens;
+// among normal lenses the newest, the one nearest the film's own time,
+// among the others the one nearest a normal angle. Empty without lenses.
+std::vector<int> lensesForFilm(const std::vector<PsfInfo> &lenses, const QString &formatKey, int year);
+// The lens Follow the film uses, of `fit` (lensesForFilm): the lens in use
+// when it is one of them, so a lens that fits the film is kept; else the
+// first. -1 when none fit.
+int filmPick(const std::vector<PsfInfo> &lenses, const std::vector<int> &fit, const QString &currentId);
+// "For this film · 4x5, up to 1922": the menu heading of those lenses.
+QString forFilmHeading(const QString &formatKey, int year);
 
 } // namespace lenslib

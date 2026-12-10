@@ -224,6 +224,12 @@ Recipe recipeFromJson(const QJsonObject &o)
     read(o, "scatterScale", r.scatterScale);
     if (o.value("cameraSharpness").isBool())
         r.cameraSharpness = o.value("cameraSharpness").toBool();
+    if (o.value("plateBacked").isBool())
+        r.plateBacked = o.value("plateBacked").toBool();
+    if (o.value("contactPrint").isBool())
+        r.contactPrint = o.value("contactPrint").toBool();
+    if (o.value("plateFormat").isString())
+        r.plateFormat = o.value("plateFormat").toString().toStdString();
     read(o, "grainEnabled", r.grainEnabled);
     read(o, "grainAmount", r.grainAmount);
     read(o, "grainScale", r.grainScale);
@@ -417,6 +423,7 @@ Recipe recipeFromJson(const QJsonObject &o)
     read(lens, "format", r.lens.format);
     if (r.lens.format != "native" && !lensFormat(r.lens.format)) r.lens.format.clear();
     read(lens, "profileId", r.lens.profileId);
+    read(lens, "followFilm", r.lens.followFilm);
     // Without a saved mode the lens keeps its default, Entire image.
     if (lens.contains("mode")) {
         const int renderMode = std::clamp(lens.value("mode").toInt(), 0, 2);
@@ -576,6 +583,12 @@ QJsonObject recipeToJson(const Recipe &r)
     }
     if (r.cameraSharpness)
         o.insert("cameraSharpness", *r.cameraSharpness);
+    if (r.plateBacked)
+        o.insert("plateBacked", *r.plateBacked);
+    if (r.contactPrint)
+        o.insert("contactPrint", *r.contactPrint);
+    if (r.plateFormat)
+        o.insert("plateFormat", QString::fromStdString(*r.plateFormat));
     if (r.scanFilm)
         o.insert("scanFilm", *r.scanFilm);
     if (r.processingTemperature)
@@ -610,6 +623,7 @@ QJsonObject recipeToJson(const Recipe &r)
             lens.insert(p.key, r.lens.*p.member);
         if (r.lens.wholeImage) lens.insert("focusShape", r.lens.mode);
         if (!r.lens.profileId.empty()) lens.insert("profileId", QString::fromStdString(r.lens.profileId));
+        if (r.lens.followFilm) lens.insert("followFilm", true);
         if (!r.lens.masks.empty()) {
             QJsonArray focusMasks;
             for (const FocusMask &m : r.lens.masks) {
@@ -694,4 +708,30 @@ QJsonObject recipeToJson(const Recipe &r)
     if (r.curves)
         o.insert("curves", printCurvesToJson(*r.curves));
     return o;
+}
+
+std::string Recipe::plateFormatKey() const
+{
+    for (const PlateFormat &f : plateFormats)
+        if (plateFormat && *plateFormat == f.key)
+            return f.key;
+    return "4x5";
+}
+
+std::pair<double, double> Recipe::plateFrameMM() const
+{
+    const std::string key = plateFormatKey();
+    for (const PlateFormat &f : plateFormats)
+        if (key == f.key)
+            return {f.longMM, f.shortMM};
+    return {120, 96};
+}
+
+double Recipe::plateGlassMM() const
+{
+    const std::string key = plateFormatKey();
+    for (const PlateFormat &f : plateFormats)
+        if (key == f.key)
+            return f.glassMM;
+    return 1.5;
 }

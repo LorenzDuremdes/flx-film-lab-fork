@@ -52,6 +52,21 @@ QRhiTexture *GpuGraph::depthPlane(const RenderSetup &s, const LensBlock &lens, Q
     return m_depthPlane;
 }
 
+// The diffraction stars' weight over the whole frame (RenderSetup::starWeight),
+// a single 1 where there is none; once per layout.
+QRhiTexture *GpuGraph::starWeight(const RenderSetup &s)
+{
+    if (m_starWeight && m_starWeightOf == s.starWeight.get())
+        return m_starWeight;
+    const bool any = s.starWeight && !s.starWeight->empty();
+    const QSize size = any ? QSize(s.starWeightWidth, s.starWeightHeight) : QSize(1, 1);
+    m_starWeight = texture(QRhiTexture::R32F, size, false);
+    m_starWeightOf = s.starWeight.get();
+    const float one = 1;
+    upload(m_starWeight, any ? s.starWeight->data() : &one, size_t(size.width()) * size.height() * sizeof(float));
+    return m_starWeight;
+}
+
 // The depth slices' blur, as the passes below and their kernels spread it.
 SliceReach sliceReach(const RenderSetup &s, const LensBlock &lens)
 {
@@ -322,7 +337,8 @@ QRhiTexture *GpuGraph::lensDiffraction(const RenderSetup &s, const LensBlock &le
         pass(focusMasks ? "lens_starsource_masks" : "lens_starsource", {input(0, original), B::imageStore(1, kCompute, extra[0], 0),
                                  B::uniformBuffer(2, kCompute, uniform(diffraction)),
                                  B::uniformBuffer(3, kCompute, uniform(lens)),
-                                 B::sampledTexture(4, kCompute, depthPlane(s, lens, source->pixelSize()), m_linear)});
+                                 B::sampledTexture(4, kCompute, depthPlane(s, lens, source->pixelSize()), m_linear),
+                                 B::sampledTexture(5, kCompute, starWeight(s), m_linear)});
         auto reduce = [&](QRhiTexture **chain) {
             for (int i = 1; i < 8; ++i) {
                 const QSize prev = chain[i - 1]->pixelSize();

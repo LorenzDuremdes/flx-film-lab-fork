@@ -1,0 +1,33 @@
+#version 440
+// The clipped share around each pixel, 1 of 2 (FilmRenderer, the lamps):
+// halation_lamps.comp's lamp core, the same smoothstep of the light to the
+// frame's peak, averaged over `factor` x `factor` blocks, so a lamp of a
+// pixel or two keeps its share. A Gaussian blur of it follows.
+
+layout(local_size_x = 16, local_size_y = 16) in;
+
+layout(binding = 0) uniform sampler2D scene;    // the working RGB before filming.expose
+layout(binding = 1, rgba32f) uniform writeonly image2D dst;
+layout(std140, binding = 2) uniform Mask {
+    vec4 lamp;     // as halation_lamps.comp's: y the frame's peak luminance, z the threshold
+    ivec4 params;  // x: the reduction
+} u;
+
+void main()
+{
+    ivec2 gid = ivec2(gl_GlobalInvocationID.xy);
+    ivec2 size = imageSize(dst);
+    if (gid.x >= size.x || gid.y >= size.y) return;
+    ivec2 full = textureSize(scene, 0);
+    int f = u.params.x;
+    ivec2 lo = gid * f, hi = min(lo + f, full);
+    float peak = max(u.lamp.y, 1e-6), z = u.lamp.z;
+    float sum = 0.0;
+    for (int y = lo.y; y < hi.y; ++y)
+        for (int x = lo.x; x < hi.x; ++x) {
+            float l = dot(texelFetch(scene, ivec2(x, y), 0).rgb, vec3(0.2627, 0.6780, 0.0593));
+            sum += smoothstep(z, z + 0.8 * (1.0 - z), l / peak);
+        }
+    int n = max((hi.x - lo.x) * (hi.y - lo.y), 1);
+    imageStore(dst, gid, vec4(vec3(sum / float(n)), 1.0));
+}

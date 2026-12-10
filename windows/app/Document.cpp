@@ -66,6 +66,9 @@ Recipe carryingLook(const Recipe &from, double defaultGrade)
     r.scatterAmount = from.scatterAmount;
     r.scatterScale = from.scatterScale;
     r.cameraSharpness = from.cameraSharpness;
+    r.plateBacked = from.plateBacked;
+    r.contactPrint = from.contactPrint;
+    r.plateFormat = from.plateFormat;
     r.grainEnabled = from.grainEnabled;
     r.grainAmount = from.grainAmount;
     r.grainScale = from.grainScale;
@@ -340,6 +343,8 @@ void Document::setRecipe(const Recipe &recipe)
     scheduleRecord();
     const std::string oldFilm = m_edits.recipe.filmStock;
     m_edits.recipe = recipe;
+    if (!m_applyingEdits && recipe.lens.followFilm && m_lensFollower)
+        m_lensFollower(m_edits.recipe);
     if (!m_applyingEdits) {
         // the film's reference light sets the decode's white balance, so
         // changing stock in that mode decodes again
@@ -733,6 +738,8 @@ void Document::showHoveredStock()
         // remembering anything
         PaperMemory memory = paperMemory();
         m_hoverRecipe = pickingFilm(m_edits.recipe, stock, *m_packs, paperRule(), memory);
+        if (m_hoverRecipe->lens.followFilm && m_lensFollower)
+            m_lensFollower(*m_hoverRecipe);
     } else {
         Recipe next = m_edits.recipe;
         next.printStock = stock;
@@ -879,9 +886,14 @@ void Document::applyPreset(const Preset &preset)
         const QString id = QString::fromStdString(lens.profileId);
         for (const PsfInfo &p : psf::catalog(psf::isLegacy(id) ? id : QString()))
             if (p.id == id) {
+                auto frame = std::pair<double, double>{look.recipe.frameLongMM(), look.recipe.frameShortMM()};
+                try {
+                    if (m_packs->pack(look.recipe.filmStock).isGlassPlate())
+                        frame = look.recipe.plateFrameMM();
+                } catch (const std::exception &) {
+                }
                 const double limit = lensApertureLimit(
-                    p.apertureMin, p.apertureMax,
-                    lensFormatDiagonal(lens, p.diagonalMm, look.recipe.frameLongMM(), look.recipe.frameShortMM()));
+                    p.apertureMin, p.apertureMax, lensFormatDiagonal(lens, p.diagonalMm, frame.first, frame.second));
                 lens.apertureF = lensMatchingAperture(taken, photoWidestAperture(), photoSmallestAperture(),
                                                       p.apertureMin, std::max(limit, p.apertureMin));
             }
@@ -1436,6 +1448,26 @@ void Document::setSelected(const std::string &id)
     emit changed();
 }
 
+void Document::setPrintSizeView(bool on)
+{
+    if (on == m_printSizeView)
+        return;
+    m_printSizeView = on;
+    emit changed();
+}
+
+std::optional<double> Document::printMillimetresPerPixel()
+{
+    const auto frame = turnedFrame();
+    const ProfilePack *film = filmPack();
+    if (!frame || !film || !(std::max(frame->x, frame->y) > 0))
+        return std::nullopt;
+    const Recipe &r = m_edits.recipe;
+    const double longMM = film->isGlassPlate() ? r.plateFrameMM().first
+                                               : film->frame(r.frameLongMM(), r.frameShortMM()).first;
+    return longMM / std::max(frame->x, frame->y);
+}
+
 void Document::setMaskLinesHidden(bool hidden)
 {
     if (hidden == m_maskLinesHidden)
@@ -1876,6 +1908,8 @@ void Document::resetFilmCharacter()
         r.scatterAmount = d.scatterAmount;
         r.scatterScale = d.scatterScale;
         r.cameraSharpness = d.cameraSharpness;
+        r.plateBacked = d.plateBacked;
+        r.contactPrint = d.contactPrint;
         r.grainEnabled = d.grainEnabled;
         r.grainAmount = d.grainAmount;
         r.grainScale = d.grainScale;

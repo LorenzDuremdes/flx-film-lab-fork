@@ -76,6 +76,11 @@ public:
 
     const Recipe &recipe() const { return m_edits.recipe; }
     void setRecipe(const Recipe &recipe);
+    // Picks the lens again for a recipe whose lens follows the film
+    // (LensSimulation::followFilm): run on every edit, and on a film shown
+    // while hovering it, so the film and its lens change in one step. Undo,
+    // paste and opening an image keep the lens they bring.
+    void setLensFollower(std::function<void(Recipe &)> follow) { m_lensFollower = std::move(follow); }
     WhiteBalance whiteBalance() const { return m_edits.whiteBalance; }
     void setWhiteBalance(WhiteBalance wb);
     double customTemperature() const { return m_edits.customTemperature; }
@@ -232,6 +237,14 @@ public:
     // preference, kept between sessions.
     bool maskLinesHidden() const { return m_maskLinesHidden; }
     void setMaskLinesHidden(bool hidden);
+    // The print at its real size on the screen (Canvas): the negative's
+    // frame at 1:1, as a contact print is, so the plate's grain and
+    // sharpness show as on the print in the hand. A viewing preference.
+    bool printSizeView() const { return m_printSizeView; }
+    void setPrintSizeView(bool on);
+    // millimetres of the negative per pixel of the turned frame in the
+    // preview; none without a picture
+    std::optional<double> printMillimetresPerPixel();
     // The focus map over the picture (Canvas): what the lens keeps sharp and
     // how far the rest lies out of focus. A way of looking, not kept.
     bool focusMapShown() const { return m_focusMapShown; }
@@ -583,6 +596,7 @@ private:
     // the recipe shown while hovering over a film or paper (previewFilm)
     std::optional<Recipe> m_hoverRecipe;
     std::pair<bool, std::string> m_hoverStock;  // film (true) or paper, waiting for m_hoverTimer
+    std::function<void(Recipe &)> m_lensFollower;
     std::function<void(Recipe &)> m_hoverEdit;  // previewEdit's, waiting for m_hoverTimer
     void showHoveredStock();
     int m_effectMask = 0;
@@ -675,6 +689,7 @@ private:
     QString m_originalDecoding;                 // the path whose original is on its way
     std::string m_selected;
     bool m_maskLinesHidden = false;
+    bool m_printSizeView = false;
     bool m_tintHeld = false;
     bool m_tintShown = true;
     QTimer m_tintPulse;

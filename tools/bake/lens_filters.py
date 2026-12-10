@@ -142,7 +142,11 @@ _CHART_FRAME = (0.58, 0.59, 0.6)
 # An orthochromatic film sees nothing past 565 nm, where an orange or red
 # filter starts to pass: it takes the filters its sheet gives factors for
 # (Ilford Ortho Plus: yellow, deep yellow, tricolour blue and green).
-ONLY = {"ilford_ortho_plus": ("blue", "green", "yellow")}
+ONLY = {"ilford_ortho_plus": ("blue", "green", "yellow"),
+        # The Bureau's charts give the orthochromatic plate factors for yellow
+        # (K1-K3, G) only and the ordinary plate none: it sees only blue.
+        "nbs_1922_orthochromatic_plate": ("blue", "green", "yellow"),
+        "nbs_1922_ordinary_plate": ("blue",)}
 
 
 def filters_for(stock: str, channel_model: str):

@@ -89,8 +89,11 @@ void groupChecks(PackLibrary &packs)
     std::vector<std::string> titles;
     for (const StockGroup &g : groups)
         titles.push_back(g.title);
-    check(joined(titles) == "Colour negative,Motion picture,Colour slide,Black and white,Instant print",
-          "the groups, instant prints last: " + joined(titles));
+    check(joined(titles) == "Colour negative,Motion picture,Colour slide,Black and white,Instant print,Glass plates",
+          "the groups, instant prints last but for the historic sections: " + joined(titles));
+    const std::vector<StockGroup> paperGroups = stockGroups(packs.paperEntries(), false);
+    check(!paperGroups.empty() && paperGroups.back().title == "Historic papers",
+          "the paper menu's historic section last: " + (paperGroups.empty() ? std::string() : paperGroups.back().title));
     auto stocks = [&](const std::string &title) {
         std::vector<std::string> out;
         for (const StockGroup &g : groups)
@@ -119,6 +122,15 @@ void groupChecks(PackLibrary &packs)
     for (const StockGroup &g : papers)
         noInstant = noInstant && g.title != "Instant print";
     check(noInstant, "the paper picker has no instant prints");
+    const auto &all = packs.paperEntries();
+    check(paperSuits(all, "kodak_portra_endura", "kodak_ektacolor_edge") && paperSuits(all, "kodak_2383", "kodak_2393")
+              && paperSuits(all, "artura_iris_glossy_1920", "velox_special_velvet_1920"),
+          "a paper of the reference's kind suits the film: the reference paper link is not offered");
+    check(!paperSuits(all, "kodak_portra_endura", "ilford_multigrade_rc_deluxe")
+              && !paperSuits(all, "ilford_multigrade_rc_deluxe", "velox_special_velvet_1920")
+              && !paperSuits(all, "artura_iris_glossy_1920", "ilford_multigrade_rc_deluxe")
+              && !paperSuits(all, "kodak_portra_endura", "kodak_2383"),
+          "another kind, or a historic paper for today's film and the reverse, does not");
 }
 
 // The films Settings' Films tab leaves in the Film menu (tests/app's
@@ -258,6 +270,24 @@ void instantChecks(PackLibrary &packs)
                   stopped.setup.halation.lampGain > 5 && stopped.setup.halation.lampGain < 200,
               "halation draws a clipped lamp's light from the camera lens's halo: x" + std::to_string(g) + ", f/8 x" +
                   std::to_string(stopped.setup.halation.lampGain));
+        // and fades it on clipped areas larger than a lamp: K = R1^2 / (2 sigma^2)
+        check(unmeasured.setup.halation.lampAreaK == 0 && std::abs(measured.setup.halation.lampAreaK - 0.0556f) < 1e-3f,
+              "halation's Lamp light fades on large clipped areas: K " +
+                  std::to_string(measured.setup.halation.lampAreaK));
+        // the stars' weight: 1 on a lamp, nothing inside a large clipped area
+        LampThumbnail t;
+        t.width = 250;
+        t.height = 167;
+        t.light.assign(size_t(t.width) * t.height, 0.01f);
+        t.light[size_t(30) * t.width + 30] = 1;
+        for (int y = 80; y < 150; ++y)
+            for (int x = 130; x < 220; ++x)
+                t.light[size_t(y) * t.width + x] = 1;
+        const std::vector<float> w = lampAreaWeights(t, 0.5);
+        const float lamp = w[size_t(30) * t.width + 30], wall = w[size_t(115) * t.width + 175];
+        check(lamp > 0.99f && wall < 0.01f,
+              "the stars' share of a lamp's extra light: lamp " + std::to_string(lamp) + ", inside a wall " +
+                  std::to_string(wall));
     }
     {
         // Diffraction stars follow the picture: at 100% a lamp's spikes are
@@ -1376,6 +1406,42 @@ static void lensListChecks()
     check(groups({"builtin:1953-planar"}, {"builtin:1839-chevalier", "builtin:1953-planar"}, "35mm", false, "imported")
               == "[Favourites] 1953-planar [Recent] imported 1839-chevalier [Base lenses · 35 mm] 1932-sonnar art-1-petzval",
           "favourites, then recent (the lens in use among them), then base lenses, none twice");
+    // Follow the film: the lenses that fit a film, best first
+    auto forFilm = [&](const QString &format, int year) {
+        QStringList ids;
+        for (int i : lenslib::lensesForFilm(lenses, format, year)) ids << lenses[size_t(i)].id.section(':', -1);
+        return ids.join(' ');
+    };
+    check(lenslib::filmLensFormat("9x12 cm") == "4x5" && lenslib::filmLensFormat("8x10") == "8x10"
+              && lenslib::filmLensFormat("35 mm") == "35mm" && lenslib::filmLensFormat("120") == "6x9",
+          "the film's format as a Lens format: plates by size, 120 as 6x9");
+    check(lenslib::filmYear("nbs_1922_panchromatic_plate") == 1922 && lenslib::filmYear("kodak_portra_400") == 0,
+          "a 1922 plate has its year, a film still made none");
+    check(forFilm("4x5", 1922) == "1902-tessar" && forFilm("8x10", 1922) == "1839-chevalier",
+          ("a 1922 plate gets a lens made for plates of its size: " + forFilm("4x5", 1922)).toStdString());
+    check(forFilm("35mm", 0) == "1932-sonnar art-1-petzval",
+          ("real lens data of normal angle first, the look after: " + forFilm("35mm", 0)).toStdString());
+    check(forFilm("35mm", 1900) == "art-1-petzval", "not newer than the film, when such a lens exists");
+    check(forFilm("35mm", 1800) == "1932-sonnar art-1-petzval", "none that old: every lens of the format");
+    check(forFilm("6x7", 0) == "1953-planar", "no lens made for the format: the nearest format's");
+    {
+        const std::vector<int> fit = lenslib::lensesForFilm(lenses, "35mm", 0);
+        check(lenses[size_t(lenslib::filmPick(lenses, fit, "builtin:art-1-petzval"))].id == "builtin:art-1-petzval"
+                  && lenses[size_t(lenslib::filmPick(lenses, fit, "builtin:1953-planar"))].id == "builtin:1932-sonnar"
+                  && lenslib::filmPick(lenses, {}, "") == -1,
+              "a lens in use that fits the film is kept, one that does not is replaced by the first");
+    }
+    check(lenslib::forFilmHeading("4x5", 1922) == QStringLiteral("For this film · 4x5, up to 1922"), "its heading");
+    {
+        QStringList out;
+        for (const auto &g : lenslib::shortList(lenses, {"builtin:1902-tessar"}, {}, "4x5", false, "",
+                                                lenslib::lensesForFilm(lenses, "4x5", 1922), "For this film")) {
+            out << "[" + g.heading + "]";
+            for (int i : g.lenses) out << lenses[size_t(i)].id.section(':', -1);
+        }
+        check(out.join(' ') == "[For this film] 1902-tessar",
+              ("the menu opens with the film's lenses, none twice: " + out.join(' ')).toStdString());
+    }
     // 300 rows: arranged at once, so typing in the search does not lag
     std::vector<PsfInfo> many;
     for (int i = 0; i < 300; ++i) {

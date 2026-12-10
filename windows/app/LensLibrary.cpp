@@ -1,6 +1,7 @@
 #include "LensLibrary.h"
 
 #include "LensSimulation.h"
+#include "Recipe.h"
 
 #include <QHash>
 #include <QRegularExpression>
@@ -8,6 +9,7 @@
 #include <algorithm>
 #include <cmath>
 #include <numeric>
+#include <tuple>
 
 namespace lenslib {
 
@@ -127,6 +129,9 @@ QString effectiveFormat(const LensSimulation &lens, const std::string &filmForma
         return {};
     if (lensFormat(lens.format))
         return QString::fromStdString(lens.format);
+    for (const PlateFormat &p : plateFormats)          // a glass plate's size
+        if (filmFormat == p.key)
+            return QString::fromLatin1(p.lensKey);
     return filmFormat == "35 mm" ? QStringLiteral("35mm") : QStringLiteral("6x9");
 }
 
@@ -513,13 +518,23 @@ void readState(const QString &text, Filters &filters, SortKey &key, bool &ascend
 
 std::vector<ShortGroup> shortList(const std::vector<PsfInfo> &lenses, const QStringList &favourites,
                                   const QStringList &recent, const QString &currentFormat, bool allBase,
-                                  const QString &currentId)
+                                  const QString &currentId, const std::vector<int> &forFilm,
+                                  const QString &forFilmHeading)
 {
     QHash<QString, int> byId;
     for (int i = 0; i < int(lenses.size()); ++i)
         byId.insert(lenses[size_t(i)].id, i);
     std::set<int> listed;
     std::vector<ShortGroup> groups;
+    ShortGroup film{forFilmHeading, {}};
+    for (int i : forFilm) {
+        if (film.lenses.size() >= 5)
+            break;
+        if (i >= 0 && i < int(lenses.size()) && listed.insert(i).second)
+            film.lenses.push_back(i);
+    }
+    if (!film.lenses.empty())
+        groups.push_back(film);
     ShortGroup favs{QStringLiteral("Favourites"), {}};
     for (const QString &id : favourites)
         if (byId.contains(id) && listed.insert(byId.value(id)).second)
@@ -565,6 +580,91 @@ std::vector<ShortGroup> shortList(const std::vector<PsfInfo> &lenses, const QStr
     if (const auto it = byFormat.find(QString()); it != byFormat.end())
         groups.push_back({QStringLiteral("Base lenses"), it->second});
     return groups;
+}
+
+int filmYear(const std::string &stock)
+{
+    // Films still made, or made over decades, have no year: any lens of
+    // their format fits them.
+    static const std::map<std::string, int> years = {
+        {"nbs_1922_ordinary_plate", 1922},
+        {"nbs_1922_orthochromatic_plate", 1922},
+        {"nbs_1922_panchromatic_plate", 1922},
+    };
+    const auto it = years.find(stock);
+    return it == years.end() ? 0 : it->second;
+}
+
+QString filmLensFormat(const std::string &filmFormat)
+{
+    return effectiveFormat(LensSimulation{}, filmFormat);
+}
+
+std::vector<int> lensesForFilm(const std::vector<PsfInfo> &lenses, const QString &formatKey, int year)
+{
+    // the lenses made for the format; if none, for the nearest format a lens was made for
+    auto madeFor = [&](const QString &key) {
+        std::vector<int> out;
+        for (int i = 0; i < int(lenses.size()); ++i)
+            if (lenses[size_t(i)].madeFor.contains(key))
+                out.push_back(i);
+        return out;
+    };
+    std::vector<int> fit = madeFor(formatKey);
+    if (fit.empty() && formatDiagonal(formatKey) > 0) {
+        const double target = formatDiagonal(formatKey);
+        QString nearest;
+        for (const QString &key : formatKeys())
+            if (!madeFor(key).empty()
+                && (nearest.isEmpty()
+                    || std::abs(std::log(formatDiagonal(key) / target)) < std::abs(std::log(formatDiagonal(nearest) / target))))
+                nearest = key;
+        if (!nearest.isEmpty())
+            fit = madeFor(nearest);
+    }
+    // not newer than the film, when the film has a year and such lenses exist
+    if (year > 0) {
+        std::vector<int> older;
+        for (int i : fit)
+            if (lenses[size_t(i)].year > 0 && lenses[size_t(i)].year <= year)
+                older.push_back(i);
+        if (!older.empty())
+            fit = older;
+    }
+    // the angle of view on the lens's own format, degrees diagonal; 0 unknown
+    auto angle = [&](const PsfInfo &lens) {
+        const double own = formatDiagonal(ownFormat(lens)), focal = ownFocalLength(lens);
+        if (!(own > 0) || !(focal > 0))
+            return 0.0;
+        return 2 * std::atan(own / (2 * focal)) * 180 / 3.14159265358979323846;
+    };
+    std::stable_sort(fit.begin(), fit.end(), [&](int a, int b) {
+        const auto key = [&](const PsfInfo &l) {
+            const double degrees = angle(l);
+            const bool normal = degrees >= 40 && degrees <= 60;
+            // normal lenses newest first; the others nearest a normal angle first
+            const double next = normal ? -l.year : degrees > 0 ? std::abs(std::log(degrees / 50)) : 1e9;
+            return std::make_tuple(!isRealData(l), !normal, !l.base, next);
+        };
+        return key(lenses[size_t(a)]) < key(lenses[size_t(b)]);
+    });
+    return fit;
+}
+
+int filmPick(const std::vector<PsfInfo> &lenses, const std::vector<int> &fit, const QString &currentId)
+{
+    for (int i : fit)
+        if (!currentId.isEmpty() && lenses[size_t(i)].id == currentId)
+            return i;
+    return fit.empty() ? -1 : fit.front();
+}
+
+QString forFilmHeading(const QString &formatKey, int year)
+{
+    QString heading = QStringLiteral("For this film · ") + formatLabel(formatKey);
+    if (year > 0)
+        heading += QStringLiteral(", up to %1").arg(year);
+    return heading;
 }
 
 } // namespace lenslib

@@ -9,6 +9,16 @@
 // reaches the film. A pixel the Highlight boost already raised keeps what it
 // has, so the light is never counted twice. The film's exposure itself is
 // left as it was: only the halation is drawn from this texture.
+//
+// The estimate holds for a lamp, a small source clipped out to its halo. A
+// lit wall, a window or a clipped sky is clipped by its own picture and is
+// only a few times the clipping level, so beyond a lamp's size the extra
+// light falls with the clipped area: extra = (estimate - 1) min(1, (R1/R)^2),
+// R1 = lensLampAreaRadius of the diagonal. R comes from the clipped share s
+// around the pixel, the lamp core blurred by a Gaussian of sigma
+// lensLampAreaSigma (halation_lamp_mask.comp): a clipped disc of radius R
+// gives s = 1 - exp(-R^2 / 2 sigma^2) at its centre, so -ln(1 - s) is its
+// area in 2 sigma^2, and the weight K / that, K = R1^2 / (2 sigma^2).
 layout(local_size_x = 16, local_size_y = 16) in;
 
 layout(binding = 0) uniform sampler2D scene;    // the working RGB before filming.expose
@@ -16,7 +26,21 @@ layout(binding = 1) uniform sampler2D exposed;  // filming.expose's linear irrad
 layout(binding = 2, rgba32f) uniform writeonly image2D dst;
 layout(std140, binding = 3) uniform Lamps {
     vec4 lamp; // x: 1 + (1 / (pi c) - 1) Lamp light, y: the frame's peak luminance, z: Lamp threshold
+    vec4 area; // x: K, 0 for no fade; y: the share texture's reduction
 } u;
+layout(binding = 4) uniform sampler2D share;    // the clipped share around, reduced and blurred
+
+// the share at a full-size pixel, bilinear between the reduced texels
+float shareAt(ivec2 p)
+{
+    ivec2 size = textureSize(share, 0);
+    vec2 q = (vec2(p) + 0.5) / u.area.y - 0.5;
+    vec2 b = floor(q), t = q - b;
+    ivec2 i0 = clamp(ivec2(b), ivec2(0), size - 1), i1 = clamp(ivec2(b) + 1, ivec2(0), size - 1);
+    float a = mix(texelFetch(share, i0, 0).r, texelFetch(share, ivec2(i1.x, i0.y), 0).r, t.x);
+    float c = mix(texelFetch(share, ivec2(i0.x, i1.y), 0).r, texelFetch(share, i1, 0).r, t.x);
+    return mix(a, c, t.y);
+}
 
 void main()
 {
@@ -26,6 +50,11 @@ void main()
     float y = dot(texelFetch(scene, p, 0).rgb, vec3(0.2627, 0.6780, 0.0593));
     float peak = max(u.lamp.y, 1e-6);
     float core = smoothstep(u.lamp.z, u.lamp.z + 0.8 * (1.0 - u.lamp.z), y / peak);
-    float gain = max(1.0, u.lamp.x * peak / max(y, 1e-6));
+    float atClip = u.lamp.x;
+    if (u.area.x > 0.0) {
+        float area = -log(1.0 - clamp(shareAt(p), 0.0, 0.999));
+        atClip = 1.0 + (u.lamp.x - 1.0) * min(1.0, u.area.x / max(area, 1e-9));
+    }
+    float gain = max(1.0, atClip * peak / max(y, 1e-6));
     imageStore(dst, p, vec4(e * mix(1.0, gain, core), 1.0));
 }

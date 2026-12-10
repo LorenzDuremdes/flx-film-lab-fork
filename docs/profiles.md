@@ -642,6 +642,111 @@ carries the one layer three times, each with a third of its density.
   and 200, make it 1.25; through Kodak's Wratten 8 and 25 it gives filter
   factors of 2.0 and 6.5, against the 1.5 and 8 in its table. Its base is
   grey, its antihalation.
+- **Ordinary, orthochromatic and panchromatic plate (1922)**
+  (`nbs_1922_plates.py`): R. Davis and F. M. Walters, *Sensitometry of
+  photographic emulsions and a survey of the characteristics of plates and
+  films of American manufacture*, Scientific Papers of the Bureau of Standards
+  18, no. 439 (1922), a US government work. Its 86 charts name no maker; three
+  single-coated camera plates are taken, each the 6 minute curve of three
+  (pyro of tray strength, 20 C) on the chart's absolute axis, candle-metre-
+  seconds of the Bureau's average noon sunlight:
+  - chart 4, ordinary (blue sensitive): straight-line gamma 1.06, B.S. speed
+    230, speed point ISO 27;
+  - chart 47, orthochromatic: gamma 1.08, B.S. speed 330, ISO 24;
+  - chart 62, panchromatic: gamma 0.80, B.S. speed 80, ISO 7. Its own
+    gamma-time plot gives 1.02 at 6 minutes; the curve as drawn is taken. The
+    charts 4 and 47 agree with their plots (1.06 and 1.08 against approx. 1.1
+    and 1.05).
+
+  The charts are halftones of drawings; the curves are followed on the ruled
+  grid with the ruling taken out, and the toe, where the three developments
+  run together and the dashed lines to the inertia cross them, is read as the
+  leftmost ink. Spectral sensitivity: each chart's wedge spectrogram is to a
+  tungsten lamp through a grating (wavelength linear, each ruled line a
+  quarter of the exposure below it), so its outline gives log(S x tungsten)
+  at 0.602 decades a line, and the lamp (2850 K) is divided out. The paper
+  warns that the zinc etching lost the weak regions and to judge colour by
+  the filter factors: past the blue band the level (orthochromatic) or level
+  and tilt (panchromatic) are fitted so the factors computed through Kodak's
+  Wratten 2 curves in CIE illuminant B meet the chart's. Chart 47: K2 4.7
+  (4.6), K3 5.0 (5.3), G 6.0 (5.8). Chart 62: K2 3.7 (3.7), K3 4.1 (4.4), G 4.9
+  (5.8), A 11.8 (11.1), B 15.6 (13.8), F 19.6 (18.4). K1 (Wratten No. 6) and C
+  (No. 49) have no Wratten 2 sheet and are left out; the filters are today's,
+  not 1922's. Under daylight the three come out as Mees (*The Photography of
+  Colored Objects*, 1919, fig. 11) draws the kinds: the ordinary plate ends
+  near 540 nm, the orthochromatic plate has its dip near 515 and a second band
+  at 550 ending near 600, the panchromatic plate runs on to approx. 680. Mees's
+  "ordinary orthochromatic plate", 40 parts blue to one green, is weaker than
+  chart 47, which gives 4 to 1. The survey gives no granularity or MTF.
+  Grain: RMS granularity 20 for all three (15 to 30), from the grain sizes of
+  Eastman medium-speed emulsions measured in 1922 (Wightman, Trivelli and
+  Sheppard) through Nutting's and Selwyn's relation, RMS = 15.5 √(area-weighted
+  grain area in µm²). Sharpness: the emulsion's edge spread is exponential
+  with length L (Ross 1924: 6.5 to 6.9 µm on a Seed 23 plate), MTF 1/(1 +
+  (2πLf)²), drawn by the engine's core and tail as 0.63 L, 1.11 L, weight
+  0.56; L scaled by the Bureau's resolution numbers 23, 21, 20: 7.0, 6.4,
+  6.1 µm (`stock_overrides.PLATE_SCATTER`), 50 % at approx. 23, 25 and 26
+  cycles/mm against Tri-X's 47. Tri-X's adjacency effect is kept.
+  Halation: NBS backed its test plates with black shellac, but plates were
+  sold unbacked, and an unbacked plate's halation is a ring, not a film
+  base's glow. Light the emulsion scatters into the glass comes back from
+  the glass's back at r = 2t·tan θ. Beyond the critical angle (tan θc =
+  1/√(n²−1)) all of it is reflected: a sharp edge at r_c = 2t·tan θc. Inside
+  it only the glass-air surface's Fresnel part R(θ) comes back, 4 % straight
+  down, rising to all of it at r_c. The emulsion scatters the light many
+  times (McRae, Caltech thesis 1930, Eastman 40 plate: 25 % reflected, 9 %
+  through in blue), so it enters the glass evenly over the hemisphere and
+  the light per area is cos⁴θ·R(θ): 0.68 of the edge value at 1.22 r_c,
+  0.19 at 2 r_c, 13 % at the centre (some 3 stops below the edge, grey
+  where the ring is white). Near a plate's threshold that is a thin ring,
+  from the strongest lamps a broad glow, as in Mees's prints of lamps on an
+  unbacked plate (*The Fundamentals of Photography*, 1921, fig. 92 and 98:
+  "bright spots surrounded by a dark ring beyond which is another bright
+  ring"). The engine draws it (`glassRing`, `FilmRenderer::halation`) out
+  to 90 % of its light, n 1.52, the glass's thickness by Plate format:
+  1.5 mm for 9×12 cm and 4×5 (r_c 2.6 mm), 1.8 for 5×7 and 2.2 for 8×10
+  (estimates; no period figures found). Strength, the share of the
+  exposure the glass sends back, is T·(1 − 1/n²), the light the emulsion
+  lets straight through entering the glass beyond the critical angle (the
+  emulsion takes the returning light up as it takes the direct light), with
+  McRae's T (0.09 blue, 0.35 green, red taken as green; for the
+  panchromatic plate Huse's 5 / 12 / 23 % in blue, green and red, its dyes
+  absorbing) weighted by what
+  exposes each plate in daylight, plus 7 % for the Fresnel part: ordinary
+  0.054, orthochromatic 0.086, panchromatic 0.060. The weighting is an
+  estimate, uncertain by a factor of 2 to 3; the plates take its low end, a
+  third: 0.018, 0.029, 0.020 (`stock_overrides.GLASS_STRENGTH`). The second
+  ring at 2r_c, 14 % of the first, is left out. The plates take Plate format
+  in place of Film format (9×12 cm, 4×5, 5×7 or 8×10 inch; 4×5 unless
+  chosen): on 4×5 the ring is 2 % of the long side. Halation Size scales the
+  glass's thickness. Backing, Backed unless None is chosen: Backed removes the reflection at the glass's
+  back, so no ring, but the backing's pigment (lampblack in shellac or
+  caramel) still reflects some 4 % diffusely back through the same glass
+  (an estimate): a soft glow of the glass's scale, (1 + (r/1.96t)²)^−2.3,
+  the two legs through the glass convolved, half at 1.17 t, a tenth at
+  2.6 t, at 0.066 of the unbacked strength (0.04 / 0.608): 0.0012, 0.0019,
+  0.0013 (Mees fig. 99: no rings, "irregular blotches of light reflected
+  from the back of the glass").
+- **Velox Special, velvet** and **Artura Iris, glossy** (1920,
+  reconstructions; `tools/bake/contact_papers_1920.py`). A 1922 plate was
+  contact-printed, mostly on a silver chloride "gaslight" paper: Velox for
+  amateurs, Azo and Artura Iris for professionals (Mees 1921, ch. VIII).
+  No measured curve of them is online; published are the exposure scale,
+  first tint to full black, Special Velox 1:20 (log 1.30) and Artura Iris
+  1:60 (log 1.78), and the maximum density (D-max) by surface, velvet 4 % reflected
+  (D 1.40) and glossy 2 % (D 1.70) (Mees, *Studio Light*, Aug. 1917, and
+  1921 p. 72-77). Each takes Multigrade FB Classic grade 1's curve shape,
+  densities scaled to its D-max, log exposure stretched about log E 0 so D
+  0.04 to 0.98 D-max spans its scale. Image tone, an estimate as for the
+  albumen trial: at visual density 0.75 in D50 Velox reads a* 0, b* −1.5
+  (Elon-hydroquinone, neutral to a little cold), Artura Iris a* +1, b* +4
+  (a warm black). Base: FB Classic's plus 0.02 at 400 nm falling to 0 by
+  500 (baryta without optical brightener). Sensitivity: FB Classic's; the
+  real papers saw only violet and ultraviolet, which makes no difference on
+  a neutral silver negative (it would for pyro stain). The plates print on
+  Artura Iris by default: it prints their range (gamma 0.8 to 1.1, a
+  scene's negative some 1.4 to 1.8) whole; Velox Special prints it a little
+  hard.
 - **Kodak 2302** (H-1-2302, 2022): its D-97 curves, its spectral sensitivity
   (D-min + 0.2) and, from its granularity plot, its base, traced off bitmaps;
   projected as agx's 2383, mid-grey printing at 18.4% transmission. The sheet
