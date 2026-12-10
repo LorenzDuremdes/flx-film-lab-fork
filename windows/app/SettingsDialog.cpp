@@ -1,6 +1,7 @@
 #include "SettingsDialog.h"
 
 #include "AppSettings.h"
+#include "PsfAtlas.h"
 #include "DisplayColour.h"
 #include "Document.h"
 #include "ImageLibrary.h"
@@ -272,6 +273,39 @@ QWidget *SettingsDialog::buildGeneral()
         "DSC_0871.NEF.flx, which travels with the folder to another drive, another PC or the Mac app. They are "
         "always kept in the app's library too; of the two, the newer counts.")));
     layout->addWidget(library);
+
+    // The lens list and the lenses traced on this computer.
+    layout->addSpacing(8);
+    layout->addWidget(heading(QStringLiteral("Lenses")));
+    auto *lenses = new Group;
+    m_allBaseLenses = new Switch;
+    connect(m_allBaseLenses, &QAbstractButton::clicked, this, [this](bool on) { chooseAllBaseLenses(on); });
+    lenses->addRow(QStringLiteral("Show base lenses of all formats"), m_allBaseLenses);
+    lenses->addUnder(explanation(QStringLiteral(
+        "Off, the Optical profile menu lists the base lenses made for the current Lens format; on, those of "
+        "every format, grouped by format. The Lens Browser lists every lens either way.")));
+    m_lensCacheLimit = combo();
+    for (int mb : {256, 512, 1024, 2048, 4096})
+        m_lensCacheLimit->addItem(mb < 1024 ? QStringLiteral("%1 MB").arg(mb) : QStringLiteral("%1 GB").arg(mb / 1024), mb);
+    m_lensCacheLimit->addItem(QStringLiteral("No limit"), 0);
+    connect(m_lensCacheLimit, &QComboBox::activated, this,
+            [this](int i) { chooseLensCacheLimit(m_lensCacheLimit->itemData(i).toInt()); });
+    lenses->addRow(QStringLiteral("Lens cache limit"), m_lensCacheLimit);
+    m_lensCache = new QLabel;
+    m_lensCache->setFont(theme::label());
+    m_clearLensCache = borderedButton(QStringLiteral("Clear lens cache"));
+    connect(m_clearLensCache, &QPushButton::clicked, this, [this] { clearLensCache(); });
+    auto *cacheRow = new QWidget;
+    auto *cacheLayout = new QHBoxLayout(cacheRow);
+    cacheLayout->setContentsMargins(0, 0, 0, 0);
+    cacheLayout->addWidget(m_lensCache, 1);
+    cacheLayout->addWidget(m_clearLensCache);
+    lenses->addUnder(cacheRow);
+    lenses->addUnder(explanation(QStringLiteral(
+        "Lenses are traced from their prescriptions on this computer, once, and kept on disk: about 3.5 MB each. "
+        "Over the limit, the lenses used longest ago are removed; the base lenses stay. A removed lens is traced "
+        "again when it is next chosen, in 1 to 2 seconds.")));
+    layout->addWidget(lenses);
 
     // Work that is not finished, off unless turned on here.
     layout->addSpacing(8);
@@ -718,6 +752,10 @@ void SettingsDialog::refresh()
     m_outputSpace->setCurrentIndex(space >= 0 ? space : 0);
     m_tiles->setChecked(renderInTiles());
     m_depthBlur->setChecked(depthBlurExperiment());
+    m_allBaseLenses->setChecked(showsAllBaseLenses());
+    const int cacheLimit = m_lensCacheLimit->findData(lensCacheLimitMB());
+    m_lensCacheLimit->setCurrentIndex(cacheLimit >= 0 ? cacheLimit : m_lensCacheLimit->findData(1024));
+    m_lensCache->setText(lensCacheText());
     const ExportComment comment = exportComment();
     m_commentEditedWith->setChecked(comment.editedWith);
     m_commentFilm->setChecked(comment.film);
@@ -775,4 +813,35 @@ void SettingsDialog::showEvent(QShowEvent *e)
 {
     refresh();
     QDialog::showEvent(e);
+}
+
+void SettingsDialog::chooseAllBaseLenses(bool all)
+{
+    setShowsAllBaseLenses(all);
+    emit lensesChanged();
+}
+
+void SettingsDialog::chooseLensCacheLimit(int megabytes)
+{
+    setLensCacheLimitMB(megabytes);
+    psf::setCacheLimit(qint64(megabytes) * 1024 * 1024);
+    m_lensCache->setText(lensCacheText());
+}
+
+void SettingsDialog::clearLensCache()
+{
+    const int removed = psf::clearCache();
+    m_lensCache->setText(removed < 0 ? QStringLiteral("A lens is being traced; try again in a moment.") : lensCacheText());
+    if (removed > 0)
+        emit lensesChanged();
+}
+
+QString SettingsDialog::lensCacheText() const
+{
+    const psf::CacheUsage usage = psf::cacheUsage();
+    if (usage.lenses == 0)
+        return QStringLiteral("No traced lenses on disk.");
+    const double mb = double(usage.bytes) / (1024.0 * 1024.0);
+    return QStringLiteral("%1 MB in %2 traced %3").arg(mb < 10 ? QString::number(mb, 'f', 1) : QString::number(qRound(mb)))
+        .arg(usage.lenses).arg(usage.lenses == 1 ? QStringLiteral("lens") : QStringLiteral("lenses"));
 }

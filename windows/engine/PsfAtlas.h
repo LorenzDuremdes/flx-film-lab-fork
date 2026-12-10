@@ -108,6 +108,17 @@ std::shared_ptr<const PsfSlice> slice(const QString &id, double aperture, double
 // Why a lens could not be traced or read (empty: it could, or it was not
 // tried yet). slice() then returns nothing; the Lens panel shows this.
 QString traceError(const QString &id);
+// The lens cache (Settings, General, Lenses): the built-in lenses traced on
+// this computer, about 3.5 MB each.
+struct CacheUsage { qint64 bytes = 0; int lenses = 0; };
+CacheUsage cacheUsage();
+// Removes every traced lens; each is traced again when it is next used (the
+// base lenses at the next start). -1 while a trace runs, nothing removed.
+int clearCache();
+// Keep the cache under `bytes` (0: no limit). After each trace the lenses
+// used longest ago are removed first; the base lenses and the lens just
+// traced stay.
+void setCacheLimit(qint64 bytes);
 // A slice of the profile in `bytes` (a .flxpsf), as slice() samples it, for
 // tools that check atlases outside the app's lens directories
 // (flxlens-audit). Throws on an invalid profile.

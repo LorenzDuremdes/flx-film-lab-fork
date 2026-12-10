@@ -242,6 +242,8 @@ int main(int argc, char **argv)
         libraryAt = QDir(parser.value(libraryDir)).filePath(QStringLiteral("Library"));
         ThumbnailStore::cacheDirectoryOverride = QDir(parser.value(libraryDir)).filePath(QStringLiteral("Thumbnails"));
     }
+    // the lens cache's limit, as Settings left it
+    psf::setCacheLimit(qint64(lensCacheLimitMB()) * 1024 * 1024);
     // the depth map's blur, an experiment, as Settings left it (DepthSwitch.h)
     depthBlurSwitch() = depthBlurExperiment() || parser.isSet(depthExperiment);
     if (parser.isSet(checkForUpdates)) {
