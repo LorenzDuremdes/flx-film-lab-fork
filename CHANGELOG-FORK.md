@@ -15,10 +15,12 @@
 - **Faster start with many traced lenses.** The lens list no longer reads every traced lens in the lens cache at each start (with 36 traced lenses that took approx. 3 s before the window was ready). Each traced lens gets a small index file the first time, so later starts read a few kilobytes per lens.
 - **Out-of-focus blur for the Custom Lens too.** The switch now also shows with *Custom Lens*. When it is off, the lens keeps what it does in focus: *Spherical aberration* softens the sharp picture, *Optical diffusion* adds a glow. The blur's sliders are greyed out until it is turned on again.
 - **Vignetting for the Custom Lens.** It darkens the corners by one stop at 100% and is off by default.
+- **Trace all lenses** (*Settings > Lenses*) traces every lens that is not traced yet, in the background, so the Lens Browser has no grey lenses and no lens has to wait when it is chosen. All 48 lenses take approx. 1 to 2 minutes on the processor and 175 MB on disk, and *Stop* ends the tracing after the lens that is being traced.
 
 ### Details
 
 - Under the pointer the count turns into a reset arrow. A click there resets, and a click elsewhere on the title still opens or closes the section. The settings that go back are the ones the count counts, so the count disappears. Lens goes back to Custom Lens, turned off (focus masks removed, guides as they were). Film & Paper goes back to the default film (Settings, Film & Paper) and its paper, as choosing the film does. Graduated Exposure and Dodge & Burn remove their gradients and masks. Each reset is one step in Edit, such as *Undo Reset Lens*.
+- Trace all lenses shows how many lenses are not traced yet and how much disk space they need, then *Tracing 5 of 48: <lens>* with a progress bar. The Lens panel and the Lens Browser show each lens as traced as soon as it is done. The Lens cache limit does not remove the lenses that were traced in that session. When all lenses would not fit under the limit, the button is off until the limit is raised. *Clear lens cache* is off while it runs.
 
 ## 2.3.0.1 (2026-12-10)
 

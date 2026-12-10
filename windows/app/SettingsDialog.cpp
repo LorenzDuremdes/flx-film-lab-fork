@@ -10,6 +10,7 @@
 #include "UpdateCheck.h"
 #include "Widgets.h"
 
+#include <QApplication>
 #include <QCheckBox>
 #include <QComboBox>
 #include <QFrame>
@@ -17,11 +18,14 @@
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QLocale>
+#include <QPointer>
+#include <QProgressBar>
 #include <QPushButton>
 #include <QRadioButton>
 #include <QScrollArea>
 #include <QVBoxLayout>
 
+#include <algorithm>
 #include <set>
 
 namespace {
@@ -372,6 +376,31 @@ QWidget *SettingsDialog::buildLenses()
         "Lenses are traced from their prescriptions on this computer once and kept on disk, at approx. 3.5 MB each.\n\n"
         "Over the limit, the lenses used longest ago are removed, and the base lenses stay. A removed lens is traced "
         "again when it is next chosen, in 1 to 2 seconds.")));
+    m_traceAllText = new QLabel;
+    m_traceAllText->setFont(theme::label());
+    m_traceAllText->setWordWrap(true);
+    m_traceAll = borderedButton(QStringLiteral("Trace all lenses"));
+    connect(m_traceAll, &QPushButton::clicked, this, [this] { traceAllLenses(); });
+    auto *traceRow = new QWidget;
+    auto *traceLayout = new QHBoxLayout(traceRow);
+    traceLayout->setContentsMargins(0, 0, 0, 0);
+    traceLayout->addWidget(m_traceAllText, 1);
+    traceLayout->addWidget(m_traceAll);
+    lenses->addUnder(traceRow);
+    m_traceAllBar = new QProgressBar;
+    m_traceAllBar->setTextVisible(false);
+    m_traceAllBar->setFixedHeight(theme::px(4));
+    m_traceAllBar->setVisible(false);
+    lenses->addUnder(m_traceAllBar);
+    lenses->addUnder(explanation(QStringLiteral(
+        "Traces every lens not traced yet, so the Lens Browser shows them all and no lens waits when chosen."),
+        QStringLiteral(
+        "A lens that is not traced yet is grey in the Lens Browser, because it has no preview or character data until "
+        "it is traced from its prescription.\n\n"
+        "Trace all lenses traces those lenses now, one after another in the background. Each lens takes 1 to 2 "
+        "seconds on the processor (not the graphics card) and approx. 3.5 MB on disk. The app stays usable meanwhile, "
+        "and Stop ends the tracing after the lens that is being traced.\n\n"
+        "The traced lenses count toward the Lens cache limit, so raise the limit first when they would not all fit.")));
     layout->addWidget(lenses);
 
     // Work that is not finished, off unless turned on here.
@@ -815,6 +844,7 @@ void SettingsDialog::refresh()
     const int cacheLimit = m_lensCacheLimit->findData(lensCacheLimitMB());
     m_lensCacheLimit->setCurrentIndex(cacheLimit >= 0 ? cacheLimit : m_lensCacheLimit->findData(1024));
     m_lensCache->setText(lensCacheText());
+    showTraceAll();
     const ExportComment comment = exportComment();
     m_commentEditedWith->setChecked(comment.editedWith);
     m_commentFilm->setChecked(comment.film);
@@ -885,6 +915,7 @@ void SettingsDialog::chooseLensCacheLimit(int megabytes)
     setLensCacheLimitMB(megabytes);
     psf::setCacheLimit(qint64(megabytes) * 1024 * 1024);
     m_lensCache->setText(lensCacheText());
+    showTraceAll();
 }
 
 void SettingsDialog::clearLensCache()
@@ -893,6 +924,111 @@ void SettingsDialog::clearLensCache()
     m_lensCache->setText(removed < 0 ? QStringLiteral("A lens is being traced. Try again in a moment.") : lensCacheText());
     if (removed > 0)
         emit lensesChanged();
+    showTraceAll();
+}
+
+namespace {
+// What the lenses not traced yet will take on disk: the traced lenses' mean
+// size, about 3.5 MB before any is traced.
+qint64 untracedBytes(int untraced)
+{
+    const psf::CacheUsage usage = psf::cacheUsage();
+    const qint64 each = usage.lenses > 0 ? usage.bytes / usage.lenses : qint64(3.5 * 1024 * 1024);
+    return each * untraced;
+}
+QString megabytes(qint64 bytes)
+{
+    const double mb = double(bytes) / (1024.0 * 1024.0);
+    return QStringLiteral("%1 MB").arg(mb < 10 ? QString::number(mb, 'f', 1) : QString::number(qRound(mb)));
+}
+// Whether every lens fits under the Lens cache limit once all are traced.
+bool allLensesFit(int untraced)
+{
+    const qint64 limit = qint64(lensCacheLimitMB()) * 1024 * 1024;
+    return limit <= 0 || psf::cacheUsage().bytes + untracedBytes(untraced) <= limit;
+}
+}
+
+QString SettingsDialog::traceAllText() const
+{
+    if (m_traceStop)
+        return m_traceStop->load() ? QStringLiteral("Stopping after %1…").arg(m_traceName)
+             : m_traceTotal > 0    ? QStringLiteral("Tracing %1 of %2: %3").arg(std::min(m_traceDone + 1, m_traceTotal))
+                                         .arg(m_traceTotal).arg(m_traceName)
+                                   : QStringLiteral("Tracing…");
+    const int untraced = psf::untracedCount();
+    QString before;
+    if (m_traceStopped)
+        before = QStringLiteral("Stopped after %1 of %2. ").arg(m_traceDone).arg(m_traceTotal);
+    if (untraced == 0)
+        return before + QStringLiteral("Every lens is traced.");
+    const qint64 needs = untracedBytes(untraced);
+    QString text = before + (untraced == 1
+        ? QStringLiteral("1 lens is not traced yet and needs approx. %1.").arg(megabytes(needs))
+        : QStringLiteral("%1 lenses are not traced yet and need approx. %2.").arg(untraced).arg(megabytes(needs)));
+    if (!allLensesFit(untraced))
+        text += QStringLiteral(" All lenses together would take %1, which is over the Lens cache limit, so raise the limit first.")
+                    .arg(megabytes(psf::cacheUsage().bytes + needs));
+    return text;
+}
+
+void SettingsDialog::showTraceAll()
+{
+    const bool running = bool(m_traceStop);
+    const int untraced = running ? 0 : psf::untracedCount();
+    m_traceAllText->setText(traceAllText());
+    m_traceAll->setText(running ? QStringLiteral("Stop") : QStringLiteral("Trace all lenses"));
+    m_traceAll->setEnabled(running ? !m_traceStop->load() : untraced > 0 && allLensesFit(untraced));
+    m_traceAllBar->setVisible(running);
+    if (running) {
+        m_traceAllBar->setRange(0, std::max(1, m_traceTotal));
+        m_traceAllBar->setValue(m_traceDone);
+    }
+    m_clearLensCache->setEnabled(!running);
+}
+
+void SettingsDialog::traceAllLenses()
+{
+    if (m_traceStop) {
+        // the lens being traced finishes; the rest stays untraced
+        m_traceStop->store(true);
+        showTraceAll();
+        return;
+    }
+    const int untraced = psf::untracedCount();
+    if (untraced == 0 || !allLensesFit(untraced)) {
+        showTraceAll();
+        return;
+    }
+    auto stop = std::make_shared<std::atomic<bool>>(false);
+    m_traceStop = stop;
+    m_traceDone = 0;
+    m_traceTotal = 0;
+    m_traceStopped = false;
+    QPointer<SettingsDialog> self(this);
+    const int count = psf::prepareAll(stop, [self, stop](int done, int total, const QString &name) {
+        QMetaObject::invokeMethod(qApp, [self, stop, done, total, name] {
+            if (!self || self->m_traceStop != stop) return;
+            self->m_traceDone = done;
+            self->m_traceTotal = total;
+            if (!name.isEmpty())
+                self->m_traceName = name;
+            // a finished lens: the Lens panel and the Lens Browser show it traced
+            if (done > 0) {
+                emit self->lensesChanged();
+                self->m_lensCache->setText(self->lensCacheText());
+            }
+            if (name.isEmpty()) {
+                // the end: every lens, or stopped
+                self->m_traceStopped = done < total;
+                self->m_traceStop.reset();
+            }
+            self->showTraceAll();
+        }, Qt::QueuedConnection);
+    });
+    if (count == 0)
+        m_traceStop.reset();
+    showTraceAll();
 }
 
 QString SettingsDialog::lensCacheText() const
