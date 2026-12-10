@@ -535,6 +535,13 @@ MainWindow::MainWindow(Document &document, MotionDocument &motion, QWidget *pare
     m_original->setCheckable(true);
     m_original->setToolTip(QStringLiteral("The picture before film and paper (\\): the RAW as shot, rendered as macOS "
                                           "renders it, in the print's place. Again for the print."));
+    m_printSize = menuAction(view, QStringLiteral("&Print at Real Size"), QKeySequence(Qt::CTRL | Qt::Key_0), this,
+                             [this] { m_doc.setPrintSizeView(!m_doc.printSizeView()); });
+    m_printSize->setCheckable(true);
+    m_printSize->setToolTip(QStringLiteral(
+        "The print at its real size on the screen (Ctrl+0): the negative's frame at 1:1, as a contact print is, "
+        "4x5 inch as 12 x 9.6 cm. Grain and fine blur show as on the print in the hand; the loupe still "
+        "magnifies. Uses the size the screen reports; never larger than the window."));
     m_focusMap = menuAction(view, QStringLiteral("&Focus Map"), QKeySequence(Qt::Key_F), this, [this] {
         if (m_doc.hasImage())
             m_doc.setFocusMapShown(!m_doc.focusMapShown());
@@ -952,6 +959,8 @@ void MainWindow::refresh()
     m_original->setChecked(m_doc.showOriginal());
     m_hideMaskLines->setEnabled(!motion && m_doc.hasImage());
     m_hideMaskLines->setChecked(m_doc.maskLinesHidden());
+    m_printSize->setEnabled(!motion && m_doc.hasImage());
+    m_printSize->setChecked(m_doc.printSizeView());
     m_focusMap->setEnabled(!motion && m_doc.hasImage() && m_doc.recipe().lens.enabled &&
                            m_doc.recipe().lens.usesFocusMask());
     m_focusMap->setChecked(m_doc.focusMapShown());

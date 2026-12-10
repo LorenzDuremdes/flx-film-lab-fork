@@ -237,6 +237,14 @@ public:
     // preference, kept between sessions.
     bool maskLinesHidden() const { return m_maskLinesHidden; }
     void setMaskLinesHidden(bool hidden);
+    // The print at its real size on the screen (Canvas): the negative's
+    // frame at 1:1, as a contact print is, so the plate's grain and
+    // sharpness show as on the print in the hand. A viewing preference.
+    bool printSizeView() const { return m_printSizeView; }
+    void setPrintSizeView(bool on);
+    // millimetres of the negative per pixel of the turned frame in the
+    // preview; none without a picture
+    std::optional<double> printMillimetresPerPixel();
     // The focus map over the picture (Canvas): what the lens keeps sharp and
     // how far the rest lies out of focus. A way of looking, not kept.
     bool focusMapShown() const { return m_focusMapShown; }
@@ -670,6 +678,7 @@ private:
     QString m_originalDecoding;                 // the path whose original is on its way
     std::string m_selected;
     bool m_maskLinesHidden = false;
+    bool m_printSizeView = false;
     bool m_tintHeld = false;
     bool m_tintShown = true;
     QTimer m_tintPulse;

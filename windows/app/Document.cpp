@@ -1420,6 +1420,26 @@ void Document::setSelected(const std::string &id)
     emit changed();
 }
 
+void Document::setPrintSizeView(bool on)
+{
+    if (on == m_printSizeView)
+        return;
+    m_printSizeView = on;
+    emit changed();
+}
+
+std::optional<double> Document::printMillimetresPerPixel()
+{
+    const auto frame = turnedFrame();
+    const ProfilePack *film = filmPack();
+    if (!frame || !film || !(std::max(frame->x, frame->y) > 0))
+        return std::nullopt;
+    const Recipe &r = m_edits.recipe;
+    const double longMM = film->isGlassPlate() ? r.plateFrameMM().first
+                                               : film->frame(r.frameLongMM(), r.frameShortMM()).first;
+    return longMM / std::max(frame->x, frame->y);
+}
+
 void Document::setMaskLinesHidden(bool hidden)
 {
     if (hidden == m_maskLinesHidden)

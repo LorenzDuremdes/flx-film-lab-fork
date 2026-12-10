@@ -1,4 +1,5 @@
 #include "Canvas.h"
+#include <QScreen>
 #include "DepthMap.h"
 #include "DepthSwitch.h"
 #include "DisplayColour.h"
@@ -154,7 +155,18 @@ QRect Canvas::pictureRect() const
     if (image.isNull())
         return {};
     const QRectF area = QRectF(rect()).adjusted(kPadding, kPadding, -kPadding, -kPadding);
-    const double scale = std::min(area.width() / image.width(), area.height() / image.height());
+    double scale = std::min(area.width() / image.width(), area.height() / image.height());
+    // at the print's real size, as the screen reports its own (never larger
+    // than the window): the display image is the preview's, its pixels the
+    // turned frame's
+    if (m_doc.printSizeView() && screen()) {
+        if (const auto mm = m_doc.printMillimetresPerPixel()) {
+            const double screenPerMM = screen()->physicalDotsPerInchX() / 25.4 / devicePixelRatioF();
+            const double preview = m_doc.shownImage().isNull() ? 1.0
+                : double(image.width()) / m_doc.shownImage().width();
+            scale = std::min(scale, *mm * screenPerMM / std::max(preview, 1e-9));
+        }
+    }
     const QSizeF size(image.width() * scale, image.height() * scale);
     return QRectF(area.center().x() - size.width() / 2, area.center().y() - size.height() / 2, size.width(),
                   size.height())
