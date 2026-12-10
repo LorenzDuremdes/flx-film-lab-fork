@@ -42,7 +42,7 @@ It traces every lens of `designs.json` (C++, about a second each) and reads the 
 | --- | --- | --- | --- |
 | `liveRays` | hard | below 25 % | a cell with so few rays that the spot falls apart into dots |
 | `previewRays` | hard | below 6 | the same in the preview, which reads a quarter or half of the rays |
-| `widerBlursLess` | hard | 10 % | a wider aperture drawing less blur than a smaller one, at least half out of focus and below *Maximum radius* (the fault PR 38 repaired) |
+| `widerBlursLess` | hard | 25 % | a wider aperture drawing less blur than a smaller one, at least half out of focus and below *Maximum radius* (the fault PR 38 repaired, 48 % and more). Below 25 % it can be the real lens: old lenses with much spherical aberration focus each aperture at its own best focus (focus shift), up to 19 % in the Dagor of 1893 |
 | `axisPupil` | soft | below 90 % | the share of the widest aperture's axial bundle that reaches the image, after a central obstruction |
 | `widerBlursLessNearFocus` | soft | 10 % | the same near the focus, where each aperture's own best focus (focus shift) and a curved field may cause it |
 | `strayRay` | soft | 4.5 | a cell's outermost ray far beyond its spread: it sets the spot's cut-off and prefilter |
