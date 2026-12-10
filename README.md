@@ -986,7 +986,13 @@ measured emulsion transmittance (the panchromatic plate's is strongest), and
 larger plates have thicker glass, so a wider ring in millimetres. They print
 by default on **Artura Iris, glossy (1920)**, a contact paper; **Velox
 Special, velvet (1920)** is the other. Both are reconstructions from their
-published exposure scale and deepest black, under *Historic papers*.
+published exposure scale and deepest black, under *Historic papers*. *Printing*:
+Contact (the default) lays the plate on the paper, which then sees its full
+measured density; Enlarger is a condenser enlarger, whose lens misses most
+of the light the silver grains scatter, so the paper sees 1.3 times the
+plate's density (the Callier factor; Mees 1942 gives 1.25 for a practical
+projection printer and 1.6 in collimated light): about one paper grade
+harder, with coarser grain, mid-grey in place.
 
 - **The film is panchromatic, and bluer than the eye.** Each film sees the
   scene through its own measured spectral sensitivity, so an unfiltered blue

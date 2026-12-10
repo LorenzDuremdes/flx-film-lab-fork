@@ -2121,9 +2121,11 @@ void Inspector::buildStocks()
     auto *printing = new Segmented({QStringLiteral("Contact"), QStringLiteral("Enlarger")});
     printing->setHelp(QStringLiteral(
         "Contact (the default): the plate laid on the paper and exposed under a bare tungsten lamp, as plates were "
-        "printed about 1920; the print is the plate's size, nothing enlarged. Enlarger: the paper exposed by an "
-        "enlarger's lamp through its heat filter. Grain, sharpness and halation are the plate's in both: the app "
-        "has no enlarger lens or paper blur."));
+        "printed about 1920; the paper sees the plate's full measured density range. Enlarger: a condenser "
+        "enlarger. Its lens collects little of the light the silver grains scatter, so the plate prints with "
+        "about 1.3 times its contact density range (Callier effect): roughly one paper grade harder, with "
+        "coarser grain. Mid-grey stays mid-grey. Sharpness and halation are the plate's in both: the app has "
+        "no enlarger lens blur or flare."));
     connect(printing, &Segmented::chosen, this, [this](int i) {
         edit([&](Recipe &r) { r.contactPrint = i == 0 ? std::nullopt : std::optional<bool>(false); });
     });
