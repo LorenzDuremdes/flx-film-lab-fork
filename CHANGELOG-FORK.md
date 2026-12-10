@@ -1,5 +1,15 @@
 # Windows DNG fork changelog
 
+## Unreleased
+
+### In short
+
+- **Reset one section with a click:** click the count of changed settings beside a section's title (Lens, Film & Paper, The Print …) to set only that section back to how a new picture opens. Ctrl+Z brings it back.
+
+### Details
+
+- Under the pointer the count turns into a reset arrow; a click there resets, a click elsewhere on the title still opens or closes the section. The settings that go back are the ones the count counts, so the count disappears. Lens goes back to Custom Lens, off (focus masks removed, guides as they were); Film & Paper to the default film (Settings, Film & Paper) and its paper, as choosing the film does; Graduated Exposure and Dodge & Burn remove their gradients and masks. Each reset is one step in Edit, such as *Undo Reset Lens*.
+
 ## 2.3.0.1 (2026-12-10)
 
 The fork on FLX Film Lab 2.3.0, with 53 traced lenses and a Lens Browser, focus masks (shapes, a brush and object selection), an experimental blur from a depth map, and checks for every lens.
