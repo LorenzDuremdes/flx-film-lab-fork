@@ -4,10 +4,16 @@
 
 ### In short
 
+- **Reset one section with a click:** click the count of changed settings beside a section's title (Lens, Film & Paper, The Print …) to set only that section back to how a new picture opens. Ctrl+Z brings it back.
 - **Shorter Settings tabs.** General is split into General, Preview and Lenses (with Experimental), so no tab needs scrolling. The fork's own settings show one line under the control; hovering it shows the full text. Updates moves back to General, as upstream has it.
 - **No depth model in the installer.** Its *Download the depth model now* option is gone: the depth-map blur is experimental, and once it is turned on in Settings the Lens panel offers the download.
+- **Faster start with many traced lenses:** the lens list no longer reads every traced lens in the lens cache at each start (with 36 traced lenses that took about 3 s before the window was ready). Each traced lens gets a small index file the first time, so later starts read a few kilobytes per lens.
 - **Out-of-focus blur for the Custom Lens too.** The switch now also shows with *Custom Lens*. Off, it keeps what the lens does in focus: *Spherical aberration* softens the sharp picture, *Optical diffusion* adds a glow. The blur's sliders are greyed out until it is turned on again.
 - **Vignetting for the Custom Lens:** darkens the corners, one stop at 100%, off by default.
+
+### Details
+
+- Under the pointer the count turns into a reset arrow; a click there resets, a click elsewhere on the title still opens or closes the section. The settings that go back are the ones the count counts, so the count disappears. Lens goes back to Custom Lens, off (focus masks removed, guides as they were); Film & Paper to the default film (Settings, Film & Paper) and its paper, as choosing the film does; Graduated Exposure and Dodge & Burn remove their gradients and masks. Each reset is one step in Edit, such as *Undo Reset Lens*.
 
 ## 2.3.0.1 (2026-12-10)
 
