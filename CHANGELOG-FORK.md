@@ -1,5 +1,9 @@
 # Windows DNG fork changelog
 
+## Unreleased
+
+- **Faster start with many traced lenses:** the lens list no longer reads every traced lens in the lens cache at each start (with 36 traced lenses that took about 3 s before the window was ready). Each traced lens gets a small index file the first time, so later starts read a few kilobytes per lens.
+
 ## 2.3.0.1 (2026-12-10)
 
 The fork on FLX Film Lab 2.3.0, with 53 traced lenses and a Lens Browser, focus masks (shapes, a brush and object selection), an experimental blur from a depth map, and checks for every lens.
