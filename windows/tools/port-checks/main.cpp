@@ -1414,6 +1414,13 @@ static void lensListChecks()
     check(forFilm("35mm", 1900) == "art-1-petzval", "not newer than the film, when such a lens exists");
     check(forFilm("35mm", 1800) == "1932-sonnar art-1-petzval", "none that old: every lens of the format");
     check(forFilm("6x7", 0) == "1953-planar", "no lens made for the format: the nearest format's");
+    {
+        const std::vector<int> fit = lenslib::lensesForFilm(lenses, "35mm", 0);
+        check(lenses[size_t(lenslib::filmPick(lenses, fit, "builtin:art-1-petzval"))].id == "builtin:art-1-petzval"
+                  && lenses[size_t(lenslib::filmPick(lenses, fit, "builtin:1953-planar"))].id == "builtin:1932-sonnar"
+                  && lenslib::filmPick(lenses, {}, "") == -1,
+              "a lens in use that fits the film is kept, one that does not is replaced by the first");
+    }
     check(lenslib::forFilmHeading("4x5", 1922) == QStringLiteral("For this film · 4x5, up to 1922"), "its heading");
     {
         QStringList out;
