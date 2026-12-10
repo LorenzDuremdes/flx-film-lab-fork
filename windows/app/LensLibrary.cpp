@@ -23,7 +23,7 @@ const QHash<QString, QString> &designNames()
         {"telephoto", "Telephoto"}, {"mirror", "Mirror"}, {"soft-focus", "Soft focus"},
         {"apodization", "Apodization"}, {"anamorphic", "Anamorphic"}, {"meniscus", "Meniscus"},
         {"chevalier", "Chevalier achromat"}, {"hypergon", "Hypergon"}, {"anastigmat", "Anastigmat"},
-        {"tele", "Telephoto"}, {"topogon", "Topogon"}, {"russar", "Russar"}};
+        {"tele", "Telephoto"}, {"topogon", "Topogon"}, {"russar", "Russar"}, {"hologon", "Hologon"}};
     return names;
 }
 
