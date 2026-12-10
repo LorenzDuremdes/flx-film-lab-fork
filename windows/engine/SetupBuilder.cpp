@@ -475,9 +475,11 @@ BuiltSetup SetupBuilder::build(const Recipe &recipe, float exposureEV, int width
                                                              : film.frame(recipe.frameLongMM(), recipe.frameShortMM());
     const LensFilterRef *lensFilter = film.lensFilter(recipe.lensFilter);
 
-    // the enlarger
+    // the enlarger; a glass plate printed by contact, under a bare tungsten
+    // lamp (CIE A, 2856 K: the 40 W lamp of Velox's instructions, 1915)
     const float3 neutral = neutralFiltration(film, paper);
-    const std::vector<float> &source = shared.illuminant(paper.referenceIlluminant);
+    const bool contact = film.isGlassPlate() && recipe.contactPrint.value_or(true);
+    const std::vector<float> &source = shared.illuminant(contact ? std::string("T") : paper.referenceIlluminant);
     const std::vector<float> printIlluminant = filmmath::enlargerIlluminant(
         source, shared.dichroicFilters,
         {neutral.x, neutral.y + float(recipe.filterShiftM), neutral.z + float(recipe.filterShiftY)});

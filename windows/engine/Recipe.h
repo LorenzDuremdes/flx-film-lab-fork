@@ -171,6 +171,10 @@ struct Recipe {
     // the soft glow of what the backing still reflects (Film & Paper,
     // Backing); none is backed, false an unbacked plate with its ring
     std::optional<bool> plateBacked;
+    // A glass plate printed by contact, the plate on the paper under a bare
+    // tungsten lamp, the print the plate's size; none is contact, false an
+    // enlarger's lamp (Film & Paper, Printing)
+    std::optional<bool> contactPrint;
     // A glass plate's size (plateFormats); none is 4x5. Films keep filmFormat.
     std::optional<std::string> plateFormat;
     bool grainEnabled = true;
