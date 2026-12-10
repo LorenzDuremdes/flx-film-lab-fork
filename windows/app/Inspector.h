@@ -111,6 +111,6 @@ private:
     std::function<LensSimulation(const Recipe &)> m_lensStart;
     // The lens catalogue read again and the Optical profile menu listed (buildLens).
     std::function<void()> m_listLenses;
-    // All lenses… (LensBrowser.h), made when first opened.
+    // The Lens Browser (LensBrowser.h), made when first opened.
     QPointer<LensBrowser> m_lensBrowser;
 };

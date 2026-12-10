@@ -29,11 +29,11 @@ class QTimer;
 class QToolButton;
 class QWidget;
 
-// All lenses… (the Optical profile menu's last line): a window beside the
+// The Lens Browser (the Optical profile menu's last line): a window beside the
 // Lens panel, not modal, so the picture stays in view and follows the lens
 // highlighted. Search, seven filters with counts, Real lens data only, six
 // sorts with the list grouped under headings, a star for favourites and a
-// detail pane for the lens highlighted. "Compare on this picture" widens it
+// detail pane for the lens highlighted. "Open previews" turns it into a full screen view
 // to a grid of the picture rendered small through each lens the list shows
 // (LensGridRenderer), the cells in view first. The list never traces a lens;
 // the grid traces the ones in view, one at a time, unless told not to.

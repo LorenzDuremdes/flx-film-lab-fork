@@ -258,7 +258,7 @@ private:
     LensRowsModel *m_model;
 };
 
-// Compare on this picture: the lens highlighted, rendered as large as the
+// Open previews: the lens highlighted, rendered as large as the
 // screen allows, fitted; until it arrives, the strip's small render scaled up.
 class LensBigView : public QWidget
 {
@@ -332,7 +332,7 @@ QString number(double value)
 LensBrowser::LensBrowser(const AppData &data, QWidget *parent)
     : QWidget(parent, Qt::Tool), m_renderer(std::make_unique<LensGridRenderer>(data))
 {
-    setWindowTitle(QStringLiteral("Lenses"));
+    setWindowTitle(QStringLiteral("Lens Browser"));
     setAttribute(Qt::WA_DeleteOnClose, false);
     setAutoFillBackground(true);
     QPalette pal = palette();
@@ -352,16 +352,16 @@ LensBrowser::LensBrowser(const AppData &data, QWidget *parent)
     m_search->setClearButtonEnabled(true);
     m_search->installEventFilter(this);
     top->addWidget(m_search, 1);
-    m_compare = new QPushButton(QStringLiteral("Compare on this picture"));
+    m_compare = new QPushButton(QStringLiteral("Open previews"));
     m_compare->setFont(theme::panelSmall());
     m_compare->setCheckable(true);
     m_compare->setCursor(Qt::PointingHandCursor);
     m_compare->setToolTip(QStringLiteral(
-        "Widens the window to a grid: the picture on screen rendered small through each lens the list shows, with "
-        "its settings and only the lens changed. The aperture and focus distance are mapped per lens as when "
-        "choosing one. Small cells show vignetting, distortion, colour cast, glow, soft focus, swirl and the size and "
-        "shape of the blur, not sharpness in focus: that is the sharpness class under each cell, and the loupe on the "
-        "large picture."));
+        "Full screen: the lens highlighted large, rendered through this picture with its settings and only the "
+        "lens changed, and every lens the list shows as a small preview in a strip at the right (Cell size sets "
+        "their size). The aperture and focus distance are mapped per lens as when choosing one. Small previews show "
+        "vignetting, distortion, colour cast, glow, soft focus, swirl and the size and shape of the blur, not "
+        "sharpness in focus: that is the class under each preview. Esc goes back to the list."));
     top->addWidget(m_compare);
     layout->addLayout(top);
 

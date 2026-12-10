@@ -283,7 +283,7 @@ QWidget *SettingsDialog::buildGeneral()
     lenses->addRow(QStringLiteral("Show base lenses of all formats"), m_allBaseLenses);
     lenses->addUnder(explanation(QStringLiteral(
         "Off, the Optical profile menu lists the base lenses made for the current Lens format; on, those of "
-        "every format, grouped by format. All lenses… lists every lens either way.")));
+        "every format, grouped by format. The Lens Browser lists every lens either way.")));
     m_lensCacheLimit = combo();
     for (int mb : {256, 512, 1024, 2048, 4096})
         m_lensCacheLimit->addItem(mb < 1024 ? QStringLiteral("%1 MB").arg(mb) : QStringLiteral("%1 GB").arg(mb / 1024), mb);

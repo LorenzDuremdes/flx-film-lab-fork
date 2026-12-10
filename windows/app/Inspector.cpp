@@ -471,7 +471,7 @@ void Inspector::buildLens()
     auto displayedLegacy = std::make_shared<QString>();
     // The menu is a short list (lenslib::shortList): Custom Lens, the
     // favourites, the lenses chosen last and the base lenses of the current
-    // Lens format, each with its format at the right; then All lenses…, the
+    // Lens format, each with its format at the right; then Lens Browser…, the
     // lens browser with every lens. A lens not traced yet says so: hovering
     // it shows nothing, as tracing it would hold up the menu.
     static const QString browseValue = QStringLiteral("browse:");
@@ -507,7 +507,7 @@ void Inspector::buildLens()
             }
         }
         picker->addHeader(QString());
-        picker->addItem(QStringLiteral("All lenses… (%1)").arg(profiles->size()), browseValue);
+        picker->addItem(QStringLiteral("Lens Browser… (%1 lenses)").arg(profiles->size()), browseValue);
         bool listed = false;
         for (const auto &p : *profiles) if (p.id == current) listed = true;
         picker->setCurrent(listed ? current : QString());
@@ -586,7 +586,7 @@ void Inspector::buildLens()
         edit([&](Recipe &r) { applyProfile(r, id); });
         noteRecentLens(id);
     };
-    // The lens browser (All lenses…): a window beside the panel. The picture
+    // The Lens Browser: a window beside the panel. The picture
     // shows the lens highlighted in it, if traced; its grid renders the
     // picture through each lens with this picture's settings, only the lens
     // changed as choosing it would.
