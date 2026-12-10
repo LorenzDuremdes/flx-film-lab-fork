@@ -37,6 +37,7 @@
 #include <array>
 #include <QLabel>
 #include <QLineEdit>
+#include <QMenu>
 #include <QToolButton>
 #include <QVBoxLayout>
 
@@ -348,8 +349,10 @@ void Inspector::buildLens()
         m_refreshers.push_back([this, row, member] {
             const auto &lens = m_doc.recipe().lens;
             row->setChecked(lens.*member);
-            if (member == &LensSimulation::guides || member == &LensSimulation::inverted)
+            if (member == &LensSimulation::inverted)
                 row->setVisible(lens.usesFocusMask());
+            if (member == &LensSimulation::guides)
+                row->setVisible(lens.usesFocusShape());
         });
     };
     auto profiles = std::make_shared<std::vector<PsfInfo>>();
@@ -399,7 +402,7 @@ void Inspector::buildLens()
         m_refreshers.push_back([this, row, member, selected] {
             auto &l = m_doc.recipe().lens;
             row->setCurrent(l.*member);
-            if (member == &LensSimulation::mode) row->setVisible(l.usesFocusMask());
+            if (member == &LensSimulation::mode) row->setVisible(l.usesFocusShape());
             if (member == &LensSimulation::shape) {
                 row->setVisible(!selected());
                 // the Custom Lens's aperture shapes only its blur
@@ -725,6 +728,27 @@ void Inspector::buildLens()
                                                "depth beside it."));
             body->addWidget(heading);
             m_refreshers.push_back([this, heading] { heading->setVisible(m_doc.recipe().lens.usesFocusMask()); });
+            // Off: no focus shape, only the focus masks decide what blurs
+            auto *shapeOn = new ToggleRow(QStringLiteral("Focus shape"));
+            shapeOn->setHelp(tips::text(QStringLiteral(
+                "Off: no focus shape. The whole picture stays sharp and only the focus masks blur it (with Invert "
+                "focus mask the whole picture blurs and masks keep parts sharp)."), QStringLiteral(
+                "On: the ellipse or band drawn on the picture keeps its inside sharp and the blur grows over Focus "
+                "fall-off. Off: there is no focus shape. The whole picture stays sharp, and only the focus masks "
+                "below decide what blurs: a mask at +100% blurs as much as Background / foreground and the lens "
+                "settings blur the scene. With Invert focus mask on, the whole picture blurs instead and masks on "
+                "the deblur side keep parts sharp. Respect focus area and Adaptive blur / deblur need a focus shape "
+                "and do nothing while it is off. Its size, place and fall-off are kept for when it is turned on "
+                "again.")));
+            body->addWidget(shapeOn);
+            connect(shapeOn, &ToggleRow::toggled, this, [this](bool on) {
+                edit([&](Recipe &r) { r.lens.focusShapeOn = on; });
+            });
+            m_refreshers.push_back([this, shapeOn] {
+                const auto &l = m_doc.recipe().lens;
+                shapeOn->setVisible(l.usesFocusMask());
+                shapeOn->setChecked(l.focusShapeOn);
+            });
             // the shape is chosen first, then sized and placed
             choice("Focus mask shape", &LensSimulation::mode, {"Elliptical", "Linear"});
             // the focus shape's lines and points on the picture, with the shape's own settings
@@ -1030,9 +1054,9 @@ void Inspector::buildLens()
             });
             m_refreshers.push_back([this, lock, outerShape] {
                 const auto &l = m_doc.recipe().lens;
-                lock->setVisible(l.usesFocusMask());
+                lock->setVisible(l.usesFocusShape());
                 lock->setChecked(l.falloffLocked);
-                outerShape->setVisible(l.usesFocusMask() && !l.falloffLocked);
+                outerShape->setVisible(l.usesFocusShape() && !l.falloffLocked);
                 outerShape->setCurrent(l.falloffMode);
             });
         }
@@ -1129,6 +1153,9 @@ void Inspector::buildLens()
                                      member == &LensSimulation::angle || member == &LensSimulation::falloff ||
                                      member == &LensSimulation::field;
             const bool outerControl = member == &LensSimulation::falloffAspect || member == &LensSimulation::falloffAngle;
+            // the focus shape's own: gone while there is none (Focus shape off)
+            const bool shapeSize = member == &LensSimulation::size || member == &LensSimulation::aspect ||
+                                   member == &LensSimulation::angle || member == &LensSimulation::falloff;
             const bool advancedLight = member == &LensSimulation::boost || member == &LensSimulation::threshold ||
                                        member == &LensSimulation::knee || member == &LensSimulation::saturation;
             const bool simpleLight = member == &LensSimulation::highlightBoost ||
@@ -1145,8 +1172,8 @@ void Inspector::buildLens()
             // lies: Profile focus distance gives way to it.
             const bool sceneDistance = member == &LensSimulation::focusMetres && sceneFocus() > 0;
             row->setVisible((!ringControl || (profile && profile->softFocusRing)) && (!profileControl || profile) && (!customControl || !profile) &&
-                            (!maskControl || l.usesFocusMask()) &&
-                            (!outerControl || (l.usesFocusMask() && !l.falloffLocked)) && (!advancedLight || l.advancedHighlights) &&
+                            (!maskControl || l.usesFocusMask()) && (!shapeSize || l.usesFocusShape()) &&
+                            (!outerControl || (l.usesFocusShape() && !l.falloffLocked)) && (!advancedLight || l.advancedHighlights) &&
                             (!simpleLight || !l.advancedHighlights) && (!blurControl || !profile || l.advancedBlur) &&
                             (!starControl || l.stars) &&
                             (!depthControl || byDepth) && (!shapeControl || !byDepth) && !sceneDistance);
@@ -2803,6 +2830,24 @@ void Inspector::buildFocusMasks(QVBoxLayout *body)
                         paint->setChecked(m_doc.selected() == id && m_doc.brushing());
                     });
                 }
+                // a copy of the mask, or one acting where it does not
+                auto *copy = new QToolButton;
+                copy->setIcon(icons::icon(icons::Icon::Copy));
+                copy->setIconSize(QSize(theme::px(14), theme::px(14)));
+                copy->setAutoRaise(true);
+                copy->setCursor(Qt::PointingHandCursor);
+                copy->setPopupMode(QToolButton::InstantPopup);
+                copy->setToolTip(QStringLiteral(
+                    "Duplicate this mask below it. Duplicate and Invert: the copy has Invert the other way, so it "
+                    "acts exactly where this mask does not, for example to deblur the subject with one and blur "
+                    "everything else with the other."));
+                auto *copyMenu = new QMenu(copy);
+                connect(copyMenu->addAction(QStringLiteral("Duplicate")), &QAction::triggered, this,
+                        [this, id] { m_doc.duplicateFocusMask(id, false); });
+                connect(copyMenu->addAction(QStringLiteral("Duplicate and Invert")), &QAction::triggered, this,
+                        [this, id] { m_doc.duplicateFocusMask(id, true); });
+                copy->setMenu(copyMenu);
+                head->addWidget(copy);
                 head->addWidget(remove);
                 row->layout()->addLayout(head);
                 auto change = [this, id](const std::function<void(FocusMask &)> &with) {
@@ -2816,9 +2861,12 @@ void Inspector::buildFocusMasks(QVBoxLayout *body)
                 connect(remove, &QToolButton::clicked, this, [this, id] { m_doc.removeFocusMask(id); });
                 ParamSlider *blur = nullptr, *feather = nullptr, *respectFocus = nullptr, *respectFalloff = nullptr,
                             *searchRadius = nullptr, *ratio = nullptr;
-                QCheckBox *invert = nullptr, *adaptive = nullptr, *pickBlur = nullptr;
+                QCheckBox *invert = nullptr, *adaptive = nullptr, *pickBlur = nullptr, *featherAlong = nullptr;
+                ParamSlider *objectTolerance = nullptr;
                 QLabel *pickedNote = nullptr;
                 LinkButton *useSurroundings = nullptr;
+                QCheckBox *twoPoints = nullptr, *pickSecond = nullptr;
+                ParamSlider *pointWeight = nullptr;
                 if (selected) {
                     blur = new ParamSlider(QStringLiteral("Deblur / blur"), -100, 100, 0, 0, QStringLiteral("%"));
                     blur->setOrigin(0);
@@ -2909,6 +2957,47 @@ void Inspector::buildFocusMasks(QVBoxLayout *body)
                     connect(useSurroundings, &QPushButton::clicked, this,
                             [change](bool) { change([&](FocusMask &x) { x.fromPoint = false; }); });
                     row->layout()->addWidget(useSurroundings);
+                    twoPoints = new QCheckBox(QStringLiteral("Blend to a second point"));
+                    twoPoints->setFont(theme::panelSmall());
+                    twoPoints->setToolTip(QStringLiteral(
+                        "With a picked point: pick a second one, and the mask's blur runs smoothly from the first "
+                        "point's blur to the second's along the line between them (the dashed line on the picture). "
+                        "Before point 1 the mask takes point 1's blur, past point 2 point 2's. For a twig or stem that "
+                        "runs away from the sharp area: point 1 near the sharp area, point 2 further out. Turning it "
+                        "on starts picking point 2."));
+                    connect(twoPoints, &QCheckBox::toggled, this, [this, change](bool on) {
+                        change([&](FocusMask &x) {
+                            x.twoPoints = on;
+                            // not picked yet: on the first point, so nothing changes until it is
+                            if (on && x.point2X == FocusMask{}.point2X && x.point2Y == FocusMask{}.point2Y) {
+                                x.point2X = x.pointX;
+                                x.point2Y = x.pointY;
+                            }
+                        });
+                        if (on)
+                            m_doc.setBlurPicking(true, 2);
+                    });
+                    row->layout()->addWidget(twoPoints);
+                    pickSecond = new QCheckBox(QStringLiteral("Pick point 2 on the picture"));
+                    pickSecond->setFont(theme::panelSmall());
+                    pickSecond->setToolTip(QStringLiteral(
+                        "While on, a click on the picture moves point 2, where the blend ends. Pick blur on the "
+                        "picture moves point 1. Escape or Return ends picking."));
+                    connect(pickSecond, &QCheckBox::toggled, this, [this](bool on) { m_doc.setBlurPicking(on, 2); });
+                    row->layout()->addWidget(pickSecond);
+                    pointWeight = new ParamSlider(QStringLiteral("Weight"), -100, 100, 0, 0);
+                    pointWeight->setOrigin(0);
+                    pointWeight->setSubItem(true);
+                    pointWeight->setHelp(QStringLiteral(
+                        "How the blend between the two points runs. 0: evenly, half way at the middle of the line. "
+                        "Left: point 1's blur reaches further along the line and the change comes late, near point 2. "
+                        "Right: point 2's blur reaches further back and the change comes early, near point 1."));
+                    connect(pointWeight, &ParamSlider::valueChanged, this, [this, change](double v) {
+                        change([&](FocusMask &x) { x.pointWeight = v; });
+                        m_doc.pulseFocusMaskTint();
+                    });
+                    connect(pointWeight, &ParamSlider::pressedChanged, this, [doc = &m_doc](bool on) { doc->holdFocusMaskTint(on); });
+                    row->layout()->addWidget(pointWeight);
                     if (m.shape == int(MaskShape::Oval)) {
                         ratio = new ParamSlider(QStringLiteral("Ratio"), 0.1, 10, 1, 2);
                         ratio->setExponent(2);
@@ -2933,16 +3022,55 @@ void Inspector::buildFocusMasks(QVBoxLayout *body)
                         });
                         row->layout()->addWidget(ratio);
                     }
-                    if (m.shape != int(MaskShape::Gradient) && m.shape != 4) {
+                    if (m.shape == int(MaskShape::Gradient)) {
+                        feather = new ParamSlider(QStringLiteral("Feather"), 0, 0.25, 0, 3);
+                        feather->setHelp(QStringLiteral(
+                            "Softens the gradient's ends, as a fraction of the frame's short side. At 0 the gradient "
+                            "starts at its first line and ends at its second, with a visible change of course at "
+                            "both. Higher: the fade starts before the first line and runs on past the second, so two "
+                            "opposite gradients blend into each other more smoothly."));
+                        connect(feather, &ParamSlider::valueChanged, this,
+                                [change](double v) { change([&](FocusMask &x) { x.gradientFeather = v; }); });
+                        row->layout()->addWidget(feather);
+                    } else {
                         feather = new ParamSlider(QStringLiteral("Feather"), 0, 0.25, 0.04, 3);
                         feather->setHelp(QStringLiteral(
                             "How wide the mask's edge fades, as a fraction of the frame's short side. Lower: a harder "
                             "edge, which can show as a line where sharp meets blurred; at 0 the edge is still about "
                             "four thousandths of the frame's long side wide. Higher: a wider transition, which also "
-                            "reaches further inside and outside the outline."));
+                            "reaches further inside and outside the outline. With Feather along object: how far the "
+                            "fade runs along the object, outward from the mask. A colour or lightness mask without "
+                            "brush strokes has an edge only with Feather along object."));
                         connect(feather, &ParamSlider::valueChanged, this,
                                 [change](double v) { change([&](FocusMask &x) { x.feather = v; }); });
                         row->layout()->addWidget(feather);
+                        featherAlong = new QCheckBox(QStringLiteral("Feather along object"));
+                        featherAlong->setFont(theme::panelSmall());
+                        featherAlong->setToolTip(tips::withDetail(
+                            QStringLiteral("Feather fades the mask out along picture areas that look like the masked "
+                                           "area, instead of in all directions. The masked area itself stays at full "
+                                           "strength."),
+                            QStringLiteral("The fade runs only outward. Its length is Feather, measured along pixels "
+                                           "whose colour is close to the masked area's (Object tolerance); across "
+                                           "pixels that differ, or a sharp colour edge, it stops within a few pixels. "
+                                           "Worked out from the picture as shot, at the focus map's size (at most "
+                                           "1024 pixels long), like Range; until it is ready the plain Feather "
+                                           "applies. Invert and Range act on the result.")));
+                        connect(featherAlong, &QCheckBox::toggled, this,
+                                [change](bool on) { change([&](FocusMask &x) { x.featherAlong = on; }); });
+                        row->layout()->addWidget(featherAlong);
+                        objectTolerance = new ParamSlider(QStringLiteral("Object tolerance"), 0, 100, 25, 0);
+                        objectTolerance->setSubItem(true);
+                        objectTolerance->setHelp(QStringLiteral(
+                            "How unlike the masked area a pixel may be and still carry the feather. Higher: colours "
+                            "that differ more from the masked area still count as the object, so the feather "
+                            "spreads further, also into a background of a similar colour. Lower: the feather "
+                            "stays on closer matches and can stop early where the object's colour changes."));
+                        connect(objectTolerance, &ParamSlider::valueChanged, this,
+                                [change](double v) { change([&](FocusMask &x) { x.objectTolerance = v; }); });
+                        connect(objectTolerance, &ParamSlider::pressedChanged, this,
+                                [doc = &m_doc](bool on) { doc->holdFocusMaskTint(on); });
+                        row->layout()->addWidget(objectTolerance);
                     }
                     invert = new QCheckBox(QStringLiteral("Invert"));
                     invert->setFont(theme::panelSmall());
@@ -2957,7 +3085,8 @@ void Inspector::buildFocusMasks(QVBoxLayout *body)
                 // shown now: one added while its section is on screen was not
                 row->show();
                 rowRefreshers->push_back([this, id, enabled, blur, respectFocus, respectFalloff, adaptive, searchRadius, feather,
-                                          invert, pickBlur, pickedNote, useSurroundings, ratio] {
+                                          invert, pickBlur, pickedNote, useSurroundings, ratio, featherAlong,
+                                          objectTolerance, twoPoints, pickSecond, pointWeight] {
                     for (const FocusMask &x : m_doc.recipe().lens.masks) {
                         if (x.id != id)
                             continue;
@@ -2967,32 +3096,56 @@ void Inspector::buildFocusMasks(QVBoxLayout *body)
                             blur->setValue(x.amount);
                             respectFocus->setValue(x.respectFocus);
                             respectFalloff->setValue(x.respectFalloff);
+                            // without a focus shape there is no sharp area to respect and no shape's blur to adapt to
+                            const bool shapeOn = m_doc.recipe().lens.focusShapeOn;
                             // they act only on the blur side
-                            respectFocus->setEnabled(x.amount > 0);
+                            respectFocus->setEnabled(x.amount > 0 && shapeOn);
                             // ... and Respect fall-off on the deblur side under Adaptive deblur
-                            respectFalloff->setEnabled((x.amount > 0 && x.respectFocus > 0) || (x.amount < 0 && x.adaptive));
+                            respectFalloff->setEnabled(shapeOn && ((x.amount > 0 && x.respectFocus > 0) || (x.amount < 0 && x.adaptive)));
                             {
                                 const QSignalBlocker blockAdaptive(adaptive);
                                 adaptive->setChecked(x.adaptive);
                             }
                             adaptive->setText(x.amount < 0 ? QStringLiteral("Adaptive deblur") : QStringLiteral("Adaptive blur"));
-                            adaptive->setEnabled(x.amount != 0);
+                            adaptive->setEnabled(x.amount != 0 && shapeOn);
                             searchRadius->setValue(x.searchRadius);
-                            const bool picked = x.adaptive && x.fromPoint;
-                            searchRadius->setEnabled(x.amount != 0 && x.adaptive && !picked);
+                            const bool picked = x.adaptive && x.fromPoint && shapeOn;
+                            searchRadius->setEnabled(x.amount != 0 && x.adaptive && !picked && shapeOn);
+                            const bool picking = m_doc.blurPicking() && m_doc.selected() == id;
+                            const bool second = picking && m_doc.blurPickingPoint() == 2 && picked;
                             {
                                 const QSignalBlocker blockPick(pickBlur);
-                                pickBlur->setChecked(m_doc.blurPicking() && m_doc.selected() == id);
+                                pickBlur->setChecked(picking && !second);
                             }
-                            pickBlur->setEnabled(x.amount != 0);
-                            pickedNote->setText(m_doc.blurPicking() && m_doc.selected() == id
-                                                    ? QStringLiteral("Click on the picture to pick the blur.")
-                                                    : picked ? QStringLiteral("Blur taken from the picked point (the ring with a cross).")
-                                                             : QString());
+                            pickBlur->setEnabled(x.amount != 0 && shapeOn);
+                            const bool blend = picked && x.twoPoints;
+                            pickedNote->setText(second   ? QStringLiteral("Click on the picture to pick point 2.")
+                                                : picking ? QStringLiteral("Click on the picture to pick the blur.")
+                                                : blend   ? QStringLiteral("Blur runs from point 1 to point 2 (the numbered rings).")
+                                                : picked  ? QStringLiteral("Blur taken from the picked point (the ring with a cross).")
+                                                          : QString());
                             pickedNote->setVisible(!pickedNote->text().isEmpty());
                             useSurroundings->setVisible(picked);
-                            if (feather)
+                            {
+                                const QSignalBlocker blockTwo(twoPoints), blockSecond(pickSecond);
+                                twoPoints->setChecked(x.twoPoints);
+                                pickSecond->setChecked(second);
+                            }
+                            twoPoints->setVisible(picked);
+                            pickSecond->setVisible(blend);
+                            pointWeight->setVisible(blend);
+                            pointWeight->setValue(x.pointWeight);
+                            if (feather && x.shape == int(MaskShape::Gradient)) {
+                                feather->setValue(x.gradientFeather);
+                            } else if (feather) {
                                 feather->setValue(x.feather);
+                                // a colour or lightness mask's Feather acts on its strokes or along the object
+                                feather->setEnabled(x.shape != 4 || x.featherAlong || !x.strokes.empty());
+                                const QSignalBlocker blockAlong(featherAlong);
+                                featherAlong->setChecked(x.featherAlong);
+                                objectTolerance->setValue(x.objectTolerance);
+                                objectTolerance->setEnabled(x.featherAlong);
+                            }
                             if (ratio && x.points.size() >= 3) {
                                 const double aspect = m_doc.frameAspect();
                                 const double u = std::hypot((x.points[1].x - x.points[0].x) * aspect, x.points[1].y - x.points[0].y);

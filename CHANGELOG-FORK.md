@@ -2,8 +2,27 @@
 
 ## Unreleased
 
+### In short
+
 - **Out-of-focus blur for the Custom Lens too.** The switch now also shows with *Custom Lens*. Off, it keeps what the lens does in focus: *Spherical aberration* softens the sharp picture, *Optical diffusion* adds a glow. The blur's sliders are greyed out until it is turned on again.
 - **Vignetting for the Custom Lens:** darkens the corners, one stop at 100%, off by default.
+- **Feather along object** for focus masks: the feather runs along the masked object instead of in all directions, and a thin object keeps its full mask.
+- **Feather on gradient focus masks**, so two opposite gradients blend more smoothly.
+- **Feather keeps thin brush masks whole:** a twig a few pixels thick no longer drops to about half its mask.
+- **Blend to a second point:** a mask's picked blur can run smoothly from one picked point to another, with a *Weight* slider.
+- **Duplicate and Duplicate and Invert** for focus masks (copy button on the mask's row, right-click on the picture).
+- **Focus shape on or off:** without a focus shape only the focus masks decide what blurs.
+- **Mask names no longer repeat** (two brushes were both called "Brush 2" after a mask was deleted).
+
+### Details
+
+- **Feather along object** (brush, Colour, Lightness, Oval and Outline focus masks, under *Feather*). On, the feather runs only outward from the mask, over picture whose colour is close to the masked area's (four colours of the area, CIE76), and fades over *Feather* measured along that way; where the picture differs, or across a sharp colour edge, it stops within a few pixels. The masked area itself stays at full strength: with the plain Feather a twig 3 to 4 focus-map pixels thick kept only about half its mask (Deblur -100 % worked as about -50 %). *Object tolerance* (0 to 100, default 25) sets how unlike the area a pixel may be: higher spreads further, also into a background of a similar colour. Worked out from the picture as shot at twice the focus map's size, off the screen's thread (about 0.15 s on a 2048-pixel map), and kept in the sidecar like a range; until it is ready the plain Feather applies. Invert and Range act on the result. A Colour or Lightness mask now has *Feather* too, which acts on its brush strokes or along the object.
+- **Feather keeps thin brush masks whole.** A brush mask's Feather (also on a Colour or Lightness mask's strokes) lays the inner half of its edge over at most a quarter of how deep the area reaches there, so a part thinner than the Feather keeps nearly its full strength: on DSCF3856's twig (Feather 0.250) the mask went from 0.51 to 1.00 on average at the focus map's size. An area at least twice as deep as the edge is wide keeps its edge half inside, half outside, as before. Ovals and outlines are unchanged.
+- **Blend to a second point** (under *Pick blur on the picture*). With a picked point, *Blend to a second point* picks a second one; the mask's blur then runs from point 1's blur to point 2's along the line between them (a dashed line between two numbered rings on the picture), with point 1's before it and point 2's past it. *Weight* (-100 to 100) moves the change: left keeps point 1's blur further along the line, right point 2's. On both the blur and the deblur side. For a twig running away from the sharp area: point 1 near it, point 2 further out.
+- **Duplicate and Duplicate and Invert.** The copy button on a focus mask's row (and the right-click menu on the picture) copies the mask below itself, with all its settings; *Duplicate and Invert* turns Invert the other way, so the copy acts exactly where the original does not.
+- **Focus shape** switch at the top of *Sharp area*. Off, there is no focus shape: the whole picture stays sharp and only the focus masks blur it, a mask at +100 % as much as Background / foreground and the lens blur the scene. With *Invert focus mask* the whole picture blurs and deblurring masks keep parts sharp. *Respect focus area* and *Adaptive* need a focus shape and do nothing while it is off; its size, place and fall-off are kept.
+- **Mask names** count on from the highest number of their kind in the list, so no two masks share a name (also Dodge & Burn and Graduated Exposure).
+- **Feather on gradient focus masks.** Softens the gradient's ends: the fade starts before its first line and runs on past its second instead of changing course at both, so two opposite gradients blend into each other more smoothly. 0, the start, leaves gradients as they were.
 
 ## 2.3.0.1 (2026-12-09)
 

@@ -126,6 +126,25 @@ struct FocusMask {
     // blur, at 100 % as far as Respect focus area lets it (FocusField.h).
     double amount = 0;
     double feather = 0.04;         // sigma as a fraction of the short side; a gradient's own length is its softness
+    // A gradient's Feather: its ramp (full at the first point, none at the
+    // second) softened further by this sigma, a fraction of the short side,
+    // so that its ends fade in and out instead of starting at a line. 0, the
+    // start and what gradients had before, leaves the ramp as it is.
+    double gradientFeather = 0;
+    // Feather along object (not for a gradient): the feather runs only
+    // outward, over picture that looks like the masked area, and fades with
+    // the distance measured along it instead of in all directions; the area
+    // itself stays whole. How unlike the masked area a pixel may be and
+    // still carry the feather: objectTolerance, 0 to 100. What it gives,
+    // before Invert and Range, 0 to 255 at the focus field's size, is worked
+    // out by the app from the picture, as a range's area, and kept in the
+    // sidecar; `featherFor` names the mask it was made for
+    // (FocusField::featherKey). While it does not match, the plain Feather
+    // applies.
+    bool featherAlong = false;
+    double objectTolerance = 25;
+    FocusObject featherArea;
+    std::string featherFor;
     bool inverted = false;
     bool enabled = true;
     // For the blur side, 0 to 100 % each (FocusField.h):
@@ -169,6 +188,14 @@ struct FocusMask {
     // mask's own points) instead of searched for around the mask.
     bool fromPoint = false;
     double pointX = 0.5, pointY = 0.5;
+    // With fromPoint: a second picked point (point2X, point2Y). The mask's
+    // blur then runs smoothly from the first point's blur to the second's
+    // along the line between them; beyond either end it keeps that end's.
+    // `pointWeight`, -100 to 100: left keeps the first point's blur further
+    // along the line, right the second's; 0 an even course.
+    bool twoPoints = false;
+    double point2X = 0.5, point2Y = 0.5;
+    double pointWeight = 0;
     bool operator==(const FocusMask &) const = default;
 };
 
@@ -176,6 +203,12 @@ struct LensSimulation {
     // Entire image is the default: with an optical profile the sharp area
     // gets the lens's in-focus rendering and the frame its characteristics.
     bool enabled = false, inverted = false, guides = true, wholeImage = true;
+    // Off: no focus shape. The whole frame is sharp (inverted: the whole
+    // frame blurred, by Background / foreground), and only the focus masks
+    // decide where it blurs; a blurring mask at +100 % goes to the scene's
+    // full blur. Its size, place and fall-off are kept for when it is
+    // turned on again.
+    bool focusShapeOn = true;
     // Simple mode drives the highlight stage from one percentage. Advanced
     // mode exposes EV, threshold, knee and saturation. Sidecars written before
     // highlightBoost existed open in advanced mode so their look is unchanged.
@@ -369,6 +402,22 @@ struct LensSimulation {
     // mask with either choice.
     bool inFocusCharacter() const { return wholeImage && !profileId.empty(); }
     bool usesFocusMask() const { return !blurOff(); }
+    // The focus shape's own controls and guides: off without a focus shape.
+    bool usesFocusShape() const { return usesFocusMask() && focusShapeOn; }
+    // The masks as the focus field takes them. Without a focus shape there
+    // is no sharp area or fall-off to respect and no shape's blur to adapt
+    // to: Respect focus area counts as 0 % and Adaptive as off.
+    std::vector<FocusMask> fieldMasks() const
+    {
+        if (focusShapeOn)
+            return masks;
+        std::vector<FocusMask> plain = masks;
+        for (FocusMask &m : plain) {
+            m.respectFocus = 0;
+            m.adaptive = false;
+        }
+        return plain;
+    }
     // Background / foreground at zero would put the background at the focus
     // distance: nothing outside the sharp area would blur, and the focus
     // mask would seem to do nothing. The slider skips the band around zero.
