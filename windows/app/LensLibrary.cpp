@@ -651,6 +651,14 @@ std::vector<int> lensesForFilm(const std::vector<PsfInfo> &lenses, const QString
     return fit;
 }
 
+int filmPick(const std::vector<PsfInfo> &lenses, const std::vector<int> &fit, const QString &currentId)
+{
+    for (int i : fit)
+        if (!currentId.isEmpty() && lenses[size_t(i)].id == currentId)
+            return i;
+    return fit.empty() ? -1 : fit.front();
+}
+
 QString forFilmHeading(const QString &formatKey, int year)
 {
     QString heading = QStringLiteral("For this film · ") + formatLabel(formatKey);

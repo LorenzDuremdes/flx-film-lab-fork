@@ -145,6 +145,10 @@ QString filmLensFormat(const std::string &filmFormat);
 // among normal lenses the newest, the one nearest the film's own time,
 // among the others the one nearest a normal angle. Empty without lenses.
 std::vector<int> lensesForFilm(const std::vector<PsfInfo> &lenses, const QString &formatKey, int year);
+// The lens Follow the film uses, of `fit` (lensesForFilm): the lens in use
+// when it is one of them, so a lens that fits the film is kept; else the
+// first. -1 when none fit.
+int filmPick(const std::vector<PsfInfo> &lenses, const std::vector<int> &fit, const QString &currentId);
 // "For this film · 4x5, up to 1922": the menu heading of those lenses.
 QString forFilmHeading(const QString &formatKey, int year);
 
