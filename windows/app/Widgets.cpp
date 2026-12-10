@@ -708,9 +708,8 @@ void Section::setChangeCount(int count)
     const QString settings = count == 1 ? QStringLiteral("1 setting") : QStringLiteral("%1 settings").arg(count);
     m_header->setToolTip(count > 0 ? tips::text(
         QStringLiteral("%1 changed from how a new picture opens. Click the number to reset them.").arg(settings),
-        QStringLiteral("%1 changed from how a new picture opens on this film. Click the number to set them back. Only "
-            "this section changes, and the other sections keep their settings. Undo (Ctrl+Z) brings "
-                       "them back.").arg(settings))
+        QStringLiteral("%1 changed from how a new picture opens on this film. Click the number to set them back.\n\n"
+            "Only this section changes, and the other sections keep their settings. Undo (Ctrl+Z) brings them back.").arg(settings))
                                    : QString());
     m_header->update();
 }

@@ -379,10 +379,13 @@ LensBrowser::LensBrowser(const AppData &data, QWidget *parent)
     m_compare->setCheckable(true);
     m_compare->setCursor(Qt::PointingHandCursor);
     m_compare->setToolTip(QStringLiteral(
-        "Opens a full-screen view of this picture through each lens the list shows, with its settings and only the "
-        "lens changed. It shows one lens per screen, and the wheel or the arrow keys go to the next lens. A smaller Cell size shows "
-        "several as a grid. The aperture and focus distance are mapped per lens as when choosing one. Only the "
-        "previews in view are rendered. Esc goes back to the list."));
+        "Opens a full-screen view of this picture through each lens the list shows, with its settings and only the lens "
+        "changed.\n\n"
+        "- It shows one lens per screen, and the wheel or the arrow keys go to the next lens.\n"
+        "- A smaller Cell size shows several as a grid.\n"
+        "- The aperture and focus distance are mapped per lens as when choosing one.\n"
+        "- Only the previews in view are rendered.\n"
+        "- Esc goes back to the list."));
     top->addWidget(m_compare);
     chrome->addLayout(top);
 
@@ -403,9 +406,10 @@ LensBrowser::LensBrowser(const AppData &data, QWidget *parent)
     m_realOnly = new QCheckBox(QStringLiteral("Real lens data only"));
     m_realOnly->setFont(theme::panelSmall());
     m_realOnly->setToolTip(QStringLiteral(
-        "Shows only lenses traced from a real prescription, which comes from a patent, a book or a measured lens. When "
-        "off, the list also shows reconstructions of lenses whose prescription is lost, generic models and the "
-        "artistic looks, each labelled in its row."));
+        "**When on**, the list shows only lenses traced from a real prescription, which comes from a patent, a book or "
+        "a measured lens.\n\n"
+        "**When off**, the list also shows reconstructions of lenses whose prescription is lost, generic models and "
+        "the artistic looks, each labelled in its row."));
     third->addWidget(m_realOnly);
     third->addStretch(1);
     auto *sortLabel = new QLabel(QStringLiteral("Sort"));
@@ -477,8 +481,9 @@ LensBrowser::LensBrowser(const AppData &data, QWidget *parent)
     m_computes->setFont(theme::panelSmall());
     m_computes->setChecked(lensGridComputes());
     m_computes->setToolTip(QStringLiteral(
-        "When on, a lens not traced yet is traced for its cell in the background, one at a time. Each lens takes 1 to "
-        "2 s once, and about 3.5 MB in the lens cache (Settings, Lenses). When off, those cells stay empty."));
+        "**When on**, a lens not traced yet is traced for its cell in the background, one at a time. Each lens takes 1 "
+        "to 2 s once, and about 3.5 MB in the lens cache (Settings, Lenses).\n\n"
+        "**When off**, those cells stay empty."));
     gridLayout->addWidget(m_computes);
     gridLayout->addSpacing(theme::px(16));
     m_bigUse = new QPushButton(QStringLiteral("Use this lens (Enter)"));

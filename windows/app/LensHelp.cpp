@@ -75,5 +75,6 @@ QString lensTooltip(const char *key, const QString &full, const QString &status)
     QString brief = lensBrief(key);
     if (brief.isEmpty()) brief = tips::split(full).brief;
     if (!status.isEmpty()) brief += QLatin1Char(' ') + status;
-    return tips::text(brief, status.isEmpty() ? full : full + QLatin1Char(' ') + status);
+    // the status as a paragraph of its own: the full text may end in a list
+    return tips::text(brief, status.isEmpty() ? full : full + QStringLiteral("\n\n") + status);
 }
