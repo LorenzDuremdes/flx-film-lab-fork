@@ -210,6 +210,8 @@ Inspector::Inspector(Document &document, QWidget *parent)
         (this->*builder)();
         const auto sections = m_content->findChildren<Section *>(Qt::FindDirectChildrenOnly);
         m_panels[size_t(panel)] = sections.isEmpty() ? nullptr : sections.last();
+        if (Section *section = m_panels[size_t(panel)])
+            connect(section, &Section::resetRequested, this, [this, panel] { resetPanel(panel); });
     };
     build(InspectorPanel::Crop, &Inspector::buildCrop);
     build(InspectorPanel::Lens, &Inspector::buildLens);
@@ -255,9 +257,9 @@ void Inspector::refresh()
     showChangeCounts();
 }
 
-// Each section's count of settings that differ from how a new picture opens
-// on this film (PanelChanges).
-void Inspector::showChangeCounts()
+// What each section's count of changed settings compares with: how a new
+// picture opens on this film (PanelChanges).
+PanelReference Inspector::panelReference()
 {
     const Recipe &r = m_doc.recipe();
     PanelReference reference;
@@ -272,15 +274,42 @@ void Inspector::showChangeCounts()
     reference.printsOnPaper = m_doc.printsOnPaper();
     const ProfilePack *film = m_doc.filmPack();
     reference.startsOnPaper = !(film ? film->isViewedDirectly(std::nullopt) : false);
+    return reference;
+}
+
+Look Inspector::currentLook()
+{
     Look now;
-    now.recipe = r;
+    now.recipe = m_doc.recipe();
     now.whiteBalance = m_doc.whiteBalance();
     now.customTemperature = m_doc.customTemperature();
     now.customTint = m_doc.customTint();
-    const auto counts = changedSettings(now, reference);
+    return now;
+}
+
+// Each section's count of settings that differ from how a new picture opens
+// on this film (PanelChanges).
+void Inspector::showChangeCounts()
+{
+    const auto counts = changedSettings(currentLook(), panelReference());
     for (int i = 0; i < kPanelCount; ++i)
         if (m_panels[size_t(i)])
             m_panels[size_t(i)]->setChangeCount(counts[size_t(i)]);
+}
+
+void Inspector::resetPanel(InspectorPanel panel)
+{
+    if (panel == InspectorPanel::FilmAndPaper) {
+        m_doc.resetFilmAndPaper();
+        return;
+    }
+    const Section *section = m_panels[size_t(panel)];
+    // the step's name in Edit, "Undo Reset Film Character"
+    QString title = section ? section->title() : QString();
+    if (title.startsWith(QStringLiteral("The ")))
+        title.remove(0, 4);
+    m_doc.resetSection(QStringLiteral("Reset %1").arg(title).toStdString(),
+                       ::resetPanel(currentLook(), panel, panelReference()));
 }
 
 ParamSlider *Inspector::specSlider(const std::function<ControlSpec()> &spec, std::function<double()> physical,

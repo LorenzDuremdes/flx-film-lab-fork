@@ -47,3 +47,11 @@ struct PanelReference {
 // because they do nothing (Bloom's sliders while Bloom is off) are not
 // counted. Render in tiles is the app's, not the picture's, so it never counts.
 std::array<int, kPanelCount> changedSettings(const Look &now, const PanelReference &reference);
+
+// `now` with the settings `panel` counts set back to `reference`, so the
+// section's count goes to 0 and every other section's settings stay. A
+// gradient or a mask is removed, as a new picture has none; the lens goes
+// back to Custom Lens, off, its guides shown or hidden as they were. Film &
+// Paper is not done here: choosing the film is the Document's
+// (Document::resetFilmAndPaper), and it changes `now` unchanged.
+Look resetPanel(const Look &now, InspectorPanel panel, const PanelReference &reference);

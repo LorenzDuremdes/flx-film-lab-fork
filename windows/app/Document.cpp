@@ -1924,6 +1924,48 @@ void Document::defaultOutputSpaceChanged()
     restore(now);
 }
 
+void Document::resetSection(const std::string &name, const Look &look)
+{
+    if (!canCopySettings() || look == m_edits)
+        return;
+    if (m_isCropping && look.recipe.geometry != m_edits.recipe.geometry)
+        endCropping(true);
+    m_history->named(name, [&] {
+        edited();
+        m_applyingEdits = true;
+        m_edits = look;
+        m_applyingEdits = false;
+        // a removed mask or gradient is no longer there to be selected
+        m_selected.clear();
+        scheduleRecord();
+        // the white balance is decoded in
+        syncSource();
+        scheduleRender();
+        emit changed();
+    });
+}
+
+void Document::resetFilmAndPaper()
+{
+    if (!canCopySettings())
+        return;
+    const Recipe start = startingRecipe(*m_packs, defaultFilmSetting(), defaultPaperSetting());
+    Recipe next = m_edits.recipe;
+    PaperMemory memory = paperMemory();
+    if (next.filmStock != start.filmStock) {
+        next = pickingFilm(next, start.filmStock, *m_packs, paperRule(), memory);
+        setPaperMemory(memory);
+    }
+    next.filmFormat = start.filmFormat;
+    next.cameraSharpness = start.cameraSharpness;
+    next.processingTemperature = start.processingTemperature;
+    next.scanFilm = start.scanFilm;
+    next.printStock = start.printStock;
+    if (next == m_edits.recipe)
+        return;
+    m_history->named("Reset Film & Paper", [&] { setRecipe(next); });
+}
+
 // MARK: - The loupe
 
 void Document::setLoupeOn(bool on)

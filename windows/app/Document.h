@@ -355,6 +355,14 @@ public:
     // Settings' default output colour space was changed: the picture on
     // screen takes it, unless its space was picked by hand (no undo step).
     void defaultOutputSpaceChanged();
+    // One inspector section set back (a click on its count of changed
+    // settings): `look` is the picture's settings with that section's as a
+    // new picture opens (resetPanel). One step to undo, called `name`.
+    void resetSection(const std::string &name, const Look &look);
+    // Film & Paper set back: the default film (Settings, Film & Paper) as
+    // choosing it does, then its format, camera sharpness, processing, print
+    // on paper and paper as a new picture opens on it. One step to undo.
+    void resetFilmAndPaper();
 
     // Undo and redo for the image on screen (EditHistory): one step per
     // gesture, each image with its own history for the session.
