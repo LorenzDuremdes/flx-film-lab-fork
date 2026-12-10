@@ -276,6 +276,966 @@
     ],
     "nominalFocalTolerance": 0.01
   },
+  "1812-wollaston-meniscus-300": {
+    "name": "Wollaston meniscus 300 mm f/16 (1812)",
+    "category": "historical-reconstruction",
+    "source": "https://en.wikipedia.org/wiki/William_Hyde_Wollaston",
+    "attribution": "William Hyde Wollaston, periscopic meniscus (1812); FLX reconstruction, no prescription survives",
+    "description": "A lens of 1812 by William Hyde Wollaston. Known as the first lens made specifically for the camera: a single crown-glass meniscus with its hollow side to the subject behind a small stop, which gave a flatter image than the biconvex lenses before it. The type Niépce is thought to have used for the first photographs. Not corrected for colour: soft, with colour fringes toward the corners.",
+    "assumptions": "No prescription survives. Reconstructed from the known form: one crown meniscus, concave side to the subject, stop in front of it, f/16, about 45 degrees. Radii and stop distance were chosen by FLX for the flattest meridional field at f/16 over 24 degrees (f=100: stop 17 in front, r1 -58, r2 -27.3, thickness 3), crown nd 1.5168, Abbe 60; traced 96.8 and scaled to 300 mm for a whole plate (6.5x8.5 inch). Not corrected for colour, as Wollaston's lens was not.",
+    "scale": 3.0999741668819425,
+    "stop": 0,
+    "focalMm": 300,
+    "fieldDegrees": 24.3714,
+    "realAim": true,
+    "bestFocus": true,
+    "taps": 128,
+    "clearField": 0.8,
+    "apertures": [
+      16,
+      22,
+      32
+    ],
+    "focusM": [
+      2.5,
+      6,
+      20
+    ],
+    "field": [
+      0,
+      0.25,
+      0.5,
+      0.65,
+      0.8,
+      0.9,
+      1
+    ],
+    "signedDefocus": [
+      -1,
+      -0.75,
+      -0.5,
+      -0.25,
+      0,
+      0.25,
+      0.5,
+      0.75,
+      1
+    ],
+    "surfaces": [
+      [
+        0,
+        17,
+        1,
+        0,
+        null
+      ],
+      [
+        -58,
+        3,
+        1.5168,
+        60,
+        null
+      ],
+      [
+        -27.329,
+        0,
+        1,
+        0,
+        null
+      ]
+    ],
+    "nominalFocalTolerance": 0.005,
+    "coating": "none",
+    "pupil": {
+      "blades": 0,
+      "curvature": 1,
+      "source": "A fixed round hole in a plate in front of the lens."
+    }
+  },
+  "1839-chevalier-landscape-380": {
+    "name": "Chevalier landscape lens 380 mm f/14 (1839)",
+    "category": "historical-reconstruction",
+    "source": "https://www.mhs.ox.ac.uk/cameras/item118.html",
+    "attribution": "Charles Chevalier, achromatic landscape lens of the Giroux daguerreotype camera (1839); FLX reconstruction, no prescription survives",
+    "description": "A lens of 1839 by Charles Chevalier, fitted to the Giroux camera that sold the daguerreotype process. Known as the lens of the first commercial camera: a cemented achromatic meniscus behind a stop, slow and soft at the edges, made for whole-plate landscapes.",
+    "assumptions": "No prescription survives. Reconstructed from the known form and data: a cemented flint-crown meniscus, concave flint side to the subject, a stop 60 mm in front, about 380 mm and f/14 (History of Science Museum, Oxford: a lens like the Daguerre-Giroux camera's, 380 mm, stop 60 mm in front; Chevalier landscape lens c. 1840, 400 mm f/14). Achromatised for C and F with period-like glasses (flint nd 1.6164 Abbe 36.6, crown nd 1.5168 Abbe 64.2); bending chosen by FLX for the flattest meridional field at f/14 over 25 degrees (f=100: stop 15.8 in front, r1 -234.08, r2 58, r3 -36.013, thicknesses 1.5 and 4); traced 98.08 and scaled to 380 mm for a whole plate (16.5x21.5 cm).",
+    "scale": 3.874356652882114,
+    "stop": 0,
+    "focalMm": 380,
+    "fieldDegrees": 19.6263,
+    "realAim": true,
+    "bestFocus": true,
+    "taps": 128,
+    "clearField": 0.8,
+    "apertures": [
+      14,
+      16,
+      22,
+      32
+    ],
+    "focusM": [
+      3,
+      8,
+      25
+    ],
+    "field": [
+      0,
+      0.25,
+      0.5,
+      0.65,
+      0.8,
+      0.9,
+      1
+    ],
+    "signedDefocus": [
+      -1,
+      -0.75,
+      -0.5,
+      -0.25,
+      0,
+      0.25,
+      0.5,
+      0.75,
+      1
+    ],
+    "surfaces": [
+      [
+        0,
+        15.8,
+        1,
+        0,
+        null
+      ],
+      [
+        -234.08,
+        1.5,
+        1.6164,
+        36.6,
+        null
+      ],
+      [
+        58,
+        4.0,
+        1.5168,
+        64.2,
+        null
+      ],
+      [
+        -36.013,
+        0,
+        1,
+        0,
+        null
+      ]
+    ],
+    "nominalFocalTolerance": 0.005,
+    "coating": "none",
+    "pupil": {
+      "blades": 0,
+      "curvature": 1,
+      "source": "Fixed round stops (a turret or slip-in plate) in front of the lens."
+    }
+  },
+  "1890-zeiss-protar-240": {
+    "name": "Protar 240 mm f/18 (1890)",
+    "category": "patent-simulation",
+    "source": "https://patents.google.com/patent/US444714A/en",
+    "attribution": "Paul Rudolph, Carl Zeiss, US 444,714 (1891), Table I (Fig. 1); FLX reconstruction",
+    "description": "A lens of 1890 by Paul Rudolph for Carl Zeiss, the first anastigmat: sold as the Zeiss Anastigmat and named Protar from 1900. Known for being the first lens to flatten the field and correct astigmatism together, by pairing an old crown-flint doublet with one of the new Jena glasses; this wide-angle form covers about 110 degrees at f/18.",
+    "assumptions": "Table I of the patent, the wide-angle form of Fig. 1, focal length 1 at an effective aperture of 0.056 (f/18), field about 110 degrees; the patent's own drawing is the lens at 24 cm. Traced to f=0.997; the members trace to 1.126 and 3.334 against 1.127 and 3.378 stated (four-decimal rounding). Scaled to 240 mm for 8x10 inch, whose corner lies at 34.1 degrees. nD from the patent; Abbe numbers from its nD and nG' (H-gamma) by the tracer's Cauchy form. Stop where the patent puts it, 0.013 behind the front member and 0.057 before the rear. Clear diameters pass the full f/18 bundle to 50% of the field.",
+    "scale": 240.76805007975443,
+    "stop": 3,
+    "focalMm": 240,
+    "fieldDegrees": 34.1139,
+    "realAim": true,
+    "bestFocus": true,
+    "taps": 128,
+    "clearField": 0.5,
+    "apertures": [
+      18,
+      22,
+      32,
+      45
+    ],
+    "focusM": [
+      2,
+      5,
+      20
+    ],
+    "field": [
+      0,
+      0.25,
+      0.5,
+      0.65,
+      0.8,
+      0.9,
+      1
+    ],
+    "signedDefocus": [
+      -1,
+      -0.75,
+      -0.5,
+      -0.25,
+      0,
+      0.25,
+      0.5,
+      0.75,
+      1
+    ],
+    "surfaces": [
+      [
+        0.2041,
+        0.013,
+        1.5554,
+        47.2,
+        null
+      ],
+      [
+        0.0962,
+        0.025,
+        1.519,
+        57.5,
+        null
+      ],
+      [
+        0.3329,
+        0.013,
+        1,
+        0,
+        null
+      ],
+      [
+        0,
+        0.057,
+        1,
+        0,
+        null
+      ],
+      [
+        -0.1589,
+        0.067,
+        1.5736,
+        56.9,
+        null
+      ],
+      [
+        -0.0962,
+        0.013,
+        1.54763,
+        44.8,
+        null
+      ],
+      [
+        -0.1798,
+        0,
+        1,
+        0,
+        null
+      ]
+    ],
+    "nominalFocalTolerance": 0.01,
+    "coating": "none",
+    "pupil": {
+      "blades": 0,
+      "curvature": 1,
+      "source": "Sold in barrels and in many shutters with irises of different blade counts; modelled as a round iris."
+    }
+  },
+  "1893-cooke-triplet-150": {
+    "name": "Cooke Triplet 150 mm f/6.5 (1893)",
+    "category": "patent-simulation",
+    "source": "https://patents.google.com/patent/US568052A/en",
+    "attribution": "H. Dennis Taylor, T. Cooke & Sons, US 568,052 (1896; British patent 1893), Series III b, Fig. 10; FLX reconstruction",
+    "description": "A lens of 1893 by H. Dennis Taylor, made by Taylor, Taylor & Hobson for T. Cooke & Sons. Known as the first anastigmat of only three single lenses: a negative lens between two positive ones flattens the field, and its layout was copied in countless cheaper cameras for a century.",
+    "assumptions": "Series III b of the patent (f/6.5, a simple negative lens), given in fractions of the focal length: traces to f=0.983 and is scaled to 150 mm, a normal lens for plates of about 4x5. The patent marks convex surfaces + and concave -, converted here to signed radii. Indices for D and Abbe numbers (C to F) from the patent. The patent places the diaphragm behind the negative lens without a position: iris 0.03 behind it. Clear diameters pass the full f/6.5 bundle to 60% of the field.",
+    "scale": 152.64379045060446,
+    "stop": 4,
+    "focalMm": 150,
+    "fieldDegrees": 27.1,
+    "realAim": true,
+    "bestFocus": true,
+    "taps": 128,
+    "clearField": 0.6,
+    "apertures": [
+      6.5,
+      8,
+      11,
+      16,
+      22,
+      32
+    ],
+    "focusM": [
+      1.5,
+      4,
+      12
+    ],
+    "field": [
+      0,
+      0.25,
+      0.5,
+      0.65,
+      0.8,
+      0.9,
+      1
+    ],
+    "signedDefocus": [
+      -1,
+      -0.75,
+      -0.5,
+      -0.25,
+      0,
+      0.25,
+      0.5,
+      0.75,
+      1
+    ],
+    "surfaces": [
+      [
+        0.17,
+        0.04,
+        1.6114,
+        56.3,
+        null
+      ],
+      [
+        -0.945,
+        0.008,
+        1,
+        0,
+        null
+      ],
+      [
+        -0.56,
+        0.007,
+        1.5679,
+        43.45,
+        null
+      ],
+      [
+        0.159,
+        0.03,
+        1,
+        0,
+        null
+      ],
+      [
+        0,
+        0.082,
+        1,
+        0,
+        null
+      ],
+      [
+        3.623,
+        0.0283,
+        1.6114,
+        56.3,
+        null
+      ],
+      [
+        -0.77,
+        0,
+        1,
+        0,
+        null
+      ]
+    ],
+    "coating": "none",
+    "pupil": {
+      "blades": 0,
+      "curvature": 1,
+      "source": "Sold in barrels and in many shutters with irises of different blade counts; modelled as a round iris."
+    }
+  },
+  "1893-goerz-dagor-150": {
+    "name": "Dagor 150 mm f/7.7 (1893)",
+    "category": "patent-simulation",
+    "source": "https://patents.google.com/patent/US528155A/en",
+    "attribution": "Emil von Höegh, C. P. Goerz, US 528,155 (1894, filed 1893), example of Fig. 3; FLX reconstruction",
+    "description": "A lens of 1893 by Emil von Höegh for C. P. Goerz, first sold as the Double Anastigmat and named Dagor from 1904. Known as a symmetric pair of cemented triplets: either half works alone as a longer lens, and stopped down it covers a wide field, so it was used on 4x5 to 8x10 plates and sheet film for decades. Opened to f/7.7 at first, f/6.8 in later versions.",
+    "assumptions": "Patent example f=240 mm: its lenses are 36 mm free across and its widest effective opening 'about one-eighth of the focal length'; the example traces to f/7 on the axis, so it is given at the first Dagor's f/7.7. Scaled to 150 mm, a normal lens for 4x5. Indices for D and G' from the patent; Cauchy dispersion fitted to them, d approximated by D. The patent prints the radii without signs: the signs follow Fig. 3 and give its stated focal length (the table traces to f=240.2). Iris midway in the 11 mm air space, as in Fig. 3. Clear diameters pass the full f/7.7 bundle to 70% of the field.",
+    "scale": 0.625,
+    "stop": 4,
+    "focalMm": 150,
+    "fieldDegrees": 27.1,
+    "realAim": true,
+    "bestFocus": true,
+    "taps": 128,
+    "clearField": 0.7,
+    "apertures": [
+      7.7,
+      11,
+      16,
+      22,
+      32
+    ],
+    "focusM": [
+      1.5,
+      4,
+      12
+    ],
+    "field": [
+      0,
+      0.25,
+      0.5,
+      0.65,
+      0.8,
+      0.9,
+      1
+    ],
+    "signedDefocus": [
+      -1,
+      -0.75,
+      -0.5,
+      -0.25,
+      0,
+      0.25,
+      0.5,
+      0.75,
+      1
+    ],
+    "surfaces": [
+      [
+        45.835,
+        7.334,
+        1.6131,
+        56.78,
+        null
+      ],
+      [
+        -54.324,
+        1.833,
+        1.56804,
+        52.42,
+        null
+      ],
+      [
+        19.853,
+        4.584,
+        1.51497,
+        56.16,
+        null
+      ],
+      [
+        49.088,
+        5.5,
+        1,
+        0,
+        null
+      ],
+      [
+        0,
+        5.5,
+        1,
+        0,
+        null
+      ],
+      [
+        -49.088,
+        4.584,
+        1.51497,
+        56.16,
+        null
+      ],
+      [
+        -19.853,
+        1.833,
+        1.56804,
+        52.42,
+        null
+      ],
+      [
+        54.324,
+        7.334,
+        1.6131,
+        56.78,
+        null
+      ],
+      [
+        -45.835,
+        0,
+        1,
+        0,
+        null
+      ]
+    ],
+    "nominalFocalTolerance": 0.02,
+    "coating": "none",
+    "pupil": {
+      "blades": 0,
+      "curvature": 1,
+      "source": "Dagors were sold in barrels and in many shutters with irises of different blade counts; modelled as a round iris."
+    }
+  },
+  "1896-zeiss-planar-150": {
+    "name": "Planar 150 mm f/4 (1896)",
+    "category": "patent-simulation",
+    "source": "https://patents.google.com/patent/US583336A/en",
+    "attribution": "Paul Rudolph, Carl Zeiss, US 583,336 (1897), Example 2 (Fig. 3); FLX reconstruction",
+    "description": "A lens of 1896 by Paul Rudolph for Carl Zeiss, the first Planar. Known as the symmetric double-Gauss lens that most later fast standard lenses descend from: on each side of the stop a thin positive meniscus and a thick cemented meniscus whose two glasses refract alike but disperse differently, at f/4 when most anastigmats were f/6.3 or slower.",
+    "assumptions": "Example 2 of the patent, symmetric around the stop, focal length 1 at relative aperture 0.25 (f/4). The patent lists the radii from the stop outward with signs opposite to today's convention; read that way the table traces to f=1.0003, while every other reading misses by 10% or more. Scaled to 150 mm for 4x5 inch. nD from the patent; Abbe numbers from its nD and nG' (H-gamma) by the tracer's Cauchy form. Stop 0.0514 from each half, as printed. Clear diameters pass the full f/4 bundle to 50% of the field.",
+    "scale": 149.9490173341064,
+    "stop": 5,
+    "focalMm": 150,
+    "fieldDegrees": 27.1238,
+    "realAim": true,
+    "bestFocus": true,
+    "taps": 128,
+    "clearField": 0.5,
+    "apertures": [
+      4,
+      5.6,
+      8,
+      11,
+      16,
+      22,
+      32
+    ],
+    "focusM": [
+      1.2,
+      3,
+      12
+    ],
+    "field": [
+      0,
+      0.25,
+      0.5,
+      0.65,
+      0.8,
+      0.9,
+      1
+    ],
+    "signedDefocus": [
+      -1,
+      -0.75,
+      -0.5,
+      -0.25,
+      0,
+      0.25,
+      0.5,
+      0.75,
+      1
+    ],
+    "surfaces": [
+      [
+        0.3147,
+        0.0308,
+        1.57244,
+        57.4,
+        null
+      ],
+      [
+        1.5424,
+        0.0026,
+        1,
+        0,
+        null
+      ],
+      [
+        0.3599,
+        0.0514,
+        1.57244,
+        57.4,
+        null
+      ],
+      [
+        -0.437,
+        0.0411,
+        1.57631,
+        45.9,
+        null
+      ],
+      [
+        0.1954,
+        0.0514,
+        1,
+        0,
+        null
+      ],
+      [
+        0,
+        0.0514,
+        1,
+        0,
+        null
+      ],
+      [
+        -0.1954,
+        0.0411,
+        1.57631,
+        45.9,
+        null
+      ],
+      [
+        0.437,
+        0.0514,
+        1.57244,
+        57.4,
+        null
+      ],
+      [
+        -0.3599,
+        0.0026,
+        1,
+        0,
+        null
+      ],
+      [
+        -1.5424,
+        0.0308,
+        1.57244,
+        57.4,
+        null
+      ],
+      [
+        -0.3147,
+        0,
+        1,
+        0,
+        null
+      ]
+    ],
+    "nominalFocalTolerance": 0.01,
+    "coating": "none",
+    "pupil": {
+      "blades": 0,
+      "curvature": 1,
+      "source": "Sold in barrels and in many shutters with irises of different blade counts; modelled as a round iris."
+    }
+  },
+  "1899-zeiss-unar-150": {
+    "name": "Unar 150 mm f/6 (1899)",
+    "category": "patent-simulation",
+    "source": "https://patents.google.com/patent/US660202A/en",
+    "attribution": "Paul Rudolph, Carl Zeiss, US 660,202 (1900), Example 2 (Fig. 3); FLX reconstruction",
+    "description": "A lens of 1899 by Paul Rudolph for Carl Zeiss. Known as Rudolph's four-lens anastigmat between the Planar and the Tessar: four single lenses in air, two on each side of the stop, faster than the Protar and the direct forerunner of the Tessar.",
+    "assumptions": "Example 2 of the patent (the four-lens doublet of Fig. 3), focal length 1 and highest relative aperture 0.166 (f/6); the patent does not name the Unar, but the Unar is this four-lens form. The radii agree with the patent's surface powers. The table, rounded to three decimals, traces to f=0.989 and is scaled to 150 mm for 4x5 inch. nD from the patent; Abbe numbers from its nD and nF. Stop where the patent puts it, 0.021 from each neighbouring lens. Clear diameters pass the full f/6 bundle to 50% of the field.",
+    "scale": 151.6024377671993,
+    "stop": 4,
+    "focalMm": 150,
+    "fieldDegrees": 27.1238,
+    "realAim": true,
+    "bestFocus": true,
+    "taps": 128,
+    "clearField": 0.5,
+    "apertures": [
+      6,
+      8,
+      11,
+      16,
+      22,
+      32
+    ],
+    "focusM": [
+      1.2,
+      3,
+      12
+    ],
+    "field": [
+      0,
+      0.25,
+      0.5,
+      0.65,
+      0.8,
+      0.9,
+      1
+    ],
+    "signedDefocus": [
+      -1,
+      -0.75,
+      -0.5,
+      -0.25,
+      0,
+      0.25,
+      0.5,
+      0.75,
+      1
+    ],
+    "surfaces": [
+      [
+        0.207,
+        0.035,
+        1.59119,
+        61.5,
+        null
+      ],
+      [
+        -1.174,
+        0.021,
+        1,
+        0,
+        null
+      ],
+      [
+        -0.463,
+        0.014,
+        1.5797,
+        41.7,
+        null
+      ],
+      [
+        0.211,
+        0.021,
+        1,
+        0,
+        null
+      ],
+      [
+        0,
+        0.021,
+        1,
+        0,
+        null
+      ],
+      [
+        -0.345,
+        0.014,
+        1.51147,
+        64.3,
+        null
+      ],
+      [
+        -0.463,
+        0.001,
+        1,
+        0,
+        null
+      ],
+      [
+        -1.726,
+        0.035,
+        1.61091,
+        56.8,
+        null
+      ],
+      [
+        -0.314,
+        0,
+        1,
+        0,
+        null
+      ]
+    ],
+    "nominalFocalTolerance": 0.01,
+    "coating": "none",
+    "pupil": {
+      "blades": 0,
+      "curvature": 1,
+      "source": "Sold in barrels and in many shutters with irises of different blade counts; modelled as a round iris."
+    }
+  },
+  "1900-goerz-hypergon-75": {
+    "name": "Hypergon 75 mm f/22 (1900)",
+    "category": "patent-simulation",
+    "source": "https://patents.google.com/patent/US706650A/en",
+    "attribution": "Emil von Höegh, C. P. Goerz, US 706,650 (1902, filed 1900), the example for f=100 mm; FLX reconstruction",
+    "description": "A lens of 1900 by Emil von Höegh for C. P. Goerz. Known for its 135-degree angle of view from just two thin meniscus lenses of nearly equal radii around the stop: a flat, sharp field far into the corners, with strong fall-off toward them. Spherical and colour errors were left uncorrected, so it worked only at f/22 and smaller.",
+    "assumptions": "Patent example for f=100 mm: two equal menisci, convex radii 8.47132, concave radii 8.51034, thickness 2.206, the concave surfaces 2 x 6.7961 apart, stop between them; scaled to 75 mm, so the 135-degree field covers 8x10. The patent gives only the index for G' (1.52053) and neglects colour: nd 1.5088 and Abbe number 58 assumed for a crown of that index. The patent's star-shaped rotating diaphragm, used to even out the fall-off during part of the exposure, is not modelled. Clear diameters pass the full f/22 bundle to 60% of the field.",
+    "scale": 0.7249248494572729,
+    "stop": 2,
+    "focalMm": 75,
+    "fieldDegrees": 64.4039,
+    "realAim": true,
+    "bestFocus": true,
+    "taps": 128,
+    "clearField": 0.6,
+    "apertures": [
+      22,
+      32,
+      45
+    ],
+    "focusM": [
+      0.6,
+      1.5,
+      4
+    ],
+    "field": [
+      0,
+      0.25,
+      0.5,
+      0.65,
+      0.8,
+      0.9,
+      1
+    ],
+    "signedDefocus": [
+      -1,
+      -0.75,
+      -0.5,
+      -0.25,
+      0,
+      0.25,
+      0.5,
+      0.75,
+      1
+    ],
+    "surfaces": [
+      [
+        8.47132,
+        2.206,
+        1.5088,
+        58,
+        null
+      ],
+      [
+        8.51034,
+        6.7961,
+        1,
+        0,
+        null
+      ],
+      [
+        0,
+        6.7961,
+        1,
+        0,
+        null
+      ],
+      [
+        -8.51034,
+        2.206,
+        1.5088,
+        58,
+        null
+      ],
+      [
+        -8.47132,
+        0,
+        1,
+        0,
+        null
+      ]
+    ],
+    "nominalFocalTolerance": 0.01,
+    "coating": "none",
+    "pupil": {
+      "blades": 0,
+      "curvature": 1,
+      "source": "Sold in barrels and in many shutters with irises of different blade counts; modelled as a round iris."
+    }
+  },
+  "1900-voigtlander-heliar-180": {
+    "name": "Heliar 180 mm f/4.5 (1900)",
+    "category": "patent-simulation",
+    "source": "https://patents.google.com/patent/US716035A/en",
+    "attribution": "Hans Harting, Voigtländer & Sohn, US 716,035 (1902; filed 1901), the example of the specification; FLX reconstruction",
+    "description": "A lens of 1900 by Hans Harting for Voigtländer. Known as the portrait lens of the early 20th century: five elements in three groups, a cemented pair each side of a negative lens, sharp in the centre with a soft, rounded rendering that portraitists kept using for decades.",
+    "assumptions": "Patent example f=100, aperture 25, usable image diameter 80; the text gives the front half's four radii and thicknesses, the rear half mirrors it (the patent calls the lens symmetric). Read as flint meniscus a (r1, r2, d1) cemented to crown b (r2, r3, d2), air d3, then the biconcave central flint c (r4 and its mirror, d4). Traces to f=100.12, used at 180 mm for 4x5 inch plates at f/4.5, the speed the Heliar was sold at; the patent's f/4 example passes it. Indices for D and G' from the patent; Cauchy dispersion fitted to them. Stop 1.5 behind (just clear of its concave rim) the central lens, as the patent places it. Clear diameters pass the full f/4.5 bundle to 60% of the field.",
+    "scale": 1.7979198067835513,
+    "stop": 5,
+    "focalMm": 180,
+    "fieldDegrees": 23.1164,
+    "realAim": true,
+    "bestFocus": true,
+    "taps": 128,
+    "clearField": 0.6,
+    "apertures": [
+      4.5,
+      5.6,
+      8,
+      11,
+      16,
+      22,
+      32
+    ],
+    "focusM": [
+      1.5,
+      4,
+      12
+    ],
+    "field": [
+      0,
+      0.25,
+      0.5,
+      0.65,
+      0.8,
+      0.9,
+      1
+    ],
+    "signedDefocus": [
+      -1,
+      -0.75,
+      -0.5,
+      -0.25,
+      0,
+      0.25,
+      0.5,
+      0.75,
+      1
+    ],
+    "surfaces": [
+      [
+        41.0,
+        1.6,
+        1.5638,
+        41.44,
+        null
+      ],
+      [
+        25.76,
+        3.6,
+        1.608,
+        56.43,
+        null
+      ],
+      [
+        -583.8,
+        8.1,
+        1,
+        0,
+        null
+      ],
+      [
+        -44.76,
+        1.6,
+        1.5638,
+        41.44,
+        null
+      ],
+      [
+        44.76,
+        1.5,
+        1,
+        0,
+        null
+      ],
+      [
+        0,
+        6.6,
+        1,
+        0,
+        null
+      ],
+      [
+        583.8,
+        3.6,
+        1.608,
+        56.43,
+        null
+      ],
+      [
+        -25.76,
+        1.6,
+        1.5638,
+        41.44,
+        null
+      ],
+      [
+        -41.0,
+        0,
+        1,
+        0,
+        null
+      ]
+    ],
+    "nominalFocalTolerance": 0.005,
+    "coating": "none",
+    "pupil": {
+      "blades": 0,
+      "curvature": 1,
+      "source": "Sold in barrels and in many shutters with irises of different blade counts; modelled as a round iris."
+    }
+  },
   "1902-zeiss-tessar-75": {
     "name": "Tessar 75 mm (1902)",
     "base": true,
@@ -357,6 +1317,727 @@
       "blades": 0,
       "curvature": 1,
       "source": "Tessars were sold in many shutters and barrels with irises of different blade counts; modelled as a round iris."
+    }
+  },
+  "1903-voigtlander-dynar-135": {
+    "name": "Dynar 135 mm f/6 (1903)",
+    "category": "patent-simulation",
+    "source": "https://patents.google.com/patent/US765006A/en",
+    "attribution": "Hans Harting, Voigtländer & Sohn, US 765,006 (1904), the example of the specification; FLX reconstruction",
+    "description": "A lens of 1903 by Hans Harting for Voigtländer. Known as a lighter, cheaper relative of the Heliar: five lenses in three groups, a cemented pair on each side of a thin negative lens, sharp and contrasty on 9x12 cm plates and folding cameras.",
+    "assumptions": "Patent example f=100 at f/6 (aperture 16.7); its table traces to f=101.2 and is scaled to 135 mm, a normal lens for 9x12 cm plates. Indices for D and G' from the patent; Cauchy dispersion fitted to them, d approximated by D. Stop midway in the 5.25 air space between the middle lens and the rear pair, as the patent places it. Clear diameters pass the full f/6 bundle to 60% of the field.",
+    "scale": 1.3340711899915014,
+    "stop": 5,
+    "focalMm": 135,
+    "fieldDegrees": 29.6471,
+    "realAim": true,
+    "bestFocus": true,
+    "taps": 128,
+    "clearField": 0.6,
+    "apertures": [
+      6,
+      8,
+      11,
+      16,
+      22,
+      32
+    ],
+    "focusM": [
+      1.2,
+      3,
+      10
+    ],
+    "field": [
+      0,
+      0.25,
+      0.5,
+      0.65,
+      0.8,
+      0.9,
+      1
+    ],
+    "signedDefocus": [
+      -1,
+      -0.75,
+      -0.5,
+      -0.25,
+      0,
+      0.25,
+      0.5,
+      0.75,
+      1
+    ],
+    "surfaces": [
+      [
+        25.84,
+        4.17,
+        1.6133,
+        55.98,
+        null
+      ],
+      [
+        -66.67,
+        0.42,
+        1.5698,
+        50.67,
+        null
+      ],
+      [
+        -166.65,
+        2.17,
+        1,
+        0,
+        null
+      ],
+      [
+        -41.71,
+        0.42,
+        1.60611,
+        42.51,
+        null
+      ],
+      [
+        25.92,
+        2.625,
+        1,
+        0,
+        null
+      ],
+      [
+        0,
+        2.625,
+        1,
+        0,
+        null
+      ],
+      [
+        -65.26,
+        0.42,
+        1.5378,
+        50.17,
+        null
+      ],
+      [
+        27.16,
+        3.33,
+        1.6133,
+        55.98,
+        null
+      ],
+      [
+        -27.96,
+        0,
+        1,
+        0,
+        null
+      ]
+    ],
+    "nominalFocalTolerance": 0.01,
+    "coating": "none",
+    "pupil": {
+      "blades": 0,
+      "curvature": 1,
+      "source": "Sold in barrels and in many shutters with irises of different blade counts; modelled as a round iris."
+    }
+  },
+  "1914-goerz-dogmar-100": {
+    "name": "Dogmar 100 mm f/4.5 (1914)",
+    "category": "patent-simulation",
+    "source": "https://patents.google.com/patent/US1108307A/en",
+    "attribution": "Walther Zschokke, C. P. Goerz, US 1,108,307 (1914; filed January 1913), the example of the specification; FLX reconstruction",
+    "description": "A lens of 1914 by Walther Zschokke for C. P. Goerz. Known as a fast four-lens anastigmat for 6x9 and 9x12 cm folding cameras: two air-spaced pairs around the stop, each usable on its own as a longer lens when stopped down, with even sharpness and little coma.",
+    "assumptions": "Example of the patent, f=100 at 1:4.5, used at 100 mm for 6x9 cm. Indices for D from the patent; Abbe numbers from its nD and C-F values. Stop midway in the 5.4 air space between the two members, as the patent places the diaphragm. Clear diameters pass the full f/4.5 bundle to 50% of the field.",
+    "scale": 1,
+    "stop": 4,
+    "focalMm": 100,
+    "fieldDegrees": 26.7836,
+    "realAim": true,
+    "bestFocus": true,
+    "taps": 128,
+    "clearField": 0.5,
+    "apertures": [
+      4.5,
+      5.6,
+      8,
+      11,
+      16,
+      22,
+      32
+    ],
+    "focusM": [
+      1.2,
+      3,
+      10
+    ],
+    "field": [
+      0,
+      0.25,
+      0.5,
+      0.65,
+      0.8,
+      0.9,
+      1
+    ],
+    "signedDefocus": [
+      -1,
+      -0.75,
+      -0.5,
+      -0.25,
+      0,
+      0.25,
+      0.5,
+      0.75,
+      1
+    ],
+    "surfaces": [
+      [
+        27.701,
+        4.2,
+        1.61412,
+        56.34,
+        null
+      ],
+      [
+        -103.093,
+        1.8,
+        1,
+        0,
+        null
+      ],
+      [
+        -53.909,
+        1.6,
+        1.5689,
+        42.61,
+        null
+      ],
+      [
+        37.736,
+        2.7,
+        1,
+        0,
+        null
+      ],
+      [
+        0,
+        2.7,
+        1,
+        0,
+        null
+      ],
+      [
+        -63.291,
+        1.6,
+        1.5482,
+        46.14,
+        null
+      ],
+      [
+        35.088,
+        1.8,
+        1,
+        0,
+        null
+      ],
+      [
+        53.191,
+        3.6,
+        1.61412,
+        56.34,
+        null
+      ],
+      [
+        -35.69,
+        0,
+        1,
+        0,
+        null
+      ]
+    ],
+    "nominalFocalTolerance": 0.01,
+    "coating": "none",
+    "pupil": {
+      "blades": 0,
+      "curvature": 1,
+      "source": "Sold in barrels and in many shutters with irises of different blade counts; modelled as a round iris."
+    }
+  },
+  "1923-goerz-box-achromat-105": {
+    "name": "Box-camera achromat 105 mm f/9 (1923)",
+    "category": "patent-simulation",
+    "source": "https://patents.google.com/patent/US1643865A/en",
+    "attribution": "Franz Weidert, C. P. Goerz, US 1,643,865 (1927; German priority 13 August 1923), Example 1; FLX reconstruction",
+    "description": "A lens of 1923 by Franz Weidert for C. P. Goerz. Known as the kind of lens in the cheap box cameras that made roll-film snapshots common: one cemented crown-flint meniscus with the stop and shutter behind it, left soft at full aperture on purpose, with a curved field and soft corners.",
+    "assumptions": "Example 1 of the patent, f=100 at an effective f/9, a cemented meniscus with the stop 11.5 behind it (diaphragm 9.1 across); scaled to 105 mm for 6x9 cm roll film, a common box-camera focal length. nD and Abbe numbers from the patent (Sendlinger crown 510/634 and flint 549/471). Clear diameters pass the full f/9 bundle to 70% of the field. The patent names no camera; it stands for the two-lens box-camera objectives of the 1920s.",
+    "scale": 1.0499748006047855,
+    "stop": 3,
+    "focalMm": 105,
+    "fieldDegrees": 25.6755,
+    "realAim": true,
+    "bestFocus": true,
+    "taps": 128,
+    "clearField": 0.7,
+    "apertures": [
+      9,
+      11,
+      16,
+      22
+    ],
+    "focusM": [
+      1.5,
+      3,
+      10
+    ],
+    "field": [
+      0,
+      0.25,
+      0.5,
+      0.65,
+      0.8,
+      0.9,
+      1
+    ],
+    "signedDefocus": [
+      -1,
+      -0.75,
+      -0.5,
+      -0.25,
+      0,
+      0.25,
+      0.5,
+      0.75,
+      1
+    ],
+    "surfaces": [
+      [
+        21,
+        3,
+        1.5096,
+        63.4,
+        null
+      ],
+      [
+        -35,
+        1.25,
+        1.549,
+        47.1,
+        null
+      ],
+      [
+        38.82,
+        11.5,
+        1,
+        0,
+        null
+      ],
+      [
+        0,
+        0,
+        1,
+        0,
+        null
+      ]
+    ],
+    "nominalFocalTolerance": 0.005,
+    "coating": "none",
+    "pupil": {
+      "blades": 0,
+      "curvature": 1,
+      "source": "Fixed round holes (a slide or a rotating disc) behind the lens."
+    }
+  },
+  "1924-ernemann-ernostar-100": {
+    "name": "Ernostar 100 mm f/2 (1924)",
+    "category": "patent-simulation",
+    "source": "https://patents.google.com/patent/US1584271A/en",
+    "attribution": "Ludwig Bertele, Ernemann-Werke, US 1,584,271 (filed 1923, granted 1926), the example of the specification; FLX reconstruction",
+    "description": "A lens of 1924 by Ludwig Bertele for Ernemann, first sold on the Ermanox. Known as one of the first f/2 lenses for still cameras: the Ermanox used it for indoor photographs by available light without flash.",
+    "assumptions": "Patent example f=100, aperture 50 (f/2); its table traces to f=99.96 and is used at 100 mm for 4.5x6 cm plates. The printed table gives d3=13.33 where the drawing gives 11.33; 13.33 is used because it gives the stated focal length. Indices for D and G' from the patent; Cauchy dispersion fitted to them. The patent marks no stop position; the stop is placed 6.0 behind the negative lens, where the patent's cemented surfaces are convex towards it and the stop clears the negative lens's rim. Traced chief rays leave the thin-edged rear lens beyond about 17 degrees off axis, and beyond about 14 degrees it cuts the wide-open corner bundle to a few rays, so the photo's corner is drawn at 14 degrees (a 50 mm image circle, the central part of a 4.5x6 cm plate); the patent was written for cine cameras and projectors. Clear diameters pass the full f/2 bundle to 85% of that field.",
+    "scale": 1,
+    "stop": 8,
+    "focalMm": 100,
+    "fieldDegrees": 14,
+    "realAim": true,
+    "bestFocus": true,
+    "taps": 128,
+    "clearField": 0.85,
+    "apertures": [
+      2,
+      2.8,
+      4,
+      5.6,
+      8,
+      11,
+      16
+    ],
+    "focusM": [
+      1,
+      2.5,
+      8
+    ],
+    "field": [
+      0,
+      0.25,
+      0.5,
+      0.65,
+      0.8,
+      0.9,
+      1
+    ],
+    "signedDefocus": [
+      -1,
+      -0.75,
+      -0.5,
+      -0.25,
+      0,
+      0.25,
+      0.5,
+      0.75,
+      1
+    ],
+    "surfaces": [
+      [
+        47.98,
+        13.33,
+        1.6102,
+        58.78,
+        null
+      ],
+      [
+        -70.37,
+        1.67,
+        1.6728,
+        30.44,
+        null
+      ],
+      [
+        0,
+        0.5,
+        1,
+        0,
+        null
+      ],
+      [
+        40.82,
+        13.33,
+        1.6043,
+        49.26,
+        null
+      ],
+      [
+        -38.33,
+        1.5,
+        1.5933,
+        53.13,
+        null
+      ],
+      [
+        75.28,
+        6.15,
+        1,
+        0,
+        null
+      ],
+      [
+        -199.62,
+        1.0,
+        1.6728,
+        30.44,
+        null
+      ],
+      [
+        23.95,
+        6.0,
+        1,
+        0,
+        null
+      ],
+      [
+        0,
+        22.25,
+        1,
+        0,
+        null
+      ],
+      [
+        68.78,
+        8.33,
+        1.6225,
+        52.42,
+        null
+      ],
+      [
+        -90.75,
+        0,
+        1,
+        0,
+        null
+      ]
+    ],
+    "nominalFocalTolerance": 0.005,
+    "coating": "none",
+    "pupil": {
+      "blades": 0,
+      "curvature": 1,
+      "source": "Sold in barrels and in many shutters with irises of different blade counts; modelled as a round iris."
+    }
+  },
+  "1930-cooke-speed-panchro-50": {
+    "name": "Speed Panchro 50 mm f/2 (1930)",
+    "category": "patent-simulation",
+    "source": "https://patents.google.com/patent/US1955591A/en",
+    "attribution": "Horace William Lee, Taylor, Taylor & Hobson (Kapella Ltd), US 1,955,591 (1934; British priority 14 November 1931), the example of the specification; FLX reconstruction",
+    "description": "A lens of 1930 by Horace W. Lee for Taylor, Taylor & Hobson (Cooke), sold as the Speed Panchro from 1930; this example is from Lee's 1931 patent. Known as the cine lens of Hollywood's black-and-white and early colour films: a fast six-element double-Gauss with a gentle softness wide open and smooth out-of-focus areas.",
+    "assumptions": "Patent example f=1 inch at f/2 for a 16 mm cine camera, flat field 35 degrees; scaled to 50 mm for the 35 mm cine frame (18x24 mm), whose corner lies at 16.7 degrees. nd and Abbe numbers from the patent (glass of D5 has no catalogue number there). Stop midway in the 0.22 air space between the two cemented members. Clear diameters pass the full f/2 bundle to 60% of the field.",
+    "scale": 50.02901682976126,
+    "stop": 5,
+    "focalMm": 50,
+    "fieldDegrees": 16.6992,
+    "realAim": true,
+    "bestFocus": true,
+    "taps": 128,
+    "clearField": 0.6,
+    "apertures": [
+      2,
+      2.8,
+      4,
+      5.6,
+      8,
+      11,
+      16
+    ],
+    "focusM": [
+      0.8,
+      2,
+      8
+    ],
+    "field": [
+      0,
+      0.25,
+      0.5,
+      0.65,
+      0.8,
+      0.9,
+      1
+    ],
+    "signedDefocus": [
+      -1,
+      -0.75,
+      -0.5,
+      -0.25,
+      0,
+      0.25,
+      0.5,
+      0.75,
+      1
+    ],
+    "surfaces": [
+      [
+        0.766,
+        0.08,
+        1.61,
+        53.3,
+        null
+      ],
+      [
+        3.948,
+        0.005,
+        1,
+        0,
+        null
+      ],
+      [
+        0.401,
+        0.15,
+        1.615,
+        56.1,
+        null
+      ],
+      [
+        1.035,
+        0.044,
+        1.6134,
+        36.9,
+        null
+      ],
+      [
+        0.257,
+        0.11,
+        1,
+        0,
+        null
+      ],
+      [
+        0,
+        0.11,
+        1,
+        0,
+        null
+      ],
+      [
+        -0.31,
+        0.045,
+        1.6469,
+        33.7,
+        null
+      ],
+      [
+        0.5,
+        0.157,
+        1.6437,
+        48.3,
+        null
+      ],
+      [
+        -0.415,
+        0.005,
+        1,
+        0,
+        null
+      ],
+      [
+        1.4,
+        0.081,
+        1.6234,
+        56.3,
+        null
+      ],
+      [
+        -1.01,
+        0,
+        1,
+        0,
+        null
+      ]
+    ],
+    "nominalFocalTolerance": 0.005,
+    "coating": "none",
+    "pupil": {
+      "blades": 0,
+      "curvature": 1,
+      "source": "Sold in barrels and in many shutters with irises of different blade counts; modelled as a round iris."
+    }
+  },
+  "1930-schneider-angulon-90": {
+    "name": "Angulon 90 mm f/6.8 (1930)",
+    "category": "patent-simulation",
+    "source": "https://patents.google.com/patent/US1882530A/en",
+    "attribution": "Albrecht Wilhelm Tronnier, US 1,882,530 (1932; German priority 2 July 1930), the example of the specification; FLX reconstruction",
+    "description": "A lens of 1930 by Albrecht Wilhelm Tronnier for Schneider Kreuznach. Known as the classic wide-angle lens for press and view cameras: two cemented triplets nearly symmetric around the stop, compact and light, covering 4x5 inch at 90 mm with soft, darker corners wide open that sharpen when stopped down.",
+    "assumptions": "Example of the patent, f=1 at 1:6.8 (the text's checks: total length 0.17488 f and outer meniscus diameter 0.20 f agree with the table). Scaled to 90 mm for 4x5 inch, whose corner lies at 40.4 degrees. nD and Abbe numbers from the patent. Stop midway in the 0.0405 air space, as the patent divides it. Clear diameters pass the full f/6.8 bundle to 40% of the field. Matched to the Angulon by a finding aid, not by the patent.",
+    "scale": 89.99100089991,
+    "stop": 3,
+    "focalMm": 90,
+    "fieldDegrees": 40.489,
+    "realAim": true,
+    "bestFocus": true,
+    "taps": 128,
+    "clearField": 0.4,
+    "apertures": [
+      6.8,
+      8,
+      11,
+      16,
+      22,
+      32,
+      45
+    ],
+    "focusM": [
+      1,
+      2.5,
+      10
+    ],
+    "field": [
+      0,
+      0.25,
+      0.5,
+      0.65,
+      0.8,
+      0.9,
+      1
+    ],
+    "signedDefocus": [
+      -1,
+      -0.75,
+      -0.5,
+      -0.25,
+      0,
+      0.25,
+      0.5,
+      0.75,
+      1
+    ],
+    "surfaces": [
+      [
+        0.23395,
+        0.01197,
+        1.6035,
+        38.0,
+        null
+      ],
+      [
+        0.09956,
+        0.03961,
+        1.5715,
+        50.8,
+        null
+      ],
+      [
+        -0.41436,
+        0.01153,
+        1.4631,
+        64.9,
+        null
+      ],
+      [
+        0.20718,
+        0.02025,
+        1,
+        0,
+        null
+      ],
+      [
+        0,
+        0.02025,
+        1,
+        0,
+        null
+      ],
+      [
+        -0.20718,
+        0.01153,
+        1.4631,
+        64.9,
+        null
+      ],
+      [
+        0.41436,
+        0.03961,
+        1.5715,
+        50.8,
+        null
+      ],
+      [
+        -0.09956,
+        0.02013,
+        1.6035,
+        38.0,
+        null
+      ],
+      [
+        -0.22376,
+        0,
+        1,
+        0,
+        null
+      ]
+    ],
+    "nominalFocalTolerance": 0.005,
+    "coating": "none",
+    "pupil": {
+      "blades": 0,
+      "curvature": 1,
+      "source": "Sold in barrels and in many shutters with irises of different blade counts; modelled as a round iris."
     }
   },
   "1932-zeiss-sonnar-50": {
@@ -498,6 +2179,1756 @@
       "blades": 16,
       "curvature": 0.8,
       "source": "1932-1934 Contax Sonnar 5 cm f/1.5: circular iris of 16 curved blades (13 from 1935), https://vividlyfading.blogspot.com/2024/02/zeiss-sonnar-50mm-f15-versions-and-specs.html"
+    }
+  },
+  "1933-zeiss-topogon-66": {
+    "name": "Topogon 66 mm f/6.3 (1933)",
+    "category": "patent-simulation",
+    "source": "https://patents.google.com/patent/US2031792A/en",
+    "attribution": "Robert Richter, Carl Zeiss, US 2,031,792 (1936; German priority 26 July 1933), the first example (Fig. 1); FLX reconstruction",
+    "description": "A lens of 1933 by Robert Richter for Carl Zeiss. Known as a wide-angle lens with almost no distortion, made for aerial survey and mapping: four thin meniscus lenses arranged symmetrically around the stop, covering 100 degrees, with strong fall-off toward the corners.",
+    "assumptions": "First example of the patent, f=66.0 mm at 1:6.3, field of view 100 degrees; the radii are printed without signs, and the lens is symmetric with all concave sides toward the stop, which gives f=66.04. Used at 66 mm on 4x5 inch, whose corner lies at 49.2 degrees. nD and Abbe numbers from the patent. Stop midway in the 12.98 air space. Clear diameters pass the full f/6.3 bundle to 40% of the field.",
+    "scale": 0.9994276005560451,
+    "stop": 4,
+    "focalMm": 66,
+    "fieldDegrees": 49.3389,
+    "realAim": true,
+    "bestFocus": true,
+    "taps": 128,
+    "clearField": 0.4,
+    "apertures": [
+      6.3,
+      8,
+      11,
+      16,
+      22,
+      32
+    ],
+    "focusM": [
+      0.8,
+      2,
+      8
+    ],
+    "field": [
+      0,
+      0.25,
+      0.5,
+      0.65,
+      0.8,
+      0.9,
+      1
+    ],
+    "signedDefocus": [
+      -1,
+      -0.75,
+      -0.5,
+      -0.25,
+      0,
+      0.25,
+      0.5,
+      0.75,
+      1
+    ],
+    "surfaces": [
+      [
+        11.25,
+        4.44,
+        1.6201,
+        60.4,
+        null
+      ],
+      [
+        16.55,
+        0.02,
+        1,
+        0,
+        null
+      ],
+      [
+        9.094,
+        0.5,
+        1.7172,
+        29.5,
+        null
+      ],
+      [
+        7.35,
+        6.49,
+        1,
+        0,
+        null
+      ],
+      [
+        0,
+        6.49,
+        1,
+        0,
+        null
+      ],
+      [
+        -7.35,
+        0.5,
+        1.7172,
+        29.5,
+        null
+      ],
+      [
+        -9.094,
+        0.02,
+        1,
+        0,
+        null
+      ],
+      [
+        -16.55,
+        4.44,
+        1.6201,
+        60.4,
+        null
+      ],
+      [
+        -11.25,
+        0,
+        1,
+        0,
+        null
+      ]
+    ],
+    "nominalFocalTolerance": 0.005,
+    "coating": "none",
+    "pupil": {
+      "blades": 0,
+      "curvature": 1,
+      "source": "Sold in barrels and in many shutters with irises of different blade counts; modelled as a round iris."
+    }
+  },
+  "1936-zeiss-biogon-35": {
+    "name": "Biogon 35 mm f/2.8 (1936)",
+    "category": "patent-simulation",
+    "source": "https://patents.google.com/patent/US2084309A/en",
+    "attribution": "Ludwig Bertele, Zeiss Ikon, US 2,084,309 (1937; German priority 16 June 1934), the example of the specification; FLX reconstruction",
+    "description": "A lens of 1936 by Ludwig Bertele for Carl Zeiss, made for the Contax rangefinder. Known as the first fast wide-angle lens for 35 mm: a Sonnar-like design with a thick cemented rear group close to the film, sharp to the corners for its time at f/2.8.",
+    "assumptions": "Example of the patent, which states no focal length or aperture; the table traces to f=100.24 and is scaled to 35 mm, at f/2.8 as the Biogon was sold. The patent's text version misreads several values (d1 as 2.89); all values were read from the scan. nd and Abbe numbers from the patent. Stop midway in the 7.55 air space between the second and third units. Clear diameters pass the full f/2.8 bundle to 40% of the field.",
+    "scale": 0.3491654944682209,
+    "stop": 6,
+    "focalMm": 35,
+    "fieldDegrees": 31.72,
+    "realAim": true,
+    "bestFocus": true,
+    "taps": 128,
+    "clearField": 0.4,
+    "apertures": [
+      2.8,
+      4,
+      5.6,
+      8,
+      11,
+      16,
+      22
+    ],
+    "focusM": [
+      0.9,
+      2,
+      10
+    ],
+    "field": [
+      0,
+      0.25,
+      0.5,
+      0.65,
+      0.8,
+      0.9,
+      1
+    ],
+    "signedDefocus": [
+      -1,
+      -0.75,
+      -0.5,
+      -0.25,
+      0,
+      0.25,
+      0.5,
+      0.75,
+      1
+    ],
+    "surfaces": [
+      [
+        53.46,
+        12.89,
+        1.6716,
+        47.2,
+        null
+      ],
+      [
+        157.23,
+        1.57,
+        1,
+        0,
+        null
+      ],
+      [
+        33.33,
+        5.47,
+        1.6716,
+        47.2,
+        null
+      ],
+      [
+        62.89,
+        5.22,
+        1.4645,
+        65.7,
+        null
+      ],
+      [
+        0,
+        1.89,
+        1.689,
+        31.0,
+        null
+      ],
+      [
+        25.94,
+        3.775,
+        1,
+        0,
+        null
+      ],
+      [
+        0,
+        3.775,
+        1,
+        0,
+        null
+      ],
+      [
+        417.6,
+        1.89,
+        1.4645,
+        65.7,
+        null
+      ],
+      [
+        40.88,
+        37.74,
+        1.6716,
+        47.2,
+        null
+      ],
+      [
+        -78.62,
+        6.29,
+        1,
+        0,
+        null
+      ],
+      [
+        -47.17,
+        25.16,
+        1.5333,
+        48.9,
+        null
+      ],
+      [
+        -168.02,
+        0,
+        1,
+        0,
+        null
+      ]
+    ],
+    "nominalFocalTolerance": 0.01,
+    "coating": "none",
+    "pupil": {
+      "blades": 0,
+      "curvature": 1,
+      "source": "Sold in barrels and in many shutters with irises of different blade counts; modelled as a round iris."
+    }
+  },
+  "1942-kodak-aero-ektar-178": {
+    "name": "Aero-Ektar 178 mm f/2.5 (1942)",
+    "category": "patent-simulation",
+    "source": "https://patents.google.com/patent/US2343627A/en",
+    "attribution": "George H. Aklin, Eastman Kodak, US 2,343,627 (1944; filed October 1941), the example of Fig. 1; FLX reconstruction",
+    "description": "A lens of 1942 by George H. Aklin for Kodak, made for aerial reconnaissance cameras in the Second World War. Known today as a cheap, very fast large-format lens: seven elements in four groups at f/2.5, adapted to 4x5 cameras for shallow focus, with a faint yellow cast from its thoriated glass.",
+    "assumptions": "Example of Fig. 1, f=100 mm at f/2.5; traces to f=99.77 and back focus 68.1 against 70.5 stated (no single misread value in the table explains both). Scaled to 178 mm (7 inch); the drawn field reaches the corner of the 5x5 inch aerial frame (26.8 degrees), so on 4x5 it shows the lens a little inside its full field. nD and Abbe numbers from the patent; glass colour not modelled. The stop is placed midway in the 14.6 air space between the two inner doublets. Clear diameters pass the full f/2.5 bundle to 50% of the field.",
+    "scale": 1.784044428719908,
+    "stop": 5,
+    "focalMm": 178,
+    "fieldDegrees": 26.8,
+    "realAim": true,
+    "bestFocus": true,
+    "taps": 128,
+    "clearField": 0.5,
+    "apertures": [
+      2.5,
+      2.8,
+      4,
+      5.6,
+      8,
+      11,
+      16
+    ],
+    "focusM": [
+      2,
+      6,
+      30
+    ],
+    "field": [
+      0,
+      0.25,
+      0.5,
+      0.65,
+      0.8,
+      0.9,
+      1
+    ],
+    "signedDefocus": [
+      -1,
+      -0.75,
+      -0.5,
+      -0.25,
+      0,
+      0.25,
+      0.5,
+      0.75,
+      1
+    ],
+    "surfaces": [
+      [
+        40.1,
+        7.0,
+        1.611,
+        57.2,
+        null
+      ],
+      [
+        84.4,
+        1.4,
+        1,
+        0,
+        null
+      ],
+      [
+        31.6,
+        6.7,
+        1.611,
+        58.8,
+        null
+      ],
+      [
+        292,
+        1.9,
+        1.573,
+        42.5,
+        null
+      ],
+      [
+        21.6,
+        7.3,
+        1,
+        0,
+        null
+      ],
+      [
+        0,
+        7.3,
+        1,
+        0,
+        null
+      ],
+      [
+        -29.9,
+        2.0,
+        1.617,
+        36.6,
+        null
+      ],
+      [
+        102,
+        5.3,
+        1.745,
+        46.4,
+        null
+      ],
+      [
+        -41.6,
+        7.2,
+        1,
+        0,
+        null
+      ],
+      [
+        -441,
+        4.4,
+        1.755,
+        47.2,
+        null
+      ],
+      [
+        -57.1,
+        2.0,
+        1.575,
+        41.4,
+        null
+      ],
+      [
+        -99.5,
+        0,
+        1,
+        0,
+        null
+      ]
+    ],
+    "nominalFocalTolerance": 0.005,
+    "coating": "single",
+    "pupil": {
+      "blades": 0,
+      "curvature": 1,
+      "source": "Fixed-mount aerial lens with an iris; blade shape not modelled, round."
+    }
+  },
+  "1946-rusinov-russar-70": {
+    "name": "Russar 70 mm f/8 (1946)",
+    "category": "patent-simulation",
+    "source": "https://patents.google.com/patent/US2516724A/en",
+    "attribution": "Mikhail Mikhailovich Rusinov, US 2,516,724 (1950; filed 23 August 1946), Example II; FLX reconstruction",
+    "description": "A lens of 1946 by Mikhail Rusinov, the Soviet designer of the Russar wide-angle lenses for aerial survey. Known for covering 122 degrees with almost no distortion and far less corner darkening than other wide-angle lenses: two strongly bent negative menisci around two cemented pairs that nearly touch at the stop.",
+    "assumptions": "Example II of the patent, F=69.88 mm at 1:8 with back focus 36.89 mm and a 122 degree field; the table in millimetres traces to f=69.88 and back focus 36.89. Indices and Abbe numbers from the patent's glass table (Lenzos 1936: L-3 1.6242/35.9, L-24 1.6126/58.6, L-28 1.5480/45.9, L-67 1.6395/43.3). The year is the patent's filing; which Russar this example became is not stated. Used on 5x7 inch, whose corner lies at 57.4 degrees (the 122 degrees match an 18x18 cm aerial frame). Stop midway in the 0.493 mm gap between the two halves. Clear diameters pass the full f/8 bundle to 40% of the field.",
+    "scale": 1.0,
+    "stop": 5,
+    "focalMm": 69.88,
+    "fieldDegrees": 57.4149,
+    "realAim": true,
+    "bestFocus": true,
+    "taps": 128,
+    "clearField": 0.4,
+    "apertures": [
+      8,
+      11,
+      16,
+      22,
+      32
+    ],
+    "focusM": [
+      1,
+      3,
+      10
+    ],
+    "field": [
+      0,
+      0.25,
+      0.5,
+      0.65,
+      0.8,
+      0.9,
+      1
+    ],
+    "signedDefocus": [
+      -1,
+      -0.75,
+      -0.5,
+      -0.25,
+      0,
+      0.25,
+      0.5,
+      0.75,
+      1
+    ],
+    "surfaces": [
+      [
+        35.37,
+        2.15,
+        1.6395,
+        43.3,
+        null
+      ],
+      [
+        22.69,
+        35.58,
+        1,
+        0,
+        null
+      ],
+      [
+        47.565,
+        9.2,
+        1.6126,
+        58.6,
+        null
+      ],
+      [
+        -24.54,
+        3.07,
+        1.548,
+        45.9,
+        null
+      ],
+      [
+        131.918,
+        0.2465,
+        1,
+        0,
+        null
+      ],
+      [
+        0,
+        0.2465,
+        1,
+        0,
+        null
+      ],
+      [
+        -129.54,
+        3.029,
+        1.548,
+        45.9,
+        null
+      ],
+      [
+        24.1,
+        9.04,
+        1.6126,
+        58.6,
+        null
+      ],
+      [
+        -46.7,
+        34.94,
+        1,
+        0,
+        null
+      ],
+      [
+        -22.27,
+        2.11,
+        1.6242,
+        35.9,
+        null
+      ],
+      [
+        -34.55,
+        0,
+        1,
+        0,
+        null
+      ]
+    ],
+    "nominalFocalTolerance": 0.01,
+    "coating": "none",
+    "pupil": {
+      "blades": 0,
+      "curvature": 1,
+      "source": "Sold in barrels and in many shutters with irises of different blade counts; modelled as a round iris."
+    }
+  },
+  "1949-cooke-speed-panchro-75": {
+    "name": "Speed Panchro II 75 mm f/2 (1949)",
+    "category": "patent-simulation",
+    "source": "https://patents.google.com/patent/US2502509A/en",
+    "attribution": "Gordon Henry Cook, Taylor, Taylor & Hobson, US 2,502,509 (1950; British priority 29 November 1948), Example I; FLX reconstruction",
+    "description": "A lens of 1949 by Gordon H. Cook for Cooke (Taylor, Taylor & Hobson), the second series of the Speed Panchro cine lenses. Known for the soft, warm 'Cooke look' of post-war cinema: six elements in four groups at f/2, gentle in contrast with smooth out-of-focus areas.",
+    "assumptions": "Example I of the patent, f=1 at F/2.0, traced to f=0.99989; scaled to 75 mm. The 75 mm covers 35 mm cine film; used on half-frame (the 18x24 mm cine frame) as the other Speed Panchro. nD and Abbe numbers from the patent. The patent gives no stop position; the stop is in the 0.0406 air space between the two negative elements, 0.032 behind the front member, where its plane clears the concave rim of R5. Clear diameters pass the full f/2 bundle to 50% of the field.",
+    "scale": 75.00825090759984,
+    "stop": 5,
+    "focalMm": 75,
+    "fieldDegrees": 11.3099,
+    "realAim": true,
+    "bestFocus": true,
+    "taps": 128,
+    "clearField": 0.5,
+    "apertures": [
+      2,
+      2.8,
+      4,
+      5.6,
+      8,
+      11,
+      16,
+      22
+    ],
+    "focusM": [
+      1,
+      3,
+      10
+    ],
+    "field": [
+      0,
+      0.25,
+      0.5,
+      0.65,
+      0.8,
+      0.9,
+      1
+    ],
+    "signedDefocus": [
+      -1,
+      -0.75,
+      -0.5,
+      -0.25,
+      0,
+      0.25,
+      0.5,
+      0.75,
+      1
+    ],
+    "surfaces": [
+      [
+        0.7801,
+        0.1014,
+        1.6909,
+        54.9,
+        null
+      ],
+      [
+        2.9827,
+        0.0015,
+        1,
+        0,
+        null
+      ],
+      [
+        0.4899,
+        0.1349,
+        1.6909,
+        54.9,
+        null
+      ],
+      [
+        -2.0282,
+        0.0507,
+        1.6227,
+        36.0,
+        null
+      ],
+      [
+        0.7801,
+        0.032,
+        1,
+        0,
+        null
+      ],
+      [
+        0,
+        0.008599999999999997,
+        1,
+        0,
+        null
+      ],
+      [
+        -3.38,
+        0.0406,
+        1.6535,
+        33.5,
+        null
+      ],
+      [
+        0.3282,
+        0.1014,
+        1,
+        0,
+        null
+      ],
+      [
+        1.8439,
+        0.0507,
+        1.589,
+        61.4,
+        null
+      ],
+      [
+        0.3282,
+        0.1673,
+        1.6909,
+        54.9,
+        null
+      ],
+      [
+        -0.7244,
+        0,
+        1,
+        0,
+        null
+      ]
+    ],
+    "nominalFocalTolerance": 0.01,
+    "coating": "single",
+    "pupil": {
+      "blades": 0,
+      "curvature": 1,
+      "source": "Sold in barrels and in many shutters with irises of different blade counts; modelled as a round iris."
+    }
+  },
+  "1949-voigtlander-color-heliar-105": {
+    "name": "Color-Heliar 105 mm f/3.5 (1949)",
+    "category": "patent-simulation",
+    "source": "https://patents.google.com/patent/US2645156A/en",
+    "attribution": "Albrecht Wilhelm Tronnier, Voigtländer, US 2,645,156 (1953), the example of the table; FLX reconstruction",
+    "description": "A lens of 1949 by Albrecht Wilhelm Tronnier for Voigtländer, made for the Bessa II folding camera on 6x9 roll film. Known as an improved Heliar: five lenses with two cemented pairs, corrected for colour film, sharp in the centre and gently soft toward the corners wide open.",
+    "assumptions": "The patent's table, F=1.0000 at 1:3.5, scaled to 105 mm. Indices for yellow light (d) from the table; Abbe numbers 58.6, 38.4, 40.6 and 53.5 for lenses 1, 2, 4 and 5 from the text; the third lens is only described as a barium flint with an Abbe number above 42: 48 assumed. Iris where the table places the diaphragm (b1 0.04625, b2 0.02554). Clear diameters pass the full f/3.5 bundle to 50% of the field.",
+    "scale": 105,
+    "stop": 5,
+    "focalMm": 105,
+    "fieldDegrees": 25.6755,
+    "realAim": true,
+    "bestFocus": true,
+    "taps": 128,
+    "clearField": 0.5,
+    "apertures": [
+      3.5,
+      4,
+      5.6,
+      8,
+      11,
+      16,
+      22,
+      32
+    ],
+    "focusM": [
+      1.2,
+      3,
+      10
+    ],
+    "field": [
+      0,
+      0.25,
+      0.5,
+      0.65,
+      0.8,
+      0.9,
+      1
+    ],
+    "signedDefocus": [
+      -1,
+      -0.75,
+      -0.5,
+      -0.25,
+      0,
+      0.25,
+      0.5,
+      0.75,
+      1
+    ],
+    "surfaces": [
+      [
+        0.30809,
+        0.07702,
+        1.6511,
+        58.6,
+        null
+      ],
+      [
+        -0.89346,
+        0.01849,
+        1.60266,
+        38.4,
+        null
+      ],
+      [
+        5.80308,
+        0.03521,
+        1,
+        0,
+        null
+      ],
+      [
+        -0.8063,
+        0.01849,
+        1.64282,
+        48.0,
+        null
+      ],
+      [
+        0.28344,
+        0.04625,
+        1,
+        0,
+        null
+      ],
+      [
+        0,
+        0.02554,
+        1,
+        0,
+        null
+      ],
+      [
+        0,
+        0.01849,
+        1.58241,
+        40.6,
+        null
+      ],
+      [
+        0.32195,
+        0.07271,
+        1.69347,
+        53.5,
+        null
+      ],
+      [
+        -0.52991,
+        0,
+        1,
+        0,
+        null
+      ]
+    ],
+    "nominalFocalTolerance": 0.01,
+    "coating": "single",
+    "pupil": {
+      "blades": 0,
+      "curvature": 1,
+      "source": "Iris of the Bessa II's Compur shutter; blade shape not modelled, round."
+    }
+  },
+  "1950-angenieux-retrofocus-35": {
+    "name": "Retrofocus 35 mm f/2.5 (1950)",
+    "category": "patent-simulation",
+    "source": "https://patents.google.com/patent/US2649022A/en",
+    "attribution": "Pierre Angénieux, US 2,649,022 (1953; French priority 1950), Table I; FLX reconstruction",
+    "description": "A lens of 1950 by Pierre Angénieux, the Retrofocus Type R1 for 35 mm reflex cameras. Known as the first wide-angle lens with a back focal distance longer than its focal length: a negative lens far in front of a normal lens leaves room for the reflex mirror, a layout nearly every SLR wide-angle has used since.",
+    "assumptions": "Table I of the patent, F=100 at 1:2.5 and a 65-degree field; it traces to f=101.06 (the patent quotes a back focal length of 105, the table gives 106.2) and is scaled to 35 mm. nd and Abbe numbers from the table. The patent does not place the diaphragm: iris midway in the 9.12 air space before the biconcave lens of the rear member. Clear diameters pass the full f/2.5 bundle to 50% of the field.",
+    "scale": 0.34632343046221314,
+    "stop": 6,
+    "focalMm": 35,
+    "fieldDegrees": 31.72,
+    "realAim": true,
+    "bestFocus": true,
+    "taps": 128,
+    "clearField": 0.5,
+    "apertures": [
+      2.5,
+      2.8,
+      4,
+      5.6,
+      8,
+      11,
+      16,
+      22
+    ],
+    "focusM": [
+      0.5,
+      1.5,
+      5
+    ],
+    "field": [
+      0,
+      0.25,
+      0.5,
+      0.65,
+      0.8,
+      0.9,
+      1
+    ],
+    "signedDefocus": [
+      -1,
+      -0.75,
+      -0.5,
+      -0.25,
+      0,
+      0.25,
+      0.5,
+      0.75,
+      1
+    ],
+    "surfaces": [
+      [
+        180.48,
+        6.33,
+        1.6145,
+        59.8,
+        null
+      ],
+      [
+        84.06,
+        93.18,
+        1,
+        0,
+        null
+      ],
+      [
+        114.4,
+        9.12,
+        1.6243,
+        46.8,
+        null
+      ],
+      [
+        -415.25,
+        0.51,
+        1,
+        0,
+        null
+      ],
+      [
+        69.18,
+        17.22,
+        1.6226,
+        53,
+        null
+      ],
+      [
+        237.45,
+        4.56,
+        1,
+        0,
+        null
+      ],
+      [
+        0,
+        4.56,
+        1,
+        0,
+        null
+      ],
+      [
+        -93.48,
+        4.3,
+        1.6141,
+        37,
+        null
+      ],
+      [
+        50.54,
+        10.13,
+        1,
+        0,
+        null
+      ],
+      [
+        404.42,
+        2.28,
+        1.6287,
+        35.3,
+        null
+      ],
+      [
+        38.74,
+        16.2,
+        1.6391,
+        55.8,
+        null
+      ],
+      [
+        -55.2,
+        0,
+        1,
+        0,
+        null
+      ]
+    ],
+    "coating": "single",
+    "pupil": {
+      "blades": 0,
+      "curvature": 1,
+      "source": "Blade count of the Type R1's preset iris not found; modelled round."
+    }
+  },
+  "1951-voigtlander-ultragon-115": {
+    "name": "Ultragon 115 mm f/5.5 (1951)",
+    "category": "patent-simulation",
+    "source": "https://patents.google.com/patent/US2670659A/en",
+    "attribution": "Albrecht Wilhelm Tronnier, Voigtländer, US 2,670,659 (1954; Swiss priority 30 August 1951), Example I; FLX reconstruction",
+    "description": "A lens of 1951 by Albrecht Wilhelm Tronnier for Voigtländer. Known as a wide-angle lens for sheet film built from a Gauss lens: two thin meniscus groups around a wide stop space, covering about 85 degrees at f/5.5.",
+    "assumptions": "Example I of the patent, f=1 at 1:5.5 with back focus 0.82606 and an 85 degree field; the patent's checks (index step 0.09478 at the cemented surface, R4+R5=0.39978) agree with the table. Scaled to 115 mm for 4x5 inch, whose corner lies at 33.7 degrees; 5x7 inch (43.6 degrees) lies beyond the 85 degrees the patent covers. nd and Abbe numbers from the patent. The patent gives no place in the 0.13068 diaphragm space; the stop is put midway. Clear diameters pass the full f/5.5 bundle to 40% of the field.",
+    "scale": 114.99609013293546,
+    "stop": 4,
+    "focalMm": 115,
+    "fieldDegrees": 33.7489,
+    "realAim": true,
+    "bestFocus": true,
+    "taps": 128,
+    "clearField": 0.4,
+    "apertures": [
+      5.5,
+      8,
+      11,
+      16,
+      22,
+      32
+    ],
+    "focusM": [
+      1.2,
+      3,
+      12
+    ],
+    "field": [
+      0,
+      0.25,
+      0.5,
+      0.65,
+      0.8,
+      0.9,
+      1
+    ],
+    "signedDefocus": [
+      -1,
+      -0.75,
+      -0.5,
+      -0.25,
+      0,
+      0.25,
+      0.5,
+      0.75,
+      1
+    ],
+    "surfaces": [
+      [
+        0.24461,
+        0.0464,
+        1.62095,
+        60.3,
+        null
+      ],
+      [
+        0.47728,
+        0.00028,
+        1,
+        0,
+        null
+      ],
+      [
+        0.21487,
+        0.01705,
+        1.728,
+        28.4,
+        null
+      ],
+      [
+        0.16875,
+        0.06534,
+        1,
+        0,
+        null
+      ],
+      [
+        0,
+        0.06534,
+        1,
+        0,
+        null
+      ],
+      [
+        -0.23103,
+        0.01136,
+        1.51443,
+        54.7,
+        null
+      ],
+      [
+        0.53931,
+        0.05114,
+        1.60921,
+        58.8,
+        null
+      ],
+      [
+        -0.16241,
+        0.00994,
+        1,
+        0,
+        null
+      ],
+      [
+        -0.14906,
+        0.02083,
+        1.56866,
+        56.2,
+        null
+      ],
+      [
+        -0.24234,
+        0,
+        1,
+        0,
+        null
+      ]
+    ],
+    "nominalFocalTolerance": 0.01,
+    "coating": "single",
+    "pupil": {
+      "blades": 0,
+      "curvature": 1,
+      "source": "Sold in barrels and in many shutters with irises of different blade counts; modelled as a round iris."
+    }
+  },
+  "1952-angenieux-retrofocus-28": {
+    "name": "Retrofocus 28 mm f/3.5 (1952)",
+    "category": "patent-simulation",
+    "source": "https://patents.google.com/patent/US2696758A/en",
+    "attribution": "Pierre Angénieux, US 2,696,758 (1954; French priority 1952), the example; FLX reconstruction",
+    "description": "A lens of 1952 by Pierre Angénieux, the Retrofocus Type R11 for 35 mm reflex cameras. Known as the first 28 mm lens that left room for a reflex mirror: the single negative front lens of his 35 mm Retrofocus is split into a weak positive and a strong negative meniscus to reach a wider field.",
+    "assumptions": "The example of the patent, F=100 with back focal length 135.08; it traces to f=101.01 and back focus 134.37, and is scaled to 28 mm. Second check: the patent's stated focal lengths of the front lenses (about 570 and 133) and of the front pair (about 182) agree with the table (571, 134 and 182). nd and Abbe numbers from the table. The patent gives neither aperture nor field nor stop: f/3.5 as sold, the corner of the 35 mm frame (37.7 degrees), and the iris 4.89 behind the third positive lens in the 9.78 air space before the biconcave lens, as in Angénieux's 35 mm Retrofocus. Clear diameters pass the full f/3.5 bundle to 60% of the field.",
+    "scale": 0.2772078663669462,
+    "stop": 8,
+    "focalMm": 28,
+    "fieldDegrees": 37.69,
+    "realAim": true,
+    "bestFocus": true,
+    "taps": 128,
+    "clearField": 0.6,
+    "apertures": [
+      3.5,
+      4,
+      5.6,
+      8,
+      11,
+      16,
+      22
+    ],
+    "focusM": [
+      0.4,
+      1.2,
+      5
+    ],
+    "field": [
+      0,
+      0.25,
+      0.5,
+      0.65,
+      0.8,
+      0.9,
+      1
+    ],
+    "signedDefocus": [
+      -1,
+      -0.75,
+      -0.5,
+      -0.25,
+      0,
+      0.25,
+      0.5,
+      0.75,
+      1
+    ],
+    "surfaces": [
+      [
+        341.16,
+        20.96,
+        1.6751,
+        32.3,
+        null
+      ],
+      [
+        2877.39,
+        1.06,
+        1,
+        0,
+        null
+      ],
+      [
+        350.66,
+        5.24,
+        1.6204,
+        60.2,
+        null
+      ],
+      [
+        66.65,
+        111.46,
+        1,
+        0,
+        null
+      ],
+      [
+        135.69,
+        15.72,
+        1.6204,
+        60.2,
+        null
+      ],
+      [
+        -323.65,
+        0.53,
+        1,
+        0,
+        null
+      ],
+      [
+        72.7,
+        15.33,
+        1.6204,
+        60.2,
+        null
+      ],
+      [
+        197.31,
+        4.89,
+        1,
+        0,
+        null
+      ],
+      [
+        0,
+        4.89,
+        1,
+        0,
+        null
+      ],
+      [
+        -83.71,
+        2.22,
+        1.6287,
+        35.3,
+        null
+      ],
+      [
+        64.93,
+        7.03,
+        1,
+        0,
+        null
+      ],
+      [
+        323.65,
+        8.9,
+        1.6204,
+        60.2,
+        null
+      ],
+      [
+        -54.08,
+        0,
+        1,
+        0,
+        null
+      ]
+    ],
+    "coating": "single",
+    "pupil": {
+      "blades": 0,
+      "curvature": 1,
+      "source": "Blade count of the iris not found; modelled round."
+    }
+  },
+  "1954-schneider-super-angulon-90": {
+    "name": "Super-Angulon 90 mm f/8 (1954)",
+    "category": "patent-simulation",
+    "source": "https://patents.google.com/patent/US2781695A/en",
+    "attribution": "Günter Klemt, Schneider Kreuznach, US 2,781,695 (1957; German priority 31 August 1954), the example of the specification; FLX reconstruction",
+    "description": "A lens of 1954 by Günter Klemt for Schneider Kreuznach. Known as the wide-angle lens that set the type for view cameras: two thick cemented pairs around the stop between two thin negative menisci, covering about 100 degrees with a flat field and little distortion, and strong fall-off toward the corners.",
+    "assumptions": "Example of the patent, f=100 at 1:8 with an image distance of 73.4 (the text's checks agree with the table: total length 80.48, member thicknesses 22.11 and 21.02, menisci air spaces 30.44, index steps 0.1573 and 0.1347). Sold from the mid-1950s; the year is the patent priority. Scaled to 90 mm for 4x5 inch, whose corner lies at 40.5 degrees. nd and Abbe numbers from the patent. Stop midway in the 2.57 diaphragm space. Clear diameters pass the full f/8 bundle to 40% of the field.",
+    "scale": 0.8998983114908015,
+    "stop": 5,
+    "focalMm": 90,
+    "fieldDegrees": 40.489,
+    "realAim": true,
+    "bestFocus": true,
+    "taps": 128,
+    "clearField": 0.4,
+    "apertures": [
+      8,
+      11,
+      16,
+      22,
+      32,
+      45
+    ],
+    "focusM": [
+      1,
+      3,
+      10
+    ],
+    "field": [
+      0,
+      0.25,
+      0.5,
+      0.65,
+      0.8,
+      0.9,
+      1
+    ],
+    "signedDefocus": [
+      -1,
+      -0.75,
+      -0.5,
+      -0.25,
+      0,
+      0.25,
+      0.5,
+      0.75,
+      1
+    ],
+    "surfaces": [
+      [
+        183.69,
+        2.17,
+        1.4645,
+        65.7,
+        null
+      ],
+      [
+        23.06,
+        15.22,
+        1,
+        0,
+        null
+      ],
+      [
+        25.57,
+        11.14,
+        1.7174,
+        29.5,
+        null
+      ],
+      [
+        14.02,
+        10.97,
+        1.5601,
+        47.0,
+        null
+      ],
+      [
+        1045.94,
+        1.285,
+        1,
+        0,
+        null
+      ],
+      [
+        0,
+        1.285,
+        1,
+        0,
+        null
+      ],
+      [
+        0,
+        10.18,
+        1.5827,
+        46.5,
+        null
+      ],
+      [
+        -14.08,
+        10.84,
+        1.7174,
+        29.5,
+        null
+      ],
+      [
+        -26.9,
+        15.22,
+        1,
+        0,
+        null
+      ],
+      [
+        -23.31,
+        2.17,
+        1.4645,
+        65.7,
+        null
+      ],
+      [
+        -298.93,
+        0,
+        1,
+        0,
+        null
+      ]
+    ],
+    "nominalFocalTolerance": 0.01,
+    "coating": "single",
+    "pupil": {
+      "blades": 0,
+      "curvature": 1,
+      "source": "Sold in barrels and in many shutters with irises of different blade counts; modelled as a round iris."
+    }
+  },
+  "1954-voigtlander-apo-lanthar-150": {
+    "name": "Apo-Lanthar 150 mm f/4.5 (1954)",
+    "category": "patent-simulation",
+    "source": "https://patents.google.com/patent/US2645154A/en",
+    "attribution": "Albrecht Wilhelm Tronnier, Voigtländer, US 2,645,154 (1953; German priority 1949), the example; FLX reconstruction",
+    "description": "A lens of 1954 by Albrecht Wilhelm Tronnier for Voigtländer. Known as an apochromatic five-element lens for colour work on sheet film, with lanthanum and thorium glass that turns yellow-brown with age.",
+    "assumptions": "The patent example, F=1 at 1:4.5 with back focus 0.8663; R3 is flat. Stop in the 0.05929 air space at b1=0.03885 behind the third lens, as printed. Used at 150 mm on 4x5 inch (image circle 166 mm in the Voigtländer catalogue). nD and Abbe numbers from the patent. The yellow-brown colour that the thorium glass takes on with age is not modelled.",
+    "scale": 149.9970000599988,
+    "stop": 5,
+    "focalMm": 150,
+    "fieldDegrees": 27.1238,
+    "realAim": true,
+    "bestFocus": true,
+    "taps": 128,
+    "clearField": 0.5,
+    "apertures": [
+      4.5,
+      5.6,
+      8,
+      11,
+      16,
+      22,
+      32
+    ],
+    "focusM": [
+      1.2,
+      3,
+      12
+    ],
+    "field": [
+      0,
+      0.25,
+      0.5,
+      0.65,
+      0.8,
+      0.9,
+      1
+    ],
+    "signedDefocus": [
+      -1,
+      -0.75,
+      -0.5,
+      -0.25,
+      0,
+      0.25,
+      0.5,
+      0.75,
+      1
+    ],
+    "surfaces": [
+      [
+        0.29207,
+        0.05403,
+        1.65953,
+        57.0,
+        null
+      ],
+      [
+        -0.84699,
+        0.01402,
+        1.60266,
+        38.4,
+        null
+      ],
+      [
+        0,
+        0.03242,
+        1,
+        0,
+        null
+      ],
+      [
+        -0.63631,
+        0.01402,
+        1.64282,
+        47.9,
+        null
+      ],
+      [
+        0.27162,
+        0.03885,
+        1,
+        0,
+        null
+      ],
+      [
+        0,
+        0.02044,
+        1,
+        0,
+        null
+      ],
+      [
+        -2.42415,
+        0.01402,
+        1.60266,
+        38.4,
+        null
+      ],
+      [
+        0.23511,
+        0.05929,
+        1.66867,
+        47.5,
+        null
+      ],
+      [
+        -0.40597,
+        0,
+        1,
+        0,
+        null
+      ]
+    ],
+    "nominalFocalTolerance": 0.01,
+    "coating": "single",
+    "pupil": {
+      "blades": 0,
+      "curvature": 1,
+      "source": "Sold in barrels and in many shutters with irises of different blade counts; modelled as a round iris."
+    }
+  },
+  "1954-zeiss-planar-80": {
+    "name": "Planar 80 mm f/2.8 (1954)",
+    "category": "patent-simulation",
+    "source": "https://patents.google.com/patent/US2724994A/en",
+    "attribution": "Günther Lange, Carl Zeiss, US 2,724,994 (1955; German priority 17 March 1953), Example II (Fig. 2); FLX reconstruction",
+    "description": "A lens of 1954 by Günther Lange for Carl Zeiss, first sold on the Rolleiflex 2.8 C twin-lens reflex. Known as the classic 6x6 standard lens: five elements in four groups, sharp in the centre already wide open, with a smooth fall-off from focus that defined medium-format portraits for decades.",
+    "assumptions": "Example II of the patent, f=100 at 1:2.8, scaled to 80 mm. The table in the description and the one in claim 3 agree in every value (checked 2026-12-10). Iris between b1 and b2 as the table gives them. nd and Abbe numbers from the patent. Clear diameters pass the full f/2.8 bundle to 50% of the field.",
+    "scale": 0.8,
+    "stop": 5,
+    "focalMm": 80,
+    "fieldDegrees": 26.3342,
+    "realAim": true,
+    "bestFocus": true,
+    "taps": 128,
+    "clearField": 0.5,
+    "apertures": [
+      2.8,
+      4,
+      5.6,
+      8,
+      11,
+      16,
+      22
+    ],
+    "focusM": [
+      1,
+      2.5,
+      8
+    ],
+    "field": [
+      0,
+      0.25,
+      0.5,
+      0.65,
+      0.8,
+      0.9,
+      1
+    ],
+    "signedDefocus": [
+      -1,
+      -0.75,
+      -0.5,
+      -0.25,
+      0,
+      0.25,
+      0.5,
+      0.75,
+      1
+    ],
+    "surfaces": [
+      [
+        44.341,
+        2.624,
+        1.69895,
+        30.1,
+        null
+      ],
+      [
+        29.212,
+        6.998,
+        1.69347,
+        53.5,
+        null
+      ],
+      [
+        84.733,
+        0.125,
+        1,
+        0,
+        null
+      ],
+      [
+        29.635,
+        11.597,
+        1.69895,
+        30.1,
+        null
+      ],
+      [
+        18.969,
+        6.27,
+        1,
+        0,
+        null
+      ],
+      [
+        0,
+        14.225,
+        1,
+        0,
+        null
+      ],
+      [
+        -17.908,
+        2.437,
+        1.76182,
+        26.5,
+        null
+      ],
+      [
+        -23.539,
+        0.25,
+        1,
+        0,
+        null
+      ],
+      [
+        -111.38,
+        7.536,
+        1.62041,
+        60.3,
+        null
+      ],
+      [
+        -27.577,
+        0,
+        1,
+        0,
+        null
+      ]
+    ],
+    "nominalFocalTolerance": 0.01,
+    "coating": "single",
+    "pupil": {
+      "blades": 0,
+      "curvature": 1,
+      "source": "Iris of the Rolleiflex's Synchro-Compur shutter; blade shape not modelled, round."
+    }
+  },
+  "1956-canon-35": {
+    "name": "Canon 35 mm f/1.8 (1956)",
+    "category": "patent-simulation",
+    "source": "https://patents.google.com/patent/US2854890A/en",
+    "attribution": "Jiro Mukai, Canon Camera, US 2,854,890 (1958; Japanese priority 1955), the embodiment; FLX reconstruction",
+    "description": "A lens of 1956 by Jiro Mukai for Canon rangefinders with the Leica thread mount. Known as a compact seven-element wide-angle at f/1.8 with a flat field and little astigmatism for its time; soft and glowing wide open.",
+    "assumptions": "The embodiment of the patent, f=1 at F:1.8 and a 60-degree angle. The table in the description and the one in claim 2 differ in two values: r10 is 4.250 in the description and 4.259 in the claim, and V7 is 53.5 and 55.3. The description's values are used; r10 moves the focal length by less than 0.1%. It traces to f=1.0008 and back focus 0.6931, and is scaled to 35 mm. Second check: the transcribed table meets every condition in claim 1 (r3, r5, d3+d4, d5, r7, N6-N5, the index ranges); its Petzval sum is 0.247, the patent says about 0.25. nd and Abbe numbers from the patent. Diaphragm not placed in the patent: iris 0.115 behind the second group in the 0.230 air space between L3 and L4. Clear diameters pass the full f/1.8 bundle to 60% of the field.",
+    "scale": 34.97087012003118,
+    "stop": 5,
+    "focalMm": 35,
+    "fieldDegrees": 31.72,
+    "realAim": true,
+    "bestFocus": true,
+    "taps": 128,
+    "clearField": 0.6,
+    "apertures": [
+      1.8,
+      2,
+      2.8,
+      4,
+      5.6,
+      8,
+      11,
+      16
+    ],
+    "focusM": [
+      1,
+      2,
+      6
+    ],
+    "field": [
+      0,
+      0.25,
+      0.5,
+      0.65,
+      0.8,
+      0.9,
+      1
+    ],
+    "signedDefocus": [
+      -1,
+      -0.75,
+      -0.5,
+      -0.25,
+      0,
+      0.25,
+      0.5,
+      0.75,
+      1
+    ],
+    "surfaces": [
+      [
+        0.579,
+        0.097,
+        1.6584,
+        50.8,
+        null
+      ],
+      [
+        1.787,
+        0.005,
+        1,
+        0,
+        null
+      ],
+      [
+        0.369,
+        0.079,
+        1.6584,
+        50.8,
+        null
+      ],
+      [
+        0.573,
+        0.032,
+        1.6987,
+        30.1,
+        null
+      ],
+      [
+        0.267,
+        0.115,
+        1,
+        0,
+        null
+      ],
+      [
+        0,
+        0.115,
+        1,
+        0,
+        null
+      ],
+      [
+        -0.297,
+        0.055,
+        1.6204,
+        60.3,
+        null
+      ],
+      [
+        -0.215,
+        0.026,
+        1.575,
+        41.3,
+        null
+      ],
+      [
+        -3.299,
+        0.069,
+        1.6779,
+        55.3,
+        null
+      ],
+      [
+        -0.422,
+        0.001,
+        1,
+        0,
+        null
+      ],
+      [
+        4.25,
+        0.083,
+        1.6935,
+        53.5,
+        null
+      ],
+      [
+        -1.057,
+        0,
+        1,
+        0,
+        null
+      ]
+    ],
+    "coating": "single",
+    "pupil": {
+      "blades": 0,
+      "curvature": 1,
+      "source": "Blade count of the iris not found; modelled round."
     }
   },
   "1956-nikkor-n-50": {
@@ -676,6 +4107,1885 @@
       "source": "Many layered iris blades giving a nearly circular opening; count not published (https://richardhaw.com/2024/03/08/repair-nikkor-n-5cm-f-1-1-external-mount/); modelled round."
     }
   },
+  "1956-w-nikkor-35": {
+    "name": "W-Nikkor 3.5 cm f/1.8 (1956)",
+    "category": "patent-simulation",
+    "source": "https://patents.google.com/patent/US2896506A/en",
+    "attribution": "Hideo Azuma, Nippon Kogaku, US 2,896,506 (1959; filed 1956), the embodiment; FLX reconstruction",
+    "description": "A lens of 1956 by Nippon Kogaku for Nikon S rangefinders, then the fastest 35 mm wide-angle. Known for a compact seven-element design with glowing, low-contrast wide-open pictures and strong vignetting, crisp in the centre from f/4.",
+    "assumptions": "The embodiment of the patent, f=1 at F 1.8 and a 63-degree field angle; it traces to f=1.0001 and back focus 0.5637, and the Petzval sum of the transcribed table is 0.222 against 0.222 printed. Scaled to 35 mm. nd and Abbe numbers from the patent (v2 is printed with a stray minus sign: 57.7). The patent puts the diaphragm between r5 and r6 without a position: iris midway in the 0.2444 air space. Clear diameters pass the full f/1.8 bundle to 60% of the field.",
+    "scale": 34.99495909972927,
+    "stop": 5,
+    "focalMm": 35,
+    "fieldDegrees": 31.72,
+    "realAim": true,
+    "bestFocus": true,
+    "taps": 128,
+    "clearField": 0.6,
+    "apertures": [
+      1.8,
+      2,
+      2.8,
+      4,
+      5.6,
+      8,
+      11,
+      16
+    ],
+    "focusM": [
+      0.9,
+      2,
+      6
+    ],
+    "field": [
+      0,
+      0.25,
+      0.5,
+      0.65,
+      0.8,
+      0.9,
+      1
+    ],
+    "signedDefocus": [
+      -1,
+      -0.75,
+      -0.5,
+      -0.25,
+      0,
+      0.25,
+      0.5,
+      0.75,
+      1
+    ],
+    "surfaces": [
+      [
+        0.6024,
+        0.1,
+        1.7197,
+        50.2,
+        null
+      ],
+      [
+        1.398,
+        0.0028,
+        1,
+        0,
+        null
+      ],
+      [
+        0.3943,
+        0.1361,
+        1.662,
+        57.7,
+        null
+      ],
+      [
+        4.792,
+        0.025,
+        1.6206,
+        38.0,
+        null
+      ],
+      [
+        0.2439,
+        0.1222,
+        1,
+        0,
+        null
+      ],
+      [
+        0,
+        0.1222,
+        1,
+        0,
+        null
+      ],
+      [
+        -0.2562,
+        0.0428,
+        1.785,
+        25.9,
+        null
+      ],
+      [
+        -0.3443,
+        0.0028,
+        1,
+        0,
+        null
+      ],
+      [
+        -1.516,
+        0.1472,
+        1.7197,
+        50.2,
+        null
+      ],
+      [
+        -0.4267,
+        0.0028,
+        1,
+        0,
+        null
+      ],
+      [
+        1.944,
+        0.0889,
+        1.691,
+        54.1,
+        null
+      ],
+      [
+        -2.903,
+        0.0333,
+        1.785,
+        25.9,
+        null
+      ],
+      [
+        5.855,
+        0,
+        1,
+        0,
+        null
+      ]
+    ],
+    "coating": "single",
+    "pupil": {
+      "blades": 9,
+      "curvature": 0,
+      "source": "9 aperture blades, https://lens-db.com/nippon-kogaku-w-nikkor-c-35mm-f18-lsm-1956; blade shape not published, modelled straight."
+    }
+  },
+  "1957-zeiss-sonnar-150": {
+    "name": "Sonnar 150 mm f/4 (1957)",
+    "category": "patent-simulation",
+    "source": "https://patents.google.com/patent/US2720140A/en",
+    "attribution": "Günther Lange, Carl Zeiss, US 2,720,140 (1955; German priority 24 July 1953), Example III; FLX reconstruction",
+    "description": "A lens of 1957 by Günther Lange for Carl Zeiss, the short telephoto of the Hasselblad 500C system. Known as the classic medium-format portrait lens: five elements in three groups, a single front meniscus, a cemented negative pair before the stop and a cemented positive pair behind it, with smooth background blur and modest fall-off.",
+    "assumptions": "Example III of the patent, f=1 at 1:4, image angle plus/minus 14 degrees, scaled to 150 mm for 6x6, whose corner lies at 14.8 degrees. nd and Abbe numbers from the patent; the patent's refractive powers (delta n / r) agree with the transcribed radii and indices to six decimals. Stop just behind the negative middle pair (0.03 of the 0.20456 air space), where the patent places the diaphragm. Clear diameters pass the full f/4 bundle to 60% of the field.",
+    "scale": 150,
+    "stop": 5,
+    "focalMm": 150,
+    "fieldDegrees": 14.788,
+    "realAim": true,
+    "bestFocus": true,
+    "taps": 128,
+    "clearField": 0.6,
+    "apertures": [
+      4,
+      5.6,
+      8,
+      11,
+      16,
+      22,
+      32
+    ],
+    "focusM": [
+      1.5,
+      4,
+      12
+    ],
+    "field": [
+      0,
+      0.25,
+      0.5,
+      0.65,
+      0.8,
+      0.9,
+      1
+    ],
+    "signedDefocus": [
+      -1,
+      -0.75,
+      -0.5,
+      -0.25,
+      0,
+      0.25,
+      0.5,
+      0.75,
+      1
+    ],
+    "surfaces": [
+      [
+        0.494833,
+        0.07259,
+        1.66672,
+        48.4,
+        null
+      ],
+      [
+        1.54246,
+        0.00165,
+        1,
+        0,
+        null
+      ],
+      [
+        0.227492,
+        0.10558,
+        1.62041,
+        60.3,
+        null
+      ],
+      [
+        -2.86392,
+        0.01485,
+        1.72342,
+        38.0,
+        null
+      ],
+      [
+        0.161049,
+        0.03,
+        1,
+        0,
+        null
+      ],
+      [
+        0,
+        0.17456,
+        1,
+        0,
+        null
+      ],
+      [
+        3.50314,
+        0.07259,
+        1.70154,
+        41.1,
+        null
+      ],
+      [
+        -0.171825,
+        0.06929,
+        1.6014,
+        38.3,
+        null
+      ],
+      [
+        -2.48007,
+        0,
+        1,
+        0,
+        null
+      ]
+    ],
+    "nominalFocalTolerance": 0.01,
+    "coating": "single",
+    "pupil": {
+      "blades": 0,
+      "curvature": 1,
+      "source": "Iris of the Synchro-Compur shutter; blade shape not modelled, round."
+    }
+  },
+  "1958-zeiss-distagon-35": {
+    "name": "Distagon 35 mm f/4 (1958)",
+    "category": "patent-simulation",
+    "source": "https://patents.google.com/patent/US3038380A/en",
+    "attribution": "Helmut Eismann and Günther Lange, Carl Zeiss, US 3,038,380 (1962; German priority 1958), the example; FLX reconstruction",
+    "description": "A lens of 1958 by Carl Zeiss for the Contarex reflex camera, the first Zeiss Distagon: a retrofocus wide-angle with a cemented negative meniscus in front. Known for even sharpness across the frame and low distortion at a modest f/4.",
+    "assumptions": "The example of the patent, f=1 at 1:4 with a useful field of plus or minus 32 degrees and back focal length 1.1613; it traces to f=1.0000 and back focus 1.1613, and is scaled to 35 mm. Second check: the table meets condition (e): the mean of the absolute radii r6 and r7 lies between 0.35f and 1.00f, and the separation from r1 to r7 exceeds it. nd and Abbe numbers from the patent. The diaphragm D lies in the 0.15065 air space between lens III and lens IV, as the patent describes; its position in that space is not given: iris midway. Clear diameters pass the full f/4 bundle to 60% of the field.",
+    "scale": 35.00047106076039,
+    "stop": 5,
+    "focalMm": 35,
+    "fieldDegrees": 31.72,
+    "realAim": true,
+    "bestFocus": true,
+    "taps": 128,
+    "clearField": 0.6,
+    "apertures": [
+      4,
+      5.6,
+      8,
+      11,
+      16,
+      22
+    ],
+    "focusM": [
+      0.3,
+      1,
+      5
+    ],
+    "field": [
+      0,
+      0.25,
+      0.5,
+      0.65,
+      0.8,
+      0.9,
+      1
+    ],
+    "signedDefocus": [
+      -1,
+      -0.75,
+      -0.5,
+      -0.25,
+      0,
+      0.25,
+      0.5,
+      0.75,
+      1
+    ],
+    "surfaces": [
+      [
+        0.70887,
+        0.18589,
+        1.62041,
+        60.3,
+        null
+      ],
+      [
+        -1.83258,
+        0.03724,
+        1.50137,
+        56.5,
+        null
+      ],
+      [
+        0.28631,
+        0.11142,
+        1,
+        0,
+        null
+      ],
+      [
+        0.95897,
+        0.23023,
+        1.7552,
+        27.5,
+        null
+      ],
+      [
+        2.37442,
+        0.0753,
+        1,
+        0,
+        null
+      ],
+      [
+        0,
+        0.07535,
+        1,
+        0,
+        null
+      ],
+      [
+        -0.53539,
+        0.07447,
+        1.6516,
+        58.4,
+        null
+      ],
+      [
+        -0.21315,
+        0.02274,
+        1.72339,
+        38.0,
+        null
+      ],
+      [
+        0.95212,
+        0.12393,
+        1.66672,
+        48.4,
+        null
+      ],
+      [
+        -0.42835,
+        0.00284,
+        1,
+        0,
+        null
+      ],
+      [
+        -3.01095,
+        0.06196,
+        1.69067,
+        54.9,
+        null
+      ],
+      [
+        -0.6838,
+        0,
+        1,
+        0,
+        null
+      ]
+    ],
+    "coating": "single",
+    "pupil": {
+      "blades": 0,
+      "curvature": 1,
+      "source": "Blade count of the iris not found; modelled round."
+    }
+  },
+  "1959-zeiss-jena-biometar-80": {
+    "name": "Biometar 80 mm f/2.8 (1959)",
+    "category": "patent-simulation",
+    "source": "https://patents.google.com/patent/US2968221A/en",
+    "attribution": "Harry Zöllner, VEB Carl Zeiss Jena, US 2,968,221 (1961; filed 1959), Example I; FLX reconstruction",
+    "description": "A lens of 1959 by Harry Zöllner for Carl Zeiss Jena, the standard lens of the Praktisix and Pentacon Six. Known as the East German counterpart of the Planar: five elements in four groups, sharp in the centre, with a slightly busier background blur than its West German rival.",
+    "assumptions": "Example I of the patent, f=100 at 1:2.8 with a 55 degree field, scaled to 80 mm for 6x6. nd and Abbe numbers from the patent. The patent gives no stop position; the stop is placed 6.1 into the 19.4 air space between the cemented pair and the negative meniscus, the same share as in the Planar 80 mm f/2.8 patent (US 2,724,994: 6.27 of 20.5). Clear diameters pass the full f/2.8 bundle to 50% of the field.",
+    "scale": 0.7939508881829342,
+    "stop": 5,
+    "focalMm": 80,
+    "fieldDegrees": 26.3342,
+    "realAim": true,
+    "bestFocus": true,
+    "taps": 128,
+    "clearField": 0.5,
+    "apertures": [
+      2.8,
+      4,
+      5.6,
+      8,
+      11,
+      16,
+      22
+    ],
+    "focusM": [
+      1,
+      2.5,
+      8
+    ],
+    "field": [
+      0,
+      0.25,
+      0.5,
+      0.65,
+      0.8,
+      0.9,
+      1
+    ],
+    "signedDefocus": [
+      -1,
+      -0.75,
+      -0.5,
+      -0.25,
+      0,
+      0.25,
+      0.5,
+      0.75,
+      1
+    ],
+    "surfaces": [
+      [
+        45.8,
+        5.5,
+        1.6668,
+        33.1,
+        null
+      ],
+      [
+        83.0,
+        0.12,
+        1,
+        0,
+        null
+      ],
+      [
+        30.6,
+        9.8,
+        1.6935,
+        53.5,
+        null
+      ],
+      [
+        109.2,
+        2.1,
+        1.6889,
+        31.1,
+        null
+      ],
+      [
+        19.8,
+        6.1,
+        1,
+        0,
+        null
+      ],
+      [
+        0,
+        13.3,
+        1,
+        0,
+        null
+      ],
+      [
+        -18.3,
+        2.4,
+        1.7283,
+        28.3,
+        null
+      ],
+      [
+        -24.3,
+        0.12,
+        1,
+        0,
+        null
+      ],
+      [
+        -123.0,
+        7.8,
+        1.6204,
+        60.3,
+        null
+      ],
+      [
+        -28.0,
+        0,
+        1,
+        0,
+        null
+      ]
+    ],
+    "nominalFocalTolerance": 0.01,
+    "coating": "single",
+    "pupil": {
+      "blades": 0,
+      "curvature": 1,
+      "source": "Preset or automatic iris of the Pentacon Six mount; blade shape not modelled, round."
+    }
+  },
+  "1960-leitz-summilux-35": {
+    "name": "Summilux 35 mm f/1.4 (1960)",
+    "category": "patent-simulation",
+    "source": "https://patents.google.com/patent/US2975673A/en",
+    "attribution": "Walter Mandler and Erich Wagner, Ernst Leitz Canada, US 2,975,673 (1961; German priority 1958), Table 1; FLX reconstruction",
+    "description": "A lens of 1960 by Walter Mandler for Leica M rangefinders, the first 35 mm wide-angle at f/1.4. Known for a soft, glowing image with flare wide open that turns sharp from f/2.8, which made it a favourite for available-light photography.",
+    "assumptions": "Table 1 of the patent, f=1.0 at 1:1.4 and a 64-degree image angle; it traces to f=1.004 and back focus 0.5462 against 0.5469 printed, and is scaled to 35 mm. The table gives refractive indices and dispersion for the e line; FLX uses them as nd and Abbe number. The patent marks the diaphragm D in the 0.2309 air space without a position: the iris is placed 0.14 behind the concave surface r5, where it clears that surface's sag at f/1.4. Clear diameters pass the full f/1.4 bundle to the corner; the stop and the lens's own geometry still cut the wide-open corner bundle to about 29% (with 90%, 23%, below the 25% the atlas tests require).",
+    "scale": 34.85743309862662,
+    "stop": 5,
+    "focalMm": 35,
+    "fieldDegrees": 31.72,
+    "realAim": true,
+    "bestFocus": true,
+    "taps": 128,
+    "clearField": 1.0,
+    "minRays": 28,
+    "minRaysReason": "At f/1.4 the glass cuts the extreme-corner bundle to just under a quarter of the pupil, the strong wide-open vignetting this lens is known for.",
+    "apertures": [
+      1.4,
+      2,
+      2.8,
+      4,
+      5.6,
+      8,
+      11,
+      16
+    ],
+    "focusM": [
+      0.65,
+      1.5,
+      5
+    ],
+    "field": [
+      0,
+      0.25,
+      0.5,
+      0.65,
+      0.8,
+      0.9,
+      1
+    ],
+    "signedDefocus": [
+      -1,
+      -0.75,
+      -0.5,
+      -0.25,
+      0,
+      0.25,
+      0.5,
+      0.75,
+      1
+    ],
+    "surfaces": [
+      [
+        0.84171,
+        0.1,
+        1.72341,
+        50.1,
+        null
+      ],
+      [
+        2.5689,
+        0.0006,
+        1,
+        0,
+        null
+      ],
+      [
+        0.3842,
+        0.1297,
+        1.7899,
+        48.0,
+        null
+      ],
+      [
+        0.8639,
+        0.0374,
+        1.70444,
+        29.84,
+        null
+      ],
+      [
+        0.2552,
+        0.14,
+        1,
+        0,
+        null
+      ],
+      [
+        0,
+        0.0909,
+        1,
+        0,
+        null
+      ],
+      [
+        -1.6077,
+        0.0554,
+        1.7899,
+        48.0,
+        null
+      ],
+      [
+        -0.8639,
+        0.0494,
+        1,
+        0,
+        null
+      ],
+      [
+        -0.3448,
+        0.0374,
+        1.76167,
+        27.34,
+        null
+      ],
+      [
+        -1.3714,
+        0.1314,
+        1.7899,
+        48.0,
+        null
+      ],
+      [
+        -0.4575,
+        0.0171,
+        1,
+        0,
+        null
+      ],
+      [
+        -20.0,
+        0.1371,
+        1.72056,
+        47.59,
+        null
+      ],
+      [
+        -0.8417,
+        0,
+        1,
+        0,
+        null
+      ]
+    ],
+    "coating": "single",
+    "pupil": {
+      "blades": 10,
+      "curvature": 0,
+      "source": "10 aperture blades, https://kenrockwell.com/leica/35mm-f14.htm; blade shape not published, modelled straight."
+    }
+  },
+  "1962-nikkor-s-auto-50": {
+    "name": "Nikkor-S Auto 50 mm f/1.4 (1962)",
+    "category": "patent-simulation",
+    "source": "https://patents.google.com/patent/US3560079A/en",
+    "attribution": "Zenji Wakimoto and Yoshiyuki Shimizu, Nippon Kogaku, US 3,560,079 (1971; Japanese priority 1964), Example 1; FLX reconstruction",
+    "description": "A lens of 1962 by Nippon Kogaku for the Nikon F, its first f/1.4 standard lens for the reflex. Known as a seven-element Gauss with a long back focus that leaves room for the mirror; soft with some glow wide open, crisp from f/4.",
+    "assumptions": "Example 1 of the patent, f=1 at F=1.4 and a field of plus or minus 23 degrees; the table in the description and the one in claim 1 agree in every value. It traces to f=1.0002 and back focus 0.7499 against S=0.75f stated, and is scaled to 50 mm. nd and Abbe numbers from the patent. The patent puts the stop between the third and fourth elements without a position: the iris is placed 0.2 behind the concave surface r5, where it clears that surface's sag at f/1.4. Clear diameters pass the full f/1.4 bundle to 60% of the field.",
+    "scale": 49.98845153376852,
+    "stop": 5,
+    "focalMm": 50,
+    "fieldDegrees": 23.396501672,
+    "realAim": true,
+    "bestFocus": true,
+    "taps": 128,
+    "clearField": 0.6,
+    "apertures": [
+      1.4,
+      2,
+      2.8,
+      4,
+      5.6,
+      8,
+      11,
+      16
+    ],
+    "focusM": [
+      0.6,
+      1.5,
+      5
+    ],
+    "field": [
+      0,
+      0.25,
+      0.5,
+      0.65,
+      0.8,
+      0.9,
+      1
+    ],
+    "signedDefocus": [
+      -1,
+      -0.75,
+      -0.5,
+      -0.25,
+      0,
+      0.25,
+      0.5,
+      0.75,
+      1
+    ],
+    "surfaces": [
+      [
+        0.7655,
+        0.126,
+        1.66446,
+        35.9,
+        null
+      ],
+      [
+        2.5053,
+        0.0019,
+        1,
+        0,
+        null
+      ],
+      [
+        0.5736,
+        0.1686,
+        1.6935,
+        53.4,
+        null
+      ],
+      [
+        12.4041,
+        0.0329,
+        1.64831,
+        33.8,
+        null
+      ],
+      [
+        0.324,
+        0.2,
+        1,
+        0,
+        null
+      ],
+      [
+        0,
+        0.1256,
+        1,
+        0,
+        null
+      ],
+      [
+        -0.2892,
+        0.0407,
+        1.69895,
+        30.1,
+        null
+      ],
+      [
+        -3.876,
+        0.1647,
+        1.713,
+        53.9,
+        null
+      ],
+      [
+        -0.4535,
+        0.0039,
+        1,
+        0,
+        null
+      ],
+      [
+        -2.3256,
+        0.0833,
+        1.6779,
+        55.5,
+        null
+      ],
+      [
+        -0.6357,
+        0.0019,
+        1,
+        0,
+        null
+      ],
+      [
+        1.5504,
+        0.062,
+        1.713,
+        53.9,
+        null
+      ],
+      [
+        -16.8774,
+        0,
+        1,
+        0,
+        null
+      ]
+    ],
+    "coating": "single",
+    "pupil": {
+      "blades": 7,
+      "curvature": 0,
+      "source": "7 aperture blades, https://photographylife.com/lenses/nikon-nikkor-s-auto-50mm-f1-4; blade shape not published, modelled straight."
+    }
+  },
+  "1966-asahi-super-takumar-50": {
+    "name": "Super-Takumar 50 mm f/1.4 (1966)",
+    "category": "patent-simulation",
+    "source": "https://patents.google.com/patent/US3451745A/en",
+    "attribution": "Tomokazu Kazamaki and Yasuo Takahashi, Asahi Kogaku, US 3,451,745 (1969; filed 1966), the example; FLX reconstruction",
+    "description": "A lens of 1966 by Asahi Kogaku for the Pentax Spotmatic and other M42 reflex cameras: the seven-element Gauss in six groups that replaced the first eight-element version in 1966. Known for soft, glowing highlights wide open and smooth background blur; later versions became famous for their radioactive thorium glass turning yellow.",
+    "assumptions": "The example of the patent, f=100 at 1:1.2 with a 42-degree image angle; the table in the description and the one in claim 1 (in units of F) agree in every value. It traces to f=100.001 and back focus 63.437 and is scaled to 50 mm. The production lens opens to f/1.4, so the menu's widest aperture is f/1.4. nd and Abbe numbers from the patent. The patent gives no stop position: the iris is placed 16.25 behind the third lens in the 32.5 air space between the third and fourth lenses. The yellowing of thorium glass is not modelled. Clear diameters pass the full f/1.4 bundle to 60% of the field.",
+    "scale": 0.4999966122835552,
+    "stop": 6,
+    "focalMm": 50,
+    "fieldDegrees": 23.396501672,
+    "realAim": true,
+    "bestFocus": true,
+    "taps": 128,
+    "clearField": 0.6,
+    "apertures": [
+      1.4,
+      2,
+      2.8,
+      4,
+      5.6,
+      8,
+      11,
+      16
+    ],
+    "focusM": [
+      0.45,
+      1.5,
+      5
+    ],
+    "field": [
+      0,
+      0.25,
+      0.5,
+      0.65,
+      0.8,
+      0.9,
+      1
+    ],
+    "signedDefocus": [
+      -1,
+      -0.75,
+      -0.5,
+      -0.25,
+      0,
+      0.25,
+      0.5,
+      0.75,
+      1
+    ],
+    "surfaces": [
+      [
+        110.0,
+        10.0,
+        1.80416,
+        46.6,
+        null
+      ],
+      [
+        588.748,
+        0.2,
+        1,
+        0,
+        null
+      ],
+      [
+        51.6,
+        14.5,
+        1.79446,
+        45.4,
+        null
+      ],
+      [
+        100.426,
+        3.5,
+        1,
+        0,
+        null
+      ],
+      [
+        119.0,
+        3.0,
+        1.71736,
+        29.5,
+        null
+      ],
+      [
+        32.792,
+        16.25,
+        1,
+        0,
+        null
+      ],
+      [
+        0,
+        16.25,
+        1,
+        0,
+        null
+      ],
+      [
+        -36.5,
+        2.0,
+        1.68893,
+        31.1,
+        null
+      ],
+      [
+        131.5,
+        20.0,
+        1.77252,
+        49.6,
+        null
+      ],
+      [
+        -56.806,
+        0.2,
+        1,
+        0,
+        null
+      ],
+      [
+        -160.0,
+        8.5,
+        1.77252,
+        49.6,
+        null
+      ],
+      [
+        -74.352,
+        0.2,
+        1,
+        0,
+        null
+      ],
+      [
+        122.0,
+        9.5,
+        1.77252,
+        49.6,
+        null
+      ],
+      [
+        2092.573,
+        0,
+        1,
+        0,
+        null
+      ]
+    ],
+    "coating": "single",
+    "pupil": {
+      "blades": 0,
+      "curvature": 1,
+      "source": "Blade count of the iris not found; modelled round."
+    }
+  },
+  "1966-schneider-super-angulon-75": {
+    "name": "Super-Angulon 75 mm f/5.6 (1966)",
+    "category": "patent-simulation",
+    "source": "https://patents.google.com/patent/US3376091A/en",
+    "attribution": "Werner Wagner and Karl Heinrich Macher, Schneider Kreuznach, US 3,376,091 (1968; German priority 14 August 1963), Table I; FLX reconstruction",
+    "description": "A lens of 1966 by Werner Wagner and Karl Heinrich Macher for Schneider Kreuznach. Known as the faster Super-Angulon: eight elements, with cemented triplets in place of the f/8 lens's pairs, covering 100 degrees at f/5.6 for wide views on 4x5 inch; shown at Photokina 1966.",
+    "assumptions": "Table I of the patent, f=100 at 1:5.6 with a 100 degree field; total length 100.56 agrees with the table. Traced: f=100.11 and back focus 67.83 against 68.46 stated; Table II, read as a check, traces to f=100.17 and back focus 68.14 against 67.98 stated; all values of Table I were confirmed on a 400 dpi scan. Scaled to 75 mm for 4x5 inch, whose corner lies at 45.7 degrees. nd and Abbe numbers from the patent. Stop midway in the 2.96 diaphragm space. Clear diameters pass the full f/5.6 bundle to 40% of the field.",
+    "scale": 0.7491699197289403,
+    "stop": 6,
+    "focalMm": 75,
+    "fieldDegrees": 45.6933,
+    "realAim": true,
+    "bestFocus": true,
+    "taps": 128,
+    "clearField": 0.4,
+    "apertures": [
+      5.6,
+      8,
+      11,
+      16,
+      22,
+      32,
+      45
+    ],
+    "focusM": [
+      1,
+      3,
+      10
+    ],
+    "field": [
+      0,
+      0.25,
+      0.5,
+      0.65,
+      0.8,
+      0.9,
+      1
+    ],
+    "signedDefocus": [
+      -1,
+      -0.75,
+      -0.5,
+      -0.25,
+      0,
+      0.25,
+      0.5,
+      0.75,
+      1
+    ],
+    "surfaces": [
+      [
+        122.75,
+        7.04,
+        1.4645,
+        65.8,
+        null
+      ],
+      [
+        25.49,
+        14.65,
+        1,
+        0,
+        null
+      ],
+      [
+        34.89,
+        13.0,
+        1.717,
+        47.9,
+        null
+      ],
+      [
+        20.9,
+        16.48,
+        1.61405,
+        55.1,
+        null
+      ],
+      [
+        -21.48,
+        1.48,
+        1.56138,
+        45.3,
+        null
+      ],
+      [
+        360.27,
+        1.48,
+        1,
+        0,
+        null
+      ],
+      [
+        0,
+        1.48,
+        1,
+        0,
+        null
+      ],
+      [
+        -1052.61,
+        1.48,
+        1.56883,
+        56.0,
+        null
+      ],
+      [
+        23.84,
+        14.27,
+        1.61375,
+        56.3,
+        null
+      ],
+      [
+        -16.29,
+        12.89,
+        1.70181,
+        41.1,
+        null
+      ],
+      [
+        -34.74,
+        12.04,
+        1,
+        0,
+        null
+      ],
+      [
+        -25.98,
+        4.27,
+        1.52015,
+        63.6,
+        null
+      ],
+      [
+        -128.32,
+        0,
+        1,
+        0,
+        null
+      ]
+    ],
+    "nominalFocalTolerance": 0.01,
+    "coating": "single",
+    "pupil": {
+      "blades": 0,
+      "curvature": 1,
+      "source": "Sold in barrels and in many shutters with irises of different blade counts; modelled as a round iris."
+    }
+  },
+  "1966-zeiss-hologon-15": {
+    "name": "Hologon 15 mm f/8 (1966)",
+    "category": "patent-simulation",
+    "source": "https://patents.google.com/patent/US3661447A/en",
+    "attribution": "Erhard Glatzel and Hans Schulz, Carl Zeiss, US 3,661,447 (1972; first filed 1967), Table I; FLX reconstruction",
+    "description": "A lens of 1966 by Erhard Glatzel for Zeiss: three thick elements, the outer two nearly hemispherical shells around a glass ball, covering 110 degrees at a fixed f/8. Known for nearly distortion-free ultra-wide pictures with strong darkening toward the corners, which Zeiss and Leica evened out with a graduated filter.",
+    "assumptions": "Table I of the patent, f=1.0000 at 1:8.0 and a picture angle of plus or minus 60 degrees, intercept length 0.3028; the table in the description and the one in claim 3 agree, and every radius matches the printed refraction differences (n-1)/r. It traces to f=1.0001 and back focus 0.3030, and is scaled to 15 mm. nd and Abbe numbers from the patent. The aperture is fixed: the stop is drawn as a plane in the middle of the centre element, where the production lens has its fixed stop; the patent gives no stop. The graduated filter sold with the lens is not modelled.",
+    "scale": 14.99900961376031,
+    "stop": 3,
+    "focalMm": 15,
+    "fieldDegrees": 55.26,
+    "realAim": true,
+    "bestFocus": true,
+    "taps": 128,
+    "clearField": 1,
+    "apertures": [
+      8
+    ],
+    "focusM": [
+      0.2,
+      0.5,
+      3
+    ],
+    "field": [
+      0,
+      0.25,
+      0.5,
+      0.65,
+      0.8,
+      0.9,
+      1
+    ],
+    "signedDefocus": [
+      -1,
+      -0.75,
+      -0.5,
+      -0.25,
+      0,
+      0.25,
+      0.5,
+      0.75,
+      1
+    ],
+    "surfaces": [
+      [
+        0.776,
+        0.5319,
+        1.80518,
+        25.46,
+        null
+      ],
+      [
+        0.2562,
+        0.1802,
+        1,
+        0,
+        null
+      ],
+      [
+        0.3779,
+        0.25495,
+        1.713,
+        53.89,
+        null
+      ],
+      [
+        0,
+        0.25495,
+        1.713,
+        53.89,
+        null
+      ],
+      [
+        -0.3672,
+        0.1603,
+        1,
+        0,
+        null
+      ],
+      [
+        -0.2419,
+        0.3491,
+        1.80518,
+        25.46,
+        null
+      ],
+      [
+        -0.5989,
+        0,
+        1,
+        0,
+        null
+      ]
+    ],
+    "coating": "single",
+    "pupil": {
+      "blades": 0,
+      "curvature": 1,
+      "source": "Fixed round stop, no iris."
+    }
+  },
+  "1967-nikkor-n-auto-24": {
+    "name": "Nikkor-N Auto 24 mm f/2.8 (1967)",
+    "category": "patent-simulation",
+    "source": "https://patents.google.com/patent/US3622227A/en",
+    "attribution": "Yoshiyuki Shimizu, US 3,622,227 (1971; filed 1969), Example I; FLX reconstruction",
+    "description": "A lens of 1967 by Nippon Kogaku for the Nikon F, the first lens with close-range correction: a floating rear group keeps the corners sharp up close. Known as a crisp, low-distortion retrofocus wide-angle that set the pattern for later SLR wide-angles.",
+    "assumptions": "Example I of the patent, f=1.0 at F:2.8, 2 omega 84 degrees, back focus 1.5597; the table in the description and the one in claim 1 agree in every value. It traces to f=1.0000 and back focus 1.5598, and is scaled to 24 mm. The Abbe number of the sixth element (nd 1.7847) is missing in both tables; 26.1, as printed for the seventh element of the same index, is used. The patent puts the stop between L5 and L6 without a position: iris midway in the 0.1042 air space. The close-range correction (the floating rear group) is not modelled: the lens is traced at its infinity spacing at every focus distance. nd and Abbe numbers from the patent. Clear diameters pass the full f/2.8 bundle to 60% of the field.",
+    "scale": 24.000392613163026,
+    "stop": 9,
+    "focalMm": 24,
+    "fieldDegrees": 42.03,
+    "realAim": true,
+    "bestFocus": true,
+    "taps": 128,
+    "clearField": 0.6,
+    "apertures": [
+      2.8,
+      4,
+      5.6,
+      8,
+      11,
+      16,
+      22
+    ],
+    "focusM": [
+      0.3,
+      1,
+      5
+    ],
+    "field": [
+      0,
+      0.25,
+      0.5,
+      0.65,
+      0.8,
+      0.9,
+      1
+    ],
+    "signedDefocus": [
+      -1,
+      -0.75,
+      -0.5,
+      -0.25,
+      0,
+      0.25,
+      0.5,
+      0.75,
+      1
+    ],
+    "surfaces": [
+      [
+        2.5,
+        0.1125,
+        1.62041,
+        60.3,
+        null
+      ],
+      [
+        0.8958,
+        0.2625,
+        1,
+        0,
+        null
+      ],
+      [
+        3.75,
+        0.2292,
+        1.62041,
+        60.3,
+        null
+      ],
+      [
+        -3.75,
+        0.0042,
+        1,
+        0,
+        null
+      ],
+      [
+        1.25,
+        0.1125,
+        1.62041,
+        60.3,
+        null
+      ],
+      [
+        0.4583,
+        0.4083,
+        1,
+        0,
+        null
+      ],
+      [
+        1.0521,
+        0.1667,
+        1.62004,
+        36.3,
+        null
+      ],
+      [
+        -0.7742,
+        0.125,
+        1.51823,
+        59.0,
+        null
+      ],
+      [
+        -1.4542,
+        0.0521,
+        1,
+        0,
+        null
+      ],
+      [
+        0,
+        0.0521,
+        1,
+        0,
+        null
+      ],
+      [
+        -3.5417,
+        0.2208,
+        1.7847,
+        26.1,
+        null
+      ],
+      [
+        1.35,
+        0.0979,
+        1,
+        0,
+        null
+      ],
+      [
+        -5.0,
+        0.0417,
+        1.7847,
+        26.1,
+        null
+      ],
+      [
+        1.1729,
+        0.225,
+        1.62041,
+        60.3,
+        null
+      ],
+      [
+        -0.8333,
+        0.0042,
+        1,
+        0,
+        null
+      ],
+      [
+        8.0,
+        0.1458,
+        1.744,
+        44.9,
+        null
+      ],
+      [
+        -1.9423,
+        0,
+        1,
+        0,
+        null
+      ]
+    ],
+    "coating": "single",
+    "pupil": {
+      "blades": 6,
+      "curvature": 0,
+      "source": "6 aperture blades, https://lens-db.com/nippon-kogaku-nikon-nikkor-n-c-auto-24mm-f28-1967; blade shape not published, modelled straight."
+    }
+  },
+  "1969-asahi-takumar-300": {
+    "name": "Takumar 6x7 300 mm f/4 (1969)",
+    "category": "patent-simulation",
+    "source": "https://patents.google.com/patent/US3467462A/en",
+    "attribution": "Tomokazu Kazamaki and Tohru Matsumoto, Asahi Optical, US 3,467,462 (1969; Japanese priority 13 August 1964), the example of Fig. 1; FLX reconstruction",
+    "description": "A lens of 1969 for Asahi Pentax, the Super Takumar 6x7 300 mm f/4 of the Pentax 6x7 system. Known as a compact long-focus lens for the big 6x7 reflex: five single lenses with low colour fringing for its time, sharp across the frame from wide open, with smooth backgrounds at portrait and landscape distances.",
+    "assumptions": "Example of Fig. 1, f=100 mm at 1:4 with a half field of 8 degrees, scaled to 300 mm for 6x7, whose corner lies at 8.6 degrees. r9 is printed as 18.00 without a sign; -18.00 gives the stated focal length (100.02) and back focus (40.18 against 40.16 stated), +18.00 gives 30, so the minus sign is used. nd and Abbe numbers from the patent. The patent gives no stop position; it is placed midway in the 20.0 air space between the third and fourth lenses. Clear diameters pass the full f/4 bundle to 60% of the field. Matched to the sold lens by a finding aid, not by the patent.",
+    "scale": 2.999487087708002,
+    "stop": 6,
+    "focalMm": 300,
+    "fieldDegrees": 8.4975,
+    "realAim": true,
+    "bestFocus": true,
+    "taps": 128,
+    "clearField": 0.6,
+    "apertures": [
+      4,
+      5.6,
+      8,
+      11,
+      16,
+      22,
+      32
+    ],
+    "focusM": [
+      3,
+      8,
+      25
+    ],
+    "field": [
+      0,
+      0.25,
+      0.5,
+      0.65,
+      0.8,
+      0.9,
+      1
+    ],
+    "signedDefocus": [
+      -1,
+      -0.75,
+      -0.5,
+      -0.25,
+      0,
+      0.25,
+      0.5,
+      0.75,
+      1
+    ],
+    "surfaces": [
+      [
+        35.9,
+        5.0,
+        1.5163,
+        64.0,
+        null
+      ],
+      [
+        -796.43,
+        3.0,
+        1,
+        0,
+        null
+      ],
+      [
+        -117.0,
+        1.5,
+        1.7174,
+        29.5,
+        null
+      ],
+      [
+        86.77,
+        0.2,
+        1,
+        0,
+        null
+      ],
+      [
+        26.6,
+        4.0,
+        1.5163,
+        64.0,
+        null
+      ],
+      [
+        46.32,
+        10.0,
+        1,
+        0,
+        null
+      ],
+      [
+        0,
+        10.0,
+        1,
+        0,
+        null
+      ],
+      [
+        52.0,
+        4.0,
+        1.6034,
+        38.0,
+        null
+      ],
+      [
+        -751.74,
+        11.0,
+        1,
+        0,
+        null
+      ],
+      [
+        -18.0,
+        1.0,
+        1.5111,
+        60.5,
+        null
+      ],
+      [
+        -58.21,
+        0,
+        1,
+        0,
+        null
+      ]
+    ],
+    "nominalFocalTolerance": 0.005,
+    "coating": "single",
+    "pupil": {
+      "blades": 0,
+      "curvature": 1,
+      "source": "Automatic iris of the Pentax 6x7 mount; blade shape not modelled, round."
+    }
+  },
+  "1970-nikkor-n-auto-35": {
+    "name": "Nikkor-N Auto 35 mm f/1.4 (1970)",
+    "category": "patent-simulation",
+    "source": "https://patents.google.com/patent/US3576360A/en",
+    "attribution": "Yoshiyuki Shimizu, Nippon Kogaku, US 3,576,360 (1971; Japanese priority 1967), Embodiment 1; FLX reconstruction",
+    "description": "A lens of 1970 by Nippon Kogaku for the Nikon F, the first 35 mm f/1.4 for a reflex camera and among the first Nikkors with multi-coating. Known for its fast retrofocus layout with two negative front menisci; soft and low in contrast at f/1.4, with strong vignetting, and crisp from f/2.8.",
+    "assumptions": "Embodiment 1 of the patent, f=100.00 at F 1.4 with a 62-degree field and back focus 106.44; the table in the description and the one in claim 2 agree. It traces to f=100.00 and back focus 106.44, and is scaled to 35 mm. nd and Abbe numbers from the patent. The patent puts the stop in front of L5 without a position: iris 11.111 behind the cemented L3-L4 in the 22.222 air space. Clear diameters pass the full f/1.4 bundle to 60% of the field.",
+    "scale": 0.34999661931637566,
+    "stop": 7,
+    "focalMm": 35,
+    "fieldDegrees": 31.72,
+    "realAim": true,
+    "bestFocus": true,
+    "taps": 128,
+    "clearField": 0.6,
+    "apertures": [
+      1.4,
+      2,
+      2.8,
+      4,
+      5.6,
+      8,
+      11,
+      16
+    ],
+    "focusM": [
+      0.3,
+      1,
+      5
+    ],
+    "field": [
+      0,
+      0.25,
+      0.5,
+      0.65,
+      0.8,
+      0.9,
+      1
+    ],
+    "signedDefocus": [
+      -1,
+      -0.75,
+      -0.5,
+      -0.25,
+      0,
+      0.25,
+      0.5,
+      0.75,
+      1
+    ],
+    "surfaces": [
+      [
+        129.722,
+        5.833,
+        1.56883,
+        56.0,
+        null
+      ],
+      [
+        71.111,
+        12.222,
+        1,
+        0,
+        null
+      ],
+      [
+        138.889,
+        5.833,
+        1.54814,
+        45.9,
+        null
+      ],
+      [
+        73.333,
+        24.444,
+        1,
+        0,
+        null
+      ],
+      [
+        107.778,
+        23.611,
+        1.80411,
+        46.4,
+        null
+      ],
+      [
+        -116.667,
+        44.444,
+        1.50137,
+        56.5,
+        null
+      ],
+      [
+        432.031,
+        11.111,
+        1,
+        0,
+        null
+      ],
+      [
+        0,
+        11.111,
+        1,
+        0,
+        null
+      ],
+      [
+        -74.194,
+        12.222,
+        1.80411,
+        46.4,
+        null
+      ],
+      [
+        -52.778,
+        2.778,
+        1.7847,
+        26.1,
+        null
+      ],
+      [
+        515.056,
+        4.722,
+        1,
+        0,
+        null
+      ],
+      [
+        -314.667,
+        11.111,
+        1.7725,
+        49.5,
+        null
+      ],
+      [
+        -87.5,
+        0.139,
+        1,
+        0,
+        null
+      ],
+      [
+        -2777.778,
+        10.556,
+        1.7725,
+        49.5,
+        null
+      ],
+      [
+        -151.25,
+        0.139,
+        1,
+        0,
+        null
+      ],
+      [
+        291.669,
+        9.444,
+        1.713,
+        53.9,
+        null
+      ],
+      [
+        -304.097,
+        0,
+        1,
+        0,
+        null
+      ]
+    ],
+    "coating": "multi",
+    "pupil": {
+      "blades": 7,
+      "curvature": 0,
+      "source": "7 aperture blades (early copies 9), https://lens-db.com/nippon-kogaku-nikon-nikkor-n-c-auto-35mm-f14-1970; blade shape not published, modelled straight."
+    }
+  },
+  "1975-nikkor-135": {
+    "name": "Nikkor 135 mm f/2 (1975)",
+    "category": "patent-simulation",
+    "source": "https://patents.google.com/patent/US4062630A/en",
+    "attribution": "Sei Matsui, Nippon Kogaku, US 4,062,630 (1977; Japanese priority 1975), Example I; FLX reconstruction",
+    "description": "A lens of 1975 by Nippon Kogaku for Nikon reflex cameras: six elements in four groups, as long as its focal length. Known as a fast, heavy portrait and stage lens with smooth, creamy background blur and some purple fringing wide open.",
+    "assumptions": "Example I of the patent, f=100 at F=2.0 and 2W=18 degrees; it traces to f=100.00 and back focus 29.97 against B.f. 29.97 in the patent's own table, and the transcribed thicknesses add up to its printed sum of 70.519. Scaled to 135 mm. nd and Abbe numbers from the patent. The patent gives no stop position: iris midway in the 24.074 air space before the last lens. Clear diameters pass the full f/2 bundle to 60% of the field.",
+    "scale": 1.3500202441738403,
+    "stop": 8,
+    "focalMm": 135,
+    "fieldDegrees": 9.1,
+    "realAim": true,
+    "bestFocus": true,
+    "taps": 128,
+    "clearField": 0.6,
+    "apertures": [
+      2,
+      2.8,
+      4,
+      5.6,
+      8,
+      11,
+      16,
+      22
+    ],
+    "focusM": [
+      1.3,
+      3,
+      10
+    ],
+    "field": [
+      0,
+      0.25,
+      0.5,
+      0.65,
+      0.8,
+      0.9,
+      1
+    ],
+    "signedDefocus": [
+      -1,
+      -0.75,
+      -0.5,
+      -0.25,
+      0,
+      0.25,
+      0.5,
+      0.75,
+      1
+    ],
+    "surfaces": [
+      [
+        58.0,
+        7.778,
+        1.713,
+        53.9,
+        null
+      ],
+      [
+        305.63,
+        0.37,
+        1,
+        0,
+        null
+      ],
+      [
+        38.148,
+        2.741,
+        1.62374,
+        47.0,
+        null
+      ],
+      [
+        24.689,
+        13.259,
+        1.58913,
+        61.2,
+        null
+      ],
+      [
+        216.711,
+        2.593,
+        1,
+        0,
+        null
+      ],
+      [
+        0,
+        8.815,
+        1.74077,
+        27.7,
+        null
+      ],
+      [
+        -30.963,
+        1.259,
+        1.72825,
+        28.3,
+        null
+      ],
+      [
+        22.734,
+        12.037,
+        1,
+        0,
+        null
+      ],
+      [
+        0,
+        12.037,
+        1,
+        0,
+        null
+      ],
+      [
+        62.963,
+        9.63,
+        1.68893,
+        31.1,
+        null
+      ],
+      [
+        1247.453,
+        0,
+        1,
+        0,
+        null
+      ]
+    ],
+    "coating": "multi",
+    "pupil": {
+      "blades": 9,
+      "curvature": 0,
+      "source": "9 aperture blades, https://lens-db.com/nikon-nikkor-135mm-f2-1975; blade shape not published, modelled straight."
+    }
+  },
   "1978-minolta-varisoft-85": {
     "name": "Varisoft Rokkor 85 mm f/2.8 (1978)",
     "base": true,
@@ -830,6 +6140,292 @@
         0.6667,
         1
       ]
+    }
+  },
+  "1981-nikkor-180-ed": {
+    "name": "Nikkor 180 mm f/2.8 ED (1981)",
+    "category": "patent-simulation",
+    "source": "https://patents.google.com/patent/US4338001A/en",
+    "attribution": "Sei Matsui, Nippon Kogaku, US 4,338,001 (1982; Japanese priority 1979), Embodiment 1; FLX reconstruction",
+    "description": "A lens of 1981 by Nippon Kogaku for Nikon reflex cameras: five single elements, the front one of ED (extra-low dispersion) glass, in a body shorter than its focal length. Known as a light, very sharp tele with little colour fringing and smooth background blur, a favourite for portraits, stage and sport.",
+    "assumptions": "Embodiment 1 of the patent, f=100 at 1:2.8 and 2 omega 13.6 degrees, telephoto ratio 0.949; it traces to f=100.002 and a total length of 94.93 (ratio 0.949). Second check: the front group traces to f1=80.108 and the rear group to f2=-111.627 against 80.108 and -111.627 printed. Scaled to 180 mm. nd and Abbe numbers from the patent (the first lens is the ED glass, Abbe 81.9). The patent gives no stop position: iris midway in the 50.667 air space between the front and rear groups. Clear diameters pass the full f/2.8 bundle to 60% of the field.",
+    "scale": 1.7999717645672133,
+    "stop": 6,
+    "focalMm": 180,
+    "fieldDegrees": 6.853,
+    "realAim": true,
+    "bestFocus": true,
+    "taps": 128,
+    "clearField": 0.6,
+    "apertures": [
+      2.8,
+      4,
+      5.6,
+      8,
+      11,
+      16,
+      22,
+      32
+    ],
+    "focusM": [
+      1.8,
+      4,
+      15
+    ],
+    "field": [
+      0,
+      0.25,
+      0.5,
+      0.65,
+      0.8,
+      0.9,
+      1
+    ],
+    "signedDefocus": [
+      -1,
+      -0.75,
+      -0.5,
+      -0.25,
+      0,
+      0.25,
+      0.5,
+      0.75,
+      1
+    ],
+    "surfaces": [
+      [
+        54.95,
+        6.667,
+        1.50032,
+        81.9,
+        null
+      ],
+      [
+        -78.333,
+        1.111,
+        1,
+        0,
+        null
+      ],
+      [
+        -76.698,
+        2.056,
+        1.7495,
+        35.0,
+        null
+      ],
+      [
+        207.222,
+        3.056,
+        1,
+        0,
+        null
+      ],
+      [
+        43.208,
+        5.111,
+        1.65844,
+        50.8,
+        null
+      ],
+      [
+        134.444,
+        25.333,
+        1,
+        0,
+        null
+      ],
+      [
+        0,
+        25.334,
+        1,
+        0,
+        null
+      ],
+      [
+        -19.462,
+        1.111,
+        1.51823,
+        59.0,
+        null
+      ],
+      [
+        -305.556,
+        0.056,
+        1,
+        0,
+        null
+      ],
+      [
+        122.222,
+        2.222,
+        1.79668,
+        45.4,
+        null
+      ],
+      [
+        -89.522,
+        0,
+        1,
+        0,
+        null
+      ]
+    ],
+    "coating": "multi",
+    "pupil": {
+      "blades": 9,
+      "curvature": 0,
+      "source": "9 straight aperture blades, https://www.kenrockwell.com/nikon/180f28.htm."
+    }
+  },
+  "1981-nikkor-85": {
+    "name": "Nikkor 85 mm f/1.4 (1981)",
+    "category": "patent-simulation",
+    "source": "https://patents.google.com/patent/US4396256A/en",
+    "attribution": "Daijiro Fujie, Nippon Kogaku, US 4,396,256 (1983; Japanese priority 1980), Embodiment 1; FLX reconstruction",
+    "description": "A lens of 1981 by Nippon Kogaku for Nikon reflex cameras: seven elements in five groups, corrected for the violet g line. Known as a classic portrait lens with soft, smooth background blur and gentle rendering wide open that sharpens well by f/2.8.",
+    "assumptions": "Embodiment 1 of the patent, f=1.0 at F 1:1.4 and a 28.5-degree angle of view, back focal length 0.5015; the table in the description and the one in claim 4 agree. It traces to f=1.0002 and back focus 0.5018, and is scaled to 85 mm. nd and Abbe numbers from the patent. The patent gives no stop position: the iris is placed 0.1147 behind the third group in the 0.2294 air space. Clear diameters pass the full f/1.4 bundle to 60% of the field.",
+    "scale": 84.98693355795291,
+    "stop": 7,
+    "focalMm": 85,
+    "fieldDegrees": 14.279,
+    "realAim": true,
+    "bestFocus": true,
+    "taps": 128,
+    "clearField": 0.6,
+    "apertures": [
+      1.4,
+      2,
+      2.8,
+      4,
+      5.6,
+      8,
+      11,
+      16
+    ],
+    "focusM": [
+      0.85,
+      2,
+      8
+    ],
+    "field": [
+      0,
+      0.25,
+      0.5,
+      0.65,
+      0.8,
+      0.9,
+      1
+    ],
+    "signedDefocus": [
+      -1,
+      -0.75,
+      -0.5,
+      -0.25,
+      0,
+      0.25,
+      0.5,
+      0.75,
+      1
+    ],
+    "surfaces": [
+      [
+        0.7816,
+        0.0882,
+        1.77279,
+        49.4,
+        null
+      ],
+      [
+        4.0776,
+        0.0176,
+        1,
+        0,
+        null
+      ],
+      [
+        0.4368,
+        0.1141,
+        1.6968,
+        55.6,
+        null
+      ],
+      [
+        1.1353,
+        0.0176,
+        1,
+        0,
+        null
+      ],
+      [
+        1.968,
+        0.0765,
+        1.7847,
+        26.1,
+        null
+      ],
+      [
+        -1.4118,
+        0.0329,
+        1.7552,
+        27.5,
+        null
+      ],
+      [
+        0.2781,
+        0.1147,
+        1,
+        0,
+        null
+      ],
+      [
+        0,
+        0.1147,
+        1,
+        0,
+        null
+      ],
+      [
+        -0.3695,
+        0.0176,
+        1.58144,
+        40.8,
+        null
+      ],
+      [
+        0.9389,
+        0.1024,
+        1.74443,
+        49.4,
+        null
+      ],
+      [
+        -0.4683,
+        0.0047,
+        1,
+        0,
+        null
+      ],
+      [
+        1.2471,
+        0.0565,
+        1.74443,
+        49.4,
+        null
+      ],
+      [
+        -3.793,
+        0,
+        1,
+        0,
+        null
+      ]
+    ],
+    "coating": "multi",
+    "pupil": {
+      "blades": 9,
+      "curvature": 0,
+      "source": "9 straight aperture blades, https://kenrockwell.com/nikon/85mm-f14.htm."
     }
   },
   "1983-olympus-reflex-500": {

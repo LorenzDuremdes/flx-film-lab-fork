@@ -9,12 +9,14 @@
 #include <QFile>
 #include <QJsonArray>
 #include <QJsonDocument>
+#include <QJsonObject>
 #include <QRegularExpression>
 #include <QSaveFile>
 #include <QStandardPaths>
 #include <QtEndian>
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <cmath>
 #include <map>
 #include <mutex>
@@ -79,7 +81,8 @@ Profile parse(const QByteArray &bytes, const QString &id) {
     require(!o.contains("description") || (o.value("description").isString() &&
             o.value("description").toString().size() <= 4096), "Invalid profile description.");
     p.info.description = o.value("description").toString().trimmed();
-    require(QStringList{"measured","patent-simulation","generic-design","artistic"}.contains(p.info.category),
+    require(QStringList{"measured","patent-simulation","published-prescription","historical-reconstruction",
+                        "generic-design","artistic"}.contains(p.info.category),
             "Unknown provenance category.");
     require(o.value("supportMm").toDouble()>0 && o.value("focalLengthMm").toDouble()>0 &&
             o.value("fieldDegrees").toDouble()>0 && o.value("fieldDegrees").toDouble()<90,"Invalid optical scale.");
@@ -429,6 +432,37 @@ QString tracedPath(const QString &id, const BuiltinDesign &design) {
     return cacheDir() + "/" + id.mid(8) + "-" + design.hash + ".flxpsf";
 }
 std::mutex traceMutex;              // one trace at a time; it uses every core
+std::atomic<qint64> cacheLimit{0};  // bytes, 0 for none (setCacheLimit)
+// A traced lens read from the cache counts as used now, for the cache's
+// limit: its access time, which nothing else here reads or sets.
+void markUsed(const QString &path) {
+    QFile file(path);
+    if (file.open(QIODevice::ReadWrite)) file.setFileTime(QDateTime::currentDateTime(), QFileDevice::FileAccessTime);
+}
+QDateTime lastUsed(const QFileInfo &file) {
+    const QDateTime read = file.fileTime(QFileDevice::FileAccessTime), written = file.lastModified();
+    return read.isValid() && read > written ? read : written;
+}
+bool isBaseDesign(const QString &stem);
+// Under traceMutex: the lenses used longest ago go until the cache fits its
+// limit, never a base lens or `keep`.
+void pruneCacheLocked(const QString &keep) {
+    const qint64 limit = cacheLimit.load();
+    if (limit <= 0) return;
+    QFileInfoList files = QDir(cacheDir()).entryInfoList({"*.flxpsf"}, QDir::Files);
+    qint64 total = 0;
+    for (const QFileInfo &f : files) total += f.size();
+    if (total <= limit) return;
+    std::sort(files.begin(), files.end(), [](const QFileInfo &a, const QFileInfo &b) { return lastUsed(a) < lastUsed(b); });
+    for (const QFileInfo &f : files) {
+        if (total <= limit) break;
+        const QString name = f.fileName();
+        if (f.absoluteFilePath() == QFileInfo(keep).absoluteFilePath()) continue;
+        if (name.size() > 24 && isBaseDesign(name.chopped(24))) continue;
+        const qint64 size = f.size();
+        if (QFile::remove(f.absoluteFilePath())) total -= size;
+    }
+}
 std::mutex errorMutex;
 QHash<QString, QString> traceErrors; // why a lens could not be traced or read
 void noteError(const QString &id, const QString &why) {
@@ -448,6 +482,7 @@ QByteArray tracedBytes(const QString &id, const BuiltinDesign &design) {
         try {
             QByteArray bytes = readFile(path);
             parse(bytes, id); // a damaged cache file is traced again
+            markUsed(path);
             return bytes;
         } catch (const std::exception &) { QFile::remove(path); }
     }
@@ -461,6 +496,7 @@ QByteArray tracedBytes(const QString &id, const BuiltinDesign &design) {
         const QString stem = id.mid(8);
         for (const QString &old : QDir(cacheDir()).entryList({stem + "-*.flxpsf"}, QDir::Files))
             if (cacheDir() + "/" + old != path && old.size() == stem.size() + 24) QFile::remove(cacheDir() + "/" + old);
+        pruneCacheLocked(path);
     } else {
         tracedInMemory[id] = bytes;
     }
@@ -473,6 +509,13 @@ QByteArray bytesFor(const QString &id) {
     auto bytes = readFile(path);
     require(id.startsWith("builtin:") || digest(bytes) == id, "Lens profile checksum mismatch.");
     return bytes;
+}
+bool isBaseDesign(const QString &stem) {
+    const auto &designs = builtinDesigns();
+    const auto it = designs.find(stem);
+    if (it == designs.end()) return false;
+    const auto *base = it->second.json.find("base");
+    return base && base->truthy();
 }
 // The menu's entry for a built-in design not traced yet, from its
 // prescription alone: everything but the character, which the trace finds.
@@ -499,6 +542,63 @@ PsfInfo designInfo(const QString &id, const BuiltinDesign &design) {
     info.softFocusRing = d.has("softFocus");
     if (const auto *limit = d.find("axialLimit")) if (const auto *f = limit->find("fNumber")) info.axialLimitF = f->toDouble();
     return info;
+}
+// The lens list's data for the built-in lenses (tools/optics/library.json)
+// and the audit's numbers (lens-index.json), keyed by the lens's file stem.
+// Read once; neither file is required (the tools run without them).
+const QJsonObject &libraryFile(const char *path) {
+    static std::mutex mutex;
+    static std::map<std::string, QJsonObject> files;
+    std::lock_guard lock(mutex);
+    auto it = files.find(path);
+    if (it == files.end()) {
+        QFile f(QString::fromLatin1(path));
+        QJsonObject o;
+        if (f.open(QIODevice::ReadOnly)) o = QJsonDocument::fromJson(f.readAll()).object();
+        it = files.emplace(path, o).first;
+    }
+    return it->second;
+}
+void addLibrary(PsfInfo &info) {
+    if (!info.id.startsWith("builtin:")) return;
+    const QString stem = info.id.mid(8);
+    const QJsonObject l = libraryFile(":/lens-designs/library.json").value(stem).toObject();
+    auto strings = [](const QJsonValue &v) {
+        QStringList out;
+        for (const auto &s : v.toArray()) out << s.toString();
+        return out;
+    };
+    info.year = l.value("year").toInt();
+    info.maker = l.value("maker").toString();
+    info.designer = l.value("designer").toString();
+    info.camera = l.value("camera").toString();
+    info.madeFor = strings(l.value("madeFor"));
+    info.madeForLabel = l.value("madeForLabel").toString();
+    info.designType = l.value("designType").toString();
+    info.elements = l.value("elements").toInt();
+    info.groups = l.value("groups").toInt();
+    info.traits = strings(l.value("traits"));
+    const QJsonObject patent = l.value("patent").toObject();
+    info.patentNumber = patent.value("number").toString();
+    info.patentExample = patent.value("example").toString();
+    info.patentPublished = patent.value("published").toInt();
+    info.productMatch = l.value("productMatch").toString();
+    info.baseReason = l.value("baseReason").toString();
+    // a traced design's "base" is in designs.json (it is traced after install)
+    if (const BuiltinDesign *design = designFor(info.id)) {
+        const auto *base = design->json.find("base");
+        info.base = base && base->truthy();
+    } else {
+        info.base = l.value("base").toBool();
+    }
+    const QJsonObject n = libraryFile(":/lens-designs/lens-index.json").value("lenses").toObject().value(stem).toObject();
+    info.mtf50CentreOpen = n.value("mtf50CentreOpen").toDouble();
+    info.mtf50CornerOpen = n.value("mtf50CornerOpen").toDouble();
+    info.mtf50CentreStopped = n.value("mtf50CentreStopped").toDouble();
+    info.mtf50CornerStopped = n.value("mtf50CornerStopped").toDouble();
+    info.stoppedF = n.value("stoppedF").toDouble();
+    info.cornerEVOpen = n.value("cornerEVOpen").toDouble();
+    info.sharpness = n.value("sharpness").toString();
 }
 // Parsed menu entries, so the menu reads each profile once per session and
 // not its rays at every rebuild. Keyed by file, its size and time.
@@ -569,7 +669,7 @@ std::vector<PsfInfo> psf::catalog(const QString &currentLegacy) {
     if (isLegacy(currentLegacy)) ids << currentLegacy;
     std::vector<PsfInfo> result;
     for (const QString &id : ids) {
-        try { result.push_back(infoFor(id)); }
+        try { result.push_back(infoFor(id)); addLibrary(result.back()); }
         catch (const std::exception &) { continue; }
     }
     return result;
@@ -615,6 +715,28 @@ int psf::prepareBuiltins(std::function<void(int done, int total, const QString &
         if (progress) progress(total, total, QString());
     }).detach();
     return int(missing.size());
+}
+psf::CacheUsage psf::cacheUsage() {
+    CacheUsage usage;
+    for (const QFileInfo &f : QDir(cacheDir()).entryInfoList({"*.flxpsf"}, QDir::Files)) {
+        usage.bytes += f.size();
+        ++usage.lenses;
+    }
+    return usage;
+}
+int psf::clearCache() {
+    std::unique_lock lock(traceMutex, std::try_to_lock);
+    if (!lock.owns_lock()) return -1;
+    int removed = 0;
+    for (const QString &file : QDir(cacheDir()).entryList({"*.flxpsf"}, QDir::Files))
+        if (QFile::remove(cacheDir() + "/" + file)) ++removed;
+    return removed;
+}
+void psf::setCacheLimit(qint64 bytes) {
+    cacheLimit.store(std::max<qint64>(0, bytes));
+    if (bytes <= 0) return;
+    std::unique_lock lock(traceMutex, std::try_to_lock);
+    if (lock.owns_lock()) pruneCacheLocked({});
 }
 QString psf::traceError(const QString &id) {
     std::lock_guard lock(errorMutex);

@@ -68,7 +68,7 @@ def pack(doc):
     for key in ('name','category','source','attribution','license','assumptions'):
         if not isinstance(p.get(key),str) or not p[key].strip():
             raise ValueError('Missing metadata: '+key)
-    if p['category'] not in ('measured','patent-simulation','generic-design','artistic'):
+    if p['category'] not in ('measured','patent-simulation','published-prescription','historical-reconstruction','generic-design','artistic'):
         raise ValueError('Unknown provenance category')
     if p.get('offsetFrame', 'radial') not in ('radial','sensor') or type(p.get('preserveCore',False)) is not bool:
         raise ValueError('Invalid PSF frame or core flag')

@@ -10,6 +10,7 @@
 #include <QPointer>
 #include <QTimer>
 #include <QProgressBar>
+#include <QScreen>
 #include <QHash>
 #include <QLocale>
 #include <QMessageBox>
@@ -23,6 +24,8 @@
 #include "Theme.h"
 #include "Tooltips.h"
 #include "LensHelp.h"
+#include "LensBrowser.h"
+#include "LensLibrary.h"
 #include "Widgets.h"
 
 #include <QCheckBox>
@@ -469,15 +472,58 @@ void Inspector::buildLens()
     info->setWordWrap(true);
     info->setTextFormat(Qt::PlainText);
     auto displayedLegacy = std::make_shared<QString>();
-    auto populate = [this, picker, profiles, displayedLegacy] {
+    // The menu is a short list (lenslib::shortList): Custom Lens, the
+    // favourites, the lenses chosen last and the base lenses of the current
+    // Lens format, each with its format at the right; then Lens Browser…, the
+    // lens browser with every lens. A lens not traced yet says so: hovering
+    // it shows nothing, as tracing it would hold up the menu.
+    static const QString browseValue = QStringLiteral("browse:");
+    // what the short list depends on, to list it again only when that changes
+    auto menuKey = std::make_shared<QString>();
+    auto menuKeyNow = [this, profiles] {
+        const Recipe &r = m_doc.recipe();
+        return QStringList{lenslib::effectiveFormat(r.lens, r.filmFormat), QString::fromStdString(r.lens.profileId),
+                           favouriteLenses().join(QLatin1Char(',')), recentLenses().join(QLatin1Char(',')),
+                           QString::number(showsAllBaseLenses()), QString::number(profiles->size())}
+            .join(QLatin1Char('|'));
+    };
+    auto fillMenu = [this, picker, profiles, menuKey, menuKeyNow] {
+        const Recipe &r = m_doc.recipe();
+        const QString current = QString::fromStdString(r.lens.profileId);
+        const QString format = lenslib::effectiveFormat(r.lens, r.filmFormat);
+        const QStringList favourites = favouriteLenses(), recent = recentLenses();
+        *menuKey = menuKeyNow();
+        picker->clear();
+        picker->addItem(QStringLiteral("Custom Lens (procedural)"), QString());
+        for (const auto &group : lenslib::shortList(*profiles, favourites, recent, format, showsAllBaseLenses(), current)) {
+            picker->addHeader(group.heading);
+            for (int i : group.lenses) {
+                const PsfInfo &p = (*profiles)[size_t(i)];
+                QStringList right;
+                if (const QString label = lenslib::rowLabel(p); !label.isEmpty())
+                    right << label;
+                if (const QString kind = lenslib::kindLabel(p); !kind.isEmpty())
+                    right << kind;
+                if (!psf::isReady(p.id))
+                    right << QStringLiteral("computed when chosen, 1 to 2 s");
+                picker->addItem(right.isEmpty() ? p.name : p.name + QLatin1Char('\t') + right.join(QStringLiteral(" · ")), p.id);
+            }
+        }
+        picker->addHeader(QString());
+        picker->addItem(QStringLiteral("Lens Browser… (%1 lenses)").arg(profiles->size()), browseValue);
+        bool listed = false;
+        for (const auto &p : *profiles) if (p.id == current) listed = true;
+        picker->setCurrent(listed ? current : QString());
+    };
+    auto populate = [this, profiles, displayedLegacy, fillMenu] {
         const QString current = QString::fromStdString(m_doc.recipe().lens.profileId);
         *displayedLegacy = psf::isLegacy(current) ? current : QString();
         *profiles = psf::catalog(*displayedLegacy);
-        picker->clear();
-        picker->addItem(QStringLiteral("Custom Lens (procedural)"), QString());
-        for (const auto &profile : *profiles) picker->addItem(profile.name, profile.id);
+        fillMenu();
     };
     populate();
+    // listed afresh as it opens: a lens traced since loses its "computed when chosen"
+    picker->combo()->aboutToShow = fillMenu;
     // what choosing a profile does to the edit; hovering it in the menu
     // shows the same on a copy
     auto applyProfile = [profiles,defaultAperture,defaultFocus,apertureLimit](Recipe &r, const QString &id) {
@@ -539,15 +585,102 @@ void Inspector::buildLens()
         applyProfile(start, QString::fromStdString(r.lens.profileId));
         return start.lens;
     };
-    auto chooseProfile = [this, applyProfile](QString id) { edit([&](Recipe &r) { applyProfile(r, id); }); };
-    connect(picker,&Choice::chosen,this,[chooseProfile](const QVariant &v) { chooseProfile(v.toString()); });
+    auto chooseProfile = [this, applyProfile](QString id) {
+        edit([&](Recipe &r) { applyProfile(r, id); });
+        noteRecentLens(id);
+    };
+    // The Lens Browser: a window beside the panel. The picture
+    // shows the lens highlighted in it, if traced; its grid renders the
+    // picture through each lens with this picture's settings, only the lens
+    // changed as choosing it would.
+    auto showBrowser = [this, profiles, applyProfile, selected](bool open) {
+        if (!m_lensBrowser) {
+            if (!open)
+                return;
+            m_lensBrowser = new LensBrowser(m_doc.appData(), window());
+            connect(m_lensBrowser, &LensBrowser::lensHighlighted, this, [this, applyProfile](const QString &id) {
+                if (id.isEmpty() || id.toStdString() == m_doc.recipe().lens.profileId || !psf::isReady(id)) {
+                    m_doc.endStockPreview();
+                    return;
+                }
+                m_doc.previewEdit([applyProfile, id](Recipe &r) { applyProfile(r, id); });
+            });
+            connect(m_lensBrowser, &LensBrowser::lensChosen, this, [this, applyProfile](const QString &id) {
+                edit([&](Recipe &r) { applyProfile(r, id); });
+                noteRecentLens(id);
+                m_doc.endStockPreview();
+            });
+            connect(m_lensBrowser, &LensBrowser::favouritesChanged, this, [this] { refresh(); });
+            connect(m_lensBrowser, &LensBrowser::closed, this, [this] { m_doc.endStockPreview(); });
+            // Ctrl+Z / Ctrl+Y in the browser past its own steps: the picture's
+            connect(m_lensBrowser, &LensBrowser::undoEdit, this, [this] { m_doc.history().undo(); });
+            connect(m_lensBrowser, &LensBrowser::redoEdit, this, [this] { m_doc.history().redo(); });
+        }
+        if (!open && !m_lensBrowser->isVisible())
+            return;
+        const Recipe &r = m_doc.recipe();
+        const PsfInfo *p = selected();
+        m_lensBrowser->setLenses(*profiles, lenslib::effectiveFormat(r.lens, r.filmFormat), p ? p->diagonalMm : 0,
+                                 QString::fromStdString(r.lens.profileId));
+        m_lensBrowser->setPicture(m_doc.hasImage() ? m_doc.filePath() : QString(),
+                                  [this, applyProfile](const QString &id) -> std::optional<Look> {
+                                      if (!m_doc.hasImage())
+                                          return std::nullopt;
+                                      Look look;
+                                      look.recipe = m_doc.recipe();
+                                      // the picture as it is, or with Lens off, to compare with
+                                      if (id == LensBrowser::noLens)
+                                          look.recipe.lens.enabled = false;
+                                      else if (id != LensBrowser::asNow)
+                                          applyProfile(look.recipe, id);
+                                      look.whiteBalance = m_doc.whiteBalance();
+                                      look.customTemperature = m_doc.customTemperature();
+                                      look.customTint = m_doc.customTint();
+                                      return look;
+                                  });
+        if (!open)
+            return;
+        m_lensBrowser->showFavourites();
+        if (!m_lensBrowser->isVisible()) {
+            // beside the panel, on its left
+            const QPoint at = mapToGlobal(QPoint(0, 0));
+            const QRect screen = this->screen() ? this->screen()->availableGeometry() : QRect();
+            int x = at.x() - m_lensBrowser->width() - theme::px(8);
+            int y = at.y();
+            if (screen.isValid()) {
+                // always wholly on the screen
+                x = std::clamp(x, screen.left(), std::max(screen.left(), screen.right() - m_lensBrowser->width()));
+                y = std::clamp(y, screen.top(), std::max(screen.top(), screen.bottom() - m_lensBrowser->height()));
+            }
+            m_lensBrowser->move(x, y);
+        }
+        m_lensBrowser->show();
+        m_lensBrowser->raise();
+        m_lensBrowser->activateWindow();
+        m_lensBrowser->highlight(QString::fromStdString(m_doc.recipe().lens.profileId));
+    };
+    connect(picker, &Choice::chosen, this, [this, picker, chooseProfile, showBrowser](const QVariant &v) {
+        const QString id = v.toString();
+        if (id == browseValue) {
+            // the button keeps the lens in use
+            const QString current = QString::fromStdString(m_doc.recipe().lens.profileId);
+            picker->setCurrent(current);
+            if (picker->current().toString() != current)
+                picker->setCurrent(QString());
+            showBrowser(true);
+            return;
+        }
+        chooseProfile(id);
+    });
     // hovering a lens in the open menu shows it until the menu closes, as for
-    // films and papers (Settings, General)
+    // films and papers (Settings, General); a lens not traced yet shows
+    // nothing, and leaving the menu shows the lens in use
     connect(picker, &Choice::hovered, this, [this, applyProfile](const QVariant &v) {
         if (!previewsStockOnHover())
             return;
         const QString id = v.toString();
-        if (id.toStdString() == m_doc.recipe().lens.profileId) {
+        if (!v.isValid() || id == browseValue || id.toStdString() == m_doc.recipe().lens.profileId
+            || !psf::isReady(id)) {
             m_doc.endStockPreview();
             return;
         }
@@ -667,16 +800,40 @@ void Inspector::buildLens()
         ownBox->setVisible(p && p->softFocusRing);
     });
     body->addWidget(importButton);
-    m_refreshers.push_back([this,picker,info,selected,displayedLegacy,populate] {
+    m_listLenses = populate;
+    // "Made for 6x6. Simulated on 35 mm: ...", and a way to the lens's own format
+    auto *ownFormat = new LinkButton(QString());
+    body->addWidget(ownFormat);
+    connect(ownFormat, &QPushButton::clicked, this, [this, selected] {
+        const PsfInfo *p = selected();
+        if (!p || lenslib::ownFormat(*p).isEmpty())
+            return;
+        const std::string own = lenslib::ownFormat(*p).toStdString();
+        edit([&](Recipe &r) { r.lens.format = own; });
+    });
+    m_refreshers.push_back([this, picker, info, ownFormat, selected, displayedLegacy, populate, fillMenu, menuKey, menuKeyNow,
+                            showBrowser] {
         auto id = QString::fromStdString(m_doc.recipe().lens.profileId);
+        const Recipe &r = m_doc.recipe();
+        const QString format = lenslib::effectiveFormat(r.lens, r.filmFormat);
         if (*displayedLegacy != (psf::isLegacy(id) ? id : QString())) populate();
+        else if (*menuKey != menuKeyNow())
+            fillMenu();
+        showBrowser(false);
         const auto *p = selected();
         picker->setCurrent(p ? id : QString());
+        const QString own = p ? lenslib::ownFormat(*p) : QString();
+        ownFormat->setVisible(p && !own.isEmpty() && !p->madeFor.contains(format));
+        ownFormat->setText(QStringLiteral("Use this lens's own format (%1)").arg(lenslib::formatLabel(own)));
         static const QHash<QString, QString> origin = {
             {"measured", "Measured physical lens profile"}, {"patent-simulation", "Patent-derived optical design"},
+            {"published-prescription", "Prescription published in a book"},
+            {"historical-reconstruction", "Reconstruction: no prescription survives"},
             {"generic-design", "Generic optical design family"}, {"artistic", "Artistically inspired approximation"}
         };
-        info->setText(p ? (p->description.isEmpty() ? QString() : p->description + "\n") +
+        const QString formatLine = p ? lenslib::formatLine(*p, format, p->diagonalMm) : QString();
+        info->setText(p ? (formatLine.isEmpty() ? QString() : formatLine + "\n") +
+                          (p->description.isEmpty() ? QString() : p->description + "\n") +
                           origin.value(p->category) + " · " + p->attribution : id.isEmpty() ?
                       QStringLiteral("Artistically inspired procedural approximation") :
                       QStringLiteral("Profile unavailable. Using Custom Lens. Import the original profile to restore it."));
@@ -1443,6 +1600,10 @@ QString Inspector::lensNote(double LensSimulation::*member, const PsfInfo &profi
         // how far to trust the number
         if (profile.category == QStringLiteral("patent-simulation"))
             detail << QStringLiteral("An estimate from the patent design: production lenses are usually softer.");
+        else if (profile.category == QStringLiteral("published-prescription"))
+            detail << QStringLiteral("An estimate from a published prescription: production lenses are usually softer.");
+        else if (profile.category == QStringLiteral("historical-reconstruction"))
+            detail << QStringLiteral("An estimate from a reconstruction: no prescription of the lens survives.");
         else if (profile.category == QStringLiteral("artistic"))
             detail << QStringLiteral("A look model, not a traced lens.");
         else
@@ -3569,5 +3730,12 @@ void Inspector::buildOutput()
 void Inspector::setVocabulary(Vocabulary vocabulary)
 {
     m_vocabulary = vocabulary;
+    refresh();
+}
+
+void Inspector::listLenses()
+{
+    if (m_listLenses)
+        m_listLenses();
     refresh();
 }

@@ -53,6 +53,12 @@ public:
     // in tiles.
     void chooseDefaultOutputColorSpace(const std::string &space);
     void chooseRenderInTiles(bool on);
+    // Lenses: the short list's base lenses of every format or the current
+    // one's; the lens cache's limit in MB (0 none), and clearing it.
+    void chooseAllBaseLenses(bool all);
+    void chooseLensCacheLimit(int megabytes);
+    void clearLensCache();
+    QString lensCacheText() const;       // "52 MB in 15 traced lenses"
     // Experimental: the lens blur following a depth map (DepthSwitch.h).
     void chooseDepthBlur(bool on);
     // A film in the Film menu or left out; a group's films, every film with
@@ -92,6 +98,8 @@ signals:
     void experimentsChanged();
     // Single-panel mode turned on or off
     void panelsChanged();
+    // the Lens panel lists its lenses again
+    void lensesChanged();
 
 protected:
     void showEvent(QShowEvent *) override;
@@ -114,6 +122,10 @@ private:
     QComboBox *m_outputSpace;
     Switch *m_tiles;
     Switch *m_depthBlur;
+    Switch *m_allBaseLenses;
+    QComboBox *m_lensCacheLimit;
+    QLabel *m_lensCache;
+    QPushButton *m_clearLensCache;
     Switch *m_commentEditedWith, *m_commentFilm, *m_commentPaper, *m_commentFilter, *m_commentLens;
     QLabel *m_commentExample;
     QLabel *m_monitor;
