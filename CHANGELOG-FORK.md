@@ -1,5 +1,11 @@
 # Windows DNG fork changelog
 
+## Unreleased
+
+### In short
+
+- **Shorter Settings tabs.** General is split into General, Preview and Lenses (with Experimental), so no tab needs scrolling. The fork's own settings show one line under the control; hovering it shows the full text. Updates moves back to General, as upstream has it.
+
 ## 2.3.0.1 (2026-12-10)
 
 The fork on FLX Film Lab 2.3.0, with 53 traced lenses and a Lens Browser, focus masks (shapes, a brush and object selection), an experimental blur from a depth map, and checks for every lens.

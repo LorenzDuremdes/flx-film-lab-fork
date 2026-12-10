@@ -5,7 +5,7 @@ Based on FLX Film Lab 2.3.0. This fork adds to Windows Stills:
 - **DxO PureRAW 6 import.** Open three-channel linear DNGs directly, including uncompressed, lossless JPEG and High-Fidelity JPEG XL files.
 - **Tiled export.** **Render in tiles**, an on/off switch in the inspector's Output section and in Settings, Export, renders Export and Export Selected in tiles: less GPU memory, so a high-resolution print exports where a whole one would run out of it, at the cost of speed. The print is the same either way. It is one setting for the app, kept between pictures and launches; presets and pasted settings do not change it.
 - **Lens emulation.** The Lens panel shapes the light before it reaches the film: bokeh, highlight boost, diffraction, vignetting and the lens's other characteristics are computed in linear light. Choose a real lens traced from its patent, from the [Tessar (1902) to the Otus (2013)](docs/optical-profiles.md#shipped-profiles), a labelled look model, a procedural aperture, or import your own profile. Adjust focus and fall-off directly on the photo. A line under the lens gives its sharpness in focus. The traced lenses ship as prescriptions and are traced once on your computer by the app's C++ tracer ([why](#the-lens-tracer-in-c)). See [Lens Emulation](#lens-emulation).
-- **Blur from a depth map (experimental).** *Sharp area from: Focus shape and depth map* lets a depth model's estimate of the scene set the blur outside the focus shape, so that what lies at the focus distance stays sharp and the rest blurs by its own distance. The estimate is often wrong at outlines and fine detail, and the blur shows it; the focus shape alone stays the default and the dependable way. It is in the app as groundwork for when depth estimation gets better, and off until turned on under *Settings > General > Experimental*. See [Blur from a depth map](#blur-from-a-depth-map-experimental).
+- **Blur from a depth map (experimental).** *Sharp area from: Focus shape and depth map* lets a depth model's estimate of the scene set the blur outside the focus shape, so that what lies at the focus distance stays sharp and the rest blurs by its own distance. The estimate is often wrong at outlines and fine detail, and the blur shows it; the focus shape alone stays the default and the dependable way. It is in the app as groundwork for when depth estimation gets better, and off until turned on under *Settings > Lenses > Experimental*. See [Blur from a depth map](#blur-from-a-depth-map-experimental).
 - **Round loupe.** The loupe magnifies the print as the window shows it, by the steps real loupes are made in (2x, 3x, 4x, 5x, 6x, 8x, 10x, 16x), or shows it at 100%. See [The loupe](#magnifications-windows).
 - **Reset all settings.** Edit > Reset All Settings (Ctrl+Shift+R), or the link under the last inspector section, returns the picture on screen to how a new picture opens with the default film and paper. One step to undo.
 - **7:6 crop** (6×7 medium format), and crop proportions named as they stand on the picture: on an upright picture 5:4 reads 4:5.
@@ -85,7 +85,7 @@ On the photo, dragging the centre moves the shape, dragging an outline scales it
 
 **This part is experimental.** The depth map is a model's estimate of the scene from the one picture, and it is often imperfect: outlines lie a few pixels off, thin and fine things (twigs, hair, fences, things behind glass) are merged with what lies behind them, and the blur then shows hard or stepped edges, bands or patches that the focus shape alone does not have. It also renders more slowly. It is built as groundwork for when depth estimation is better; for a picture that has to be right, use the focus shape, which stays the default.
 
-It is hidden until **Lens blur from a depth map** is turned on under *Settings > General > Experimental*. Off, the Lens panel offers neither *Sharp area from* nor the model's download, no depth map is made, and a picture set to use its depth map renders with the focus shape alone; its setting is kept for when the switch is on again. For a test run the command line's `--experimental-depth` turns it on, and so does the test switch `FLX_DEPTH_DIR`.
+It is hidden until **Lens blur from a depth map** is turned on under *Settings > Lenses > Experimental*. Off, the Lens panel offers neither *Sharp area from* nor the model's download, no depth map is made, and a picture set to use its depth map renders with the focus shape alone; its setting is kept for when the switch is on again. For a test run the command line's `--experimental-depth` turns it on, and so does the test switch `FLX_DEPTH_DIR`.
 
 **Sharp area from**, above Focus radius, chooses what sets the sharp area:
 
@@ -1554,6 +1554,14 @@ In the Windows fork, the comment settings above move to a fourth tab,
   less GPU memory and at the cost of speed; the print is the same. The same
   setting as the switch in the Output section, kept for every picture.
 - **Comment in exported files**, with **Lens** as a fifth item.
+
+The fork also splits the General tab so that no tab needs scrolling. General
+keeps Text size, Control names, *Single-panel mode*, Save settings beside
+images and Updates. **Preview** holds Preview size, Monitor and *Preview films,
+papers and lenses on hover*. **Lenses** holds *Show base lenses of all
+formats*, the lens cache limit with *Clear lens cache*, and **Experimental**
+(*Lens blur from a depth map*). The fork's own settings show one line under
+the control; hovering that line shows the full text.
 
 ## Motion mode: log video
 
