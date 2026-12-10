@@ -606,10 +606,20 @@ void Inspector::buildLens()
         applyProfile(start, QString::fromStdString(r.lens.profileId));
         return start.lens;
     };
-    auto chooseProfile = [this, applyProfile](QString id) {
+    // a lens of those Follow the film offers for the recipe's film
+    auto fitsFilm = [this, profiles](const Recipe &r, const QString &id) {
+        for (int i : lenslib::lensesForFilm(*profiles, lenslib::filmLensFormat(filmFormatKey(r)),
+                                            lenslib::filmYear(r.filmStock)))
+            if ((*profiles)[size_t(i)].id == id)
+                return true;
+        return false;
+    };
+    auto chooseProfile = [this, applyProfile, fitsFilm](QString id) {
         edit([&](Recipe &r) {
+            // a lens chosen yourself stops following the film, unless it
+            // is one of the film's own lenses
+            r.lens.followFilm = r.lens.followFilm && fitsFilm(r, id);
             applyProfile(r, id);
-            r.lens.followFilm = false;   // a lens chosen yourself
         });
         noteRecentLens(id);
     };
@@ -617,7 +627,7 @@ void Inspector::buildLens()
     // shows the lens highlighted in it, if traced; its grid renders the
     // picture through each lens with this picture's settings, only the lens
     // changed as choosing it would.
-    auto showBrowser = [this, profiles, applyProfile, selected](bool open) {
+    auto showBrowser = [this, profiles, applyProfile, selected, fitsFilm](bool open) {
         if (!m_lensBrowser) {
             if (!open)
                 return;
@@ -629,10 +639,10 @@ void Inspector::buildLens()
                 }
                 m_doc.previewEdit([applyProfile, id](Recipe &r) { applyProfile(r, id); });
             });
-            connect(m_lensBrowser, &LensBrowser::lensChosen, this, [this, applyProfile](const QString &id) {
+            connect(m_lensBrowser, &LensBrowser::lensChosen, this, [this, applyProfile, fitsFilm](const QString &id) {
                 edit([&](Recipe &r) {
+                    r.lens.followFilm = r.lens.followFilm && fitsFilm(r, id);
                     applyProfile(r, id);
-                    r.lens.followFilm = false;
                 });
                 noteRecentLens(id);
                 m_doc.endStockPreview();
@@ -694,9 +704,11 @@ void Inspector::buildLens()
             lenslib::lensesForFilm(*profiles, lenslib::filmLensFormat(filmFormatKey(r)), lenslib::filmYear(r.filmStock));
         if (fit.empty())
             return;
+        // a lens of the film's own already in use stays
+        for (int i : fit)
+            if ((*profiles)[size_t(i)].id.toStdString() == r.lens.profileId)
+                return;
         const QString id = (*profiles)[size_t(fit.front())].id;
-        if (id.toStdString() == r.lens.profileId)
-            return;
         const bool enabled = r.lens.enabled;   // a lens turned off stays off
         applyProfile(r, id);
         r.lens.enabled = enabled;
@@ -894,7 +906,7 @@ void Inspector::buildLens()
         if (p && r.lens.followFilm) {
             const QString filmFormat = lenslib::filmLensFormat(filmFormatKey(r));
             const int year = lenslib::filmYear(r.filmStock);
-            follows = QStringLiteral("Follows the film: a lens for %1%2. Choosing another lens stops this.\n")
+            follows = QStringLiteral("Follows the film: a lens for %1%2. Choosing a lens not listed for this film stops this.\n")
                           .arg(lenslib::formatLabel(filmFormat),
                                year > 0 ? QStringLiteral(", from %1 or earlier").arg(year) : QString());
         }
@@ -1924,9 +1936,23 @@ void Inspector::buildCrop()
         // each proportion named as the crop would stand on this picture
         const std::optional<PointD> frame = m_doc.turnedFrame();
         const bool upright = g.portrait.value_or(frame && frame->y > frame->x);
-        for (int i = 0; i < aspect->combo()->count(); ++i)
-            aspect->combo()->setItemText(
-                i, QString::fromStdString(cropAspectLabel(CropAspect(aspect->combo()->itemData(i).toInt()), upright)));
+        // on a glass plate, the plates each proportion is
+        const Recipe &rec = m_doc.recipe();
+        bool plate = false;
+        try {
+            plate = m_doc.packs().pack(rec.filmStock).isGlassPlate();
+        } catch (const std::exception &) {
+        }
+        for (int i = 0; i < aspect->combo()->count(); ++i) {
+            const CropAspect a = CropAspect(aspect->combo()->itemData(i).toInt());
+            QString label = QString::fromStdString(cropAspectLabel(a, upright));
+            if (plate) {
+                if (a == CropAspect::FourThree) label += QStringLiteral("\t9x12 cm plate");
+                else if (a == CropAspect::FiveFour) label += QStringLiteral("\t4x5 and 8x10 plates");
+                else if (a == CropAspect::SevenFive) label += QStringLiteral("\t5x7 plate");
+            }
+            aspect->combo()->setItemText(i, label);
+        }
         aspect->setCurrent(int(g.aspect));
         swap->setEnabled(image && g.aspect != CropAspect::Free);
         custom->setVisible(g.aspect == CropAspect::Custom);
