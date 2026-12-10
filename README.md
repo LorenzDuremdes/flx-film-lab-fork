@@ -1562,9 +1562,9 @@ keeps Text size, Control names, *Single-panel mode*, Save settings beside
 images and Updates. **Preview** holds Preview size, Monitor and *Preview films,
 papers and lenses on hover*. **Lenses** holds *Show base lenses of all
 formats*, the lens cache limit with *Clear lens cache*, *Trace all lenses*
-(traces every lens not traced yet in the background, so none is grey in the
-Lens Browser; about a minute or two and 175 MB for the 48 traced lenses, with
-a Stop button), and **Experimental** (*Lens blur from a depth map*). The fork's own settings show one line under
+(which traces every lens that is not traced yet in the background, so that
+none is grey in the Lens Browser; the 48 traced lenses take about a minute or
+two and 175 MB, and a Stop button ends it), and **Experimental** (*Lens blur from a depth map*). The fork's own settings show one line under
 the control; hovering that line shows the full text.
 
 ## Motion mode: log video

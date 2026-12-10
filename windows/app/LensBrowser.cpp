@@ -477,9 +477,9 @@ LensBrowser::LensBrowser(const AppData &data, QWidget *parent)
     m_computes->setFont(theme::panelSmall());
     m_computes->setChecked(lensGridComputes());
     m_computes->setToolTip(QStringLiteral(
-        "On, a lens not traced yet is traced for its cell, in the background, one at a time: 1 to 2 s per lens, "
-        "once, about 3.5 MB each in the lens cache (Settings, Lenses). Off, those cells stay empty. "
-        "Trace all lenses in Settings, Lenses traces every lens at once."));
+        "When on, a lens not traced yet is traced for its cell in the background, one at a time. Each lens takes "
+        "1 to 2 s once, and about 3.5 MB in the lens cache (Settings, Lenses). When off, those cells stay empty. "
+        "Trace all lenses in Settings > Lenses traces every lens at once."));
     gridLayout->addWidget(m_computes);
     gridLayout->addSpacing(theme::px(16));
     m_bigUse = new QPushButton(QStringLiteral("Use this lens (Enter)"));
@@ -897,9 +897,10 @@ void LensBrowser::showDetail()
     if (!m_model->ready.contains(lens->id))
         html += QStringLiteral("<p style='margin-top:6px; margin-bottom:0; color:%1'>%2</p>")
                      .arg(theme::secondary().name(),
-                          escaped(QStringLiteral("Not computed yet: it is traced from its prescription when chosen, in 1 "
-                                                 "to 2 s, once, or with every other lens by Trace all lenses in Settings, Lenses. "
-                                                 "Until then the picture does not show it on highlight.")));
+                          escaped(QStringLiteral("This lens is not computed yet. It is traced from its prescription once, in "
+                                                 "1 to 2 s, when it is chosen, or together with every other lens by Trace all "
+                                                 "lenses in Settings > Lenses. Until then the picture does not show it on "
+                                                 "highlight.")));
     m_detail->setText(html);
 }
 

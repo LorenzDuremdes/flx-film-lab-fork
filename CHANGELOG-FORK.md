@@ -11,12 +11,12 @@
 - **Faster start with many traced lenses:** the lens list no longer reads every traced lens in the lens cache at each start (with 36 traced lenses that took about 3 s before the window was ready). Each traced lens gets a small index file the first time, so later starts read a few kilobytes per lens.
 - **Out-of-focus blur for the Custom Lens too.** The switch now also shows with *Custom Lens*. Off, it keeps what the lens does in focus: *Spherical aberration* softens the sharp picture, *Optical diffusion* adds a glow. The blur's sliders are greyed out until it is turned on again.
 - **Vignetting for the Custom Lens:** darkens the corners, one stop at 100%, off by default.
-- **Trace all lenses** (*Settings > Lenses*): traces every lens not traced yet, in the background, so the Lens Browser has no grey lenses and no lens waits when chosen. About a minute or two on the processor and 175 MB on disk for all 48; *Stop* ends it after the lens being traced.
+- **Trace all lenses** (*Settings > Lenses*) traces every lens that is not traced yet, in the background, so the Lens Browser has no grey lenses and no lens has to wait when it is chosen. All 48 lenses take about a minute or two on the processor and 175 MB on disk, and *Stop* ends the tracing after the lens that is being traced.
 
 ### Details
 
 - Under the pointer the count turns into a reset arrow; a click there resets, a click elsewhere on the title still opens or closes the section. The settings that go back are the ones the count counts, so the count disappears. Lens goes back to Custom Lens, off (focus masks removed, guides as they were); Film & Paper to the default film (Settings, Film & Paper) and its paper, as choosing the film does; Graduated Exposure and Dodge & Burn remove their gradients and masks. Each reset is one step in Edit, such as *Undo Reset Lens*.
-- Trace all lenses shows how many lenses are not traced yet and what they take on disk, then *Tracing 5 of 48: <lens>* with a progress bar; the Lens panel and the Lens Browser show each lens as traced as soon as it is done. The lenses it traced are not removed by the Lens cache limit during that session; when all lenses would not fit under the limit, the button is off until the limit is raised. *Clear lens cache* is off while it runs.
+- Trace all lenses shows how many lenses are not traced yet and how much disk space they need, then *Tracing 5 of 48: <lens>* with a progress bar. The Lens panel and the Lens Browser show each lens as traced as soon as it is done. The Lens cache limit does not remove the lenses that were traced in that session. When all lenses would not fit under the limit, the button is off until the limit is raised. *Clear lens cache* is off while it runs.
 
 ## 2.3.0.1 (2026-12-10)
 

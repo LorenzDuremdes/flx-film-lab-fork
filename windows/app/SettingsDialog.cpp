@@ -382,11 +382,11 @@ QWidget *SettingsDialog::buildLenses()
     lenses->addUnder(explanation(QStringLiteral(
         "Traces every lens not traced yet, so the Lens Browser shows them all and no lens waits when chosen."),
         QStringLiteral(
-        "A lens not traced yet is grey in the Lens Browser: it has no preview or character data until it is traced "
-        "from its prescription. Trace all lenses traces those lenses now, one after another in the background, "
-        "1 to 2 seconds each on the processor (not the graphics card), about 3.5 MB each on disk. The app stays "
-        "usable meanwhile; Stop ends it after the lens being traced. The traced lenses count toward the Lens cache "
-        "limit: when they would not all fit, raise the limit first.")));
+        "A lens that is not traced yet is grey in the Lens Browser, because it has no preview or character data until "
+        "it is traced from its prescription. Trace all lenses traces those lenses now, one after another in the "
+        "background. Each lens takes 1 to 2 seconds on the processor (not the graphics card) and about 3.5 MB on "
+        "disk. The app stays usable meanwhile, and Stop ends the tracing after the lens that is being traced. The "
+        "traced lenses count toward the Lens cache limit, so raise the limit first when they would not all fit.")));
     layout->addWidget(lenses);
 
     // Work that is not finished, off unless turned on here.
@@ -939,10 +939,11 @@ QString SettingsDialog::traceAllText() const
     if (untraced == 0)
         return before + QStringLiteral("Every lens is traced.");
     const qint64 needs = untracedBytes(untraced);
-    QString text = before + QStringLiteral("%1 %2 not traced yet: about %3.")
-        .arg(untraced).arg(untraced == 1 ? QStringLiteral("lens") : QStringLiteral("lenses"), megabytes(needs));
+    QString text = before + (untraced == 1
+        ? QStringLiteral("1 lens is not traced yet and needs about %1.").arg(megabytes(needs))
+        : QStringLiteral("%1 lenses are not traced yet and need about %2.").arg(untraced).arg(megabytes(needs)));
     if (!allLensesFit(untraced))
-        text += QStringLiteral(" All lenses would take %1, over the Lens cache limit: raise the limit first.")
+        text += QStringLiteral(" All lenses together would take %1, which is over the Lens cache limit, so raise the limit first.")
                     .arg(megabytes(psf::cacheUsage().bytes + needs));
     return text;
 }
