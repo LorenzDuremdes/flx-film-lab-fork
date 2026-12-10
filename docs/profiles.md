@@ -642,6 +642,45 @@ carries the one layer three times, each with a third of its density.
   and 200, make it 1.25; through Kodak's Wratten 8 and 25 it gives filter
   factors of 2.0 and 6.5, against the 1.5 and 8 in its table. Its base is
   grey, its antihalation.
+- **Ordinary, orthochromatic and panchromatic plate (1922)**
+  (`nbs_1922_plates.py`): R. Davis and F. M. Walters, *Sensitometry of
+  photographic emulsions and a survey of the characteristics of plates and
+  films of American manufacture*, Scientific Papers of the Bureau of Standards
+  18, no. 439 (1922), a US government work. Its 86 charts name no maker; three
+  single-coated camera plates are taken, each the 6 minute curve of three
+  (pyro of tray strength, 20 C) on the chart's absolute axis, candle-metre-
+  seconds of the Bureau's average noon sunlight:
+  - chart 4, ordinary (blue sensitive): straight-line gamma 1.06, B.S. speed
+    230, speed point ISO 27;
+  - chart 47, orthochromatic: gamma 1.08, B.S. speed 330, ISO 24;
+  - chart 62, panchromatic: gamma 0.80, B.S. speed 60, ISO 7. Its own
+    gamma-time plot gives 1.02 at 6 minutes; the curve as drawn is taken. The
+    charts 4 and 47 agree with their plots (1.06 and 1.08 against about 1.1
+    and 1.05).
+
+  The charts are halftones of drawings; the curves are followed on the ruled
+  grid with the ruling taken out, and the toe, where the three developments
+  run together and the dashed lines to the inertia cross them, is read as the
+  leftmost ink. Spectral sensitivity: each chart's wedge spectrogram is to a
+  tungsten lamp through a grating (wavelength linear, each ruled line a
+  quarter of the exposure below it), so its outline gives log(S x tungsten)
+  at 0.602 decades a line, and the lamp (2850 K) is divided out. The paper
+  warns that the zinc etching lost the weak regions and to judge colour by
+  the filter factors: past the blue band the level (orthochromatic) or level
+  and tilt (panchromatic) are fitted so the factors computed through Kodak's
+  Wratten 2 curves in CIE illuminant B meet the chart's. Chart 47: K2 4.7
+  (4.6), K3 5.0 (5.3), G 6.0 (5.8). Chart 62: K2 3.7 (3.7), K3 4.1 (4.4), G 4.9
+  (5.8), A 11.8 (11.1), B 15.6 (13.8), F 19.6 (18.4). K1 (Wratten No. 6) and C
+  (No. 49) have no Wratten 2 sheet and are left out; the filters are today's,
+  not 1922's. Under daylight the three come out as Mees (*The Photography of
+  Colored Objects*, 1919, fig. 11) draws the kinds: the ordinary plate ends
+  near 540 nm, the orthochromatic plate has its dip near 515 and a second band
+  at 550 ending near 600, the panchromatic plate runs on to about 680. Mees's
+  "ordinary orthochromatic plate", 40 parts blue to one green, is weaker than
+  chart 47, which gives 4 to 1. No granularity or MTF: classical-emulsion
+  estimates as for FP4 Plus (`bake_packs.BW_RMS_GRANULARITY`) and Tri-X's MTF.
+  The halation of an unbacked glass plate is not modelled: the profiles take
+  the films' halation.
 - **Kodak 2302** (H-1-2302, 2022): its D-97 curves, its spectral sensitivity
   (D-min + 0.2) and, from its granularity plot, its base, traced off bitmaps;
   projected as agx's 2383, mid-grey printing at 18.4% transmission. The sheet

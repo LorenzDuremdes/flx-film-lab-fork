@@ -213,6 +213,13 @@ BW_RMS_GRANULARITY.update({
     "ilford_fp4_plus": apx_step(125),
     "ilford_pan_f_plus": apx_step(50),
     "ilford_ortho_plus": apx_step(80),
+    # The Bureau's survey of 1922 (NBS Sci. Paper 439) gives a resolution
+    # number but no granularity: an estimate, HP5 Plus's 17, the classical
+    # emulsion of this list, stepped to each plate's speed point as Agfa's
+    # classical range steps with speed.
+    "nbs_1922_ordinary_plate": apx_step(27),
+    "nbs_1922_orthochromatic_plate": apx_step(24),
+    "nbs_1922_panchromatic_plate": apx_step(8),
     # Polaroid publishes no granularity, and its prints, seen at their own
     # size, show next to none: an estimate, 4 for Polapan Pro 100's fine
     # silver, stepped to Type 553's ISO 800 as Agfa's range steps with speed.

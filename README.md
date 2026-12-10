@@ -961,6 +961,15 @@ back. A paper chosen on purpose for a kind of film stays with it, and comes back
 when you return to that kind; Settings can have each film bring its own paper
 instead (*Settings*).
 
+Three dry plates of 1922, **Ordinary plate (1922)**, **Orthochromatic plate
+(1922)** and **Panchromatic plate (1922)**, are built from the Bureau of
+Standards' survey of American plates (NBS Scientific Paper 439), one chart of
+each kind; the survey names no makers. The ordinary plate sees only violet and
+blue (to about 540 nm) and takes only the blue filter; the orthochromatic plate
+adds a band at 550 nm and sees nothing past 600; the panchromatic plate sees to
+about 680 nm, weaker in green and red than a modern film. Their speed points
+come out at about ISO 27, 24 and 7 (`docs/profiles.md`).
+
 - **The film is panchromatic, and bluer than the eye.** Each film sees the
   scene through its own measured spectral sensitivity, so an unfiltered blue
   sky prints lighter and a red darker than their luminance — what yellow and
