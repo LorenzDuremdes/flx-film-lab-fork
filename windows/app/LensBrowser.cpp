@@ -770,15 +770,18 @@ void LensBrowser::showDetail()
                               .arg(theme::secondary().name()));
         return;
     }
-    QStringList parts;
-    QString title = QStringLiteral("<b>%1</b>").arg(escaped(lens->name));
+    // the name, the description as its own paragraph, then the facts in
+    // labelled rows
+    QString title;
+    QString description;
+    std::vector<std::pair<QString, QString>> rows;
+    title = QStringLiteral("<b>%1</b>").arg(escaped(lens->name));
     if (const QString kind = lenslib::kindLabel(*lens); !kind.isEmpty())
         title += QStringLiteral(" &nbsp;<span style='color:%1'>%2</span>").arg(theme::secondary().name(), kind);
-    parts << title;
     if (!lens->description.isEmpty())
-        parts << escaped(lens->description);
+        description = escaped(lens->description);
     if (const QString line = lenslib::formatLine(*lens, m_currentFormat, m_designDiagonal); !line.isEmpty())
-        parts << escaped(line);
+        rows.push_back({QStringLiteral("Format"), escaped(line)});
     QStringList who;
     if (!lens->maker.isEmpty())
         who << lens->maker;
@@ -787,10 +790,12 @@ void LensBrowser::showDetail()
     if (!lens->camera.isEmpty())
         who << QStringLiteral("for ") + lens->camera;
     if (!who.isEmpty())
-        parts << escaped(who.join(QStringLiteral(", ")));
+        rows.push_back({QStringLiteral("Made by"), escaped(who.join(QStringLiteral(", ")))});
     QStringList build;
     if (lens->elements > 0)
-        build << QStringLiteral("%1 elements in %2 groups").arg(lens->elements).arg(lens->groups);
+        build << QStringLiteral("%1 %2 in %3 %4")
+                     .arg(lens->elements).arg(lens->elements == 1 ? "element" : "elements")
+                     .arg(lens->groups).arg(lens->groups == 1 ? "group" : "groups");
     if (!lens->designType.isEmpty())
         build << lenslib::designName(lens->designType);
     if (lens->apertureMin > 0)
@@ -801,33 +806,35 @@ void LensBrowser::showDetail()
     if (const double angle = lenslib::angleOfView(*lens); angle > 0)
         build << QStringLiteral("%1° diagonal").arg(qRound(angle));
     if (!build.isEmpty())
-        parts << escaped(build.join(QStringLiteral(" · ")));
+        rows.push_back({QStringLiteral("Build"), escaped(build.join(QStringLiteral(" · ")))});
     static const QHash<QString, QString> matches = {
         {"stated", "the patent or the maker names the lens"},
         {"by-specification", "focal length, aperture, elements and year match the lens"},
         {"design-family", "the patent is the design the lens is a version of"}};
     if (!lens->patentNumber.isEmpty()) {
-        QString source = QStringLiteral("Source: %1").arg(lens->patentNumber);
+        QString source = lens->patentNumber;
         if (!lens->patentExample.isEmpty())
             source += QStringLiteral(", example %1").arg(lens->patentExample);
         if (lens->patentPublished > 0)
             source += QStringLiteral(", published %1").arg(lens->patentPublished);
         if (matches.contains(lens->productMatch))
             source += QStringLiteral(" (%1)").arg(matches.value(lens->productMatch));
-        parts << escaped(source);
+        rows.push_back({QStringLiteral("Source"), escaped(source)});
     } else if (!lens->attribution.isEmpty()) {
-        parts << escaped(QStringLiteral("Source: ") + lens->attribution);
+        rows.push_back({QStringLiteral("Source"), escaped(lens->attribution)});
     }
     if (lens->mtf50CentreOpen > 0) {
-        QString sharp = QStringLiteral("Sharpness in focus, MTF50 on its own format: centre %1, corner %2 lp/ph wide open")
-                            .arg(number(lens->mtf50CentreOpen), number(lens->mtf50CornerOpen));
+        QString verdict = lenslib::sharpnessOf(*lens);
+        if (!verdict.isEmpty())
+            verdict[0] = verdict[0].toUpper();
+        QString sharp = QStringLiteral("%1 in focus. MTF50 on its own format: centre %2, corner %3 lp/ph wide open")
+                            .arg(verdict, number(lens->mtf50CentreOpen), number(lens->mtf50CornerOpen));
         if (lens->mtf50CentreStopped > 0 && lens->stoppedF > 0)
             sharp += QStringLiteral("; %1 and %2 at f/%3").arg(number(lens->mtf50CentreStopped), number(lens->mtf50CornerStopped),
                                                               QLocale::c().toString(lens->stoppedF, 'g', 3));
-        sharp += QStringLiteral(" (%1)").arg(lenslib::sharpnessOf(*lens));
-        parts << escaped(sharp);
+        rows.push_back({QStringLiteral("Sharpness"), escaped(sharp + QStringLiteral("."))});
     } else {
-        parts << escaped(QStringLiteral("Sharpness in focus: not modelled (the model draws no blur of its own in focus)."));
+        rows.push_back({QStringLiteral("Sharpness"), escaped(QStringLiteral("In focus not modelled: the model draws no blur of its own in focus."))});
     }
     QStringList more;
     if (lens->cornerEVOpen < 0)
@@ -840,14 +847,25 @@ void LensBrowser::showDetail()
     if (!more.isEmpty()) {
         QString line = more.join(QStringLiteral("; "));
         line[0] = line[0].toUpper();
-        parts << escaped(line + QStringLiteral("."));
+        rows.push_back({QStringLiteral("Character"), escaped(line + QStringLiteral("."))});
+    }
+    QString html = QStringLiteral("<p style='margin:0'>%1</p>").arg(title);
+    if (!description.isEmpty())
+        html += QStringLiteral("<p style='margin-top:4px; margin-bottom:0'>%1</p>").arg(description);
+    if (!rows.empty()) {
+        html += QStringLiteral("<table cellspacing='0' cellpadding='0' style='margin-top:8px'>");
+        for (const auto &[label, text] : rows)
+            html += QStringLiteral("<tr><td valign='top' style='color:%1; padding-right:12px; padding-bottom:4px'>%2</td>"
+                                   "<td valign='top' style='padding-bottom:4px'>%3</td></tr>")
+                        .arg(theme::secondary().name(), label, text);
+        html += QStringLiteral("</table>");
     }
     if (!m_model->ready.contains(lens->id))
-        parts << QStringLiteral("<span style='color:%1'>%2</span>")
+        html += QStringLiteral("<p style='margin-top:6px; margin-bottom:0; color:%1'>%2</p>")
                      .arg(theme::secondary().name(),
                           escaped(QStringLiteral("Not computed yet: it is traced from its prescription when chosen, in 1 "
                                                  "to 2 s, once. Until then the picture does not show it on highlight.")));
-    m_detail->setText(parts.join(QStringLiteral("<br>")));
+    m_detail->setText(html);
 }
 
 void LensBrowser::storeState()
