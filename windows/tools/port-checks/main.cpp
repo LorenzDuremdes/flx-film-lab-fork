@@ -1445,6 +1445,94 @@ static void lensGuideChecks()
                 check(std::abs(got - open.shapeShare(0.85, 0.5)) < 1e-4 && got > ring,
                       "an adaptive mask with a picked point at Blur 100 % blurs as that point is blurred");
             }
+            // two picked points: the blur runs from the first point's to the second's along the line
+            {
+                FocusMask two = near;
+                two.points = {{0.78, 0.5}, {0.95, 0.5}, {0.78, 0.75}};
+                two.feather = 0;
+                two.fromPoint = true;
+                two.pointX = 0.65;
+                two.pointY = 0.5;
+                const auto one = FocusField::of({two}, 600, 400, {}, around);
+                two.twoPoints = true;
+                two.point2X = 0.65;
+                two.point2Y = 0.5;
+                const auto same = FocusField::of({two}, 600, 400, {}, around);
+                check(one->gain == same->gain && one->offset == same->offset && one->cap == same->cap &&
+                          one->capGain == same->capGain,
+                      "a two-point mask with both points in one place is the one-point mask");
+                two.point2X = 0.9;
+                const auto field = FocusField::of({two}, 600, 400, {}, around);
+                const FocusMap at(wide, 600, 400, 0, field.get());
+                const double first = -at.at(0.65, 0.5, 0), second = -at.at(0.9, 0.5, 0), middle = -at.at(0.775, 0.5, 0);
+                const double a = open.shapeShare(0.65, 0.5), b = open.shapeShare(0.9, 0.5);
+                bool rising = true;
+                double last = 0;
+                for (double x = 0.62; x < 0.94; x += 0.01) {
+                    const double here = -at.at(x, 0.5, 0);
+                    rising = rising && here >= last - 1e-6;
+                    last = here;
+                }
+                const double half = std::pow(0.5 * (std::pow(a, 1 / focusMaskCurve) + std::pow(b, 1 / focusMaskCurve)),
+                                             focusMaskCurve);
+                check(b > a * 1.2 && std::abs(first - a) < 3e-3 && std::abs(second - b) < 3e-3 &&
+                          std::abs(middle - half) < 3e-3 && rising && std::abs(-at.at(0.93, 0.5, 0) - b) < 3e-3,
+                      "a two-point mask blurs as point 1 there, as point 2 there and past it, evenly between");
+                two.pointWeight = -100;
+                const auto late = FocusField::of({two}, 600, 400, {}, around);
+                two.pointWeight = 100;
+                const auto early = FocusField::of({two}, 600, 400, {}, around);
+                const double lateMiddle = -FocusMap(wide, 600, 400, 0, late.get()).at(0.775, 0.5, 0);
+                const double earlyMiddle = -FocusMap(wide, 600, 400, 0, early.get()).at(0.775, 0.5, 0);
+                check(lateMiddle < middle - 1e-3 && earlyMiddle > middle + 1e-3,
+                      "Weight left keeps point 1's blur further along the line, right point 2's");
+                // deblur: the same course, toward each point's blur
+                two.pointWeight = 0;
+                two.amount = -100;
+                two.respectFalloff = 0;
+                const auto down = FocusField::of({two}, 600, 400, {}, around);
+                const FocusMap sharper(wide, 600, 400, 0, down.get());
+                const double d1 = -sharper.at(0.65, 0.5, 0), d2 = -sharper.at(0.9, 0.5, 0);
+                check(d2 > d1 && d2 <= open.shapeShare(0.9, 0.5) + 1e-6 && d1 <= a + 3e-3,
+                      "a two-point deblurring mask comes down less toward point 2 than toward point 1");
+            }
+            // without a focus shape: the frame is sharp, a blurring mask goes to the scene's full blur
+            {
+                LensSimulation none = wide;
+                none.focusShapeOn = false;
+                const FocusMap bare(none, 600, 400, 0);
+                bool sharp = true;
+                for (double fy = 0.05; fy < 1; fy += 0.15)
+                    for (double fx = 0.05; fx < 1; fx += 0.15)
+                        sharp = sharp && bare.at(fx, fy, 0) == 0;
+                LensSimulation inverted = none;
+                inverted.inverted = true;
+                check(sharp && bare.largestShare() == 1 && FocusMap(inverted, 600, 400, 0).at(0.5, 0.5, 0) == -1,
+                      "without a focus shape the whole frame is sharp (inverted: fully blurred)");
+                FocusMask blur = oval;
+                blur.amount = 100;
+                blur.respectFocus = 100;
+                blur.adaptive = true;
+                none.masks = {blur};
+                const std::vector<FocusMask> masks = none.fieldMasks();
+                const auto field = FocusField::of(masks, 600, 400, {}, FocusSurround::of(none, 600));
+                const FocusMap blurred(none, 600, 400, 0, field.get());
+                check(masks[0].respectFocus == 0 && !masks[0].adaptive && wide.fieldMasks() == wide.masks &&
+                          std::abs(blurred.at(0.875, 0.5, 0) + 1) < 1e-6 && blurred.at(0.3, 0.5, 0) == 0,
+                      "without a focus shape a mask at Blur 100 % blurs as much as the scene, nothing else blurs");
+                Recipe r;
+                r.lens = none;
+                r.lens.enabled = true;
+                r.lens.masks[0].twoPoints = true;
+                r.lens.masks[0].point2X = 0.25;
+                r.lens.masks[0].point2Y = 0.75;
+                r.lens.masks[0].pointWeight = -40;
+                const Recipe back = recipeFromJson(recipeToJson(r));
+                check(!back.lens.focusShapeOn && back.lens.masks.size() == 1 && back.lens.masks[0].twoPoints &&
+                          back.lens.masks[0].point2X == 0.25 && back.lens.masks[0].point2Y == 0.75 &&
+                          back.lens.masks[0].pointWeight == -40 && recipeFromJson(recipeToJson(Recipe{})).lens.focusShapeOn,
+                      "the sidecar keeps Focus shape off and a mask's two points and Weight");
+            }
             // Adaptive deblur: the mask's most blurred point comes down to its least blurred surroundings
             {
                 FocusMask far = oval;
