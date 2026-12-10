@@ -261,7 +261,7 @@ void pictureChecks(MainWindow &window, Document &doc, const QString &pictures, c
     const bool previousTiles = renderInTiles();
     ToggleRow *tilesRow = nullptr;
     for (ToggleRow *row : window.findChildren<ToggleRow *>())
-        if (row->toolTip().startsWith(QStringLiteral("Export and Export Selected render a still in tiles")))
+        if (row->toolTip().contains(QStringLiteral("Export and Export Selected render a still in tiles")))
             tilesRow = row;
     if (tilesRow)
         tilesRow->findChild<Switch *>()->click();

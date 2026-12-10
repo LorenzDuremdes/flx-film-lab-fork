@@ -1246,10 +1246,10 @@ static void lensListChecks()
     check(lenslib::rowLabel(lenses[0]) == QStringLiteral("4x5–5x7") && lenslib::rowLabel(lenses[1]) == "35 mm"
               && lenslib::rowLabel(lenses[5]).isEmpty() && lenslib::formatLabel("half-frame") == "half/cine",
           "format labels: one format, a range, none");
-    check(lenslib::formatLine(lenses[2], "6x6") == "Made for 6x6. Simulated on 6x6: the lens at its own size.",
+    check(lenslib::formatLine(lenses[2], "6x6") == "Made for 6x6. Simulated on 6x6, with the lens at its own size.",
           "a lens on its own format: at its own size");
     const QString scaled = lenslib::formatLine(lenses[3], "35mm");
-    check(scaled.startsWith("Made for 8x10 (diagonal 313 mm). Simulated on 35 mm: the lens is scaled to 0.14x")
+    check(scaled.startsWith("Made for 8x10 (diagonal 313 mm). Simulated on 35 mm, with the lens scaled to 0.14x")
               && scaled.endsWith("the blur becomes smaller."),
           ("an 8x10 lens on 35 mm is scaled down: " + scaled).toStdString());
     check(lenslib::formatLine(lenses[0], "8x10").contains("scaled to 1.5x") && lenslib::formatLine(lenses[0], "8x10").contains("larger"),

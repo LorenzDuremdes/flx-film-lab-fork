@@ -370,7 +370,7 @@ LensBrowser::LensBrowser(const AppData &data, QWidget *parent)
     top->setSpacing(theme::px(6));
     m_search = new QLineEdit;
     m_search->setFont(theme::panelLabel());
-    m_search->setPlaceholderText(QStringLiteral("Search: name, maker, camera, format, year, design, patent"));
+    m_search->setPlaceholderText(QStringLiteral("Search by name, maker, camera, format, year, design or patent"));
     m_search->setClearButtonEnabled(true);
     m_search->installEventFilter(this);
     top->addWidget(m_search, 1);
@@ -379,10 +379,13 @@ LensBrowser::LensBrowser(const AppData &data, QWidget *parent)
     m_compare->setCheckable(true);
     m_compare->setCursor(Qt::PointingHandCursor);
     m_compare->setToolTip(QStringLiteral(
-        "Full screen: this picture through each lens the list shows, with its settings and only the lens "
-        "changed, one lens a screen; the wheel or the arrow keys go to the next lens. A smaller Cell size shows "
-        "several as a grid. The aperture and focus distance are mapped per lens as when choosing one. Only the "
-        "previews in view are rendered. Esc goes back to the list."));
+        "Opens a full-screen view of this picture through each lens the list shows, with its settings and only the lens "
+        "changed.\n\n"
+        "- It shows one lens per screen, and the wheel or the arrow keys go to the next lens.\n"
+        "- A smaller Cell size shows several as a grid.\n"
+        "- The aperture and focus distance are mapped per lens as when choosing one.\n"
+        "- Only the previews in view are rendered.\n"
+        "- Esc goes back to the list."));
     top->addWidget(m_compare);
     chrome->addLayout(top);
 
@@ -403,9 +406,10 @@ LensBrowser::LensBrowser(const AppData &data, QWidget *parent)
     m_realOnly = new QCheckBox(QStringLiteral("Real lens data only"));
     m_realOnly->setFont(theme::panelSmall());
     m_realOnly->setToolTip(QStringLiteral(
-        "Only lenses traced from a real prescription: a patent's, a book's, or a measured lens. Off, also "
-        "reconstructions of lenses whose prescription is lost, generic models and the artistic looks, each labelled "
-        "in its row."));
+        "**When on**, the list shows only lenses traced from a real prescription, which comes from a patent, a book or "
+        "a measured lens.\n\n"
+        "**When off**, the list also shows reconstructions of lenses whose prescription is lost, generic models and "
+        "the artistic looks, each labelled in its row."));
     third->addWidget(m_realOnly);
     third->addStretch(1);
     auto *sortLabel = new QLabel(QStringLiteral("Sort"));
@@ -420,7 +424,8 @@ LensBrowser::LensBrowser(const AppData &data, QWidget *parent)
     m_direction = new QToolButton;
     m_direction->setFont(theme::panelSmall());
     m_direction->setCursor(Qt::PointingHandCursor);
-    m_direction->setToolTip(QStringLiteral("Ascending or descending. Choosing the same sort again turns it round too."));
+    m_direction->setToolTip(QStringLiteral("Sorts ascending or descending. Choosing the same sort again also reverses "
+                                           "the order."));
     third->addWidget(m_direction);
     chrome->addLayout(third);
 
@@ -449,8 +454,8 @@ LensBrowser::LensBrowser(const AppData &data, QWidget *parent)
     m_cellSize->setValue(lensPreviewHeight());
     m_cellSize->setFixedWidth(theme::px(160));
     m_cellSize->setToolTip(QStringLiteral(
-        "Each preview's height, 20 to 100% of the screen: at 100% one lens fills the screen; smaller shows several "
-        "side by side as a grid. Larger previews take longer to render."));
+        "Sets each preview's height, from 20 to 100% of the screen. At 100% one lens fills the screen, and smaller "
+        "sizes show several side by side as a grid. Larger previews take longer to render."));
     gridLayout->addWidget(m_cellSize);
     gridLayout->addSpacing(theme::px(16));
     // compare: held, every preview shows the picture without the lens shown
@@ -460,8 +465,7 @@ LensBrowser::LensBrowser(const AppData &data, QWidget *parent)
         "with the lens shown. Hold C for the same."));
     m_holdNoLens = new QPushButton(QStringLiteral("No lens (hold X)"));
     m_holdNoLens->setToolTip(QStringLiteral(
-        "While held, every preview shows the picture with Lens off: the film and every other setting stay. "
-        "Hold X for the same."));
+        "While held, every preview shows the picture with Lens off. The film and every other setting stay. Hold X for the same."));
     for (QPushButton *hold : {m_holdNow, m_holdNoLens}) {
         hold->setFont(theme::panelSmall());
         hold->setCursor(Qt::PointingHandCursor);
@@ -477,8 +481,9 @@ LensBrowser::LensBrowser(const AppData &data, QWidget *parent)
     m_computes->setFont(theme::panelSmall());
     m_computes->setChecked(lensGridComputes());
     m_computes->setToolTip(QStringLiteral(
-        "When on, a lens not traced yet is traced for its cell in the background, one at a time. Each lens takes "
-        "1 to 2 s once, and about 3.5 MB in the lens cache (Settings, Lenses). When off, those cells stay empty. "
+        "**When on**, a lens not traced yet is traced for its cell in the background, one at a time. Each lens takes 1 "
+        "to 2 s once, and approx. 3.5 MB in the lens cache (Settings, Lenses).\n\n"
+        "**When off**, those cells stay empty.\n\n"
         "Trace all lenses in Settings > Lenses traces every lens at once."));
     gridLayout->addWidget(m_computes);
     gridLayout->addSpacing(theme::px(16));
@@ -799,8 +804,8 @@ void LensBrowser::showDetail()
     const PsfInfo *lens = m_model->lensAt(m_view->currentIndex().row());
     m_use->setEnabled(lens && lens->id != m_currentId);
     if (!lens) {
-        m_detail->setText(QStringLiteral("<span style='color:%1'>Highlight a lens to see its details. Click to show it "
-                                         "on the picture, double-click or Enter to use it.</span>")
+        m_detail->setText(QStringLiteral("<span style='color:%1'>Highlight a lens to see its details. Click it to show it on the "
+                                         "picture, and double-click it or press Enter to use it.</span>")
                               .arg(theme::secondary().name()));
         return;
     }
@@ -868,7 +873,9 @@ void LensBrowser::showDetail()
                                                               QLocale::c().toString(lens->stoppedF, 'g', 3));
         rows.push_back({QStringLiteral("Sharpness"), escaped(sharp + QStringLiteral("."))});
     } else {
-        rows.push_back({QStringLiteral("Sharpness"), escaped(QStringLiteral("In focus not modelled: the model draws no blur of its own in focus."))});
+        rows.push_back({QStringLiteral("Sharpness"), escaped(QStringLiteral("Sharpness in focus is not modelled, "
+                                                                            "because the model draws no blur of its "
+                                                                            "own in focus."))});
     }
     QStringList more;
     if (lens->cornerEVOpen < 0)
@@ -897,10 +904,9 @@ void LensBrowser::showDetail()
     if (!m_model->ready.contains(lens->id))
         html += QStringLiteral("<p style='margin-top:6px; margin-bottom:0; color:%1'>%2</p>")
                      .arg(theme::secondary().name(),
-                          escaped(QStringLiteral("This lens is not computed yet. It is traced from its prescription once, in "
-                                                 "1 to 2 s, when it is chosen, or together with every other lens by Trace all "
-                                                 "lenses in Settings > Lenses. Until then the picture does not show it on "
-                                                 "highlight.")));
+                          escaped(QStringLiteral("This lens is not computed yet. It is traced from its prescription "
+                              "once, in 1 to 2 s, when it is chosen, or together with every other lens by Trace all lenses "
+                              "in Settings > Lenses. Until then the picture does not show it on highlight.")));
     m_detail->setText(html);
 }
 
