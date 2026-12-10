@@ -20,7 +20,7 @@ LEGACY = {'tronnier-50', 'litten-triplet', 'crown-singlet', '01-apodized-stf', '
 FORMATS = ['110', 'half-frame', '35mm', '645', '6x6', '6x7', '6x9', '4x5', '5x7', '8x10']
 DESIGN_TYPES = {'landscape', 'chevalier', 'petzval', 'globe', 'aplanat', 'anastigmat', 'triplet', 'tessar', 'heliar',
                 'dagor', 'plasmat', 'double-gauss', 'sonnar', 'ernostar', 'biogon', 'topogon', 'hypergon', 'russar',
-                'retrofocus', 'tele', 'mirror', 'soft-focus', 'apodization', 'anamorphic', 'meniscus'}
+                'retrofocus', 'hologon', 'tele', 'mirror', 'soft-focus', 'apodization', 'anamorphic', 'meniscus'}
 TRAITS = {'neutral', 'soft-focus', 'swirl', 'soap-bubble', 'donut', 'cat-eye', 'glow', 'curved-field',
           'smooth-blur', 'oval-blur', 'wide-angle-falloff', 'distortion'}
 # How sure it is that the example is the lens sold, by category

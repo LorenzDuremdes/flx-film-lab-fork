@@ -253,6 +253,15 @@
             "sharpness": "moderately sharp",
             "stoppedF": 8
         },
+        "1952-angenieux-retrofocus-28": {
+            "cornerEVOpen": -2.05,
+            "mtf50CentreOpen": 1772,
+            "mtf50CentreStopped": 2612,
+            "mtf50CornerOpen": 57,
+            "mtf50CornerStopped": 336,
+            "sharpness": "very sharp",
+            "stoppedF": 8
+        },
         "1954-voigtlander-apo-lanthar-150": {
             "cornerEVOpen": -1.18,
             "mtf50CentreOpen": 2955,
@@ -271,6 +280,15 @@
             "sharpness": "sharp",
             "stoppedF": 8
         },
+        "1956-canon-35": {
+            "cornerEVOpen": -2.47,
+            "mtf50CentreOpen": 511,
+            "mtf50CentreStopped": 4427,
+            "mtf50CornerOpen": 49,
+            "mtf50CornerStopped": 436,
+            "sharpness": "moderately sharp",
+            "stoppedF": 8
+        },
         "1956-nikkor-n-50": {
             "cornerEVOpen": -2.11,
             "mtf50CentreOpen": 147,
@@ -280,12 +298,30 @@
             "sharpness": "soft",
             "stoppedF": 8
         },
+        "1956-w-nikkor-35": {
+            "cornerEVOpen": -2.54,
+            "mtf50CentreOpen": 768,
+            "mtf50CentreStopped": 3701,
+            "mtf50CornerOpen": 79,
+            "mtf50CornerStopped": 1056,
+            "sharpness": "moderately sharp",
+            "stoppedF": 8
+        },
         "1957-zeiss-sonnar-150": {
             "cornerEVOpen": -0.81,
             "mtf50CentreOpen": 2937,
             "mtf50CentreStopped": 2290,
             "mtf50CornerOpen": 673,
             "mtf50CornerStopped": 822,
+            "sharpness": "very sharp",
+            "stoppedF": 8
+        },
+        "1958-zeiss-distagon-35": {
+            "cornerEVOpen": -1.92,
+            "mtf50CentreOpen": 2857,
+            "mtf50CentreStopped": 3384,
+            "mtf50CornerOpen": 195,
+            "mtf50CornerStopped": 340,
             "sharpness": "very sharp",
             "stoppedF": 8
         },
@@ -298,6 +334,51 @@
             "sharpness": "very sharp",
             "stoppedF": 8
         },
+        "1960-leitz-summilux-35": {
+            "cornerEVOpen": -2.91,
+            "mtf50CentreOpen": 593,
+            "mtf50CentreStopped": 10313,
+            "mtf50CornerOpen": 84,
+            "mtf50CornerStopped": 440,
+            "sharpness": "moderately sharp",
+            "stoppedF": 8
+        },
+        "1962-nikkor-s-auto-50": {
+            "cornerEVOpen": -1.51,
+            "mtf50CentreOpen": 383,
+            "mtf50CentreStopped": 3317,
+            "mtf50CornerOpen": 54,
+            "mtf50CornerStopped": 576,
+            "sharpness": "soft",
+            "stoppedF": 8
+        },
+        "1966-asahi-super-takumar-50": {
+            "cornerEVOpen": -1.65,
+            "mtf50CentreOpen": 799,
+            "mtf50CentreStopped": 3592,
+            "mtf50CornerOpen": 53,
+            "mtf50CornerStopped": 333,
+            "sharpness": "moderately sharp",
+            "stoppedF": 8
+        },
+        "1966-zeiss-hologon-15": {
+            "cornerEVOpen": -3.28,
+            "mtf50CentreOpen": 1190,
+            "mtf50CentreStopped": 1190,
+            "mtf50CornerOpen": 1382,
+            "mtf50CornerStopped": 1382,
+            "sharpness": "sharp",
+            "stoppedF": 8
+        },
+        "1967-nikkor-n-auto-24": {
+            "cornerEVOpen": -3.26,
+            "mtf50CentreOpen": 1467,
+            "mtf50CentreStopped": 3628,
+            "mtf50CornerOpen": 74,
+            "mtf50CornerStopped": 419,
+            "sharpness": "sharp",
+            "stoppedF": 8
+        },
         "1969-asahi-takumar-300": {
             "cornerEVOpen": -0.52,
             "mtf50CentreOpen": 1135,
@@ -307,6 +388,24 @@
             "sharpness": "sharp",
             "stoppedF": 8
         },
+        "1970-nikkor-n-auto-35": {
+            "cornerEVOpen": -2.36,
+            "mtf50CentreOpen": 849,
+            "mtf50CentreStopped": 3664,
+            "mtf50CornerOpen": 65,
+            "mtf50CornerStopped": 364,
+            "sharpness": "moderately sharp",
+            "stoppedF": 8
+        },
+        "1975-nikkor-135": {
+            "cornerEVOpen": -0.76,
+            "mtf50CentreOpen": 985,
+            "mtf50CentreStopped": 1636,
+            "mtf50CornerOpen": 394,
+            "mtf50CornerStopped": 521,
+            "sharpness": "moderately sharp",
+            "stoppedF": 8
+        },
         "1978-minolta-varisoft-85": {
             "cornerEVOpen": -0.48,
             "mtf50CentreOpen": 34,
@@ -314,6 +413,24 @@
             "mtf50CornerOpen": 48,
             "mtf50CornerStopped": 516,
             "sharpness": "soft",
+            "stoppedF": 8
+        },
+        "1981-nikkor-180-ed": {
+            "cornerEVOpen": -1.03,
+            "mtf50CentreOpen": 919,
+            "mtf50CentreStopped": 2017,
+            "mtf50CornerOpen": 481,
+            "mtf50CornerStopped": 840,
+            "sharpness": "moderately sharp",
+            "stoppedF": 8
+        },
+        "1981-nikkor-85": {
+            "cornerEVOpen": -0.74,
+            "mtf50CentreOpen": 753,
+            "mtf50CentreStopped": 2461,
+            "mtf50CornerOpen": 189,
+            "mtf50CornerStopped": 816,
+            "sharpness": "moderately sharp",
             "stoppedF": 8
         },
         "1983-olympus-reflex-500": {
