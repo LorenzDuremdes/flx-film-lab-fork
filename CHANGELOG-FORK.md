@@ -1,6 +1,8 @@
 # Windows DNG fork changelog
 
-## Unreleased
+## 2.3.0.1 (2026-12-10)
+
+The fork on FLX Film Lab 2.3.0, with 53 traced lenses and a Lens Browser, focus masks (shapes, a brush and object selection), an experimental blur from a depth map, and checks for every lens.
 
 ### In short
 
@@ -20,8 +22,20 @@
 - **Focus shape on or off:** without a focus shape only the focus masks decide what blurs.
 - **Mask names no longer repeat** (two brushes were both called "Brush 2" after a mask was deleted).
 - **No banding in dark smooth areas on screen:** the preview and the Loupe stay at 16 bits up to the screen and are rounded once, with dither. PNG and JPEG exports are rounded with the same dither.
+- **Based on FLX Film Lab 2.3.0:** the grid for culling (Ctrl+G), duplicates (Ctrl+D) and a weekly check for updates, which here looks for this fork's releases.
+- **Focus masks:** ovals, gradients, outlines and a brush that make part of the picture sharper or more blurred, with *Auto Mask*, *Find object* (SAM 2.1, optional download), colour or lightness ranges and the blur picked on the picture.
+- **Blur from a depth map (experimental),** off until turned on under *Settings > General > Experimental*, and a *Focus map* view (**F**).
+- **Lens fixes:** *Maximum radius* limits the blur instead of scaling the lens, a wider aperture blurs more again on a larger format, corners blur with the rest, the preview draws the lens as the export does.
+- **Lens panel in setup order**, and Alt on Highlight boost's *Threshold* shows the highlights it selects.
+- **Checks for every traced lens,** so new lenses can be added without testing each by hand.
+- **Shorter tooltips** (full text with Alt), **Single-panel mode** and a count of changed settings per section.
+- **Presets can keep the crop.**
+- **Faster opening:** the lens kernel is compiled when the app is built, not at every start.
+- **Faster Loupe after a change of the lens:** a draft at full size first, and Ctrl+Z / Ctrl+Y change between two settings at once.
 
 ### Details
+
+#### Lenses, Lens Browser, masks and dither
 
 - **Lens Browser.** The *Optical profile* menu lists favourites, the 5 lenses used last and the base lenses of the film's format, each with its format label (made for 35 mm, 6x6, 4x5–5x7 …); its last line opens the Lens Browser with every lens. The browser searches name, maker, camera, format, year, design and patent; filters on Format, Era, Angle of view, Speed, Design, Character and Sharpness (with counts), *Real lens data only*, and sorts by Format, Year, Name, Angle, Speed or Sharpness, up or down. Highlighting a traced lens shows it on the picture; Enter or *Use this lens* chooses it. Ctrl+Z and Ctrl+Y undo and redo every step in the window (highlight, star, filters, lens chosen), then the picture's own. The detail pane gives the description and labelled rows: Format (made for, and how it is simulated on the Lens format in use: at its own size, or scaled so the framing stays), Made by, Build, Source, Sharpness, Character. *Open previews* renders the picture with each lens, full screen, one lens a screen at the largest *Cell size* (mouse wheel or arrows step lenses), several side by side at a smaller one; only the previews in view are rendered, and a lens not traced yet is traced for its preview if *Compute lenses not traced yet* is on. Holding C or *Current lens* shows every preview with the lens chosen in the panel, X or *No lens* with Lens off. Settings, General, Lenses: *Show base lenses of all formats*, the lens cache limit (default 1 GB, the lenses used longest ago go first, base lenses stay) and *Clear lens cache*.
 
@@ -35,25 +49,6 @@
 - **Focus shape** switch at the top of *Sharp area*. Off, there is no focus shape: the whole picture stays sharp and only the focus masks blur it, a mask at +100 % as much as Background / foreground and the lens blur the scene. With *Invert focus mask* the whole picture blurs and deblurring masks keep parts sharp. *Respect focus area* and *Adaptive* need a focus shape and do nothing while it is off; its size, place and fall-off are kept.
 - **Mask names** count on from the highest number of their kind in the list, so no two masks share a name (also Dodge & Burn and Graduated Exposure).
 - **Feather on gradient focus masks.** Softens the gradient's ends: the fade starts before its first line and runs on past its second instead of changing course at both, so two opposite gradients blend into each other more smoothly. 0, the start, leaves gradients as they were.
-
-## 2.3.0.1 (2026-12-09)
-
-The fork on FLX Film Lab 2.3.0, with focus masks (shapes, a brush and object selection), an experimental blur from a depth map, and checks for every lens.
-
-### In short
-
-- **Based on FLX Film Lab 2.3.0:** the grid for culling (Ctrl+G), duplicates (Ctrl+D) and a weekly check for updates, which here looks for this fork's releases.
-- **Focus masks:** ovals, gradients, outlines and a brush that make part of the picture sharper or more blurred, with *Auto Mask*, *Find object* (SAM 2.1, optional download), colour or lightness ranges and the blur picked on the picture.
-- **Blur from a depth map (experimental),** off until turned on under *Settings > General > Experimental*, and a *Focus map* view (**F**).
-- **Lens fixes:** *Maximum radius* limits the blur instead of scaling the lens, a wider aperture blurs more again on a larger format, corners blur with the rest, the preview draws the lens as the export does.
-- **Lens panel in setup order**, and Alt on Highlight boost's *Threshold* shows the highlights it selects.
-- **Checks for every traced lens,** so new lenses can be added without testing each by hand.
-- **Shorter tooltips** (full text with Alt), **Single-panel mode** and a count of changed settings per section.
-- **Presets can keep the crop.**
-- **Faster opening:** the lens kernel is compiled when the app is built, not at every start.
-- **Faster Loupe after a change of the lens:** a draft at full size first, and Ctrl+Z / Ctrl+Y change between two settings at once.
-
-### Details
 
 #### Each change in full
 
