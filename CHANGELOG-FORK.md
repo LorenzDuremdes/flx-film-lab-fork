@@ -4,7 +4,10 @@
 
 ### In short
 
-- **12 more lenses, from 1812 to 1954:** Wollaston meniscus (1812) and Chevalier landscape lens (1839) as reconstructions, Cooke Triplet and Dagor (1893), Hypergon and Heliar (1900), Dynar (1903), Ernostar (1924), Speed Panchro (1930), Color-Heliar (1949), Retrofocus (1950), Planar 80 mm (1954). Each is traced from its patent's table, read twice against the scan, and drawn on the test chart.
+- **21 more lenses, from 1812 to 1969,** each traced from its patent's table, read twice against the scan, and drawn on the test chart:
+  - Wollaston meniscus (1812) and Chevalier landscape lens (1839) as reconstructions, Cooke Triplet and Dagor (1893), Hypergon and Heliar (1900), Dynar (1903), Ernostar (1924), Speed Panchro (1930), Color-Heliar (1949), Retrofocus (1950), Planar 80 mm (1954).
+  - Dogmar (1914), a box-camera achromat (1923), Angulon (1930), Topogon (1933), Aero-Ektar (1942), Apo-Lanthar (1954), Sonnar 150 mm (1957), Biometar 80 mm (1959), Takumar 6x7 300 mm (1969).
+- **Lens Browser** (last line of the *Optical profile* menu): search, filters, favourites, undo/redo, and *Open previews*, full screen with one large preview and a strip of small ones; format label on each lens; lens cache size and limit in Settings.
 
 ### Details
 
