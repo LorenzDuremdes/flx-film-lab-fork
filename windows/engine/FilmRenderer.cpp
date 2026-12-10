@@ -357,7 +357,7 @@ void FilmRenderer::setPicture(const float *rgba, int width, int height, qint64 f
     // a part of a frame works in the frame's precision, so it prints as the whole does
     const QRhiTexture::Format intermediate =
         (framePixels > 0 ? framePixels : qint64(width) * height) > 12'000'000 ? QRhiTexture::RGBA16F : QRhiTexture::RGBA32F;
-    if (size != m_size || !m_source || intermediate != m_intermediate) {
+    if (size != m_size || !m_source || intermediate != m_intermediate || m_displayFormat != m_displayMade) {
         m_pictureResources.clear();
         m_size = size;
         auto make = [&](QRhiTexture::Format format, bool loadStore) {
@@ -384,7 +384,8 @@ void FilmRenderer::setPicture(const float *rgba, int width, int height, qint64 f
         m_correction = make(m_intermediate, true);
         m_correctionBlurred = make(m_intermediate, true);
         m_printedMap = make(QRhiTexture::RGBA32F, true);    // the print in float32, as the Mac's
-        m_displayMap = make(QRhiTexture::RGBA8, true);
+        m_displayMade = m_displayFormat;
+        m_displayMap = make(m_displayMade, true);
         m_blurTemp = make(m_intermediate, true);    // the blur's first axis
         // the passes laid out for the last picture's textures go with them
         clearLayout();
@@ -414,7 +415,7 @@ void FilmRenderer::setDodgeBurn(std::vector<float> map, int width, int height)
 // A shaped print's textures at its size, made again only when it changes.
 void FilmRenderer::ensureShaped(QSize size)
 {
-    if (m_shapedDisplay && m_shapedDisplay->pixelSize() == size)
+    if (m_shapedDisplay && m_shapedDisplay->pixelSize() == size && m_shapedDisplay->format() == m_displayMade)
         return;
     m_shapedResources.clear();
     auto make = [&](QRhiTexture::Format format) {
@@ -430,7 +431,7 @@ void FilmRenderer::ensureShaped(QSize size)
     m_shapedScratchA = make(m_intermediate);
     m_shapedScratchB = make(m_intermediate);
     m_shapedPrinted = make(QRhiTexture::RGBA32F);
-    m_shapedDisplay = make(QRhiTexture::RGBA8);
+    m_shapedDisplay = make(m_displayMade);
     m_shapedBlurTemp = make(m_intermediate);    // the blur's first axis, at the print's size
     // the bindings of the last size's textures match none of this load's,
     // and go at its end with the rest it didn't use
@@ -574,8 +575,8 @@ void FilmRenderer::load(const RenderSetup &s)
             pass("histogram_rgb", {input(0, print), B::bufferLoadStore(1, kCompute, m_binsAfter),
                                    B::uniformBuffer(2, kCompute, encodeU)});
         }
-        pass("encode_display", {input(0, print), B::imageStore(1, kCompute, screen, 0),
-                                B::uniformBuffer(2, kCompute, encodeU)});
+        pass(encodePass(), {input(0, print), B::imageStore(1, kCompute, screen, 0),
+                            B::uniformBuffer(2, kCompute, encodeU)});
         m_logE = rendered;
         m_negative = rendered;
         m_printed = print;
@@ -767,8 +768,8 @@ void FilmRenderer::load(const RenderSetup &s)
     if (m_measuresHistogram)
         histogram(m_binsAfter);
     // 4 — the screen's encoding
-    pass("encode_display", {input(0, printed), B::imageStore(1, kCompute, display, 0),
-                            B::uniformBuffer(2, kCompute, encodeU)});
+    pass(encodePass(), {input(0, printed), B::imageStore(1, kCompute, display, 0),
+                        B::uniformBuffer(2, kCompute, encodeU)});
 
     m_logE = logE;
     m_negative = negative;
@@ -829,10 +830,10 @@ double FilmRenderer::render(std::vector<uint8_t> *display, std::vector<float> *l
             histogram->before = bins(before);
     }
     if (display) {
-        const size_t pixels = size_t(m_display->pixelSize().width()) * m_display->pixelSize().height();
-        if (size_t(screen.data.size()) != pixels * 4)
-            fail(QStringLiteral("the display readback has %1 bytes, expected %2").arg(screen.data.size()).arg(pixels * 4));
-        display->assign(screen.data.constData(), screen.data.constData() + pixels * 4);
+        const size_t bytes = size_t(m_display->pixelSize().width()) * m_display->pixelSize().height() * displayBytes();
+        if (size_t(screen.data.size()) != bytes)
+            fail(QStringLiteral("the display readback has %1 bytes, expected %2").arg(screen.data.size()).arg(bytes));
+        display->assign(screen.data.constData(), screen.data.constData() + bytes);
     }
     if (linear) {
         *linear = floats(print, m_printed);
@@ -869,9 +870,9 @@ double FilmRenderer::render(QByteArray *display, Histogram *histogram)
         if (m_binsBefore)
             histogram->before = bins(before);
     }
-    const size_t pixels = size_t(m_display->pixelSize().width()) * m_display->pixelSize().height();
-    if (size_t(screen.data.size()) != pixels * 4)
-        fail(QStringLiteral("the display readback has %1 bytes, expected %2").arg(screen.data.size()).arg(pixels * 4));
+    const size_t bytes = size_t(m_display->pixelSize().width()) * m_display->pixelSize().height() * displayBytes();
+    if (size_t(screen.data.size()) != bytes)
+        fail(QStringLiteral("the display readback has %1 bytes, expected %2").arg(screen.data.size()).arg(bytes));
     *display = std::move(screen.data);
     return seconds;
 }
