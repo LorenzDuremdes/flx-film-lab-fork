@@ -1,5 +1,16 @@
 # Windows DNG fork changelog
 
+## Unreleased
+
+### In short
+
+- **12 more lenses, from 1812 to 1954:** Wollaston meniscus (1812) and Chevalier landscape lens (1839) as reconstructions, Cooke Triplet and Dagor (1893), Hypergon and Heliar (1900), Dynar (1903), Ernostar (1924), Speed Panchro (1930), Color-Heliar (1949), Retrofocus (1950), Planar 80 mm (1954). Each is traced from its patent's table, read twice against the scan, and drawn on the test chart.
+
+### Details
+
+- **Reconstructions are labelled.** The Wollaston and Chevalier lenses have no surviving prescription; they are built from their known form, focal length and aperture, and say so (*Reconstruction: no prescription survives*).
+- **Lens checks:** a wider aperture drawing less blur is a hard fault from 25 % (was 10 %). Old lenses with much spherical aberration focus each aperture at its own best focus and reach up to about 20 % on their own; the fault repaired in 2.3.0.1 gave 48 % and more.
+
 ## 2.3.0.1 (2026-12-09)
 
 The fork on FLX Film Lab 2.3.0, with focus masks (shapes, a brush and object selection), an experimental blur from a depth map, and checks for every lens.

@@ -91,6 +91,60 @@
             "sharpness": "soft",
             "stoppedF": 8
         },
+        "1812-wollaston-meniscus-300": {
+            "cornerEVOpen": -0.54,
+            "mtf50CentreOpen": 700,
+            "mtf50CentreStopped": 700,
+            "mtf50CornerOpen": 162,
+            "mtf50CornerStopped": 162,
+            "sharpness": "moderately sharp",
+            "stoppedF": 16
+        },
+        "1839-chevalier-landscape-380": {
+            "cornerEVOpen": -0.38,
+            "mtf50CentreOpen": 1333,
+            "mtf50CentreStopped": 1333,
+            "mtf50CornerOpen": 170,
+            "mtf50CornerStopped": 170,
+            "sharpness": "sharp",
+            "stoppedF": 14
+        },
+        "1893-cooke-triplet-150": {
+            "cornerEVOpen": -0.85,
+            "mtf50CentreOpen": 362,
+            "mtf50CentreStopped": 607,
+            "mtf50CornerOpen": 146,
+            "mtf50CornerStopped": 154,
+            "sharpness": "soft",
+            "stoppedF": 8
+        },
+        "1893-goerz-dagor-150": {
+            "cornerEVOpen": -1.08,
+            "mtf50CentreOpen": 1985,
+            "mtf50CentreStopped": 2086,
+            "mtf50CornerOpen": 151,
+            "mtf50CornerStopped": 155,
+            "sharpness": "very sharp",
+            "stoppedF": 8
+        },
+        "1900-goerz-hypergon-75": {
+            "cornerEVOpen": -4.96,
+            "mtf50CentreOpen": 1189,
+            "mtf50CentreStopped": 1189,
+            "mtf50CornerOpen": 1861,
+            "mtf50CornerStopped": 1861,
+            "sharpness": "sharp",
+            "stoppedF": 22
+        },
+        "1900-voigtlander-heliar-180": {
+            "cornerEVOpen": -1.18,
+            "mtf50CentreOpen": 6232,
+            "mtf50CentreStopped": 6294,
+            "mtf50CornerOpen": 135,
+            "mtf50CornerStopped": 205,
+            "sharpness": "very sharp",
+            "stoppedF": 8
+        },
         "1902-zeiss-tessar-75": {
             "cornerEVOpen": -0.25,
             "mtf50CentreOpen": 308,
@@ -100,6 +154,33 @@
             "sharpness": "soft",
             "stoppedF": 8
         },
+        "1903-voigtlander-dynar-135": {
+            "cornerEVOpen": -1.08,
+            "mtf50CentreOpen": 4356,
+            "mtf50CentreStopped": 6682,
+            "mtf50CornerOpen": 122,
+            "mtf50CornerStopped": 173,
+            "sharpness": "very sharp",
+            "stoppedF": 8
+        },
+        "1924-ernemann-ernostar-100": {
+            "cornerEVOpen": -1.34,
+            "mtf50CentreOpen": 203,
+            "mtf50CentreStopped": 2835,
+            "mtf50CornerOpen": 145,
+            "mtf50CornerStopped": 407,
+            "sharpness": "soft",
+            "stoppedF": 8
+        },
+        "1930-cooke-speed-panchro-50": {
+            "cornerEVOpen": -0.8,
+            "mtf50CentreOpen": 2001,
+            "mtf50CentreStopped": 5201,
+            "mtf50CornerOpen": 74,
+            "mtf50CornerStopped": 987,
+            "sharpness": "very sharp",
+            "stoppedF": 8
+        },
         "1932-zeiss-sonnar-50": {
             "cornerEVOpen": -1.77,
             "mtf50CentreOpen": 537,
@@ -107,6 +188,33 @@
             "mtf50CornerOpen": 56,
             "mtf50CornerStopped": 630,
             "sharpness": "moderately sharp",
+            "stoppedF": 8
+        },
+        "1949-voigtlander-color-heliar-105": {
+            "cornerEVOpen": -1.04,
+            "mtf50CentreOpen": 1455,
+            "mtf50CentreStopped": 2890,
+            "mtf50CornerOpen": 112,
+            "mtf50CornerStopped": 725,
+            "sharpness": "sharp",
+            "stoppedF": 8
+        },
+        "1950-angenieux-retrofocus-35": {
+            "cornerEVOpen": -2.35,
+            "mtf50CentreOpen": 668,
+            "mtf50CentreStopped": 5966,
+            "mtf50CornerOpen": 44,
+            "mtf50CornerStopped": 255,
+            "sharpness": "moderately sharp",
+            "stoppedF": 8
+        },
+        "1954-zeiss-planar-80": {
+            "cornerEVOpen": -1.5,
+            "mtf50CentreOpen": 1286,
+            "mtf50CentreStopped": 3180,
+            "mtf50CornerOpen": 194,
+            "mtf50CornerStopped": 881,
+            "sharpness": "sharp",
             "stoppedF": 8
         },
         "1956-nikkor-n-50": {

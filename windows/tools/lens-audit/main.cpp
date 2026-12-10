@@ -70,7 +70,7 @@ struct Check {
 const Check kChecks[] = {
     {"liveRays", false, 0.02, 0.25, true, "a cell keeps only %1 of its rays in the export"},
     {"previewRays", false, 0.5, 6, true, "a cell keeps only %1 rays in the preview"},
-    {"widerBlursLess", true, 0.02, 0.10, true, "a wider aperture blurs %1 less out of focus, below Maximum radius"},
+    {"widerBlursLess", true, 0.02, 0.25, true, "a wider aperture blurs %1 less out of focus, below Maximum radius"},
     {"axisPupil", false, 0.005, 0.9, false, "only %1 of the widest aperture's axial bundle reaches the image"},
     {"widerBlursLessNearFocus", true, 0.02, 0.10, false, "a wider aperture blurs %1 less near the focus"},
     {"strayRay", true, 0.2, 4.5, false, "outermost ray %1 times the spread"},
@@ -204,7 +204,10 @@ Result audit(const Lens &lens, const QString &dumpDir) {
                         }
                     // A wider aperture must blur more. Near the focus (|look| below 0.5) the
                     // atlas focuses each aperture at its own best focus (focus shift) and a
-                    // curved field crosses the focus there: a soft check. Further out a hard one.
+                    // curved field crosses the focus there: a soft check. Further out a hard one,
+                    // from 25 %: the focus shift of old lenses with much spherical aberration
+                    // reaches there too (Dagor 19 %, Color-Heliar 14 %, Planar 12 %), the
+                    // fault PR 38 repaired gave 48 % and more.
                     if (const auto it = previous.find(k); it != previous.end())
                         for (size_t i = 0; i < rms.size(); ++i) {
                             const double look = -1 + 2.0 * double(i % lookSteps) / (lookSteps - 1);

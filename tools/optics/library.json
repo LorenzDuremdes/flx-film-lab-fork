@@ -1,45 +1,321 @@
 {
   "_comment": "What the lens list shows and filters on, for every lens in the menu (designs.json and the shipped atlases), without tracing. docs/lens-library.md lists the fields; tools/optics/test_optics.py checks them.",
+  "1812-wollaston-meniscus-300": {
+    "year": 1812,
+    "maker": "William Hyde Wollaston",
+    "designer": "William Hyde Wollaston",
+    "camera": "camera obscura",
+    "madeFor": [
+      "8x10"
+    ],
+    "madeForLabel": "whole plate, 6.5x8.5 inch",
+    "designType": "meniscus",
+    "elements": 1,
+    "groups": 1,
+    "traits": [
+      "soft-focus",
+      "curved-field"
+    ],
+    "productMatch": "reconstruction"
+  },
+  "1839-chevalier-landscape-380": {
+    "year": 1839,
+    "maker": "Charles Chevalier",
+    "designer": "Charles Chevalier",
+    "camera": "Giroux daguerreotype camera",
+    "madeFor": [
+      "8x10"
+    ],
+    "madeForLabel": "whole plate, 16.5x21.5 cm",
+    "designType": "chevalier",
+    "elements": 2,
+    "groups": 1,
+    "traits": [
+      "soft-focus",
+      "curved-field"
+    ],
+    "productMatch": "reconstruction"
+  },
+  "1893-cooke-triplet-150": {
+    "year": 1893,
+    "maker": "Taylor, Taylor & Hobson",
+    "designer": "H. Dennis Taylor",
+    "camera": "plate cameras",
+    "madeFor": [
+      "4x5"
+    ],
+    "designType": "triplet",
+    "elements": 3,
+    "groups": 3,
+    "traits": [
+      "neutral"
+    ],
+    "patent": {
+      "number": "US 568,052",
+      "example": "Series IIIb",
+      "published": 1896
+    },
+    "productMatch": "design-family"
+  },
+  "1893-goerz-dagor-150": {
+    "year": 1893,
+    "maker": "C. P. Goerz",
+    "designer": "Emil von Höegh",
+    "camera": "plate and sheet-film cameras",
+    "madeFor": [
+      "4x5"
+    ],
+    "designType": "dagor",
+    "elements": 6,
+    "groups": 2,
+    "traits": [
+      "neutral"
+    ],
+    "patent": {
+      "number": "US 528,155",
+      "example": "Fig. 3",
+      "published": 1894
+    },
+    "productMatch": "by-specification"
+  },
+  "1900-goerz-hypergon-75": {
+    "year": 1900,
+    "maker": "C. P. Goerz",
+    "designer": "Emil von Höegh",
+    "camera": "plate cameras",
+    "madeFor": [
+      "8x10"
+    ],
+    "designType": "hypergon",
+    "elements": 2,
+    "groups": 2,
+    "traits": [
+      "wide-angle-falloff"
+    ],
+    "patent": {
+      "number": "US 706,650",
+      "example": "1",
+      "published": 1902
+    },
+    "productMatch": "design-family"
+  },
+  "1900-voigtlander-heliar-180": {
+    "year": 1900,
+    "maker": "Voigtländer",
+    "designer": "Hans Harting",
+    "camera": "plate cameras",
+    "madeFor": [
+      "4x5"
+    ],
+    "designType": "heliar",
+    "elements": 5,
+    "groups": 3,
+    "traits": [
+      "smooth-blur"
+    ],
+    "patent": {
+      "number": "US 716,035",
+      "example": "1",
+      "published": 1902
+    },
+    "productMatch": "design-family"
+  },
   "1902-zeiss-tessar-75": {
     "year": 1902,
     "maker": "Carl Zeiss",
     "designer": "Paul Rudolph",
     "camera": "plate and folding cameras",
-    "madeFor": ["4x5", "5x7"],
+    "madeFor": [
+      "4x5",
+      "5x7"
+    ],
     "madeForLabel": "9x12 to 13x18 cm plates",
     "designType": "tessar",
     "elements": 4,
     "groups": 3,
-    "traits": ["neutral"],
-    "patent": {"number": "US 721,240", "example": "1", "published": 1903},
+    "traits": [
+      "neutral"
+    ],
+    "patent": {
+      "number": "US 721,240",
+      "example": "1",
+      "published": 1903
+    },
     "productMatch": "design-family",
     "baseReason": "the first Tessar, the standard lens of plate and folding cameras for decades"
+  },
+  "1903-voigtlander-dynar-135": {
+    "year": 1903,
+    "maker": "Voigtländer",
+    "designer": "Hans Harting",
+    "camera": "plate and folding cameras",
+    "madeFor": [
+      "4x5"
+    ],
+    "madeForLabel": "9x12 cm plates",
+    "designType": "heliar",
+    "elements": 5,
+    "groups": 3,
+    "traits": [
+      "neutral"
+    ],
+    "patent": {
+      "number": "US 765,006",
+      "example": "1",
+      "published": 1904
+    },
+    "productMatch": "design-family"
+  },
+  "1924-ernemann-ernostar-100": {
+    "year": 1924,
+    "maker": "Ernemann",
+    "designer": "Ludwig Bertele",
+    "camera": "Ermanox",
+    "madeFor": [
+      "645"
+    ],
+    "madeForLabel": "4.5x6 cm plates",
+    "designType": "ernostar",
+    "elements": 6,
+    "groups": 4,
+    "traits": [
+      "glow"
+    ],
+    "patent": {
+      "number": "US 1,584,271",
+      "example": "1",
+      "published": 1926
+    },
+    "productMatch": "by-specification"
+  },
+  "1930-cooke-speed-panchro-50": {
+    "year": 1930,
+    "maker": "Taylor, Taylor & Hobson",
+    "designer": "Horace W. Lee",
+    "camera": "35 mm cine cameras",
+    "madeFor": [
+      "half-frame"
+    ],
+    "madeForLabel": "35 mm cine film",
+    "designType": "double-gauss",
+    "elements": 6,
+    "groups": 4,
+    "traits": [
+      "glow",
+      "smooth-blur"
+    ],
+    "patent": {
+      "number": "US 1,955,591",
+      "example": "1",
+      "published": 1934
+    },
+    "productMatch": "design-family"
   },
   "1932-zeiss-sonnar-50": {
     "year": 1932,
     "maker": "Zeiss Ikon",
     "designer": "Ludwig Bertele",
     "camera": "Contax",
-    "madeFor": ["35mm"],
+    "madeFor": [
+      "35mm"
+    ],
     "designType": "sonnar",
     "elements": 7,
     "groups": 3,
-    "traits": ["glow", "curved-field"],
-    "patent": {"number": "US 1,975,678", "example": "1", "published": 1934},
+    "traits": [
+      "glow",
+      "curved-field"
+    ],
+    "patent": {
+      "number": "US 1,975,678",
+      "example": "1",
+      "published": 1934
+    },
     "productMatch": "by-specification",
     "baseReason": "fast standard lens of the 35 mm rangefinder era, with character wide open"
+  },
+  "1949-voigtlander-color-heliar-105": {
+    "year": 1949,
+    "maker": "Voigtländer",
+    "designer": "Albrecht Wilhelm Tronnier",
+    "camera": "Bessa II",
+    "madeFor": [
+      "6x9"
+    ],
+    "designType": "heliar",
+    "elements": 5,
+    "groups": 3,
+    "traits": [
+      "neutral"
+    ],
+    "patent": {
+      "number": "US 2,645,156",
+      "example": "1",
+      "published": 1953
+    },
+    "productMatch": "by-specification"
+  },
+  "1950-angenieux-retrofocus-35": {
+    "year": 1950,
+    "maker": "Angénieux",
+    "designer": "Pierre Angénieux",
+    "camera": "35 mm single-lens reflex cameras",
+    "madeFor": [
+      "35mm"
+    ],
+    "designType": "retrofocus",
+    "elements": 6,
+    "groups": 5,
+    "traits": [
+      "neutral"
+    ],
+    "patent": {
+      "number": "US 2,649,022",
+      "example": "Table I",
+      "published": 1953
+    },
+    "productMatch": "by-specification"
+  },
+  "1954-zeiss-planar-80": {
+    "year": 1954,
+    "maker": "Carl Zeiss",
+    "designer": "Günther Lange",
+    "camera": "Rolleiflex 2.8 C",
+    "madeFor": [
+      "6x6"
+    ],
+    "designType": "double-gauss",
+    "elements": 5,
+    "groups": 4,
+    "traits": [
+      "smooth-blur"
+    ],
+    "patent": {
+      "number": "US 2,724,994",
+      "example": "Example II",
+      "published": 1955
+    },
+    "productMatch": "by-specification"
   },
   "1956-nikkor-n-50": {
     "year": 1956,
     "maker": "Nippon Kogaku",
     "designer": "Saburo Murakami",
     "camera": "Nikon S",
-    "madeFor": ["35mm"],
+    "madeFor": [
+      "35mm"
+    ],
     "designType": "double-gauss",
     "elements": 9,
     "groups": 6,
-    "traits": ["glow"],
-    "patent": {"number": "US 2,828,671", "example": "1", "published": 1958},
+    "traits": [
+      "glow"
+    ],
+    "patent": {
+      "number": "US 2,828,671",
+      "example": "1",
+      "published": 1958
+    },
     "productMatch": "by-specification",
     "baseReason": "one of the fastest lenses of its time, low contrast and glow wide open"
   },
@@ -48,12 +324,21 @@
     "maker": "Minolta",
     "designer": "Yukio Okano, Akiyoshi Nakamura, Toshinobu Ogura",
     "camera": "Minolta SR",
-    "madeFor": ["35mm"],
+    "madeFor": [
+      "35mm"
+    ],
     "designType": "soft-focus",
     "elements": 6,
     "groups": 5,
-    "traits": ["soft-focus", "glow"],
-    "patent": {"number": "US 4,124,276", "example": "3", "published": 1978},
+    "traits": [
+      "soft-focus",
+      "glow"
+    ],
+    "patent": {
+      "number": "US 4,124,276",
+      "example": "3",
+      "published": 1978
+    },
     "productMatch": "by-specification",
     "baseReason": "portrait lens with an adjustable soft-focus ring"
   },
@@ -62,10 +347,18 @@
     "maker": "Olympus",
     "designer": "Toru Fujii",
     "camera": "Olympus OM",
-    "madeFor": ["35mm"],
+    "madeFor": [
+      "35mm"
+    ],
     "designType": "mirror",
-    "traits": ["donut"],
-    "patent": {"number": "US 4,188,091", "example": "1", "published": 1980},
+    "traits": [
+      "donut"
+    ],
+    "patent": {
+      "number": "US 4,188,091",
+      "example": "1",
+      "published": 1980
+    },
     "productMatch": "by-specification",
     "baseReason": "mirror telephoto with ring-shaped out-of-focus highlights"
   },
@@ -74,9 +367,13 @@
     "year": 1999,
     "maker": "Minolta",
     "camera": "Minolta / Sony A-mount",
-    "madeFor": ["35mm"],
+    "madeFor": [
+      "35mm"
+    ],
     "designType": "apodization",
-    "traits": ["smooth-blur"],
+    "traits": [
+      "smooth-blur"
+    ],
     "productMatch": "model",
     "baseReason": "apodization filter: the smoothest out-of-focus blur"
   },
@@ -85,11 +382,15 @@
     "year": 2013,
     "maker": "Carl Zeiss",
     "camera": "35 mm and full-frame digital SLRs",
-    "madeFor": ["35mm"],
+    "madeFor": [
+      "35mm"
+    ],
     "designType": "retrofocus",
     "elements": 12,
     "groups": 10,
-    "traits": ["neutral"],
+    "traits": [
+      "neutral"
+    ],
     "productMatch": "model",
     "baseReason": "a highly corrected modern lens, the neutral reference"
   },
@@ -98,28 +399,41 @@
     "year": 1840,
     "maker": "Voigtländer",
     "designer": "Joseph Petzval",
-    "madeFor": ["35mm"],
+    "madeFor": [
+      "35mm"
+    ],
     "designType": "petzval",
-    "traits": ["swirl", "curved-field"],
+    "traits": [
+      "swirl",
+      "curved-field"
+    ],
     "productMatch": "look",
     "baseReason": "swirling background blur"
   },
   "art-2-trioplan": {
     "base": true,
     "maker": "Meyer-Optik Görlitz",
-    "madeFor": ["35mm"],
+    "madeFor": [
+      "35mm"
+    ],
     "designType": "triplet",
-    "traits": ["soap-bubble"],
+    "traits": [
+      "soap-bubble"
+    ],
     "productMatch": "look",
     "baseReason": "soap-bubble highlights"
   },
   "art-3-anamorphic": {
     "base": true,
     "year": 1953,
-    "madeFor": ["35mm"],
+    "madeFor": [
+      "35mm"
+    ],
     "madeForLabel": "35 mm cine, 2x anamorphic",
     "designType": "anamorphic",
-    "traits": ["oval-blur"],
+    "traits": [
+      "oval-blur"
+    ],
     "productMatch": "look",
     "baseReason": "oval highlights of 2x anamorphic cinema lenses"
   }
