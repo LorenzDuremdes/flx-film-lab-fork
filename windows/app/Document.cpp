@@ -1748,6 +1748,10 @@ void Document::duplicateFocusMask(const std::string &id, bool invert)
     } else if (invert) {
         copy.inverted = !copy.inverted;
     }
+    // ... and does the opposite there: a mask that blurs gets a copy that
+    // deblurs as much, and the other way round
+    if (invert)
+        copy.amount = -copy.amount;
     const std::string name = invert ? "Duplicate and Invert Focus Mask" : "Duplicate Focus Mask";
     r.lens.masks.insert(it + 1, copy);
     m_selected = copy.id;
