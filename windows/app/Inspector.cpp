@@ -736,7 +736,7 @@ void Inspector::buildLens()
     // Follow the film: the lens picked again as the film or its format
     // changes, in the same step (Document::setLensFollower); a lens of the
     // film's format is used at the film's format
-    m_doc.setLensFollower([this, profiles, applyProfile](Recipe &r) {
+    m_doc.setLensFollower([this, profiles, applyProfile, apertureLimit](Recipe &r) {
         const std::vector<int> fit =
             lenslib::lensesForFilm(*profiles, lenslib::filmLensFormat(filmFormatKey(r)), lenslib::filmYear(r.filmStock));
         // a lens that fits the film stays; only one that does not is replaced
@@ -747,8 +747,24 @@ void Inspector::buildLens()
         if (id.toStdString() == r.lens.profileId)
             return;
         const bool enabled = r.lens.enabled;   // a lens turned off stays off
+        const bool hadLens = !r.lens.profileId.empty();
+        const double apertureF = r.lens.apertureF;
+        const double focusMetres = r.lens.focusMetres;
         applyProfile(r, id);
         r.lens.enabled = enabled;
+        // The follower changes the lens for the film, not the scene: the focus
+        // distance stays as set (no nearer than the new lens focuses), and so
+        // does the f-number where the new lens reaches it, else the nearest end
+        // of its range. A larger plate then blurs more at the same distance and
+        // f-number, as it did. A lens chosen by hand keeps its place in the
+        // range instead (applyProfile).
+        if (hadLens) {
+            const PsfInfo &p = (*profiles)[size_t(pick)];
+            r.lens.focusMetres = std::max(focusMetres, double(p.focusMin));
+            const double limit = apertureLimit(p);
+            r.lens.apertureF = p.apertureMin < limit ? std::clamp(apertureF, double(p.apertureMin), limit)
+                                                     : double(p.apertureMin);
+        }
     });
     connect(picker, &Choice::chosen, this, [this, picker, chooseProfile, showBrowser](const QVariant &v) {
         const QString id = v.toString();
