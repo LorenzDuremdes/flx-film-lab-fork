@@ -187,6 +187,7 @@ uint64_t FilmRenderer::filmKey(const RenderSetup &s) const
     h.value(a.renormalize);
     h.value(a.glassThicknessUm);
     h.value(a.glassIndex);
+    h.value(a.glassBacked);
     h.value(a.lampGain);
     h.value(a.lampPeak);
     h.value(a.lampThreshold);
@@ -273,7 +274,7 @@ QRhiTexture *FilmRenderer::halation(QRhiTexture *source, QRhiTexture *destinatio
     // An unbacked glass plate: Halation Size scales the glass's thickness.
     // Its strength is all the light the glass sends back; the ring drawn
     // holds the part of it within the reach.
-    const GlassRing ring = glassRing(h.glassThicknessUm, h.glassIndex, float(r.halationScale), m_pitch);
+    const GlassRing ring = glassRing(h.glassThicknessUm, h.glassIndex, float(r.halationScale), m_pitch, h.glassBacked);
     const bool glass = h.glassThicknessUm > 0;
     const float amount = float(r.halationAmount) * (glass ? ring.share : 1.0f);
     const Vec4 strength{h.halationStrength[0] * amount, h.halationStrength[1] * amount,

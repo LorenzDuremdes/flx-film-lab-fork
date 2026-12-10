@@ -3,7 +3,8 @@
 // light scattered into the glass comes back from its back at
 // r = 2 t tan(theta), cos^4(theta) a unit of area times the part the
 // glass-air surface reflects, R(theta): the Fresnel part inside r_c, all of
-// it beyond (glassRing in Filters.h). Light from beyond the picture's edges
+// it beyond (glassRing in Filters.h); for a backed plate (n 0) the backing's
+// soft diffuse glow in its place, no ring. Light from beyond the picture's edges
 // is none; the sum is over the whole disc, so the ring near an edge is
 // weaker, as on the plate.
 
@@ -12,7 +13,7 @@ layout(local_size_x = 16, local_size_y = 16) in;
 layout(binding = 0) uniform sampler2D src;
 layout(binding = 1, rgba32f) uniform writeonly image2D dst;
 layout(std140, binding = 2) uniform Ring {
-    vec4 params;           // r_c, the reach, in reduced pixels; tan(theta_c); n
+    vec4 params;           // r_c, the reach, in reduced pixels; tan(theta_c); n, 0 for a backed plate's glow
 } u;
 
 // unpolarised Fresnel reflectance, glass to air, at tan(theta) = x
@@ -41,7 +42,8 @@ void main()
         for (int dx = -outer; dx <= outer; ++dx) {
             float x = tc * sqrt(float(dx * dx) + yy) / rc;
             float q = 1.0 + x * x;
-            float w = reflectance(x, n) / (q * q);
+            // backed: the backing's diffuse glow, r / 1.96 t = x / 0.98
+            float w = n > 0.0 ? reflectance(x, n) / (q * q) : pow(1.0 + x * x / (0.98 * 0.98), -2.3);
             ivec2 p = gid + ivec2(dx, dy);
             total += w;
             if (p.x >= 0 && p.y >= 0 && p.x < size.x && p.y < size.y)

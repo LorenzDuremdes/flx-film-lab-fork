@@ -111,7 +111,7 @@ double glassReflectance(double x, double index)
     return (rs * rs + rp * rp) / 2;
 }
 
-GlassRing glassRing(float thicknessUm, float index, float scale, float pitchUm)
+GlassRing glassRing(float thicknessUm, float index, float scale, float pitchUm, bool backed)
 {
     GlassRing g;
     if (!(thicknessUm > 0 && index > 1 && scale > 0 && pitchUm > 0))
@@ -137,6 +137,17 @@ GlassRing glassRing(float thicknessUm, float index, float scale, float pitchUm)
         sum += light(x);
     g.reach = radius * float(x / xc);
     g.share = float(sum / total);
+    if (backed) {
+        // the backing's glow over the same reach
+        auto glow = [](double x) { return x * std::pow(1 + (x / 0.98) * (x / 0.98), -2.3); };
+        double all = 0, within = 0;
+        for (double v = dx / 2; v < 40 * xc; v += dx) {
+            all += glow(v);
+            if (v < x) within += glow(v);
+        }
+        g.share = float(within / all);
+        g.index = 0;
+    }
     g.factor = std::max(1, int(std::lround(radius / 10)));
     return g;
 }

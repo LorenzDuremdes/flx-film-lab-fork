@@ -739,10 +739,11 @@ BuiltSetup SetupBuilder::build(const Recipe &recipe, float exposureEV, int width
         // the glass a plate of the chosen size was made on
         s.halation.glassThicknessUm = h.glassThicknessUm > 0 ? float(recipe.plateGlassMM() * 1000) : 0;
         s.halation.glassIndex = h.glassIndex;
-        // A backed plate: the backing takes the light the glass would send
-        // back, leaving the film-like glow of the bounces it does not stop.
+        // A backed plate: the backing takes the reflection at the glass's
+        // back, so no ring; what its pigment reflects diffusely comes back
+        // through the same glass as a soft glow, at its own strength.
         if (h.glassThicknessUm > 0 && recipe.plateBacked.value_or(false)) {
-            s.halation.glassThicknessUm = 0;
+            s.halation.glassBacked = true;
             std::fill(std::begin(s.halation.halationStrength), std::end(s.halation.halationStrength), h.backedStrength);
         }
         // A clipped lamp's halation is drawn from the light it really had,

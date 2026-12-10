@@ -976,7 +976,8 @@ plates: a bright point draws the ring an unbacked plate's glass reflects back
 to the emulsion: a dark gap, then a thin light ring about 2.6 mm out on the
 plate. The plates have their own *Plate format* (9x12 cm, 4x5, 5x7 or 8x10
 inch) in place of Film format, and *Backing*: Backed is a plate with an
-anti-halation coating, which leaves only a film's faint glow. Halation Size
+anti-halation coating on the glass's back: no ring, only a small soft glow
+around the brightest lamps from what the coating itself still reflects. Halation Size
 sets the glass's thickness. The ring's strength follows each plate's
 measured emulsion transmittance (the panchromatic plate's is strongest), and
 larger plates have thicker glass, so a wider ring in millimetres. They print

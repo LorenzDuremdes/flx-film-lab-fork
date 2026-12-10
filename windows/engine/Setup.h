@@ -120,6 +120,7 @@ struct HalationParams {
     // An unbacked glass plate's halation: a ring from the glass's thickness
     // and refractive index (glassRing) in place of the bounces; 0 for none.
     float glassThicknessUm = 0, glassIndex = 1.52f;
+    bool glassBacked = false;       // a backed plate: the backing's glow in place of the ring
     // The clipped lamps' light the halation spreads (halation_lamps.comp):
     // 1 / (pi c) per clipped pixel, 0 for none; the frame's peak luminance.
     float lampGain = 0, lampPeak = 1, lampThreshold = 0.5;

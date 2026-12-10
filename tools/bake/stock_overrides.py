@@ -218,17 +218,21 @@ GROUP = {
 # only) 0.05, orthochromatic (about 4 blue to 1 green) 0.08, panchromatic
 # (about half blue, half green and red) 0.12, each 7 % more for the Fresnel
 # part inside the ring (research 2026-12-10, the weighting an estimate).
-# A backed plate (Film & Paper, Backing) keeps the films' Gaussian glow at
-# their strength, halationBackedStrength (bw_mtf.HALATION_STRENGTH).
+# A backed plate (Film & Paper, Backing) has no ring: the backing's pigment
+# reflects some 4 % (lampblack in shellac or caramel, an estimate) diffusely
+# back through the glass, a soft glow of the glass's scale (glassRing,
+# backed), halationBackedStrength = the unbacked strength x 0.04 / 0.608
+# (0.608 of the light entering the glass makes the unbacked ring).
 # Their size is Plate format in the app, 4x5 inch, the common American
 # camera plate of 1922, unless chosen otherwise.
 GLASS_PLATES = ("nbs_1922_ordinary_plate", "nbs_1922_orthochromatic_plate", "nbs_1922_panchromatic_plate")
-GLASS_HALATION = {"halationGlassThicknessUm": 1500.0, "halationGlassIndex": 1.52, "halationBackedStrength": 0.015}
+GLASS_HALATION = {"halationGlassThicknessUm": 1500.0, "halationGlassIndex": 1.52}
 GLASS_STRENGTH = {
     "nbs_1922_ordinary_plate": 0.054,
     "nbs_1922_orthochromatic_plate": 0.086,
     "nbs_1922_panchromatic_plate": 0.128,
 }
+GLASS_BACKED_STRENGTH = {stock: round(s * 0.04 / 0.608, 4) for stock, s in GLASS_STRENGTH.items()}
 
 
 def reference_light(profile):
