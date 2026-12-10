@@ -34,6 +34,8 @@ class QVBoxLayout;
 // and paper, the negative's exposure, the print, shadows and highlights,
 // colour, the film's character and the output. Every control shows the
 // document's state and changes it; the document says when it changed.
+class LensBrowser;
+
 class Inspector : public QScrollArea
 {
     Q_OBJECT
@@ -49,6 +51,9 @@ public:
     void showExportSettings() { refresh(); }
     // Settings turned an experiment on or off: its controls shown or hidden.
     void showExperiments() { refresh(); }
+    // Settings changed the lens list (base lenses of every format, the lens
+    // cache): the Optical profile menu listed again.
+    void listLenses();
 
 private:
     // each focus mask's row in the Lens panel, to scroll to (Document::revealFocusMask)
@@ -104,4 +109,8 @@ private:
     std::array<Section *, kPanelCount> m_panels{};      // in InspectorPanel's order
     // The lens the chosen optical profile opens with (buildLens).
     std::function<LensSimulation(const Recipe &)> m_lensStart;
+    // The lens catalogue read again and the Optical profile menu listed (buildLens).
+    std::function<void()> m_listLenses;
+    // All lenses… (LensBrowser.h), made when first opened.
+    QPointer<LensBrowser> m_lensBrowser;
 };

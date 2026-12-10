@@ -344,6 +344,7 @@ SettingsDialog *MainWindow::showSettings()
                 closeAllButOneSection(m_motionInspector);
             }
         });
+        connect(m_settings, &SettingsDialog::lensesChanged, this, [this] { m_inspector->listLenses(); });
         connect(m_settings, &SettingsDialog::filmsChanged, this, [this] {
             m_inspector->listFilms();
             m_motionInspector->listFilms();

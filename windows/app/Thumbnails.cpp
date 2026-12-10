@@ -148,6 +148,30 @@ public:
         return output ? output->image : QImage();
     }
 
+    // The same, for many renders of one picture (the lens browser's
+    // comparison grid): the decode is kept while the picture and its
+    // decode's settings stay, so only the first render decodes.
+    QImage printReusing(const QString &item, const Look &edits, int side)
+    {
+        if (!m_engine) {
+            m_engine = std::make_unique<RenderEngine>(m_data);
+            m_kept.reset();
+        }
+        const QString path = duplicates::file(item);
+        DecodeKey key;
+        key.path = path;
+        key.whiteBalance = decodeName(edits.whiteBalance);
+        const ProfilePack *film = tryPack(packs(), edits.recipe.filmStock);
+        key.reference = film && !film->referenceIlluminant.empty() ? film->referenceIlluminant : "D55";
+        key.temperature = edits.customTemperature;
+        key.tint = edits.customTint;
+        key.maxDimension = std::max(512, side);
+        if (!m_kept || !(m_kept->first == key))
+            m_kept = std::make_pair(key, m_engine->setPicture(m_engine->decode(key), path).id);
+        const auto output = m_engine->render(edits.recipe, m_kept->second);
+        return output ? output->image : QImage();
+    }
+
     // A frame of a clip a tenth of the way in (at most a second), turned as
     // it plays: as a player shows log footage, or graded with `grade`, read
     // as the preview reads it and metered as Auto exposure meters the clip.
@@ -201,6 +225,7 @@ private:
     {
         m_builder.reset();
         m_engine.reset();
+        m_kept.reset();
         m_motion.reset();
         m_lastJob.invalidate();
     }
@@ -214,6 +239,8 @@ private:
     std::unique_ptr<SetupBuilder> m_builder;
     std::unique_ptr<RenderEngine> m_engine;
     std::unique_ptr<MotionEngine> m_motion;
+    // printReusing's decode on m_engine: its key and source
+    std::optional<std::pair<DecodeKey, int>> m_kept;
     int m_clipID = 0;
 };
 
@@ -570,4 +597,38 @@ void ThumbnailStore::saveCached(const QImage &image, const QString &key)
     QImageWriter writer(file.absoluteFilePath(), "jpg");
     writer.setQuality(85);
     writer.write(image);
+}
+
+LensGridRenderer::LensGridRenderer(const AppData &data)
+    : m_worker(std::make_unique<ThumbnailWorker>(data))
+{
+}
+
+LensGridRenderer::~LensGridRenderer() = default;
+
+void LensGridRenderer::render(const QString &path, const Look &look, int side, QObject *receiver,
+                              std::function<void(QImage image, double milliseconds)> done)
+{
+    m_worker->post(
+        m_worker->round(),
+        [path, look, side](ThumbnailWorker &worker) {
+            QElapsedTimer clock;
+            clock.start();
+            QImage image = worker.printReusing(path, look, side);
+            if (!image.isNull())
+                image = ThumbnailStore::shrink(image, side);
+            // the time rides along in the image's text, read on the main thread
+            image.setText(QStringLiteral("ms"), QString::number(double(clock.nsecsElapsed()) / 1e6, 'f', 1));
+            return image;
+        },
+        receiver,
+        [done](QImage image) {
+            const double ms = image.text(QStringLiteral("ms")).toDouble();
+            done(std::move(image), ms);
+        });
+}
+
+void LensGridRenderer::cancelAll()
+{
+    m_worker->cancelAll();
 }

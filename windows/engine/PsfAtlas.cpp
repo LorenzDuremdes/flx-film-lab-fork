@@ -16,6 +16,7 @@
 #include <QtEndian>
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <cmath>
 #include <map>
 #include <mutex>
@@ -431,6 +432,37 @@ QString tracedPath(const QString &id, const BuiltinDesign &design) {
     return cacheDir() + "/" + id.mid(8) + "-" + design.hash + ".flxpsf";
 }
 std::mutex traceMutex;              // one trace at a time; it uses every core
+std::atomic<qint64> cacheLimit{0};  // bytes, 0 for none (setCacheLimit)
+// A traced lens read from the cache counts as used now, for the cache's
+// limit: its access time, which nothing else here reads or sets.
+void markUsed(const QString &path) {
+    QFile file(path);
+    if (file.open(QIODevice::ReadWrite)) file.setFileTime(QDateTime::currentDateTime(), QFileDevice::FileAccessTime);
+}
+QDateTime lastUsed(const QFileInfo &file) {
+    const QDateTime read = file.fileTime(QFileDevice::FileAccessTime), written = file.lastModified();
+    return read.isValid() && read > written ? read : written;
+}
+bool isBaseDesign(const QString &stem);
+// Under traceMutex: the lenses used longest ago go until the cache fits its
+// limit, never a base lens or `keep`.
+void pruneCacheLocked(const QString &keep) {
+    const qint64 limit = cacheLimit.load();
+    if (limit <= 0) return;
+    QFileInfoList files = QDir(cacheDir()).entryInfoList({"*.flxpsf"}, QDir::Files);
+    qint64 total = 0;
+    for (const QFileInfo &f : files) total += f.size();
+    if (total <= limit) return;
+    std::sort(files.begin(), files.end(), [](const QFileInfo &a, const QFileInfo &b) { return lastUsed(a) < lastUsed(b); });
+    for (const QFileInfo &f : files) {
+        if (total <= limit) break;
+        const QString name = f.fileName();
+        if (f.absoluteFilePath() == QFileInfo(keep).absoluteFilePath()) continue;
+        if (name.size() > 24 && isBaseDesign(name.chopped(24))) continue;
+        const qint64 size = f.size();
+        if (QFile::remove(f.absoluteFilePath())) total -= size;
+    }
+}
 std::mutex errorMutex;
 QHash<QString, QString> traceErrors; // why a lens could not be traced or read
 void noteError(const QString &id, const QString &why) {
@@ -450,6 +482,7 @@ QByteArray tracedBytes(const QString &id, const BuiltinDesign &design) {
         try {
             QByteArray bytes = readFile(path);
             parse(bytes, id); // a damaged cache file is traced again
+            markUsed(path);
             return bytes;
         } catch (const std::exception &) { QFile::remove(path); }
     }
@@ -463,6 +496,7 @@ QByteArray tracedBytes(const QString &id, const BuiltinDesign &design) {
         const QString stem = id.mid(8);
         for (const QString &old : QDir(cacheDir()).entryList({stem + "-*.flxpsf"}, QDir::Files))
             if (cacheDir() + "/" + old != path && old.size() == stem.size() + 24) QFile::remove(cacheDir() + "/" + old);
+        pruneCacheLocked(path);
     } else {
         tracedInMemory[id] = bytes;
     }
@@ -475,6 +509,13 @@ QByteArray bytesFor(const QString &id) {
     auto bytes = readFile(path);
     require(id.startsWith("builtin:") || digest(bytes) == id, "Lens profile checksum mismatch.");
     return bytes;
+}
+bool isBaseDesign(const QString &stem) {
+    const auto &designs = builtinDesigns();
+    const auto it = designs.find(stem);
+    if (it == designs.end()) return false;
+    const auto *base = it->second.json.find("base");
+    return base && base->truthy();
 }
 // The menu's entry for a built-in design not traced yet, from its
 // prescription alone: everything but the character, which the trace finds.
@@ -674,6 +715,28 @@ int psf::prepareBuiltins(std::function<void(int done, int total, const QString &
         if (progress) progress(total, total, QString());
     }).detach();
     return int(missing.size());
+}
+psf::CacheUsage psf::cacheUsage() {
+    CacheUsage usage;
+    for (const QFileInfo &f : QDir(cacheDir()).entryInfoList({"*.flxpsf"}, QDir::Files)) {
+        usage.bytes += f.size();
+        ++usage.lenses;
+    }
+    return usage;
+}
+int psf::clearCache() {
+    std::unique_lock lock(traceMutex, std::try_to_lock);
+    if (!lock.owns_lock()) return -1;
+    int removed = 0;
+    for (const QString &file : QDir(cacheDir()).entryList({"*.flxpsf"}, QDir::Files))
+        if (QFile::remove(cacheDir() + "/" + file)) ++removed;
+    return removed;
+}
+void psf::setCacheLimit(qint64 bytes) {
+    cacheLimit.store(std::max<qint64>(0, bytes));
+    if (bytes <= 0) return;
+    std::unique_lock lock(traceMutex, std::try_to_lock);
+    if (lock.owns_lock()) pruneCacheLocked({});
 }
 QString psf::traceError(const QString &id) {
     std::lock_guard lock(errorMutex);

@@ -5,6 +5,7 @@
 
 #include <QSettings>
 #include <QString>
+#include <QStringList>
 
 #include <string>
 
@@ -98,3 +99,28 @@ void setExportComment(const ExportComment &comment);
 // name and values.
 bool foldersByDateShot();
 void setFoldersByDateShot(bool byDate);
+
+// The lens list (Lens panel's Optical profile and the lens browser,
+// LensBrowser.h): the lenses starred, in the order they were starred; the
+// last chosen, newest first; whether the short list shows the base lenses of
+// every format or only the current Lens format's. Kept for the app, never in
+// a picture's settings or a preset.
+QStringList favouriteLenses();
+void setFavouriteLenses(const QStringList &ids);
+QStringList recentLenses();
+// `id` chosen now: first among the recent ones, at most `kept` of them.
+void noteRecentLens(const QString &id, int kept = 8);
+bool showsAllBaseLenses();
+void setShowsAllBaseLenses(bool all);
+// The browser's filters and sort as it left them (LensBrowser's own text),
+// its comparison grid's cell size and whether the grid traces lenses not
+// computed yet.
+QString lensBrowserState();
+void setLensBrowserState(const QString &state);
+int lensGridCellSize();
+void setLensGridCellSize(int pixels);
+bool lensGridComputes();
+void setLensGridComputes(bool on);
+// The lens cache's limit in MB (Settings, General, Lenses), 0 for none.
+int lensCacheLimitMB();
+void setLensCacheLimitMB(int megabytes);

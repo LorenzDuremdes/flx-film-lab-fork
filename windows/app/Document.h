@@ -122,6 +122,8 @@ public:
     QString copiedSource() const { return m_copied ? m_copied->second : QString(); }
 
     PackLibrary &packs() { return *m_packs; }
+    // the app's data folders, for a renderer of another window's own (the lens browser's grid)
+    const AppData &appData() const { return m_data; }
     const ProfilePack *filmPack();
     const ProfilePack *paperPack();
     double defaultGrade();

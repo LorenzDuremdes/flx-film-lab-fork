@@ -758,6 +758,8 @@ MenuButton::MenuButton(QWidget *parent)
 
 void MenuButton::showPopup()
 {
+    if (aboutToShow)
+        aboutToShow();
     QMenu menu(this);
     menu.setFont(font());
     QAction *current = nullptr;
@@ -767,7 +769,8 @@ void MenuButton::showPopup()
             // a group's name
             if (i > 0)
                 menu.addSeparator();
-            menu.addAction(itemText(i))->setEnabled(false);
+            if (!itemText(i).isEmpty())
+                menu.addAction(itemText(i))->setEnabled(false);
             continue;
         }
         QAction *a = menu.addAction(itemText(i));
@@ -827,7 +830,7 @@ void MenuButton::paintEvent(QPaintEvent *)
     p.setPen(isEnabled() ? palette().color(QPalette::Text) : theme::tertiary());
     p.setFont(font());
     p.drawText(QRectF(theme::px(10), 0, textRoom(), height()), Qt::AlignVCenter | Qt::AlignLeft,
-               fontMetrics().elidedText(currentText().trimmed(), Qt::ElideRight, textRoom()));
+               fontMetrics().elidedText(currentText().section(QLatin1Char('\t'), 0, 0).trimmed(), Qt::ElideRight, textRoom()));
     const qreal s = theme::px(12);
     icons::paint(p, QRectF(width() - theme::px(9) - s, (height() - s) / 2, s, s), icons::Icon::UpDown,
                  isEnabled() ? theme::secondary() : theme::tertiary());
@@ -915,7 +918,8 @@ std::pair<int, QString> Choice::overflow() const
         const auto *model = static_cast<const QStandardItemModel *>(m_combo->model());
         if (!(model->item(i)->flags() & Qt::ItemIsEnabled))
             continue;
-        const QString name = m_combo->itemText(i).trimmed();
+        // what follows a tab is the menu's right column, never on the button
+        const QString name = m_combo->itemText(i).section(QLatin1Char('\t'), 0, 0).trimmed();
         const int over = metrics.horizontalAdvance(name) - room;
         if (over > worst.first)
             worst = {over, name};
