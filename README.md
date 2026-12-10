@@ -1561,8 +1561,10 @@ The fork also splits the General tab so that no tab needs scrolling. General
 keeps Text size, Control names, *Single-panel mode*, Save settings beside
 images and Updates. **Preview** holds Preview size, Monitor and *Preview films,
 papers and lenses on hover*. **Lenses** holds *Show base lenses of all
-formats*, the lens cache limit with *Clear lens cache*, and **Experimental**
-(*Lens blur from a depth map*). The fork's own settings show one line under
+formats*, the lens cache limit with *Clear lens cache*, *Trace all lenses*
+(traces every lens not traced yet in the background, so none is grey in the
+Lens Browser; about a minute or two and 175 MB for the 48 traced lenses, with
+a Stop button), and **Experimental** (*Lens blur from a depth map*). The fork's own settings show one line under
 the control; hovering that line shows the full text.
 
 ## Motion mode: log video
