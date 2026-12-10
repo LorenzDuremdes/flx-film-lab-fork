@@ -99,3 +99,55 @@ std::vector<float> gaussianTaps(float sigma)
         taps.push_back(float(v / total));
     return taps;
 }
+
+double glassReflectance(double x, double index)
+{
+    const double c = 1 / std::sqrt(1 + x * x), sn = x * c;
+    const double st = index * sn;
+    if (st >= 1)
+        return 1;
+    const double ct = std::sqrt(1 - st * st);
+    const double rs = (index * c - ct) / (index * c + ct), rp = (index * ct - c) / (index * ct + c);
+    return (rs * rs + rp * rp) / 2;
+}
+
+GlassRing glassRing(float thicknessUm, float index, float scale, float pitchUm, bool backed)
+{
+    GlassRing g;
+    if (!(thicknessUm > 0 && index > 1 && scale > 0 && pitchUm > 0))
+        return g;
+    g.tanCritical = 1 / std::sqrt(index * index - 1);
+    g.index = index;
+    const float radius = 2 * thicknessUm * g.tanCritical * scale / pitchUm;
+    if (!(radius >= 1))
+        return g;
+    g.radius = radius;
+    // the light in a ring at x = r / 2t, x dx (1 + x^2)^-2 R(x): out to where
+    // 90 % of it is
+    const double xc = g.tanCritical, dx = xc / 400;
+    auto light = [&](double x) {
+        const double q = 1 + x * x;
+        return x / (q * q) * glassReflectance(x, index);
+    };
+    double total = 0;
+    for (double x = dx / 2; x < 40 * xc; x += dx)
+        total += light(x);
+    double sum = 0, x = dx / 2;
+    for (; x < 40 * xc && sum < 0.9 * total; x += dx)
+        sum += light(x);
+    g.reach = radius * float(x / xc);
+    g.share = float(sum / total);
+    if (backed) {
+        // the backing's glow over the same reach
+        auto glow = [](double x) { return x * std::pow(1 + (x / 0.98) * (x / 0.98), -2.3); };
+        double all = 0, within = 0;
+        for (double v = dx / 2; v < 40 * xc; v += dx) {
+            all += glow(v);
+            if (v < x) within += glow(v);
+        }
+        g.share = float(within / all);
+        g.index = 0;
+    }
+    g.factor = std::max(1, int(std::lround(radius / 10)));
+    return g;
+}

@@ -493,7 +493,8 @@ std::pair<Recipe, Metered> RenderEngine::resolve(const Recipe &recipe, const std
         if (!m_lensLight || m_lensLight->first != geometry) {
             const Dump &area = meteredArea(geometry);
             m_lensLight.emplace(geometry, measureLensSceneLight(area.floats.data(),
-                                                                size_t(area.width) * area.height, area.channels));
+                                                                size_t(area.width) * area.height, area.channels,
+                                                                area.width));
         }
         working.lens.scene = m_lensLight->second;
     }
@@ -1131,8 +1132,14 @@ Reach reachOf(const RenderSetup &s)
             scatter = std::max(blurReach(std::max(core, 0.05f), 0), blurReach(std::max(tail * 1.5236f, 0.05f), 0));
         const float sigmaH = meanOf(h.halationFirstSigmaUm, 3) * float(r.halationScale) / pitch;
         int halation = 0;
-        if (sigmaH > 0.05f)    // its bounces blur what the scatter made, the widest last
+        if (h.glassThicknessUm > 0) {
+            // an unbacked glass plate's ring, and the reduction it is drawn at
+            const GlassRing ring = glassRing(h.glassThicknessUm, h.glassIndex, float(r.halationScale), pitch, h.glassBacked);
+            if (ring.radius > 0)
+                halation = int(std::ceil(ring.reach)) + 2 * ring.factor;
+        } else if (sigmaH > 0.05f) {    // its bounces blur what the scatter made, the widest last
             halation = blurReach(std::max(sigmaH * std::sqrt(float(std::max(h.bounces, 1))), 0.05f), 0);
+        }
         reach.film += scatter + halation;
     }
     if (s.stages.couplers && !r.cameraSharpness && s.couplerDiffusionUm > 0) {

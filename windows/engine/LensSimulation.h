@@ -4,9 +4,18 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <memory>
 #include <optional>
 #include <string>
 #include <vector>
+
+// The whole frame's light against its brightest pixels, min(luminance /
+// peak, 1) averaged over blocks, some 256 pixels along the long side: what
+// lampAreaWeights reads the size of each clipped area from.
+struct LampThumbnail {
+    int width = 0, height = 0;
+    std::vector<float> light;
+};
 
 // How bright a picture's highlights are relative to its middle tones, in
 // stops of scene-linear luminance (1.0 = linear white). The simple Highlight
@@ -19,12 +28,17 @@ struct LensSceneLight {
     // veiling glare spreads this over the whole frame.
     double mean[3] = {0, 0, 0};
     double peakEV = 0; // the brightest pixels: a clipped lamp sits here
+    // with the frame's width given to measureLensSceneLight; compared as
+    // the same measurement
+    std::shared_ptr<const LampThumbnail> thumbnail;
     bool operator==(const LensSceneLight &) const = default;
 };
 
 // Reads `pixels` interleaved linear Rec.2020 values with `channels` per pixel.
 // At most about a million pixels are sampled. None for an empty or black frame.
-inline std::optional<LensSceneLight> measureLensSceneLight(const float *values, size_t pixels, int channels)
+// With `width`, the frame's rows that long, also its LampThumbnail.
+inline std::optional<LensSceneLight> measureLensSceneLight(const float *values, size_t pixels, int channels,
+                                                           int width = 0)
 {
     if (!values || pixels == 0 || channels < 3)
         return std::nullopt;
@@ -54,6 +68,27 @@ inline std::optional<LensSceneLight> measureLensSceneLight(const float *values, 
     LensSceneLight light{std::log2(highlight), std::log2(median)};
     light.peakEV = std::log2(std::max(peak, highlight));
     for (int c = 0; c < 3; ++c) light.mean[c] = sum[c] / double(std::max<size_t>(counted, 1));
+    if (width > 0 && pixels % size_t(width) == 0) {
+        const int height = int(pixels / size_t(width));
+        const int f = std::max(1, int(std::ceil(std::max(width, height) / 256.0)));
+        auto thumb = std::make_shared<LampThumbnail>();
+        thumb->width = (width + f - 1) / f;
+        thumb->height = (height + f - 1) / f;
+        thumb->light.assign(size_t(thumb->width) * thumb->height, 0.0f);
+        std::vector<int> counts(thumb->light.size(), 0);
+        const float peakLight = float(std::exp2(light.peakEV));
+        for (int y = 0; y < height; ++y)
+            for (int x = 0; x < width; ++x) {
+                const float *p = values + (size_t(y) * width + x) * size_t(channels);
+                const float l = 0.2627f * p[0] + 0.6780f * p[1] + 0.0593f * p[2];
+                const size_t at = size_t(y / f) * thumb->width + x / f;
+                thumb->light[at] += std::isfinite(l) ? std::clamp(l / peakLight, 0.0f, 1.0f) : 0.0f;
+                ++counts[at];
+            }
+        for (size_t i = 0; i < counts.size(); ++i)
+            thumb->light[i] /= float(std::max(counts[i], 1));
+        light.thumbnail = std::move(thumb);
+    }
     return light;
 }
 
@@ -319,6 +354,11 @@ struct LensSimulation {
     // The format an optical profile is simulated on (lensFormats): empty
     // follows the film format, "native" keeps the profile's own design frame.
     std::string format;
+    // Follow the film (Optical profile menu): the profile is the lens
+    // lenslib::lensesForFilm picks for the film, picked again whenever the
+    // film or its format changes (Document::setLensFollower). Choosing a lens
+    // yourself ends it.
+    bool followFilm = false;
     // With a profile, simple mode applies the physical blur (Blur strength
     // 100 %, limited only by simpleRadiusCap). Advanced mode exposes Blur
     // strength and Maximum radius. Edits from before this switch open in
@@ -485,6 +525,62 @@ inline LensHalo lensHaloConstants(double fNumber, double widest, double sensorDi
 // about 3.6 pixels of a 24 MP frame, as a street lamp at a distance clips.
 // A fraction, so the preview and the export agree.
 inline constexpr double lensHaloTypicalRadius = 0.0005;
+// Halation's Lamp light fades on clipped areas larger than a lamp: full up to
+// a radius of lensLampAreaRadius of the diagonal, beyond it the extra light
+// falls with the area; the area read through a Gaussian of
+// lensLampAreaSigma of the diagonal (halation_lamps.comp; design
+// 2026-12-10, a synthetic trial: a lit wall 13x its true light -> 1.0x).
+inline constexpr double lensLampAreaRadius = 0.010;
+inline constexpr double lensLampAreaSigma = 0.03;
+
+// The diffraction stars' share of a lamp's estimated extra light at each
+// point of the frame, on the LampThumbnail: 1 for a lamp, falling as
+// (lensLampAreaRadius / R)^2 for a clipped area of radius R beyond it, and
+// nothing well inside a large one (a sky would otherwise still gather into
+// stars along its whole inside). The clipped share s around a point, the
+// lamp core (Star threshold z, as lens_starsource.comp) blurred by a
+// Gaussian of lensLampAreaSigma of the diagonal, gives the area -ln(1 - s)
+// in 2 sigma^2 (design 2026-12-10, lamp-estimate-large-areas.md).
+inline std::vector<float> lampAreaWeights(const LampThumbnail &t, double threshold)
+{
+    const int w = t.width, h = t.height;
+    std::vector<float> share(size_t(w) * h), temp(share.size());
+    const double z = threshold, span = 0.8 * (1 - threshold);
+    for (size_t i = 0; i < share.size(); ++i) {
+        const double v = std::clamp((t.light[i] - z) / std::max(span, 1e-6), 0.0, 1.0);
+        share[i] = float(v * v * (3 - 2 * v));
+    }
+    const double sigma = lensLampAreaSigma * std::hypot(double(w), double(h));
+    const int radius = std::max(1, int(std::ceil(4 * sigma)));
+    std::vector<float> taps(size_t(2 * radius + 1));
+    double total = 0;
+    for (int k = -radius; k <= radius; ++k)
+        total += taps[size_t(k + radius)] = float(std::exp(-0.5 * k * k / (sigma * sigma)));
+    for (float &tap : taps)
+        tap = float(tap / total);
+    for (int y = 0; y < h; ++y)          // edges clamped
+        for (int x = 0; x < w; ++x) {
+            float s = 0;
+            for (int k = -radius; k <= radius; ++k)
+                s += taps[size_t(k + radius)] * share[size_t(y) * w + std::clamp(x + k, 0, w - 1)];
+            temp[size_t(y) * w + x] = s;
+        }
+    for (int y = 0; y < h; ++y)
+        for (int x = 0; x < w; ++x) {
+            float s = 0;
+            for (int k = -radius; k <= radius; ++k)
+                s += taps[size_t(k + radius)] * temp[size_t(std::clamp(y + k, 0, h - 1)) * w + x];
+            share[size_t(y) * w + x] = s;
+        }
+    const double K = lensLampAreaRadius * lensLampAreaRadius / (2 * lensLampAreaSigma * lensLampAreaSigma);
+    for (float &s : share) {
+        const double c = std::clamp(double(s), 0.0, 0.999);
+        const double area = -std::log(1 - c);
+        const double cut = std::clamp((c - 0.4) / 0.4, 0.0, 1.0);
+        s = float(std::min(1.0, K / std::max(area, 1e-9)) * (1 - cut * cut * (3 - 2 * cut)));
+    }
+    return share;
+}
 // The luminance of a typical lamp, cd/m^2, the one assumption behind
 // physically scaled diffraction stars. Light sources span a wide range: a
 // candle flame is about 8,000 and a fluorescent tube about 10,000 cd/m^2

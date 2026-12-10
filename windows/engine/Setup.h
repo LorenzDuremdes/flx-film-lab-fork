@@ -117,9 +117,15 @@ struct HalationParams {
     int bounces = 1;
     float bounceDecay = 0;
     bool renormalize = false;
+    // An unbacked glass plate's halation: a ring from the glass's thickness
+    // and refractive index (glassRing) in place of the bounces; 0 for none.
+    float glassThicknessUm = 0, glassIndex = 1.52f;
+    bool glassBacked = false;       // a backed plate: the backing's glow in place of the ring
     // The clipped lamps' light the halation spreads (halation_lamps.comp):
     // 1 / (pi c) per clipped pixel, 0 for none; the frame's peak luminance.
     float lampGain = 0, lampPeak = 1, lampThreshold = 0.5;
+    // The fade on clipped areas larger than a lamp: R1^2 / (2 sigma^2), 0 for none.
+    float lampAreaK = 0;
 };
 
 // The stock's grain (GrainDefaults); its Selwyn table is RenderSetup::selwyn.
@@ -185,6 +191,10 @@ struct RenderSetup {
     std::shared_ptr<const DepthMap> depth;
     // The picture's focus masks as a gain and an offset on the focus shape's share of the blur, where lens.masks.x is 1.
     std::shared_ptr<const FocusField> focusField;
+    // The diffraction stars' share of a lamp's extra light over the whole
+    // frame (lampAreaWeights), starWeightWidth x starWeightHeight; empty for 1 everywhere.
+    std::shared_ptr<const std::vector<float>> starWeight;
+    int starWeightWidth = 0, starWeightHeight = 0;
     FilmBlock film;
     std::vector<Vec4> gradients;    // kGradientVec4s per gradient; one zero set when none
     DevelopBlock develop;

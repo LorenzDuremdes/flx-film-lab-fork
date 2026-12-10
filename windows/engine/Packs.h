@@ -62,6 +62,8 @@ struct HalationDefaults {
     int bounces = 1;
     float bounceDecay = 0;
     bool renormalize = false;
+    float glassThicknessUm = 0, glassIndex = 1.52f;   // an unbacked glass plate's ring, 0 for none
+    float backedStrength = 0;                         // with a backing: the bounces' strength in its place
 };
 
 struct GrainDefaults {
@@ -119,6 +121,8 @@ struct ProfilePack {
     // films): a positive on a paper support, seen by reflection, which the
     // engine shows as it shows a slide, white-pointed on its base, the paper.
     bool isInstantPrint() const { return isFilmStage() && support == "paper"; }
+    // an unbacked glass plate's ring in its halation: sized by Plate format
+    bool isGlassPlate() const { return halation && halation->glassThicknessUm > 0; }
     // Seen as it is, not printed: a slide off the light table unless scanFilm
     // says otherwise, an instant print always.
     bool isViewedDirectly(const std::optional<bool> &scanFilm) const
@@ -171,6 +175,7 @@ struct SharedData {
 // A stock as the index lists it (PackIndexEntry).
 struct PackIndexEntry {
     std::string stock, name, type, support, targetPrint, channelModel, use;
+    std::string group;      // a section of its own in the pickers (historic processes), else empty
     bool isMonochrome() const { return channelModel == "bw"; }
     bool isMotionPicture() const { return use == "cine"; }
     bool isInstantPrint() const { return support == "paper"; }   // a film that is its own print
@@ -183,6 +188,12 @@ struct StockGroup {
     std::vector<PackIndexEntry> entries;
 };
 std::vector<StockGroup> stockGroups(const std::vector<PackIndexEntry> &entries, bool films);
+// Whether `paper` suits a film whose reference paper is `reference`: a paper
+// of the same kind (black-and-white or colour, still or motion picture,
+// paper or print film), and of the same section of the picker (a historic
+// paper for a 1920 plate, today's papers for today's films). The reference paper
+// suits itself. False when either is not in `papers`.
+bool paperSuits(const std::vector<PackIndexEntry> &papers, const std::string &reference, const std::string &paper);
 
 // The films the Film menu lists, as Settings' Films tab leaves them
 // (FilmMenu). The setting keeps the hidden films' stock names,

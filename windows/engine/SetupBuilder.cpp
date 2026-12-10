@@ -16,6 +16,10 @@ namespace {
 
 // agx balances the whole print chain against an 18% grey card.
 constexpr float kMidgrayValue = 0.184f;
+// Callier Q of a glass plate's silver image in a condenser enlarger
+// (Mees 1942: practical projection printer 1.25, collimated 1.6; Kodak's
+// contrast-index aims 1.35); a contact print sees the diffuse density (1)
+constexpr float kCallierCondenser = 1.30f;
 // Where the darkest and lightest textured tones should print, paper black 0 to white 1.
 constexpr float kAutoShadowTarget = 0.07f;
 constexpr float kAutoHighlightTarget = 0.93f;
@@ -264,6 +268,12 @@ void fillLensDiffraction(RenderSetup &s, const LensSimulation &l, const PsfSlice
     // gets the same share as the export)
     const double inFocusCore = std::max(2.0 / 7211 * diagonalPx, 2.44 * unit * std::max(core, 0.0));
     b.halo = {float(halo.constant), float(halo.diffraction), float(inFocusCoreShare(atlas, inFocusScale, inFocusCore)), 0};
+    // a lit wall, a window or a sky gets less of a lamp's extra light the larger it is
+    if (b.star.x > 0.5f && l.scene && l.scene->thumbnail && !l.scene->thumbnail->light.empty()) {
+        s.starWeight = std::make_shared<const std::vector<float>>(lampAreaWeights(*l.scene->thumbnail, b.star.w));
+        s.starWeightWidth = l.scene->thumbnail->width;
+        s.starWeightHeight = l.scene->thumbnail->height;
+    }
     s.lensDiffractionActive = true;
     s.lensDiffractionReach = float(reach + 64);
 }
@@ -465,12 +475,15 @@ BuiltSetup SetupBuilder::build(const Recipe &recipe, float exposureEV, int width
     // always seen as it is.
     const bool scanFilm = film.isViewedDirectly(recipe.scanFilm);
     // the frame the picture is laid on: an instant print's own, or the format's
-    const auto [frameLong, frameShort] = film.frame(recipe.frameLongMM(), recipe.frameShortMM());
+    const auto [frameLong, frameShort] = film.isGlassPlate() ? recipe.plateFrameMM()
+                                                             : film.frame(recipe.frameLongMM(), recipe.frameShortMM());
     const LensFilterRef *lensFilter = film.lensFilter(recipe.lensFilter);
 
-    // the enlarger
+    // the enlarger; a glass plate printed by contact, under a bare tungsten
+    // lamp (CIE A, 2856 K: the 40 W lamp of Velox's instructions, 1915)
     const float3 neutral = neutralFiltration(film, paper);
-    const std::vector<float> &source = shared.illuminant(paper.referenceIlluminant);
+    const bool contact = film.isGlassPlate() && recipe.contactPrint.value_or(true);
+    const std::vector<float> &source = shared.illuminant(contact ? std::string("T") : paper.referenceIlluminant);
     const std::vector<float> printIlluminant = filmmath::enlargerIlluminant(
         source, shared.dichroicFilters,
         {neutral.x, neutral.y + float(recipe.filterShiftM), neutral.z + float(recipe.filterShiftY)});
@@ -479,8 +492,20 @@ BuiltSetup SetupBuilder::build(const Recipe &recipe, float exposureEV, int width
         {neutral.x, neutral.y + float(recipe.preflashM), neutral.z + float(recipe.preflashY)});
 
     // mid-grey balance, at the reference exposure
-    const std::vector<float> midgray = filmDensitySpectral(film, midGrey(film, lensFilter), 0,
-                                                           float(recipe.densityCurveGamma), lensFilter);
+    std::vector<float> midgray = filmDensitySpectral(film, midGrey(film, lensFilter), 0,
+                                                     float(recipe.densityCurveGamma), lensFilter);
+    // A glass plate in a condenser enlarger: its lens collects little of the
+    // light the silver grains scatter, so the paper sees the silver density
+    // times the Callier factor Q (1.30: Mees 1942, fig. 256 and table LXVI;
+    // range 1.2 to 1.6). By contact the paper sees the diffuse density the
+    // NBS curves give (Q = 1). The base is glass and stays as it is; mid-grey
+    // is scaled too, so it still prints mid-grey and contrast turns about it.
+    const float callier = film.isGlassPlate() && !contact && !scanFilm ? kCallierCondenser : 1.0f;
+    if (callier != 1.0f)
+        for (size_t l = 0; l < midgray.size(); ++l) {
+            const float base = l < film.baseDensity.size() ? film.baseDensity[l] : 0.0f;
+            midgray[l] = base + callier * (midgray[l] - base);
+        }
     const float3 exposureFactor = filmmath::midgrayExposureFactor(midgray, printIlluminant, paper.sensitivity,
                                                                   film.spectralValid);
     const float3 preflash = filmmath::preflashRaw(film.baseDensity, film.spectralValid, preflashIlluminant,
@@ -493,6 +518,9 @@ BuiltSetup SetupBuilder::build(const Recipe &recipe, float exposureEV, int width
             tables[size_t(offset + i)] = values[size_t(i)];
     };
     put(film.channelDensity, kOffFilmChannelDensity, kWavelengths * 3);
+    if (callier != 1.0f)
+        for (int i = 0; i < kWavelengths * 3; ++i)
+            tables[size_t(kOffFilmChannelDensity + i)] *= callier;
     put(film.baseDensity, kOffFilmBaseDensity, kWavelengths);
     put(film.spectralValid, kOffFilmValid, kWavelengths);
     put(printIlluminant, kOffPrintIlluminant, kWavelengths);
@@ -740,6 +768,16 @@ BuiltSetup SetupBuilder::build(const Recipe &recipe, float exposureEV, int width
         s.halation.bounces = h.bounces;
         s.halation.bounceDecay = h.bounceDecay;
         s.halation.renormalize = h.renormalize;
+        // the glass a plate of the chosen size was made on
+        s.halation.glassThicknessUm = h.glassThicknessUm > 0 ? float(recipe.plateGlassMM() * 1000) : 0;
+        s.halation.glassIndex = h.glassIndex;
+        // A backed plate: the backing takes the reflection at the glass's
+        // back, so no ring; what its pigment reflects diffusely comes back
+        // through the same glass as a soft glow, at its own strength.
+        if (h.glassThicknessUm > 0 && recipe.plateBacked.value_or(true)) {
+            s.halation.glassBacked = true;
+            std::fill(std::begin(s.halation.halationStrength), std::end(s.halation.halationStrength), h.backedStrength);
+        }
         // A clipped lamp's halation is drawn from the light it really had,
         // estimated from the camera lens's near halo as for the diffraction
         // stars: 1 / (pi c) times each clipped pixel, c at about twice the
@@ -754,6 +792,8 @@ BuiltSetup SetupBuilder::build(const Recipe &recipe, float exposureEV, int width
             s.halation.lampGain = float(1 + (estimate - 1) * recipe.halationLamps / 100);
             s.halation.lampPeak = float(std::exp2(l.scene->peakEV));
             s.halation.lampThreshold = float(std::clamp(recipe.halationThreshold / 100, 0.01, 0.99));
+            s.halation.lampAreaK = float(lensLampAreaRadius * lensLampAreaRadius /
+                                         (2 * lensLampAreaSigma * lensLampAreaSigma));
         }
     }
     s.couplerDiffusionUm = film.dirCouplers ? film.dirCouplers->diffusionSizeUm : 0;
@@ -1069,7 +1109,7 @@ BuiltSetup SetupBuilder::prepare(Recipe recipe, const Dump &picture, const std::
 
     if ((recipe.lens.active() || recipe.halationEnabled) && picture.floats.size() >= picture.count())
         recipe.lens.scene = measureLensSceneLight(picture.floats.data(), size_t(picture.width) * picture.height,
-                                                  picture.channels);
+                                                  picture.channels, picture.width);
     Recipe resolved = recipe;
     if (recipe.autoDensity || recipe.autoGrade)
         if (const auto reading = readPrint(recipe, picture, exposureEV))

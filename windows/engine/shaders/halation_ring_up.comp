@@ -1,0 +1,26 @@
+#version 440
+// An unbacked glass plate's halation ring, 3 of 3: the reduced ring back at
+// the picture's size, bilinear, as the halation's sum (halation_add).
+
+layout(local_size_x = 16, local_size_y = 16) in;
+
+layout(binding = 0) uniform sampler2D src;
+layout(binding = 1, rgba32f) uniform writeonly image2D dst;
+layout(std140, binding = 2) uniform Up {
+    ivec4 params;          // x: factor
+} u;
+
+void main()
+{
+    ivec2 gid = ivec2(gl_GlobalInvocationID.xy);
+    ivec2 size = imageSize(dst);
+    if (gid.x >= size.x || gid.y >= size.y) return;
+    ivec2 low = textureSize(src, 0);
+    vec2 p = (vec2(gid) + 0.5) / float(u.params.x) - 0.5;
+    vec2 f = fract(p);
+    ivec2 a = ivec2(floor(p));
+    ivec2 a0 = clamp(a, ivec2(0), low - 1), a1 = clamp(a + 1, ivec2(0), low - 1);
+    vec3 v = mix(mix(texelFetch(src, a0, 0).rgb, texelFetch(src, ivec2(a1.x, a0.y), 0).rgb, f.x),
+                 mix(texelFetch(src, ivec2(a0.x, a1.y), 0).rgb, texelFetch(src, a1, 0).rgb, f.x), f.y);
+    imageStore(dst, gid, vec4(v, 1.0));
+}

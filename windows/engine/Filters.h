@@ -29,3 +29,34 @@ std::vector<double> cloudFilter(double sigma);
 // from 1, Apple's own approximation, within 1e-3 of a pixel-integrated
 // Gaussian, which is what this uses there, over 4 sigma. Sums to one.
 std::vector<float> gaussianTaps(float sigma);
+
+// The halation ring of an unbacked glass plate (FilmRenderer::halation).
+// Light the emulsion scatters into the glass comes back to it from the
+// glass's back at r = 2 t tan(theta). Beyond the critical angle,
+// tan(theta_c) = 1 / sqrt(n^2 - 1), all of it is reflected: a sharp ring at
+// r_c = 2 t tan(theta_c). Inside it only the Fresnel part R(theta) of the
+// glass-air surface comes back, 4 % straight down, rising to all of it at
+// r_c. The emulsion scatters the light many times over (McRae 1930: 25 %
+// reflected, 9 % through in blue), so it enters the glass evenly over the
+// hemisphere (Lambert), and the light per area is cos^4(theta) R(theta) =
+// (1 + (r / 2t)^2)^-2 R: a thin ring near the plate's threshold, a broad
+// glow from the strongest lamps (Mees 1921, fig. 92, 98). A backed plate:
+// the backing in contact with the glass takes the reflection at its back, so
+// no ring, but its pigment still reflects a few per cent diffusely back
+// through the same glass: a soft glow of the glass's scale, (1 + (r /
+// 1.96 t)^2)^-2.3 a unit of area, the two legs through the glass convolved
+// (Mees fig. 99, "irregular blotches"; design 2026-12-10). Drawn out to
+// where 90 % of that light is, on the picture reduced `factor` times so the
+// edge is some 10 pixels out.
+struct GlassRing {
+    float radius = 0;       // r_c in pixels of the picture; 0 for no ring
+    float reach = 0;        // the outermost radius drawn, in pixels
+    float tanCritical = 0;  // tan(theta_c)
+    float index = 1.52f;    // the glass's refractive index; for a backed plate's glow, 0
+    float share = 1;        // the part of the ring's light within the reach
+    int factor = 1;         // the reduction the ring is drawn at
+};
+// Unpolarised Fresnel reflectance of glass to air at theta inside the glass,
+// tan(theta) = x; 1 beyond the critical angle.
+double glassReflectance(double x, double index);
+GlassRing glassRing(float thicknessUm, float index, float scale, float pitchUm, bool backed = false);

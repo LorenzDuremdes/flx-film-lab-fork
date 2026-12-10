@@ -127,6 +127,13 @@ COLOUR: dict[str, dict] = {
 PAPER: dict[str, str] = {
     "kodak_gold_200": "kodak_ektacolor_edge",
     "kodak_ultramax_400": "kodak_ektacolor_edge",
+    # 1922 plates were contact-printed, mostly on silver chloride "gaslight"
+    # paper (Mees 1921, ch. VIII). Artura Iris (1:60) prints the plates'
+    # range whole (gamma 0.8 to 1.1, a scene's negative some 1.4 to 1.8);
+    # Velox Special (1:20) prints it a little hard (contact_papers_1920.py).
+    "nbs_1922_ordinary_plate": "artura_iris_glossy_1920",
+    "nbs_1922_orthochromatic_plate": "artura_iris_glossy_1920",
+    "nbs_1922_panchromatic_plate": "artura_iris_glossy_1920",
 }
 
 
@@ -181,6 +188,66 @@ WIDE_GRADES = ("harman_phoenix_200",)
 # Felix's pick: Phoenix a little softer than its curves print, Contrast -30
 # (R200.5), short of the -49 that would print it as hard as Portra 400.
 DEFAULT_CONTRAST = {"harman_phoenix_200": -30}
+
+# Stocks the pickers list in a section of their own, after the others
+# (`group` in index.json): the historic processes, apart from today's films
+# and papers (Lorenz, 2026-12-10).
+GROUP = {
+    "nbs_1922_ordinary_plate": "Glass plates",
+    "nbs_1922_orthochromatic_plate": "Glass plates",
+    "nbs_1922_panchromatic_plate": "Glass plates",
+    "albumen_gold_toned_trial": "Historic papers",
+    "velox_special_velvet_1920": "Historic papers",
+    "artura_iris_glossy_1920": "Historic papers",
+}
+
+# Glass plates sold without a backing (the NBS 1922 plates, which NBS itself
+# backed for its tests): their halation is the ring the glass's back surface
+# reflects (FilmRenderer::halation, glassRing in windows/engine/Filters.h) in
+# place of a film base's Gaussian glow: all the light beyond the critical
+# angle, the Fresnel part inside it. Index 1.52 is a camera plate's ordinary
+# soda-lime glass; the thickness here only marks the plate, the app takes it
+# from Plate format (Recipe::plateFormats: 1.5 mm for 9x12 cm and 4x5, an
+# estimate 1.8 for 5x7, 2.2 for 8x10). The strength, the share of the
+# exposure the glass sends back, is T (1 - 1/n^2), 0.567 of the light the
+# emulsion lets through straight through (T) entering the glass beyond the
+# critical angle; the emulsion takes up the returning light as it takes the
+# direct light, so no other factor. T from McRae 1930 (Caltech thesis,
+# Eastman 40 plate): 0.09 in blue, 0.35 in green; red taken as green. One
+# number per plate, weighted by what exposes it in daylight: ordinary (blue
+# only) 0.05, orthochromatic (about 4 blue to 1 green) 0.08, panchromatic
+# (about half blue, half green and red) 0.12, each 7 % more for the Fresnel
+# part inside the ring (research 2026-12-10, the weighting an estimate):
+# 0.054, 0.086, 0.128. That weighting is uncertain by a factor of 2 to 3;
+# the plates take its low end, a third (Lorenz 2026-12-10, so the Halation
+# slider need not be lowered for every picture): 0.018, 0.029, 0.043.
+# A backed plate (Film & Paper, Backing) has no ring: the backing's pigment
+# reflects some 4 % (lampblack in shellac or caramel, an estimate) diffusely
+# back through the glass, a soft glow of the glass's scale (glassRing,
+# backed), halationBackedStrength = the unbacked strength x 0.04 / 0.608
+# (0.608 of the light entering the glass makes the unbacked ring).
+# Their size is Plate format in the app, 4x5 inch, the common American
+# camera plate of 1922, unless chosen otherwise.
+GLASS_PLATES = ("nbs_1922_ordinary_plate", "nbs_1922_orthochromatic_plate", "nbs_1922_panchromatic_plate")
+GLASS_HALATION = {"halationGlassThicknessUm": 1500.0, "halationGlassIndex": 1.52}
+GLASS_STRENGTH = {
+    "nbs_1922_ordinary_plate": 0.018,
+    "nbs_1922_orthochromatic_plate": 0.029,
+    # Huse measured a panchromatic plate's transmission 5 / 12 / 23 % in blue,
+    # green and red (its dyes absorb): 0.060 in full, a third 0.020
+    "nbs_1922_panchromatic_plate": 0.020,
+}
+# The plates' emulsion scatter. Its edge spread is exponential with length L
+# (Ross 1924, Seed 23: 6.5 to 6.9 um), MTF 1 / (1 + (2 pi L f)^2), which the
+# engine's core and tail draw within 2 % to 50 c/mm as core 0.63 L, tail
+# 1.11 L, weight 0.56; L scaled by the Bureau's resolution numbers 23, 21, 20:
+# 7.0, 6.4, 6.1 um (research 2026-12-10, plates-grain-sharpness.md).
+PLATE_SCATTER = {
+    "nbs_1922_ordinary_plate": (4.4, 7.8, 0.56),
+    "nbs_1922_orthochromatic_plate": (4.0, 7.1, 0.56),
+    "nbs_1922_panchromatic_plate": (3.8, 6.8, 0.56),
+}
+GLASS_BACKED_STRENGTH = {stock: round(s * 0.04 / 0.608, 4) for stock, s in GLASS_STRENGTH.items()}
 
 
 def reference_light(profile):
