@@ -10,11 +10,13 @@
 - **Tooltips in paragraphs.** The full text of the fork's tooltips is laid out with a paragraph per option of a switch, the option's name in bold, an empty line before what lower and higher values do, and short lists.
 - **Reset one section with a click.** Click the count of changed settings beside a section's title (Lens, Film & Paper, The Print …) to set only that section back to how a new picture opens. Ctrl+Z brings it back.
 - **Shorter Settings tabs.** General is split into General, Preview and Lenses (with Experimental), so no tab needs scrolling. The fork's own settings show one line under the control; hovering it shows the full text. Updates moves back to General, as upstream has it.
+- **Full tooltip text** (*Settings > General > Interface*, off by default). When it is on, every tooltip shows its full text at once, without holding Alt.
 - **No depth model in the installer.** Its *Download the depth model now* option is gone, because the depth-map blur is experimental. Once it is turned on in Settings, the Lens panel offers the download.
 - **The default output colour space (*Settings > Export*) now also applies to older edits.** Pictures edited before it was set, or seen earlier in the session, open in it too instead of sRGB. Only a space picked by hand in *Output* for that picture stays.
 - **Faster start with many traced lenses.** The lens list no longer reads every traced lens in the lens cache at each start (with 36 traced lenses that took approx. 3 s before the window was ready). Each traced lens gets a small index file the first time, so later starts read a few kilobytes per lens.
 - **Out-of-focus blur for the Custom Lens too.** The switch now also shows with *Custom Lens*. When it is off, the lens keeps what it does in focus: *Spherical aberration* softens the sharp picture, *Optical diffusion* adds a glow. The blur's sliders are greyed out until it is turned on again.
 - **Vignetting for the Custom Lens.** It darkens the corners by one stop at 100% and is off by default.
+- **Trace all lenses** (*Settings > Lenses*) traces every lens that is not traced yet, in the background, so the Lens Browser has no grey lenses and no lens has to wait when it is chosen. All 48 lenses take approx. 1 to 2 minutes on the processor and 175 MB on disk, and *Stop* ends the tracing after the lens that is being traced.
 
 ### Details
 
@@ -22,6 +24,7 @@
 - **Book prescriptions** (*Prescription published in a book*, counted as real lens data). Von Rohr reduced each lens to f=100 mm and gives radii without signs and only the refractive index nD. The signs follow his drawings; each lens traces to his f within 0.15 %.
 - **Petzval portrait lens (1840)**, p. 250. The radii come from Voigtländer and the glass from Eder, and von Rohr assumed the thicknesses himself. The glass dispersion is chosen as glass of the period (crown Abbe 60.5, flint 40.6), so that each cemented pair is achromatic. The lens is the 150 mm of Voigtländer's all-metal daguerreotype camera and is simulated on 6x9, because its round plates were 95 mm across. It is traced beyond von Rohr's 12 degrees to the plate's edge, where its curved field and swirl show.
 - **Steinheil Aplanat (1866)**, p. 294. It is the German twin of Dallmeyer's Rapid Rectilinear, which has no published prescription. The Abbe numbers 36.6 and 42.0 follow from von Rohr's dispersion ratio of the two flints (1.213). As printed, the inner lenses (1.3 thick at f=100) thin to nothing inside the f/8 bundle, so the lens failed the ray-count check. They are 1.5 thick here, which moves f by 0.45 %. The lens is 210 mm and is simulated on 4x5 inch.
+- Trace all lenses shows how many lenses are not traced yet and how much disk space they need, then *Tracing 5 of 48: <lens>* with a progress bar. The Lens panel and the Lens Browser show each lens as traced as soon as it is done. The Lens cache limit does not remove the lenses that were traced in that session. When all lenses would not fit under the limit, the button is off until the limit is raised. *Clear lens cache* is off while it runs.
 
 ## 2.3.0.1 (2026-12-10)
 
