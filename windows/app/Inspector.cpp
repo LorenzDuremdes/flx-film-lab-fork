@@ -1951,9 +1951,23 @@ void Inspector::buildCrop()
         // each proportion named as the crop would stand on this picture
         const std::optional<PointD> frame = m_doc.turnedFrame();
         const bool upright = g.portrait.value_or(frame && frame->y > frame->x);
-        for (int i = 0; i < aspect->combo()->count(); ++i)
-            aspect->combo()->setItemText(
-                i, QString::fromStdString(cropAspectLabel(CropAspect(aspect->combo()->itemData(i).toInt()), upright)));
+        // on a glass plate, the plates each proportion is
+        const Recipe &rec = m_doc.recipe();
+        bool plate = false;
+        try {
+            plate = m_doc.packs().pack(rec.filmStock).isGlassPlate();
+        } catch (const std::exception &) {
+        }
+        for (int i = 0; i < aspect->combo()->count(); ++i) {
+            const CropAspect a = CropAspect(aspect->combo()->itemData(i).toInt());
+            QString label = QString::fromStdString(cropAspectLabel(a, upright));
+            if (plate) {
+                if (a == CropAspect::FourThree) label += QStringLiteral("\t9x12 cm plate");
+                else if (a == CropAspect::FiveFour) label += QStringLiteral("\t4x5 and 8x10 plates");
+                else if (a == CropAspect::SevenFive) label += QStringLiteral("\t5x7 plate");
+            }
+            aspect->combo()->setItemText(i, label);
+        }
         aspect->setCurrent(int(g.aspect));
         swap->setEnabled(image && g.aspect != CropAspect::Free);
         custom->setVisible(g.aspect == CropAspect::Custom);

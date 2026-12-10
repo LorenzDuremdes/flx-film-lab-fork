@@ -39,7 +39,8 @@ Affine Affine::inverted() const
 const std::vector<CropAspect> &cropAspects()
 {
     static const std::vector<CropAspect> all{CropAspect::Original, CropAspect::ThreeTwo, CropAspect::FourThree,
-                                             CropAspect::FiveFour, CropAspect::SevenSix, CropAspect::Panoramic,
+                                             CropAspect::FiveFour, CropAspect::SevenFive, CropAspect::SevenSix,
+                                             CropAspect::Panoramic,
                                              CropAspect::Custom, CropAspect::Free};
     return all;
 }
@@ -51,6 +52,7 @@ std::string cropAspectName(CropAspect aspect)
     case CropAspect::ThreeTwo: return "3:2";
     case CropAspect::FourThree: return "4:3";
     case CropAspect::FiveFour: return "5:4";
+    case CropAspect::SevenFive: return "7:5";
     case CropAspect::SevenSix: return "7:6";
     case CropAspect::Panoramic: return "65:24";
     case CropAspect::Custom: return "Custom";
@@ -85,6 +87,7 @@ std::optional<double> longOverShort(CropAspect a)
     case CropAspect::ThreeTwo: return 3.0 / 2.0;
     case CropAspect::FourThree: return 4.0 / 3.0;
     case CropAspect::FiveFour: return 5.0 / 4.0;
+    case CropAspect::SevenFive: return 7.0 / 5.0;
     case CropAspect::SevenSix: return 7.0 / 6.0;
     case CropAspect::Panoramic: return 65.0 / 24.0;
     default: return std::nullopt;
