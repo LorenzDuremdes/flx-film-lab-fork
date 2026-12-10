@@ -4,6 +4,7 @@
 
 ### In short
 
+- **Two lenses from a book of 1899:** the Petzval portrait lens 150 mm f/3.4 (1840) and the Steinheil Aplanat 210 mm f/8 (1866), traced from the tables in Moritz von Rohr's *Theorie und Geschichte des photographischen Objektivs*. The artistic *Petzval portrait look* stays in the menu next to the traced Petzval.
 - **Lens sources you can check.** Every lens without a patent now names a specific technical document: Wollaston's own 1812 paper, the Leitz and Oxford Chevalier lenses, Minolta's STF patent, the ZEISS Otus 1.4/55 datasheet, Cook's anamorphic attachment patent, and reviews and a Zeiss article for the Petzval and Trioplan looks. The Wollaston meniscus now follows that paper: plate glass, f/11, the stop at an eighth of the focal length. It is noticeably softer than before.
 - **Texts proofread.** The fork's own tooltips, notes and settings texts, the README and the docs are rewritten as complete sentences, without the *On: … Off: …* shorthand. `docs/windows-lens-simulation.md` is now `docs/windows-lens-emulation.md`.
 - **Tooltips in paragraphs.** The full text of the fork's tooltips is laid out with a paragraph per option of a switch, the option's name in bold, an empty line before what lower and higher values do, and short lists.
@@ -20,6 +21,9 @@
 ### Details
 
 - Under the pointer the count turns into a reset arrow. A click there resets, and a click elsewhere on the title still opens or closes the section. The settings that go back are the ones the count counts, so the count disappears. Lens goes back to Custom Lens, turned off (focus masks removed, guides as they were). Film & Paper goes back to the default film (Settings, Film & Paper) and its paper, as choosing the film does. Graduated Exposure and Dodge & Burn remove their gradients and masks. Each reset is one step in Edit, such as *Undo Reset Lens*.
+- **Book prescriptions** (*Prescription published in a book*, counted as real lens data). Von Rohr reduced each lens to f=100 mm and gives radii without signs and only the refractive index nD. The signs follow his drawings; each lens traces to his f within 0.15 %.
+- **Petzval portrait lens (1840)**, p. 250. The radii come from Voigtländer and the glass from Eder, and von Rohr assumed the thicknesses himself. The glass dispersion is chosen as glass of the period (crown Abbe 60.5, flint 40.6), so that each cemented pair is achromatic. The lens is the 150 mm of Voigtländer's all-metal daguerreotype camera and is simulated on 6x9, because its round plates were 95 mm across. It is traced beyond von Rohr's 12 degrees to the plate's edge, where its curved field and swirl show.
+- **Steinheil Aplanat (1866)**, p. 294. It is the German twin of Dallmeyer's Rapid Rectilinear, which has no published prescription. The Abbe numbers 36.6 and 42.0 follow from von Rohr's dispersion ratio of the two flints (1.213). As printed, the inner lenses (1.3 thick at f=100) thin to nothing inside the f/8 bundle, so the lens failed the ray-count check. They are 1.5 thick here, which moves f by 0.45 %. The lens is 210 mm and is simulated on 4x5 inch.
 - Trace all lenses shows how many lenses are not traced yet and how much disk space they need, then *Tracing 5 of 48: <lens>* with a progress bar. The Lens panel and the Lens Browser show each lens as traced as soon as it is done. The Lens cache limit does not remove the lenses that were traced in that session. When all lenses would not fit under the limit, the button is off until the limit is raised. *Clear lens cache* is off while it runs.
 
 ## 2.3.0.1 (2026-12-10)
