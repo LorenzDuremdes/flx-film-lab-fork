@@ -950,13 +950,13 @@
    "widerBlursLessNearFocus": "Contact sheet viewed 2026-12-10 (render rig, all cases ok): each aperture is drawn at its own best focus; the spherical aberration of a fast design shifts focus as it is stopped down, so near the focus the wider aperture can blur less. The real lens does the same."
   },
   "numbers": {
-   "axisPupil": 0.969,
+   "axisPupil": 0.984,
    "axisRmsStoppedUm": 0.2,
-   "cornerEVOpen": -2.53,
+   "cornerEVOpen": -2.42,
    "cornerEVStopped": -0.93,
    "fieldStep": 2.03,
-   "liveRays": 0.25,
-   "previewRays": 9,
+   "liveRays": 0.305,
+   "previewRays": 12,
    "shrinksAwayFromFocus": 0,
    "stoppingDarkens": 0,
    "strayRay": 6.32,

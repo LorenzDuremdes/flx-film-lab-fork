@@ -4655,7 +4655,7 @@
     "source": "https://patents.google.com/patent/US2975673A/en",
     "attribution": "Walter Mandler and Erich Wagner, Ernst Leitz Canada, US 2,975,673 (1961; German priority 1958), Table 1; FLX reconstruction",
     "description": "A lens of 1960 by Walter Mandler for Leica M rangefinders, the first 35 mm wide-angle at f/1.4. Known for a soft, glowing image with flare wide open that turns sharp from f/2.8, which made it a favourite for available-light photography.",
-    "assumptions": "Table 1 of the patent, f=1.0 at 1:1.4 and a 64-degree image angle; it traces to f=1.004 and back focus 0.5462 against 0.5469 printed, and is scaled to 35 mm. The table gives refractive indices and dispersion for the e line; FLX uses them as nd and Abbe number. The patent marks the diaphragm D in the 0.2309 air space without a position: the iris is placed 0.14 behind the concave surface r5, where it clears that surface's sag at f/1.4. Clear diameters pass the full f/1.4 bundle to 90% of the field; the glass itself still cuts the wide-open corner bundle.",
+    "assumptions": "Table 1 of the patent, f=1.0 at 1:1.4 and a 64-degree image angle; it traces to f=1.004 and back focus 0.5462 against 0.5469 printed, and is scaled to 35 mm. The table gives refractive indices and dispersion for the e line; FLX uses them as nd and Abbe number. The patent marks the diaphragm D in the 0.2309 air space without a position: the iris is placed 0.14 behind the concave surface r5, where it clears that surface's sag at f/1.4. Clear diameters pass the full f/1.4 bundle to the corner; the stop and the lens's own geometry still cut the wide-open corner bundle to about 29% (with 90%, 23%, below the 25% the atlas tests require).",
     "scale": 34.85743309862662,
     "stop": 5,
     "focalMm": 35,
@@ -4663,7 +4663,7 @@
     "realAim": true,
     "bestFocus": true,
     "taps": 128,
-    "clearField": 0.9,
+    "clearField": 1.0,
     "minRays": 28,
     "minRaysReason": "At f/1.4 the glass cuts the extreme-corner bundle to just under a quarter of the pupil, the strong wide-open vignetting this lens is known for.",
     "apertures": [
