@@ -100,7 +100,7 @@ std::vector<float> gaussianTaps(float sigma)
     return taps;
 }
 
-GlassRing glassRing(float thicknessUm, float index, float scale, float pitchUm)
+GlassRing glassRing(float thicknessUm, float index, float transmittance, float scale, float pitchUm)
 {
     GlassRing g;
     if (!(thicknessUm > 0 && index > 1 && scale > 0 && pitchUm > 0))
@@ -110,10 +110,21 @@ GlassRing glassRing(float thicknessUm, float index, float scale, float pitchUm)
     if (!(radius >= 1))
         return g;
     g.radius = radius;
-    // the light beyond r: (1 + x_c^2) / (1 + x^2), x = r / 2t; 10 % left out
-    const float xc = g.tanCritical;
-    const float xMax = std::sqrt((1 + xc * xc) / 0.1f - 1);
-    g.reach = radius * xMax / xc;
-    g.factor = std::max(1, int(std::lround(radius / 12)));
+    g.absorb = transmittance > 0 && transmittance < 1 ? -2 * std::log(transmittance) : 0;
+    // the light in a ring at x = r / 2t, x dx (1 + x^2)^-2 e^(-absorb (sec - sec_c)):
+    // out to where 95 % of it is
+    const double xc = g.tanCritical, secC = std::sqrt(1 + xc * xc), dx = xc / 400;
+    auto light = [&](double x) {
+        const double q = 1 + x * x;
+        return x / (q * q) * std::exp(-g.absorb * (std::sqrt(q) - secC));
+    };
+    double total = 0;
+    for (double x = xc; x < 40 * xc; x += dx)
+        total += light(x);
+    double sum = 0, x = xc;
+    for (; x < 40 * xc && sum < 0.95 * total; x += dx)
+        sum += light(x);
+    g.reach = radius * float(x / xc);
+    g.factor = std::max(1, int(std::lround(radius / 16)));
     return g;
 }

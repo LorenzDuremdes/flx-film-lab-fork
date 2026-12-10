@@ -187,16 +187,6 @@ WIDE_GRADES = ("harman_phoenix_200",)
 # (R200.5), short of the -49 that would print it as hard as Portra 400.
 DEFAULT_CONTRAST = {"harman_phoenix_200": -30}
 
-# Glass plates sold without a backing (the NBS 1922 plates, which NBS itself
-# backed for its tests): their halation is the ring the glass's back surface
-# reflects (FilmRenderer::halation, glassRing in windows/engine/Filters.h) in
-# place of a film base's Gaussian glow. Thickness 1.5 mm and index 1.52 are a
-# camera plate's ordinary soda-lime glass; the strength, the share of the
-# exposure the ring carries, is an estimate: of the light the emulsion lets
-# through (some 20 %), the share scattered beyond the critical angle
-# (1 - 1/n^2, 0.57 for an even hemisphere) and taken up again by the emulsion
-# on its way back (some 80 %): 0.2 x 0.57 x 0.8 = 0.09. Halation at 0 makes
-# a backed plate.
 # Stocks the pickers list in a section of their own, after the others
 # (`group` in index.json): the historic processes, apart from today's films
 # and papers (Lorenz, 2026-12-10).
@@ -206,8 +196,23 @@ GROUP = {
     "nbs_1922_panchromatic_plate": "Glass plates",
     "albumen_gold_toned_trial": "Historic papers",
 }
+
+# Glass plates sold without a backing (the NBS 1922 plates, which NBS itself
+# backed for its tests): their halation is the ring the glass's back surface
+# reflects (FilmRenderer::halation, glassRing in windows/engine/Filters.h) in
+# place of a film base's Gaussian glow. Thickness 1.5 mm and index 1.52 are a
+# camera plate's ordinary soda-lime glass. The emulsion's transmittance
+# straight through, 0.2, an estimate, thins the ring: light crossing it
+# slantwise is taken up more (half the ring's light within 1.22 r_c, the
+# thin rings of Mees 1920, fig. 98). The strength, the share of the exposure
+# the ring carries, is an estimate: of the light the emulsion lets through
+# (0.2), the share scattered beyond the critical angle (1 - 1/n^2, 0.57 for
+# an even hemisphere), taken up again on its way back (0.8), and of that
+# what the slantwise crossings leave (0.29): 0.2 x 0.57 x 0.8 x 0.29 = 0.026.
+# Halation at 0 makes a backed plate.
 GLASS_PLATES = ("nbs_1922_ordinary_plate", "nbs_1922_orthochromatic_plate", "nbs_1922_panchromatic_plate")
-GLASS_HALATION = {"halationGlassThicknessUm": 1500.0, "halationGlassIndex": 1.52, "halationStrength": [0.09] * 3}
+GLASS_HALATION = {"halationGlassThicknessUm": 1500.0, "halationGlassIndex": 1.52, "halationGlassTransmittance": 0.2,
+                  "halationStrength": [0.026] * 3}
 
 
 def reference_light(profile):

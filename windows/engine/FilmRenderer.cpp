@@ -35,7 +35,7 @@ struct HalationBlock {
     IVec4 renormalize;
 };
 struct RingBlock {
-    Vec4 params;                    // r_c, the reach, tan(theta_c), in reduced pixels
+    Vec4 params;                    // r_c, the reach, in reduced pixels; tan(theta_c); -2 ln T
 };
 struct FactorBlock {
     IVec4 params;                   // the reduction
@@ -181,6 +181,7 @@ uint64_t FilmRenderer::filmKey(const RenderSetup &s) const
     h.value(a.renormalize);
     h.value(a.glassThicknessUm);
     h.value(a.glassIndex);
+    h.value(a.glassTransmittance);
     h.value(a.lampGain);
     h.value(a.lampPeak);
     h.value(a.lampThreshold);
@@ -269,7 +270,8 @@ QRhiTexture *FilmRenderer::halation(QRhiTexture *source, QRhiTexture *destinatio
     const float sigmaH = meanOf(h.halationFirstSigmaUm, 3) * float(r.halationScale) / m_pitch;
     const int bounces = std::max(h.bounces, 1);
     // An unbacked glass plate: Halation Size scales the glass's thickness.
-    const GlassRing ring = glassRing(h.glassThicknessUm, h.glassIndex, float(r.halationScale), m_pitch);
+    const GlassRing ring = glassRing(h.glassThicknessUm, h.glassIndex, h.glassTransmittance,
+                                     float(r.halationScale), m_pitch);
     const bool glass = h.glassThicknessUm > 0;
     if (!(std::max({strength.x, strength.y, strength.z}) > 0 && (glass ? ring.radius > 0 : sigmaH > 0.05f)))
         return current;
@@ -303,7 +305,7 @@ QRhiTexture *FilmRenderer::halation(QRhiTexture *source, QRhiTexture *destinatio
         m_passSize = low;
         pass("halation_ring_reduce", {input(0, spread), B::imageStore(1, kCompute, reduced, 0),
                                       B::uniformBuffer(2, kCompute, uniform(FactorBlock{{f, 0, 0, 0}}))});
-        const RingBlock u{{ring.radius / float(f), ring.reach / float(f), ring.tanCritical, 0}};
+        const RingBlock u{{ring.radius / float(f), ring.reach / float(f), ring.tanCritical, ring.absorb}};
         pass("halation_ring", {input(0, reduced), B::imageStore(1, kCompute, drawn, 0),
                                B::uniformBuffer(2, kCompute, uniform(u))});
         m_passSize = full;

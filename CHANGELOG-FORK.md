@@ -12,7 +12,7 @@
 ### Details
 
 - **Ordinary, orthochromatic and panchromatic plate (1922).** Each is one chart of NBS Scientific Paper 439 (Davis and Walters, 1922): the 6 minute curve in pyro (charts 4, 47 and 62; speed points about ISO 27, 24 and 7), the wedge spectrogram for the shape of the spectral sensitivity, and the chart's Wratten filter factors for its level past the blue (within 4 % on the orthochromatic plate, 4 to 18 % on the panchromatic). The ordinary plate takes only the blue filter, the orthochromatic plate blue, green and yellow. The panchromatic chart's own gamma plot says 1.02 at 6 minutes where its curve measures 0.80; the curve is taken. Grain and sharpness are estimates. Details in `docs/profiles.md`.
-- **Halation of an unbacked glass plate.** The engine can draw halation as the ring the glass's back surface reflects, from the glass's thickness and refractive index: nothing inside 2t·tan θc, a sharp edge there, fading as cos⁴θ beyond. The three plates use it (1.5 mm, n 1.52, strength 0.09, an estimate). Halation Size scales the thickness; Halation at 0 is a backed plate.
+- **Halation of an unbacked glass plate.** The engine can draw halation as the ring the glass's back surface reflects, from the glass's thickness and refractive index: nothing inside 2t·tan θc, a sharp edge there, then a thin ring, as Mees shows for lamps on an unbacked plate (1920, fig. 98). The three plates use it (1.5 mm, n 1.52; emulsion transmittance 0.2 and strength 0.026 are estimates). Halation Size scales the thickness; Halation at 0 is a backed plate.
 
 ## 2.3.0.1 (2026-12-10)
 

@@ -36,12 +36,17 @@ std::vector<float> gaussianTaps(float sigma);
 // and comes back to the emulsion at r = 2 t tan(theta): nothing inside
 // r_c = 2 t tan(theta_c), a sharp edge there. For light scattered evenly
 // over the hemisphere (Lambert), the light per area falls as cos^4(theta) =
-// (1 + (r / 2t)^2)^-2 beyond it. Drawn out to where 90 % of that light is,
-// on the picture reduced `factor` times so the edge is some 12 pixels out.
+// (1 + (r / 2t)^2)^-2 beyond it; the emulsion, which the light crosses
+// slantwise on its way into the glass and again on its way back, takes
+// T^(2 (sec theta - sec theta_c)) more of it the further out, T its
+// transmittance straight through: a thin ring (Mees 1920, fig. 98). Drawn
+// out to where 95 % of that light is, on the picture reduced `factor` times
+// so the edge is some 16 pixels out.
 struct GlassRing {
     float radius = 0;       // r_c in pixels of the picture; 0 for no ring
     float reach = 0;        // the outermost radius drawn, in pixels
     float tanCritical = 0;  // tan(theta_c)
+    float absorb = 0;       // -2 ln T
     int factor = 1;         // the reduction the ring is drawn at
 };
-GlassRing glassRing(float thicknessUm, float index, float scale, float pitchUm);
+GlassRing glassRing(float thicknessUm, float index, float transmittance, float scale, float pitchUm);

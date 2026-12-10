@@ -685,12 +685,18 @@ carries the one layer three times, each with a third of its density.
   angle (tan θc = 1/√(n²−1)) is reflected whole by the glass's back and comes
   back at r = 2t·tan θ: nothing inside r_c = 2t·tan θc, a sharp edge there,
   and for light scattered evenly over the hemisphere cos⁴θ a unit of area
-  beyond it. The engine draws that ring (`glassRing`, `FilmRenderer::halation`)
-  for glass 1.5 mm thick, n 1.52: r_c 2.6 mm on the plate, drawn out to the
-  radius holding 90 % of its light (12 mm). Its strength, 0.09 of the
-  exposure, is an estimate (`stock_overrides.GLASS_HALATION`); the second ring
-  at 2r_c, weaker again, is left out. Halation Size scales the glass's
-  thickness; Halation at 0 is a backed plate.
+  beyond it, less what the emulsion takes of light crossing it slantwise on
+  the way in and out, T^(2(sec θ − sec θc)) with T 0.2 (an estimate). The
+  engine draws that ring (`glassRing`, `FilmRenderer::halation`) for glass
+  1.5 mm thick, n 1.52: r_c 2.6 mm on the plate, half its light within
+  1.22 r_c, a thin ring as in Mees's prints of lamps on an unbacked plate
+  (*The Fundamentals of Photography*, 1920, fig. 98: "bright spots
+  surrounded by a dark ring beyond which is another bright ring"). Its
+  strength, 0.026 of the exposure, is an estimate
+  (`stock_overrides.GLASS_HALATION`); the second ring at 2r_c, weaker again,
+  is left out. On a 4×5 inch plate the ring is 2 % of the long side, on a
+  35 mm frame 7 %: choose a plate format for a plate's look. Halation Size
+  scales the glass's thickness; Halation at 0 is a backed plate.
 - **Kodak 2302** (H-1-2302, 2022): its D-97 curves, its spectral sensitivity
   (D-min + 0.2) and, from its granularity plot, its base, traced off bitmaps;
   projected as agx's 2383, mid-grey printing at 18.4% transmission. The sheet
