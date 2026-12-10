@@ -190,6 +190,10 @@ struct RenderSetup {
     std::shared_ptr<const DepthMap> depth;
     // The picture's focus masks as a gain and an offset on the focus shape's share of the blur, where lens.masks.x is 1.
     std::shared_ptr<const FocusField> focusField;
+    // The diffraction stars' share of a lamp's extra light over the whole
+    // frame (lampAreaWeights), starWeightWidth x starWeightHeight; empty for 1 everywhere.
+    std::shared_ptr<const std::vector<float>> starWeight;
+    int starWeightWidth = 0, starWeightHeight = 0;
     FilmBlock film;
     std::vector<Vec4> gradients;    // kGradientVec4s per gradient; one zero set when none
     DevelopBlock develop;

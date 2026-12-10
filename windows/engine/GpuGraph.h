@@ -92,6 +92,7 @@ protected:
     // the masks' gain and offset on the focus shape's share of the blur. One
     // upload serves a layout's lens passes over the same box.
     QRhiTexture *depthPlane(const RenderSetup &s, const LensBlock &lens, QSize size);
+    QRhiTexture *starWeight(const RenderSetup &s);
     QRhiTexture *lensBokeh(const RenderSetup &s, const LensBlock &lens, QRhiTexture *source,
                            QRhiTexture *destination, QRhiTexture *scratch = nullptr);
     QRhiTexture *lensDiffraction(const RenderSetup &s, const LensBlock &lens, QRhiTexture *source, QRhiTexture *original);
@@ -123,7 +124,9 @@ protected:
     uint64_t m_depthPlaneMap = 0;
     uint64_t m_depthPlaneMasks = 0;
     QRect m_depthPlaneBox;
-    uint16_t m_depthPlaneLeast = 0, m_depthPlaneMost = 0;   // the furthest and the nearest value it holds
+    uint16_t m_depthPlaneLeast = 0, m_depthPlaneMost = 0;
+    QRhiTexture *m_starWeight = nullptr;            // this layout's (starWeight), and whose
+    const void *m_starWeightOf = nullptr;   // the furthest and the nearest value it holds
     std::vector<Pass> m_passes;
     std::vector<std::unique_ptr<QRhiResource>> m_kept; // the kernels, their layouts, the samplers
 

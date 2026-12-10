@@ -30,6 +30,11 @@ layout(std140, binding=3) uniform Optics {
 // The scene's inverse depth at each pixel of this tile, 0 at infinity; a
 // single texel where the focus shape alone sets the defocus (depth.x 0).
 layout(binding=4) uniform sampler2D depthMap;
+// The share of a lamp's extra light at each place of the whole frame
+// (lampAreaWeights in LensSimulation.h): 1 for a lamp, less the larger the
+// clipped area, none well inside a lit wall or a white sky, which are
+// clipped by their own picture and only a few times the clipping level.
+layout(binding=5) uniform sampler2D starWeight;
 
 vec2 turn(vec2 p, float angle) {
     float c = cos(angle), s = sin(angle);
@@ -136,6 +141,6 @@ void main() {
     // The extra light is drawn sharp, so only the share of the in-focus spot
     // that stays in the core carries it; the rest would have glowed. Without
     // this a soft Varisoft drew bright sharp star roots on a dimmed glow.
-    extra *= u.halo.z;
+    extra *= u.halo.z * texture(starWeight, pixel / u.frame.xy).r;
     imageStore(dst, p, vec4(max(highlight * (core * extra), vec3(0)), core));
 }

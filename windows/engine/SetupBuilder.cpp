@@ -264,6 +264,12 @@ void fillLensDiffraction(RenderSetup &s, const LensSimulation &l, const PsfSlice
     // gets the same share as the export)
     const double inFocusCore = std::max(2.0 / 7211 * diagonalPx, 2.44 * unit * std::max(core, 0.0));
     b.halo = {float(halo.constant), float(halo.diffraction), float(inFocusCoreShare(atlas, inFocusScale, inFocusCore)), 0};
+    // a lit wall, a window or a sky gets less of a lamp's extra light the larger it is
+    if (b.star.x > 0.5f && l.scene && l.scene->thumbnail && !l.scene->thumbnail->light.empty()) {
+        s.starWeight = std::make_shared<const std::vector<float>>(lampAreaWeights(*l.scene->thumbnail, b.star.w));
+        s.starWeightWidth = l.scene->thumbnail->width;
+        s.starWeightHeight = l.scene->thumbnail->height;
+    }
     s.lensDiffractionActive = true;
     s.lensDiffractionReach = float(reach + 64);
 }
@@ -1070,7 +1076,7 @@ BuiltSetup SetupBuilder::prepare(Recipe recipe, const Dump &picture, const std::
 
     if ((recipe.lens.active() || recipe.halationEnabled) && picture.floats.size() >= picture.count())
         recipe.lens.scene = measureLensSceneLight(picture.floats.data(), size_t(picture.width) * picture.height,
-                                                  picture.channels);
+                                                  picture.channels, picture.width);
     Recipe resolved = recipe;
     if (recipe.autoDensity || recipe.autoGrade)
         if (const auto reading = readPrint(recipe, picture, exposureEV))

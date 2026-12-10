@@ -493,7 +493,8 @@ std::pair<Recipe, Metered> RenderEngine::resolve(const Recipe &recipe, const std
         if (!m_lensLight || m_lensLight->first != geometry) {
             const Dump &area = meteredArea(geometry);
             m_lensLight.emplace(geometry, measureLensSceneLight(area.floats.data(),
-                                                                size_t(area.width) * area.height, area.channels));
+                                                                size_t(area.width) * area.height, area.channels,
+                                                                area.width));
         }
         working.lens.scene = m_lensLight->second;
     }

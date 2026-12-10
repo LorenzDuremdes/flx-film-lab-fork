@@ -264,6 +264,20 @@ void instantChecks(PackLibrary &packs)
         check(unmeasured.setup.halation.lampAreaK == 0 && std::abs(measured.setup.halation.lampAreaK - 0.0556f) < 1e-3f,
               "halation's Lamp light fades on large clipped areas: K " +
                   std::to_string(measured.setup.halation.lampAreaK));
+        // the stars' weight: 1 on a lamp, nothing inside a large clipped area
+        LampThumbnail t;
+        t.width = 250;
+        t.height = 167;
+        t.light.assign(size_t(t.width) * t.height, 0.01f);
+        t.light[size_t(30) * t.width + 30] = 1;
+        for (int y = 80; y < 150; ++y)
+            for (int x = 130; x < 220; ++x)
+                t.light[size_t(y) * t.width + x] = 1;
+        const std::vector<float> w = lampAreaWeights(t, 0.5);
+        const float lamp = w[size_t(30) * t.width + 30], wall = w[size_t(115) * t.width + 175];
+        check(lamp > 0.99f && wall < 0.01f,
+              "the stars' share of a lamp's extra light: lamp " + std::to_string(lamp) + ", inside a wall " +
+                  std::to_string(wall));
     }
     {
         // Diffraction stars follow the picture: at 100% a lamp's spikes are
