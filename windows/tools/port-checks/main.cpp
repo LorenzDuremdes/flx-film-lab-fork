@@ -1378,6 +1378,35 @@ static void lensListChecks()
     check(groups({"builtin:1953-planar"}, {"builtin:1839-chevalier", "builtin:1953-planar"}, "35mm", false, "imported")
               == "[Favourites] 1953-planar [Recent] imported 1839-chevalier [Base lenses · 35 mm] 1932-sonnar art-1-petzval",
           "favourites, then recent (the lens in use among them), then base lenses, none twice");
+    // Follow the film: the lenses that fit a film, best first
+    auto forFilm = [&](const QString &format, int year) {
+        QStringList ids;
+        for (int i : lenslib::lensesForFilm(lenses, format, year)) ids << lenses[size_t(i)].id.section(':', -1);
+        return ids.join(' ');
+    };
+    check(lenslib::filmLensFormat("9x12 cm") == "4x5" && lenslib::filmLensFormat("8x10") == "8x10"
+              && lenslib::filmLensFormat("35 mm") == "35mm" && lenslib::filmLensFormat("120") == "6x9",
+          "the film's format as a Lens format: plates by size, 120 as 6x9");
+    check(lenslib::filmYear("nbs_1922_panchromatic_plate") == 1922 && lenslib::filmYear("kodak_portra_400") == 0,
+          "a 1922 plate has its year, a film still made none");
+    check(forFilm("4x5", 1922) == "1902-tessar" && forFilm("8x10", 1922) == "1839-chevalier",
+          ("a 1922 plate gets a lens made for plates of its size: " + forFilm("4x5", 1922)).toStdString());
+    check(forFilm("35mm", 0) == "1932-sonnar art-1-petzval",
+          ("real lens data of normal angle first, the look after: " + forFilm("35mm", 0)).toStdString());
+    check(forFilm("35mm", 1900) == "art-1-petzval", "not newer than the film, when such a lens exists");
+    check(forFilm("35mm", 1800) == "1932-sonnar art-1-petzval", "none that old: every lens of the format");
+    check(forFilm("6x7", 0) == "1953-planar", "no lens made for the format: the nearest format's");
+    check(lenslib::forFilmHeading("4x5", 1922) == QStringLiteral("For this film · 4x5, up to 1922"), "its heading");
+    {
+        QStringList out;
+        for (const auto &g : lenslib::shortList(lenses, {"builtin:1902-tessar"}, {}, "4x5", false, "",
+                                                lenslib::lensesForFilm(lenses, "4x5", 1922), "For this film")) {
+            out << "[" + g.heading + "]";
+            for (int i : g.lenses) out << lenses[size_t(i)].id.section(':', -1);
+        }
+        check(out.join(' ') == "[For this film] 1902-tessar",
+              ("the menu opens with the film's lenses, none twice: " + out.join(' ')).toStdString());
+    }
     // 300 rows: arranged at once, so typing in the search does not lag
     std::vector<PsfInfo> many;
     for (int i = 0; i < 300; ++i) {

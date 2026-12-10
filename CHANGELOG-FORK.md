@@ -7,12 +7,14 @@
 - **Three dry plates of 1922:** an ordinary (blue-sensitive), an orthochromatic and a panchromatic plate, read off the Bureau of Standards' survey (NBS Scientific Paper 439).
 - **Own sections for historic material:** the plates under *Glass plates* in the film picker, the albumen trial under *Historic papers* in the paper picker.
 - **Glass-plate halation:** the plates draw the ring an unbacked glass plate reflects around bright points; Backing and Plate format controls.
+- **Follow the film** (*Optical profile* menu): the lens is picked for the film, a lens made for its format (a plate's size) and no newer than the film; the menu opens with the lenses that fit it.
 - **Albumen paper, gold-toned (trial):** a paper whose silver image is purple-brown, to check that a toned print renders; a reconstruction, not for release as it is.
 
 ### Details
 
 - **Ordinary, orthochromatic and panchromatic plate (1922).** Each is one chart of NBS Scientific Paper 439 (Davis and Walters, 1922): the 6 minute curve in pyro (charts 4, 47 and 62; speed points about ISO 27, 24 and 7), the wedge spectrogram for the shape of the spectral sensitivity, and the chart's Wratten filter factors for its level past the blue (within 4 % on the orthochromatic plate, 4 to 18 % on the panchromatic). The ordinary plate takes only the blue filter, the orthochromatic plate blue, green and yellow. The panchromatic chart's own gamma plot says 1.02 at 6 minutes where its curve measures 0.80; the curve is taken. Grain and sharpness are estimates. Details in `docs/profiles.md`.
 - **Halation of an unbacked glass plate.** The engine can draw halation as the ring the glass's back surface reflects, from the glass's thickness and refractive index: nothing inside 2t·tan θc, a sharp edge there, then a thin ring, as Mees shows for lamps on an unbacked plate (1920, fig. 98). The three plates use it (1.5 mm, n 1.52; emulsion transmittance 0.2 and strength 0.026 are estimates). Halation Size scales the thickness. Two controls for the plates: Plate format (9x12 cm, 4x5, 5x7, 8x10 inch; 4x5 by default) in place of Film format, and Backing (None or Backed, which leaves a film's faint glow).
+- **Follow the film.** A new item at the top of the *Optical profile* menu. The lens becomes one made for the film's format (a glass plate's Plate format, 35 mm, 120 as 6x9; else the nearest format a lens was made for) and, for a film with a year, no newer than the film: the 1922 plates get lenses of 1922 or earlier. Among those: real lens data first, then a lens of about normal angle of view on its format (40 to 60 degrees), a base lens, and the newest. Films still made have no year, so any lens of their format fits. The lens is picked again when the film or its format changes, in the same undo step; choosing a lens yourself ends it. The menu opens with up to five lenses that fit the film (*For this film*).
 
 ## 2.3.0.1 (2026-12-10)
 
