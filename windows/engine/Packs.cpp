@@ -121,7 +121,6 @@ ProfilePack parsePack(const QJsonObject &o)
         d.renormalize = h.value("halationRenormalize").toBool();
         d.glassThicknessUm = float(h.value("halationGlassThicknessUm").toDouble(0));
         d.glassIndex = float(h.value("halationGlassIndex").toDouble(1.52));
-        d.glassTransmittance = float(h.value("halationGlassTransmittance").toDouble(1));
         d.backedStrength = float(h.value("halationBackedStrength").toDouble(0));
         p.halation = d;
     }

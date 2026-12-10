@@ -387,6 +387,7 @@ def stock_defaults(profile) -> dict:
             out = bw_defaults(profile, out)
         if profile.info.stock in stock_overrides.GLASS_PLATES:
             out["halation"].update(stock_overrides.GLASS_HALATION)
+            out["halation"]["halationStrength"] = [stock_overrides.GLASS_STRENGTH[profile.info.stock]] * 3
     return out
 
 

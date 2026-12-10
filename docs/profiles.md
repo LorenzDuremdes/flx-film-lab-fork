@@ -681,24 +681,56 @@ carries the one layer three times, each with a third of its density.
   estimates as for FP4 Plus (`bake_packs.BW_RMS_GRANULARITY`) and Tri-X's MTF.
   Halation: NBS backed its test plates with black shellac, but plates were
   sold unbacked, and an unbacked plate's halation is a ring, not a film
-  base's glow. Light the emulsion scatters into the glass beyond the critical
-  angle (tan θc = 1/√(n²−1)) is reflected whole by the glass's back and comes
-  back at r = 2t·tan θ: nothing inside r_c = 2t·tan θc, a sharp edge there,
-  and for light scattered evenly over the hemisphere cos⁴θ a unit of area
-  beyond it, less what the emulsion takes of light crossing it slantwise on
-  the way in and out, T^(2(sec θ − sec θc)) with T 0.2 (an estimate). The
-  engine draws that ring (`glassRing`, `FilmRenderer::halation`) for glass
-  1.5 mm thick, n 1.52: r_c 2.6 mm on the plate, half its light within
-  1.22 r_c, a thin ring as in Mees's prints of lamps on an unbacked plate
-  (*The Fundamentals of Photography*, 1920, fig. 98: "bright spots
-  surrounded by a dark ring beyond which is another bright ring"). Its
-  strength, 0.026 of the exposure, is an estimate
-  (`stock_overrides.GLASS_HALATION`); the second ring at 2r_c, weaker again,
-  is left out. The plates take Plate format in place of Film format (9×12 cm,
-  4×5, 5×7 or 8×10 inch; 4×5 unless chosen): on 4×5 the ring is 2 % of the
-  long side. Halation Size scales the glass's thickness. Backing: Backed
-  leaves the films' Gaussian glow at their strength (0.015) in place of the
-  ring.
+  base's glow. Light the emulsion scatters into the glass comes back from
+  the glass's back at r = 2t·tan θ. Beyond the critical angle (tan θc =
+  1/√(n²−1)) all of it is reflected: a sharp edge at r_c = 2t·tan θc. Inside
+  it only the glass-air surface's Fresnel part R(θ) comes back, 4 % straight
+  down, rising to all of it at r_c. The emulsion scatters the light many
+  times (McRae, Caltech thesis 1930, Eastman 40 plate: 25 % reflected, 9 %
+  through in blue), so it enters the glass evenly over the hemisphere and
+  the light per area is cos⁴θ·R(θ): 0.68 of the edge value at 1.22 r_c,
+  0.19 at 2 r_c, 13 % at the centre (some 3 stops below the edge, grey
+  where the ring is white). Near a plate's threshold that is a thin ring,
+  from the strongest lamps a broad glow, as in Mees's prints of lamps on an
+  unbacked plate (*The Fundamentals of Photography*, 1921, fig. 92 and 98:
+  "bright spots surrounded by a dark ring beyond which is another bright
+  ring"). The engine draws it (`glassRing`, `FilmRenderer::halation`) out
+  to 90 % of its light, n 1.52, the glass's thickness by Plate format:
+  1.5 mm for 9×12 cm and 4×5 (r_c 2.6 mm), 1.8 for 5×7 and 2.2 for 8×10
+  (estimates; no period figures found). Strength, the share of the
+  exposure the glass sends back, is T·(1 − 1/n²), the light the emulsion
+  lets straight through entering the glass beyond the critical angle (the
+  emulsion takes the returning light up as it takes the direct light), with
+  McRae's T (0.09 blue, 0.35 green, red taken as green) weighted by what
+  exposes each plate in daylight, plus 7 % for the Fresnel part: ordinary
+  0.054, orthochromatic 0.086, panchromatic 0.128
+  (`stock_overrides.GLASS_STRENGTH`; the weighting an estimate). The second
+  ring at 2r_c, 14 % of the first, is left out. The plates take Plate format
+  in place of Film format (9×12 cm, 4×5, 5×7 or 8×10 inch; 4×5 unless
+  chosen): on 4×5 the ring is 2 % of the long side. Halation Size scales the
+  glass's thickness. Backing: Backed leaves the films' Gaussian glow at
+  their strength (0.015) in place of the ring (Mees fig. 99: no rings, a
+  weak irregular glow).
+- **Velox Special, velvet** and **Artura Iris, glossy** (1920,
+  reconstructions; `tools/bake/contact_papers_1920.py`). A 1922 plate was
+  contact-printed, mostly on a silver chloride "gaslight" paper: Velox for
+  amateurs, Azo and Artura Iris for professionals (Mees 1921, ch. VIII).
+  No measured curve of them is online; published are the exposure scale,
+  first tint to full black, Special Velox 1:20 (log 1.30) and Artura Iris
+  1:60 (log 1.78), and the deepest black by surface, velvet 4 % reflected
+  (D 1.40) and glossy 2 % (D 1.70) (Mees, *Studio Light*, Aug. 1917, and
+  1921 p. 72-77). Each takes Multigrade FB Classic grade 1's curve shape,
+  densities scaled to its D-max, log exposure stretched about log E 0 so D
+  0.04 to 0.98 D-max spans its scale. Image tone, an estimate as for the
+  albumen trial: at visual density 0.75 in D50 Velox reads a* 0, b* −1.5
+  (Elon-hydroquinone, neutral to a little cold), Artura Iris a* +1, b* +4
+  (a warm black). Base: FB Classic's plus 0.02 at 400 nm falling to 0 by
+  500 (baryta without optical brightener). Sensitivity: FB Classic's; the
+  real papers saw only violet and ultraviolet, which makes no difference on
+  a neutral silver negative (it would for pyro stain). The plates print on
+  Artura Iris by default: it prints their range (gamma 0.8 to 1.1, a
+  scene's negative some 1.4 to 1.8) whole; Velox Special prints it a little
+  hard.
 - **Kodak 2302** (H-1-2302, 2022): its D-97 curves, its spectral sensitivity
   (D-min + 0.2) and, from its granularity plot, its base, traced off bitmaps;
   projected as agx's 2383, mid-grey printing at 18.4% transmission. The sheet

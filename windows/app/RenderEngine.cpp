@@ -1133,8 +1133,7 @@ Reach reachOf(const RenderSetup &s)
         int halation = 0;
         if (h.glassThicknessUm > 0) {
             // an unbacked glass plate's ring, and the reduction it is drawn at
-            const GlassRing ring = glassRing(h.glassThicknessUm, h.glassIndex, h.glassTransmittance,
-                                             float(r.halationScale), pitch);
+            const GlassRing ring = glassRing(h.glassThicknessUm, h.glassIndex, float(r.halationScale), pitch);
             if (ring.radius > 0)
                 halation = int(std::ceil(ring.reach)) + 2 * ring.factor;
         } else if (sigmaH > 0.05f) {    // its bounces blur what the scatter made, the widest last

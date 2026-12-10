@@ -35,7 +35,7 @@ struct HalationBlock {
     IVec4 renormalize;
 };
 struct RingBlock {
-    Vec4 params;                    // r_c, the reach, in reduced pixels; tan(theta_c); -2 ln T
+    Vec4 params;                    // r_c, the reach, in reduced pixels; tan(theta_c); n
 };
 struct FactorBlock {
     IVec4 params;                   // the reduction
@@ -181,7 +181,6 @@ uint64_t FilmRenderer::filmKey(const RenderSetup &s) const
     h.value(a.renormalize);
     h.value(a.glassThicknessUm);
     h.value(a.glassIndex);
-    h.value(a.glassTransmittance);
     h.value(a.lampGain);
     h.value(a.lampPeak);
     h.value(a.lampThreshold);
@@ -264,15 +263,16 @@ QRhiTexture *FilmRenderer::halation(QRhiTexture *source, QRhiTexture *destinatio
     }
 
     // back-reflection
-    const float amount = float(r.halationAmount);
+    // An unbacked glass plate: Halation Size scales the glass's thickness.
+    // Its strength is all the light the glass sends back; the ring drawn
+    // holds the part of it within the reach.
+    const GlassRing ring = glassRing(h.glassThicknessUm, h.glassIndex, float(r.halationScale), m_pitch);
+    const bool glass = h.glassThicknessUm > 0;
+    const float amount = float(r.halationAmount) * (glass ? ring.share : 1.0f);
     const Vec4 strength{h.halationStrength[0] * amount, h.halationStrength[1] * amount,
                         h.halationStrength[2] * amount, 0};
     const float sigmaH = meanOf(h.halationFirstSigmaUm, 3) * float(r.halationScale) / m_pitch;
     const int bounces = std::max(h.bounces, 1);
-    // An unbacked glass plate: Halation Size scales the glass's thickness.
-    const GlassRing ring = glassRing(h.glassThicknessUm, h.glassIndex, h.glassTransmittance,
-                                     float(r.halationScale), m_pitch);
-    const bool glass = h.glassThicknessUm > 0;
     if (!(std::max({strength.x, strength.y, strength.z}) > 0 && (glass ? ring.radius > 0 : sigmaH > 0.05f)))
         return current;
     std::vector<float> decay;
@@ -295,7 +295,7 @@ QRhiTexture *FilmRenderer::halation(QRhiTexture *source, QRhiTexture *destinatio
     // they are added to stays the one the raw recorded.
     QRhiTexture *spread = lamps ? lamps : current;
     if (glass) {
-        // the ring, drawn on the picture reduced so its edge is some 12
+        // the ring, drawn on the picture reduced so its edge is some 10
         // pixels out, then back at full size into the sum
         const QSize full = m_passSize;
         const int f = ring.factor;
@@ -305,7 +305,7 @@ QRhiTexture *FilmRenderer::halation(QRhiTexture *source, QRhiTexture *destinatio
         m_passSize = low;
         pass("halation_ring_reduce", {input(0, spread), B::imageStore(1, kCompute, reduced, 0),
                                       B::uniformBuffer(2, kCompute, uniform(FactorBlock{{f, 0, 0, 0}}))});
-        const RingBlock u{{ring.radius / float(f), ring.reach / float(f), ring.tanCritical, ring.absorb}};
+        const RingBlock u{{ring.radius / float(f), ring.reach / float(f), ring.tanCritical, ring.index}};
         pass("halation_ring", {input(0, reduced), B::imageStore(1, kCompute, drawn, 0),
                                B::uniformBuffer(2, kCompute, uniform(u))});
         m_passSize = full;

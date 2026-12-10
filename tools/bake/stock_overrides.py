@@ -127,11 +127,13 @@ COLOUR: dict[str, dict] = {
 PAPER: dict[str, str] = {
     "kodak_gold_200": "kodak_ektacolor_edge",
     "kodak_ultramax_400": "kodak_ektacolor_edge",
-    # 1922 plates were printed on fibre-based (baryta) paper; RC paper came in
-    # the 1970s. Multigrade FB Classic is the nearest in the library.
-    "nbs_1922_ordinary_plate": "ilford_multigrade_fb_classic",
-    "nbs_1922_orthochromatic_plate": "ilford_multigrade_fb_classic",
-    "nbs_1922_panchromatic_plate": "ilford_multigrade_fb_classic",
+    # 1922 plates were contact-printed, mostly on silver chloride "gaslight"
+    # paper (Mees 1921, ch. VIII). Artura Iris (1:60) prints the plates'
+    # range whole (gamma 0.8 to 1.1, a scene's negative some 1.4 to 1.8);
+    # Velox Special (1:20) prints it a little hard (contact_papers_1920.py).
+    "nbs_1922_ordinary_plate": "artura_iris_glossy_1920",
+    "nbs_1922_orthochromatic_plate": "artura_iris_glossy_1920",
+    "nbs_1922_panchromatic_plate": "artura_iris_glossy_1920",
 }
 
 
@@ -195,27 +197,38 @@ GROUP = {
     "nbs_1922_orthochromatic_plate": "Glass plates",
     "nbs_1922_panchromatic_plate": "Glass plates",
     "albumen_gold_toned_trial": "Historic papers",
+    "velox_special_velvet_1920": "Historic papers",
+    "artura_iris_glossy_1920": "Historic papers",
 }
 
 # Glass plates sold without a backing (the NBS 1922 plates, which NBS itself
 # backed for its tests): their halation is the ring the glass's back surface
 # reflects (FilmRenderer::halation, glassRing in windows/engine/Filters.h) in
-# place of a film base's Gaussian glow. Thickness 1.5 mm and index 1.52 are a
-# camera plate's ordinary soda-lime glass. The emulsion's transmittance
-# straight through, 0.2, an estimate, thins the ring: light crossing it
-# slantwise is taken up more (half the ring's light within 1.22 r_c, the
-# thin rings of Mees 1920, fig. 98). The strength, the share of the exposure
-# the ring carries, is an estimate: of the light the emulsion lets through
-# (0.2), the share scattered beyond the critical angle (1 - 1/n^2, 0.57 for
-# an even hemisphere), taken up again on its way back (0.8), and of that
-# what the slantwise crossings leave (0.29): 0.2 x 0.57 x 0.8 x 0.29 = 0.026.
+# place of a film base's Gaussian glow: all the light beyond the critical
+# angle, the Fresnel part inside it. Index 1.52 is a camera plate's ordinary
+# soda-lime glass; the thickness here only marks the plate, the app takes it
+# from Plate format (Recipe::plateFormats: 1.5 mm for 9x12 cm and 4x5, an
+# estimate 1.8 for 5x7, 2.2 for 8x10). The strength, the share of the
+# exposure the glass sends back, is T (1 - 1/n^2), 0.567 of the light the
+# emulsion lets through straight through (T) entering the glass beyond the
+# critical angle; the emulsion takes up the returning light as it takes the
+# direct light, so no other factor. T from McRae 1930 (Caltech thesis,
+# Eastman 40 plate): 0.09 in blue, 0.35 in green; red taken as green. One
+# number per plate, weighted by what exposes it in daylight: ordinary (blue
+# only) 0.05, orthochromatic (about 4 blue to 1 green) 0.08, panchromatic
+# (about half blue, half green and red) 0.12, each 7 % more for the Fresnel
+# part inside the ring (research 2026-12-10, the weighting an estimate).
 # A backed plate (Film & Paper, Backing) keeps the films' Gaussian glow at
 # their strength, halationBackedStrength (bw_mtf.HALATION_STRENGTH).
-# Their size is Plate format in the app (Recipe::plateFormats), 4x5 inch,
-# the common American camera plate of 1922, unless chosen otherwise.
+# Their size is Plate format in the app, 4x5 inch, the common American
+# camera plate of 1922, unless chosen otherwise.
 GLASS_PLATES = ("nbs_1922_ordinary_plate", "nbs_1922_orthochromatic_plate", "nbs_1922_panchromatic_plate")
-GLASS_HALATION = {"halationGlassThicknessUm": 1500.0, "halationGlassIndex": 1.52, "halationGlassTransmittance": 0.2,
-                  "halationStrength": [0.026] * 3, "halationBackedStrength": 0.015}
+GLASS_HALATION = {"halationGlassThicknessUm": 1500.0, "halationGlassIndex": 1.52, "halationBackedStrength": 0.015}
+GLASS_STRENGTH = {
+    "nbs_1922_ordinary_plate": 0.054,
+    "nbs_1922_orthochromatic_plate": 0.086,
+    "nbs_1922_panchromatic_plate": 0.128,
+}
 
 
 def reference_light(profile):

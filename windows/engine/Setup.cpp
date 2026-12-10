@@ -152,7 +152,6 @@ RenderSetup loadSetup(const QString &directory)
         s.halation.renormalize = field(h, "halationRenormalize").toBool();
         s.halation.glassThicknessUm = float(h.value("halationGlassThicknessUm").toDouble(0));
         s.halation.glassIndex = float(h.value("halationGlassIndex").toDouble(1.52));
-        s.halation.glassTransmittance = float(h.value("halationGlassTransmittance").toDouble(1));
     }
     if (stock.contains("dirCouplers"))
         s.couplerDiffusionUm = number(stock.value("dirCouplers").toObject(), "diffusionSizeUm");

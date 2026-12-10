@@ -1,51 +1,51 @@
 #version 440
 // An unbacked glass plate's halation ring, 2 of 3, on the reduced picture:
-// light scattered into the glass beyond the critical angle comes back
-// reflected at r = 2 t tan(theta), none inside r_c, cos^4(theta) a unit of
-// area beyond it, less what the emulsion takes of light that crosses it
-// slantwise (glassRing in Filters.h). The edge anti-aliased over a
-// pixel. Light from beyond the picture's edges is none; the sum is over the
-// whole ring, so the ring near an edge is weaker, as on the plate.
+// light scattered into the glass comes back from its back at
+// r = 2 t tan(theta), cos^4(theta) a unit of area times the part the
+// glass-air surface reflects, R(theta): the Fresnel part inside r_c, all of
+// it beyond (glassRing in Filters.h). Light from beyond the picture's edges
+// is none; the sum is over the whole disc, so the ring near an edge is
+// weaker, as on the plate.
 
 layout(local_size_x = 16, local_size_y = 16) in;
 
 layout(binding = 0) uniform sampler2D src;
 layout(binding = 1, rgba32f) uniform writeonly image2D dst;
 layout(std140, binding = 2) uniform Ring {
-    vec4 params;           // r_c, the reach, in reduced pixels; tan(theta_c); -2 ln T
+    vec4 params;           // r_c, the reach, in reduced pixels; tan(theta_c); n
 } u;
+
+// unpolarised Fresnel reflectance, glass to air, at tan(theta) = x
+float reflectance(float x, float n)
+{
+    float c = inversesqrt(1.0 + x * x), s = x * c;
+    float st = n * s;
+    if (st >= 1.0) return 1.0;
+    float ct = sqrt(1.0 - st * st);
+    float rs = (n * c - ct) / (n * c + ct), rp = (n * ct - c) / (n * ct + c);
+    return 0.5 * (rs * rs + rp * rp);
+}
 
 void main()
 {
     ivec2 gid = ivec2(gl_GlobalInvocationID.xy);
     ivec2 size = imageSize(dst);
     if (gid.x >= size.x || gid.y >= size.y) return;
-    float rc = u.params.x, reach = u.params.y, tc = u.params.z, absorb = u.params.w;
-    float secC = sqrt(1.0 + tc * tc);
-    int n = int(ceil(reach));
+    float rc = u.params.x, reach = u.params.y, tc = u.params.z, n = u.params.w;
+    int m = int(floor(reach));
     vec3 sum = vec3(0.0);
     float total = 0.0;
-    for (int dy = -n; dy <= n; ++dy) {
+    for (int dy = -m; dy <= m; ++dy) {
         float yy = float(dy * dy);
-        if (yy > reach * reach) continue;
-        // the row's taps from the edge outwards
-        int outer = int(floor(sqrt(reach * reach - yy)));
-        float inner2 = max(rc - 0.5, 0.0);
-        inner2 = inner2 * inner2 - yy;
-        int inner = inner2 > 0.0 ? int(floor(sqrt(inner2))) : -1;
-        for (int ax = inner + 1; ax <= outer; ++ax) {
-            float r = sqrt(float(ax * ax) + yy);
-            float cover = clamp(r - rc + 0.5, 0.0, 1.0);
-            float x = tc * r / rc;
+        int outer = int(floor(sqrt(max(reach * reach - yy, 0.0))));
+        for (int dx = -outer; dx <= outer; ++dx) {
+            float x = tc * sqrt(float(dx * dx) + yy) / rc;
             float q = 1.0 + x * x;
-            float w = cover / (q * q) * exp(-absorb * (sqrt(q) - secC));
-            // the tap on each side, once where ax is 0
-            for (int side = 0; side < (ax == 0 ? 1 : 2); ++side) {
-                ivec2 p = gid + ivec2(side == 0 ? ax : -ax, dy);
-                total += w;
-                if (p.x >= 0 && p.y >= 0 && p.x < size.x && p.y < size.y)
-                    sum += w * texelFetch(src, p, 0).rgb;
-            }
+            float w = reflectance(x, n) / (q * q);
+            ivec2 p = gid + ivec2(dx, dy);
+            total += w;
+            if (p.x >= 0 && p.y >= 0 && p.x < size.x && p.y < size.y)
+                sum += w * texelFetch(src, p, 0).rgb;
         }
     }
     imageStore(dst, gid, vec4(total > 0.0 ? sum / total : vec3(0.0), 1.0));

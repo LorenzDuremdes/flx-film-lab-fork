@@ -63,7 +63,6 @@ struct HalationDefaults {
     float bounceDecay = 0;
     bool renormalize = false;
     float glassThicknessUm = 0, glassIndex = 1.52f;   // an unbacked glass plate's ring, 0 for none
-    float glassTransmittance = 1;                     // the emulsion's, straight through
     float backedStrength = 0;                         // with a backing: the bounces' strength in its place
 };
 

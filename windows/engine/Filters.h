@@ -31,22 +31,27 @@ std::vector<double> cloudFilter(double sigma);
 std::vector<float> gaussianTaps(float sigma);
 
 // The halation ring of an unbacked glass plate (FilmRenderer::halation).
-// Light the emulsion scatters into the glass beyond the critical angle,
-// tan(theta_c) = 1 / sqrt(n^2 - 1), is reflected whole at the glass's back
-// and comes back to the emulsion at r = 2 t tan(theta): nothing inside
-// r_c = 2 t tan(theta_c), a sharp edge there. For light scattered evenly
-// over the hemisphere (Lambert), the light per area falls as cos^4(theta) =
-// (1 + (r / 2t)^2)^-2 beyond it; the emulsion, which the light crosses
-// slantwise on its way into the glass and again on its way back, takes
-// T^(2 (sec theta - sec theta_c)) more of it the further out, T its
-// transmittance straight through: a thin ring (Mees 1920, fig. 98). Drawn
-// out to where 95 % of that light is, on the picture reduced `factor` times
-// so the edge is some 16 pixels out.
+// Light the emulsion scatters into the glass comes back to it from the
+// glass's back at r = 2 t tan(theta). Beyond the critical angle,
+// tan(theta_c) = 1 / sqrt(n^2 - 1), all of it is reflected: a sharp ring at
+// r_c = 2 t tan(theta_c). Inside it only the Fresnel part R(theta) of the
+// glass-air surface comes back, 4 % straight down, rising to all of it at
+// r_c. The emulsion scatters the light many times over (McRae 1930: 25 %
+// reflected, 9 % through in blue), so it enters the glass evenly over the
+// hemisphere (Lambert), and the light per area is cos^4(theta) R(theta) =
+// (1 + (r / 2t)^2)^-2 R: a thin ring near the plate's threshold, a broad
+// glow from the strongest lamps (Mees 1921, fig. 92, 98). Drawn out to
+// where 90 % of that light is, on the picture reduced `factor` times so the
+// edge is some 10 pixels out.
 struct GlassRing {
     float radius = 0;       // r_c in pixels of the picture; 0 for no ring
     float reach = 0;        // the outermost radius drawn, in pixels
     float tanCritical = 0;  // tan(theta_c)
-    float absorb = 0;       // -2 ln T
+    float index = 1.52f;    // the glass's refractive index
+    float share = 1;        // the part of the ring's light within the reach
     int factor = 1;         // the reduction the ring is drawn at
 };
-GlassRing glassRing(float thicknessUm, float index, float transmittance, float scale, float pitchUm);
+// Unpolarised Fresnel reflectance of glass to air at theta inside the glass,
+// tan(theta) = x; 1 beyond the critical angle.
+double glassReflectance(double x, double index);
+GlassRing glassRing(float thicknessUm, float index, float scale, float pitchUm);

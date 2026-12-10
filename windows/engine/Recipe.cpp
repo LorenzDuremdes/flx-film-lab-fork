@@ -717,3 +717,12 @@ std::pair<double, double> Recipe::plateFrameMM() const
             return {f.longMM, f.shortMM};
     return {120, 96};
 }
+
+double Recipe::plateGlassMM() const
+{
+    const std::string key = plateFormatKey();
+    for (const PlateFormat &f : plateFormats)
+        if (key == f.key)
+            return f.glassMM;
+    return 1.5;
+}

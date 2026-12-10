@@ -730,9 +730,9 @@ BuiltSetup SetupBuilder::build(const Recipe &recipe, float exposureEV, int width
         s.halation.bounces = h.bounces;
         s.halation.bounceDecay = h.bounceDecay;
         s.halation.renormalize = h.renormalize;
-        s.halation.glassThicknessUm = h.glassThicknessUm;
+        // the glass a plate of the chosen size was made on
+        s.halation.glassThicknessUm = h.glassThicknessUm > 0 ? float(recipe.plateGlassMM() * 1000) : 0;
         s.halation.glassIndex = h.glassIndex;
-        s.halation.glassTransmittance = h.glassTransmittance;
         // A backed plate: the backing takes the light the glass would send
         // back, leaving the film-like glow of the bounces it does not stop.
         if (h.glassThicknessUm > 0 && recipe.plateBacked.value_or(false)) {

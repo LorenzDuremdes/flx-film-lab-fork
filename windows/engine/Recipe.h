@@ -212,18 +212,22 @@ struct Recipe {
     double frameShortMM() const { return filmFormat == "35 mm" ? 24 : 56; }
     // A glass plate's frame, long side by short, mm (plateFormats)
     std::pair<double, double> plateFrameMM() const;
+    double plateGlassMM() const;     // the plate's glass thickness, mm
     std::string plateFormatKey() const;
 };
 
 // The glass plates' sizes, image area long side by short, mm: a European
 // 9x12 cm plate and the American inch plates, whose image areas the lens
-// formats share (lensFormats), so a lens following the film sees them.
-struct PlateFormat { const char *key, *lensKey; double longMM, shortMM; };
+// formats share (lensFormats), so a lens following the film sees them. The
+// glass's thickness, mm, sets the halation ring's size (glassRing): 1.5 mm
+// for the small plates, thicker glass for the large ones, an estimate (no
+// period figures found; research 2026-12-10).
+struct PlateFormat { const char *key, *lensKey; double longMM, shortMM, glassMM; };
 inline constexpr PlateFormat plateFormats[] = {
-    {"9x12 cm", "4x5", 115, 85},
-    {"4x5", "4x5", 120, 96},
-    {"5x7", "5x7", 170, 120},
-    {"8x10", "8x10", 245, 195},
+    {"9x12 cm", "4x5", 115, 85, 1.5},
+    {"4x5", "4x5", 120, 96, 1.5},
+    {"5x7", "5x7", 170, 120, 1.8},
+    {"8x10", "8x10", 245, 195, 2.2},
 };
 
 Recipe recipeFromJson(const QJsonObject &json);
