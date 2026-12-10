@@ -21,6 +21,7 @@
 #include <QPainter>
 #include <QPushButton>
 #include <QScrollArea>
+#include <QGuiApplication>
 #include <QScreen>
 #include <QScrollBar>
 #include <QShortcut>
@@ -982,6 +983,24 @@ void LensBrowser::chooseHighlighted()
     emit lensChosen(id);
 }
 
+void LensBrowser::restoreListGeometry()
+{
+    if (m_grid || !m_listGeometry.isValid() || isFullScreen())
+        return;
+    QRect g = m_listGeometry;
+    QScreen *screen = QGuiApplication::screenAt(g.center());
+    if (!screen && parentWidget())
+        screen = parentWidget()->screen();
+    if (screen) {
+        const QRect room = screen->availableGeometry();
+        g.setSize(g.size().boundedTo(room.size()));
+        g.moveLeft(std::clamp(g.left(), room.left(), room.right() - g.width() + 1));
+        g.moveTop(std::clamp(g.top(), room.top(), room.bottom() - g.height() + 1));
+    }
+    if (geometry() != g)
+        setGeometry(g);
+}
+
 void LensBrowser::setGrid(bool on)
 {
     m_held.clear();
@@ -1020,6 +1039,17 @@ void LensBrowser::setGrid(bool on)
             if (QScreen *screen = main->screen())
                 setGeometry(screen->geometry());
         showFullScreen();
+        // the keys work at once: the window active and the previews focused
+        raise();
+        activateWindow();
+        m_view->setFocus(Qt::OtherFocusReason);
+        QTimer::singleShot(0, this, [this] {
+            if (!m_grid)
+                return;
+            raise();
+            activateWindow();
+            m_view->setFocus(Qt::OtherFocusReason);
+        });
         m_view->setViewMode(QListView::IconMode);
         m_view->setFlow(QListView::LeftToRight);
         m_view->setWrapping(true);
@@ -1034,8 +1064,14 @@ void LensBrowser::setGrid(bool on)
         m_view->setFlow(QListView::TopToBottom);
         m_view->setWrapping(false);
         showNormal();
-        if (m_listGeometry.isValid())
-            setGeometry(m_listGeometry);
+        // back where the list was, once the window has left full screen
+        // (set at once, Windows may still be restoring and place it wrongly),
+        // and wholly on a screen
+        restoreListGeometry();
+        QTimer::singleShot(0, this, [this] { restoreListGeometry(); });
+        QTimer::singleShot(150, this, [this] { restoreListGeometry(); });
+        activateWindow();
+        m_view->setFocus(Qt::OtherFocusReason);
         emit lensHighlighted(highlighted());
     }
     m_view->doItemsLayout();

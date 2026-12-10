@@ -111,6 +111,7 @@ private:
     QPushButton *m_holdNow = nullptr, *m_holdNoLens = nullptr;
     // Open previews: the headings hidden, and the size a preview renders at
     void showHeadings(bool shown);
+    void restoreListGeometry();
     int previewSide() const;
     int m_wheel = 0;
     // Undo and redo of what is done in the window: a lens highlighted, a
