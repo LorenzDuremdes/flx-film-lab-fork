@@ -233,6 +233,7 @@ Look resetPanel(const Look &now, InspectorPanel panel, const PanelReference &ref
         break;
     case InspectorPanel::Output:
         r.outputColorSpace = s.outputColorSpace;
+        r.outputColorSpaceChosen = false;   // back to following Settings' default
         r.gamutCompress = s.gamutCompress;
         break;
     }

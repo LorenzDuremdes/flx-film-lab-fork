@@ -352,6 +352,9 @@ public:
     // its own opens with the default film and paper: film, paper, every
     // slider, lens, white balance, crop, masks and gradients. One step to undo.
     void resetAll();
+    // Settings' default output colour space was changed: the picture on
+    // screen takes it, unless its space was picked by hand (no undo step).
+    void defaultOutputSpaceChanged();
     // One inspector section set back (a click on its count of changed
     // settings): `look` is the picture's settings with that section's as a
     // new picture opens (resetPanel). One step to undo, called `name`.

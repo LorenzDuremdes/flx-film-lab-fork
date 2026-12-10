@@ -75,18 +75,31 @@ Recipe carryingLook(const Recipe &from, double defaultGrade)
     r.filmFormat = from.filmFormat;
     r.processingTemperature = from.processingTemperature;
     r.outputColorSpace = from.outputColorSpace;
+    r.outputColorSpaceChosen = from.outputColorSpaceChosen;
     r.gamutCompress = from.gamutCompress;
     return r;
 }
 
 // The output colour space Settings put on every picture settings come to
-// (defaultOutputColorSpace), where it is set and one this version has.
+// (defaultOutputColorSpace), where it is set and one this version has, unless
+// the picture's own was picked by hand in Output (outputColorSpaceChosen).
 void withDefaultOutputSpace(Recipe &r, PackLibrary &packs)
 {
+    if (r.outputColorSpaceChosen)
+        return;
     const std::string space = defaultOutputColorSpace();
     const auto &spaces = packs.outputColorSpaces();
     if (!space.empty() && std::find(spaces.begin(), spaces.end(), space) != spaces.end())
         r.outputColorSpace = space;
+}
+
+// Pasted or preset settings take the default output colour space where one
+// is set, whatever space they were copied or saved with.
+void pastedOutputSpace(Recipe &r, PackLibrary &packs)
+{
+    if (!defaultOutputColorSpace().empty())
+        r.outputColorSpaceChosen = false;
+    withDefaultOutputSpace(r, packs);
 }
 
 const ProfilePack *tryPack(PackLibrary &packs, const std::string &stock)
@@ -400,10 +413,18 @@ Look Document::edits(const QString &path)
 {
     if (path == m_file)
         return m_edits;
-    if (const auto it = m_editsByImage.find(path); it != m_editsByImage.end())
-        return it->second;
-    if (const auto kept = m_library.record(path); kept && kept->edits)
-        return *kept->edits;
+    // edits kept from before, or from before the default was set or changed,
+    // take the default too where their space was not picked by hand
+    if (const auto it = m_editsByImage.find(path); it != m_editsByImage.end()) {
+        Look kept = it->second;
+        withDefaultOutputSpace(kept.recipe, *m_packs);
+        return kept;
+    }
+    if (const auto kept = m_library.record(path); kept && kept->edits) {
+        Look own = *kept->edits;
+        withDefaultOutputSpace(own.recipe, *m_packs);
+        return own;
+    }
     Look fresh;
     fresh.recipe = !m_file.isEmpty() && newPictures() == NewPictures::CarryLook
                        ? carryingLook(m_edits.recipe, defaultGrade())
@@ -586,8 +607,10 @@ void Document::adopt(const RenderEngine::Source &source, const DecodeKey &key)
             }
         }
         const Look incoming = edits(item);
-        if (!m_openedWith.count(item))
+        if (const auto opened = m_openedWith.find(item); opened == m_openedWith.end())
             m_openedWith[item] = incoming;
+        else    // the default may have changed since (Settings, Export)
+            withDefaultOutputSpace(opened->second.recipe, *m_packs);
         m_applyingEdits = true;
         m_edits = incoming;
         m_isCropping = m_isLevelling = false;
@@ -776,7 +799,7 @@ void Document::put(const Look &look, const std::optional<FrameGeometry> &geometr
     pasted.recipe.gradients = m_edits.recipe.gradients;
     pasted.recipe.geometry = m_edits.recipe.geometry;
     pasted.recipe.shaped = m_edits.recipe.shaped;
-    withDefaultOutputSpace(pasted.recipe, *m_packs);
+    pastedOutputSpace(pasted.recipe, *m_packs);
     if (geometry) {
         pasted.recipe.geometry = *geometry;
         pasted.recipe.shaped = !geometry->isIdentity();
@@ -1888,6 +1911,19 @@ void Document::resetAll()
     });
 }
 
+void Document::defaultOutputSpaceChanged()
+{
+    if (m_file.isEmpty())
+        return;
+    if (const auto opened = m_openedWith.find(m_file); opened != m_openedWith.end())
+        withDefaultOutputSpace(opened->second.recipe, *m_packs);
+    Look now = m_edits;
+    withDefaultOutputSpace(now.recipe, *m_packs);
+    if (now == m_edits)
+        return;
+    restore(now);
+}
+
 void Document::resetSection(const std::string &name, const Look &look)
 {
     if (!canCopySettings() || look == m_edits)
@@ -2602,7 +2638,7 @@ void Document::pasteSettingsToSelected()
         pasted.recipe.gradients = before.recipe.gradients;
         pasted.recipe.geometry = before.recipe.geometry;
         pasted.recipe.shaped = before.recipe.shaped;
-        withDefaultOutputSpace(pasted.recipe, *m_packs);
+        pastedOutputSpace(pasted.recipe, *m_packs);
         if (pasted == before)
             continue;
         m_editsByImage[path] = pasted;
