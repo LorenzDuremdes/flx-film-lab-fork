@@ -36,6 +36,27 @@
     ],
     "productMatch": "reconstruction"
   },
+  "1890-zeiss-protar-240": {
+    "year": 1890,
+    "maker": "Carl Zeiss",
+    "designer": "Paul Rudolph",
+    "camera": "plate cameras",
+    "madeFor": [
+      "8x10"
+    ],
+    "designType": "anastigmat",
+    "elements": 4,
+    "groups": 2,
+    "traits": [
+      "wide-angle-falloff"
+    ],
+    "patent": {
+      "number": "US 444,714",
+      "example": "Table I",
+      "published": 1891
+    },
+    "productMatch": "design-family"
+  },
   "1893-cooke-triplet-150": {
     "year": 1893,
     "maker": "Taylor, Taylor & Hobson",
@@ -77,6 +98,48 @@
       "published": 1894
     },
     "productMatch": "by-specification"
+  },
+  "1896-zeiss-planar-150": {
+    "year": 1896,
+    "maker": "Carl Zeiss",
+    "designer": "Paul Rudolph",
+    "camera": "plate cameras",
+    "madeFor": [
+      "4x5"
+    ],
+    "designType": "double-gauss",
+    "elements": 6,
+    "groups": 4,
+    "traits": [
+      "neutral"
+    ],
+    "patent": {
+      "number": "US 583,336",
+      "example": "Example 2",
+      "published": 1897
+    },
+    "productMatch": "design-family"
+  },
+  "1899-zeiss-unar-150": {
+    "year": 1899,
+    "maker": "Carl Zeiss",
+    "designer": "Paul Rudolph",
+    "camera": "plate cameras",
+    "madeFor": [
+      "4x5"
+    ],
+    "designType": "anastigmat",
+    "elements": 4,
+    "groups": 4,
+    "traits": [
+      "neutral"
+    ],
+    "patent": {
+      "number": "US 660,202",
+      "example": "Example 2",
+      "published": 1900
+    },
+    "productMatch": "design-family"
   },
   "1900-goerz-hypergon-75": {
     "year": 1900,
@@ -319,6 +382,27 @@
     },
     "productMatch": "design-family"
   },
+  "1936-zeiss-biogon-35": {
+    "year": 1936,
+    "maker": "Carl Zeiss",
+    "designer": "Ludwig Bertele",
+    "camera": "Contax",
+    "madeFor": [
+      "35mm"
+    ],
+    "designType": "biogon",
+    "elements": 7,
+    "groups": 4,
+    "traits": [
+      "neutral"
+    ],
+    "patent": {
+      "number": "US 2,084,309",
+      "example": "1",
+      "published": 1937
+    },
+    "productMatch": "by-specification"
+  },
   "1942-kodak-aero-ektar-178": {
     "year": 1942,
     "maker": "Eastman Kodak",
@@ -339,6 +423,50 @@
       "published": 1944
     },
     "productMatch": "by-specification"
+  },
+  "1946-rusinov-russar-70": {
+    "year": 1946,
+    "maker": "GOI",
+    "designer": "Mikhail Rusinov",
+    "camera": "aerial survey cameras",
+    "madeFor": [
+      "5x7"
+    ],
+    "madeForLabel": "18x18 cm aerial film",
+    "designType": "russar",
+    "elements": 6,
+    "groups": 4,
+    "traits": [
+      "neutral"
+    ],
+    "patent": {
+      "number": "US 2,516,724",
+      "example": "Example II",
+      "published": 1950
+    },
+    "productMatch": "design-family"
+  },
+  "1949-cooke-speed-panchro-75": {
+    "year": 1949,
+    "maker": "Taylor, Taylor & Hobson",
+    "designer": "Gordon H. Cook",
+    "camera": "35 mm cine cameras",
+    "madeFor": [
+      "half-frame"
+    ],
+    "madeForLabel": "35 mm cine film",
+    "designType": "double-gauss",
+    "elements": 6,
+    "groups": 4,
+    "traits": [
+      "smooth-blur"
+    ],
+    "patent": {
+      "number": "US 2,502,509",
+      "example": "Example I",
+      "published": 1950
+    },
+    "productMatch": "design-family"
   },
   "1949-voigtlander-color-heliar-105": {
     "year": 1949,
@@ -379,6 +507,48 @@
       "number": "US 2,649,022",
       "example": "Table I",
       "published": 1953
+    },
+    "productMatch": "by-specification"
+  },
+  "1951-voigtlander-ultragon-115": {
+    "year": 1951,
+    "maker": "Voigtländer",
+    "designer": "Albrecht Wilhelm Tronnier",
+    "camera": "view cameras",
+    "madeFor": [
+      "4x5"
+    ],
+    "designType": "double-gauss",
+    "elements": 5,
+    "groups": 4,
+    "traits": [
+      "wide-angle-falloff"
+    ],
+    "patent": {
+      "number": "US 2,670,659",
+      "example": "Example I",
+      "published": 1954
+    },
+    "productMatch": "by-specification"
+  },
+  "1954-schneider-super-angulon-90": {
+    "year": 1954,
+    "maker": "Schneider Kreuznach",
+    "designer": "Günter Klemt",
+    "camera": "view cameras",
+    "madeFor": [
+      "4x5"
+    ],
+    "designType": "biogon",
+    "elements": 6,
+    "groups": 4,
+    "traits": [
+      "wide-angle-falloff"
+    ],
+    "patent": {
+      "number": "US 2,781,695",
+      "example": "1",
+      "published": 1957
     },
     "productMatch": "by-specification"
   },
@@ -485,6 +655,27 @@
       "number": "US 2,968,221",
       "example": "Example I",
       "published": 1961
+    },
+    "productMatch": "by-specification"
+  },
+  "1966-schneider-super-angulon-75": {
+    "year": 1966,
+    "maker": "Schneider Kreuznach",
+    "designer": "Werner Wagner, Karl Heinrich Macher",
+    "camera": "view cameras",
+    "madeFor": [
+      "4x5"
+    ],
+    "designType": "biogon",
+    "elements": 8,
+    "groups": 4,
+    "traits": [
+      "wide-angle-falloff"
+    ],
+    "patent": {
+      "number": "US 3,376,091",
+      "example": "Table I",
+      "published": 1968
     },
     "productMatch": "by-specification"
   },
