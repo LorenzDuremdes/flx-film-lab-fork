@@ -826,9 +826,16 @@ void Inspector::buildLens()
         }
     });
     body->addWidget(picker);
-    body->addWidget(info);
+    // a lens that does not fit the film: a yellow line of its own under the
+    // lens, then a link to one that does
+    auto *misfitNote = new QLabel;
+    misfitNote->setWordWrap(true);
+    misfitNote->setTextFormat(Qt::PlainText);
+    misfitNote->setStyleSheet(QStringLiteral("color: #e3b341;"));
+    body->addWidget(misfitNote);
     auto *filmLens = new LinkButton(QString());
     body->addWidget(filmLens);
+    body->addWidget(info);
     connect(filmLens, &QPushButton::clicked, this, [this, useFilmLens] { edit([&](Recipe &r) { useFilmLens(r); }); });
     // The traced lenses come as prescriptions and are traced on this
     // computer, once after an install or update, on a worker thread. Until
@@ -942,7 +949,7 @@ void Inspector::buildLens()
         edit([&](Recipe &r) { r.lens.format = own; });
     });
     m_refreshers.push_back([this, picker, info, ownFormat, selected, displayedLegacy, populate, fillMenu, menuKey, menuKeyNow,
-                            showBrowser, profiles, fitsFilm, filmLensPick, filmLens] {
+                            showBrowser, profiles, fitsFilm, filmLensPick, filmLens, misfitNote] {
         auto id = QString::fromStdString(m_doc.recipe().lens.profileId);
         const Recipe &r = m_doc.recipe();
         const QString format = lenslib::effectiveFormat(r.lens, filmFormatKey(r));
@@ -962,25 +969,24 @@ void Inspector::buildLens()
             {"generic-design", "Generic optical design family"}, {"artistic", "Artistically inspired approximation"}
         };
         const QString formatLine = p ? lenslib::formatLine(*p, format, p->diagonalMm) : QString();
-        // a lens that does not fit the film says so, first; it is never
-        // changed by itself
-        QString follows;
+        // a lens that does not fit the film says so in yellow; it is never
+        // changed by itself, and it still renders as it always does
         const int pick = p ? filmLensPick(r) : -1;
         const bool misfit = p && pick >= 0 && !fitsFilm(r, id);
         if (misfit) {
-            const QString filmFormat = lenslib::filmLensFormat(filmFormatKey(r));
             const int year = lenslib::filmYear(r.filmStock);
             const bool newer = year > 0 && p->year > year;
-            follows = (newer ? QStringLiteral("Not a lens for this film: made in %1, after the film (%2).\n")
-                                   .arg(p->year).arg(year)
-                             : QStringLiteral("Not a lens for this film: not made for %1%2.\n")
-                                   .arg(lenslib::formatLabel(filmFormat),
-                                        year > 0 ? QStringLiteral(" (lenses of %1 or earlier)").arg(year) : QString()));
-        }
-        filmLens->setVisible(misfit);
-        if (misfit)
+            misfitNote->setText(
+                (newer ? QStringLiteral("\u26A0 Not compatible with this film: made in %1, after the film (%2).")
+                             .arg(p->year).arg(year)
+                       : QStringLiteral("\u26A0 Not compatible with this film: not made for %1.")
+                             .arg(lenslib::formatLabel(lenslib::filmLensFormat(filmFormatKey(r))))) +
+                QStringLiteral(" The lens still works as set."));
             filmLens->setText(QStringLiteral("Use a lens for this film: %1").arg((*profiles)[size_t(pick)].name));
-        info->setText(p ? follows + (formatLine.isEmpty() ? QString() : formatLine + "\n") +
+        }
+        misfitNote->setVisible(misfit);
+        filmLens->setVisible(misfit);
+        info->setText(p ? (formatLine.isEmpty() ? QString() : formatLine + "\n") +
                           (p->description.isEmpty() ? QString() : p->description + "\n") +
                           origin.value(p->category) + " · " + p->attribution : id.isEmpty() ?
                       QStringLiteral("Artistically inspired procedural approximation") :
