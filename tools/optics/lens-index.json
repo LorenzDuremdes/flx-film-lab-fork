@@ -163,6 +163,24 @@
             "sharpness": "very sharp",
             "stoppedF": 8
         },
+        "1914-goerz-dogmar-100": {
+            "cornerEVOpen": -1.19,
+            "mtf50CentreOpen": 1775,
+            "mtf50CentreStopped": 1639,
+            "mtf50CornerOpen": 89,
+            "mtf50CornerStopped": 149,
+            "sharpness": "very sharp",
+            "stoppedF": 8
+        },
+        "1923-goerz-box-achromat-105": {
+            "cornerEVOpen": -1.53,
+            "mtf50CentreOpen": 383,
+            "mtf50CentreStopped": 383,
+            "mtf50CornerOpen": 77,
+            "mtf50CornerStopped": 77,
+            "sharpness": "soft",
+            "stoppedF": 9
+        },
         "1924-ernemann-ernostar-100": {
             "cornerEVOpen": -1.34,
             "mtf50CentreOpen": 203,
@@ -181,6 +199,15 @@
             "sharpness": "very sharp",
             "stoppedF": 8
         },
+        "1930-schneider-angulon-90": {
+            "cornerEVOpen": -2.6,
+            "mtf50CentreOpen": 3866,
+            "mtf50CentreStopped": 6884,
+            "mtf50CornerOpen": 119,
+            "mtf50CornerStopped": 130,
+            "sharpness": "very sharp",
+            "stoppedF": 8
+        },
         "1932-zeiss-sonnar-50": {
             "cornerEVOpen": -1.77,
             "mtf50CentreOpen": 537,
@@ -188,6 +215,24 @@
             "mtf50CornerOpen": 56,
             "mtf50CornerStopped": 630,
             "sharpness": "moderately sharp",
+            "stoppedF": 8
+        },
+        "1933-zeiss-topogon-66": {
+            "cornerEVOpen": -3.05,
+            "mtf50CentreOpen": 4533,
+            "mtf50CentreStopped": 9656,
+            "mtf50CornerOpen": 377,
+            "mtf50CornerStopped": 584,
+            "sharpness": "very sharp",
+            "stoppedF": 8
+        },
+        "1942-kodak-aero-ektar-178": {
+            "cornerEVOpen": -1.66,
+            "mtf50CentreOpen": 1455,
+            "mtf50CentreStopped": 4054,
+            "mtf50CornerOpen": 50,
+            "mtf50CornerStopped": 801,
+            "sharpness": "sharp",
             "stoppedF": 8
         },
         "1949-voigtlander-color-heliar-105": {
@@ -208,6 +253,15 @@
             "sharpness": "moderately sharp",
             "stoppedF": 8
         },
+        "1954-voigtlander-apo-lanthar-150": {
+            "cornerEVOpen": -1.18,
+            "mtf50CentreOpen": 2955,
+            "mtf50CentreStopped": 2446,
+            "mtf50CornerOpen": 155,
+            "mtf50CornerStopped": 464,
+            "sharpness": "very sharp",
+            "stoppedF": 8
+        },
         "1954-zeiss-planar-80": {
             "cornerEVOpen": -1.5,
             "mtf50CentreOpen": 1286,
@@ -224,6 +278,33 @@
             "mtf50CornerOpen": 129,
             "mtf50CornerStopped": 526,
             "sharpness": "soft",
+            "stoppedF": 8
+        },
+        "1957-zeiss-sonnar-150": {
+            "cornerEVOpen": -0.81,
+            "mtf50CentreOpen": 2937,
+            "mtf50CentreStopped": 2290,
+            "mtf50CornerOpen": 673,
+            "mtf50CornerStopped": 822,
+            "sharpness": "very sharp",
+            "stoppedF": 8
+        },
+        "1959-zeiss-jena-biometar-80": {
+            "cornerEVOpen": -1.24,
+            "mtf50CentreOpen": 1750,
+            "mtf50CentreStopped": 4878,
+            "mtf50CornerOpen": 171,
+            "mtf50CornerStopped": 2267,
+            "sharpness": "very sharp",
+            "stoppedF": 8
+        },
+        "1969-asahi-takumar-300": {
+            "cornerEVOpen": -0.52,
+            "mtf50CentreOpen": 1135,
+            "mtf50CentreStopped": 1344,
+            "mtf50CornerOpen": 631,
+            "mtf50CornerStopped": 778,
+            "sharpness": "sharp",
             "stoppedF": 8
         },
         "1978-minolta-varisoft-85": {

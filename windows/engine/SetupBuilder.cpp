@@ -1,4 +1,5 @@
 #include "SetupBuilder.h"
+#include "FocusMap.h"
 #include "PsfAtlas.h"
 #include "Diffraction.h"
 
@@ -561,7 +562,9 @@ BuiltSetup SetupBuilder::build(const Recipe &recipe, float exposureEV, int width
     if (l.active()) {
         constexpr float rad = 0.01745329252f;
         s.lens.frame = {float(width), float(height), 0, 0};
-        s.lens.focus = {float(l.cx / 100), float(l.cy / 100), float(l.size / 100), float(l.aspect)};
+        // without a focus shape one so large that the whole frame lies in its sharp area (FocusMap)
+        s.lens.focus = {float(l.cx / 100), float(l.cy / 100),
+                        float((l.focusShapeOn ? l.size : FocusMap::focusShapeOff) / 100), float(l.aspect)};
         s.lens.mask = {float(l.angle) * rad, float(l.falloff / 100), float(l.mode), float(l.inverted)};
         s.lens.outer = {float(l.outerAngle()) * rad, float(l.outerAspect()), float(l.outerMode()),
                         l.falloffLocked ? 0.0f : 1.0f};

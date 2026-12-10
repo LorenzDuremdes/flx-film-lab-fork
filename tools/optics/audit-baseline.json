@@ -237,8 +237,8 @@
  },
  "1893-cooke-triplet-150": {
   "accepted": {
-   "strayRay": "Contact sheet viewed 2026-12-10 (render rig, all cases ok): a few rays of the patent example's coma and lateral colour reach far out at the edge of the field; the spot has a faint tail, as the real lens draws it.",
-   "fieldStep": "Contact sheet viewed 2026-12-10 (render rig, all cases ok): the 1893 triplet's corner coma grows quickly in the last tenth of the field on a large frame; smooth on the sheet, no step visible."
+   "fieldStep": "Contact sheet viewed 2026-12-10 (render rig, all cases ok): the 1893 triplet's corner coma grows quickly in the last tenth of the field on a large frame; smooth on the sheet, no step visible.",
+   "strayRay": "Contact sheet viewed 2026-12-10 (render rig, all cases ok): a few rays of the patent example's coma and lateral colour reach far out at the edge of the field; the spot has a faint tail, as the real lens draws it."
   },
   "numbers": {
    "axisPupil": 1,
@@ -359,6 +359,48 @@
    "widerBlursLessNearFocus": 0.044
   }
  },
+ "1914-goerz-dogmar-100": {
+  "accepted": {
+   "fieldStep": "Contact sheet viewed 2026-12-10 (render rig, all cases ok): the corner coma grows quickly in the last tenth of the field when the lens is put on a much larger frame (format x2.3 and more); smooth on the sheet, no step visible.",
+   "strayRay": "Contact sheet viewed 2026-12-10 (render rig, all cases ok): a few rays of the patent example's coma and lateral colour reach far out at the edge of the field; the spot has a faint tail, as the real lens draws it.",
+   "widerBlursLessNearFocus": "Contact sheet viewed 2026-12-10 (render rig, all cases ok): each aperture is drawn at its own best focus; an old design with much spherical aberration shifts focus as it is stopped down, so near the focus the wider aperture can blur less. The real lens does the same."
+  },
+  "numbers": {
+   "axisPupil": 1,
+   "axisRmsStoppedUm": 0.4,
+   "cornerEVOpen": -1.19,
+   "cornerEVStopped": -0.65,
+   "fieldStep": 2.71,
+   "liveRays": 0.688,
+   "previewRays": 25,
+   "shrinksAwayFromFocus": 0,
+   "stoppingDarkens": 0,
+   "strayRay": 5.09,
+   "taps": 128,
+   "vignettingRises": 0,
+   "widerBlursLess": 0.14,
+   "widerBlursLessNearFocus": 0.2
+  }
+ },
+ "1923-goerz-box-achromat-105": {
+  "accepted": {},
+  "numbers": {
+   "axisPupil": 1,
+   "axisRmsStoppedUm": 1.8,
+   "cornerEVOpen": -1.51,
+   "cornerEVStopped": -1.06,
+   "fieldStep": 1.3,
+   "liveRays": 0.523,
+   "previewRays": 16,
+   "shrinksAwayFromFocus": 0,
+   "stoppingDarkens": 0,
+   "strayRay": 3.65,
+   "taps": 128,
+   "vignettingRises": 0,
+   "widerBlursLess": 0.054,
+   "widerBlursLessNearFocus": 0.05
+  }
+ },
  "1924-ernemann-ernostar-100": {
   "accepted": {
    "strayRay": "Contact sheet viewed 2026-12-10 (render rig, all cases ok): a few rays of the patent example's coma and lateral colour reach far out at the edge of the field; the spot has a faint tail, as the real lens draws it."
@@ -382,8 +424,8 @@
  },
  "1930-cooke-speed-panchro-50": {
   "accepted": {
-   "widerBlursLessNearFocus": "Contact sheet viewed 2026-12-10 (render rig, all cases ok): each aperture is drawn at its own best focus; an old design with much spherical aberration shifts focus as it is stopped down, so near the focus the wider aperture can blur less. The real lens does the same.",
-   "strayRay": "Contact sheet viewed 2026-12-10 (render rig, all cases ok): a few rays of the patent example's coma and lateral colour reach far out at the edge of the field; the spot has a faint tail, as the real lens draws it."
+   "strayRay": "Contact sheet viewed 2026-12-10 (render rig, all cases ok): a few rays of the patent example's coma and lateral colour reach far out at the edge of the field; the spot has a faint tail, as the real lens draws it.",
+   "widerBlursLessNearFocus": "Contact sheet viewed 2026-12-10 (render rig, all cases ok): each aperture is drawn at its own best focus; an old design with much spherical aberration shifts focus as it is stopped down, so near the focus the wider aperture can blur less. The real lens does the same."
   },
   "numbers": {
    "axisPupil": 1,
@@ -400,6 +442,28 @@
    "vignettingRises": 0,
    "widerBlursLess": 0.086,
    "widerBlursLessNearFocus": 0.137
+  }
+ },
+ "1930-schneider-angulon-90": {
+  "accepted": {
+   "fieldStep": "Contact sheet viewed 2026-12-10 (render rig, all cases ok): the corner coma grows quickly in the last tenth of the field when the lens is put on a much larger frame (format x2.3 and more); smooth on the sheet, no step visible.",
+   "widerBlursLessNearFocus": "Contact sheet viewed 2026-12-10 (render rig, all cases ok): each aperture is drawn at its own best focus; an old design with much spherical aberration shifts focus as it is stopped down, so near the focus the wider aperture can blur less. The real lens does the same."
+  },
+  "numbers": {
+   "axisPupil": 1,
+   "axisRmsStoppedUm": 0.3,
+   "cornerEVOpen": -2.63,
+   "cornerEVStopped": -1.58,
+   "fieldStep": 2.12,
+   "liveRays": 0.484,
+   "previewRays": 15,
+   "shrinksAwayFromFocus": 0,
+   "stoppingDarkens": 0,
+   "strayRay": 4.28,
+   "taps": 128,
+   "vignettingRises": 0,
+   "widerBlursLess": 0.16,
+   "widerBlursLessNearFocus": 0.187
   }
  },
  "1932-zeiss-sonnar-50": {
@@ -425,10 +489,51 @@
    "widerBlursLessNearFocus": 0.392
   }
  },
+ "1933-zeiss-topogon-66": {
+  "accepted": {},
+  "numbers": {
+   "axisPupil": 1,
+   "axisRmsStoppedUm": 0.2,
+   "cornerEVOpen": -2.96,
+   "cornerEVStopped": -2.47,
+   "fieldStep": 1.42,
+   "liveRays": 0.672,
+   "previewRays": 26,
+   "shrinksAwayFromFocus": 0,
+   "stoppingDarkens": 0,
+   "strayRay": 3.83,
+   "taps": 128,
+   "vignettingRises": 0,
+   "widerBlursLess": 0.055,
+   "widerBlursLessNearFocus": 0.055
+  }
+ },
+ "1942-kodak-aero-ektar-178": {
+  "accepted": {
+   "strayRay": "Contact sheet viewed 2026-12-10 (render rig, all cases ok): a few rays of the patent example's coma and lateral colour reach far out at the edge of the field; the spot has a faint tail, as the real lens draws it.",
+   "widerBlursLessNearFocus": "Contact sheet viewed 2026-12-10 (render rig, all cases ok): each aperture is drawn at its own best focus; an old design with much spherical aberration shifts focus as it is stopped down, so near the focus the wider aperture can blur less. The real lens does the same."
+  },
+  "numbers": {
+   "axisPupil": 1,
+   "axisRmsStoppedUm": 0.6,
+   "cornerEVOpen": -1.59,
+   "cornerEVStopped": -0.66,
+   "fieldStep": 1.55,
+   "liveRays": 0.5,
+   "previewRays": 17,
+   "shrinksAwayFromFocus": 0,
+   "stoppingDarkens": 0,
+   "strayRay": 5.17,
+   "taps": 128,
+   "vignettingRises": 0,
+   "widerBlursLess": 0.205,
+   "widerBlursLessNearFocus": 0.268
+  }
+ },
  "1949-voigtlander-color-heliar-105": {
   "accepted": {
-   "widerBlursLessNearFocus": "Contact sheet viewed 2026-12-10 (render rig, all cases ok): each aperture is drawn at its own best focus; an old design with much spherical aberration shifts focus as it is stopped down, so near the focus the wider aperture can blur less. The real lens does the same.",
-   "strayRay": "Contact sheet viewed 2026-12-10 (render rig, all cases ok): a few rays of the patent example's coma and lateral colour reach far out at the edge of the field; the spot has a faint tail, as the real lens draws it."
+   "strayRay": "Contact sheet viewed 2026-12-10 (render rig, all cases ok): a few rays of the patent example's coma and lateral colour reach far out at the edge of the field; the spot has a faint tail, as the real lens draws it.",
+   "widerBlursLessNearFocus": "Contact sheet viewed 2026-12-10 (render rig, all cases ok): each aperture is drawn at its own best focus; an old design with much spherical aberration shifts focus as it is stopped down, so near the focus the wider aperture can blur less. The real lens does the same."
   },
   "numbers": {
    "axisPupil": 1,
@@ -449,9 +554,9 @@
  },
  "1950-angenieux-retrofocus-35": {
   "accepted": {
-   "widerBlursLessNearFocus": "Contact sheet viewed 2026-12-10 (render rig, all cases ok): each aperture is drawn at its own best focus; an old design with much spherical aberration shifts focus as it is stopped down, so near the focus the wider aperture can blur less. The real lens does the same.",
+   "fieldStep": "Contact sheet viewed 2026-12-10 (render rig, all cases ok): the retrofocus corner on 8x10 close up (0.5 m) is dominated by coma and lateral colour that grow fast at the field's edge; smooth on the sheet.",
    "strayRay": "Contact sheet viewed 2026-12-10 (render rig, all cases ok): a few rays of the patent example's coma and lateral colour reach far out at the edge of the field; the spot has a faint tail, as the real lens draws it.",
-   "fieldStep": "Contact sheet viewed 2026-12-10 (render rig, all cases ok): the retrofocus corner on 8x10 close up (0.5 m) is dominated by coma and lateral colour that grow fast at the field's edge; smooth on the sheet."
+   "widerBlursLessNearFocus": "Contact sheet viewed 2026-12-10 (render rig, all cases ok): each aperture is drawn at its own best focus; an old design with much spherical aberration shifts focus as it is stopped down, so near the focus the wider aperture can blur less. The real lens does the same."
   },
   "numbers": {
    "axisPupil": 1,
@@ -470,10 +575,31 @@
    "widerBlursLessNearFocus": 0.135
   }
  },
+ "1954-voigtlander-apo-lanthar-150": {
+  "accepted": {
+   "widerBlursLessNearFocus": "Contact sheet viewed 2026-12-10 (render rig, all cases ok): each aperture is drawn at its own best focus; an old design with much spherical aberration shifts focus as it is stopped down, so near the focus the wider aperture can blur less. The real lens does the same."
+  },
+  "numbers": {
+   "axisPupil": 1,
+   "axisRmsStoppedUm": 0.3,
+   "cornerEVOpen": -1.12,
+   "cornerEVStopped": -0.67,
+   "fieldStep": 1.41,
+   "liveRays": 0.703,
+   "previewRays": 25,
+   "shrinksAwayFromFocus": 0,
+   "stoppingDarkens": 0,
+   "strayRay": 4.36,
+   "taps": 128,
+   "vignettingRises": 0,
+   "widerBlursLess": 0.025,
+   "widerBlursLessNearFocus": 0.127
+  }
+ },
  "1954-zeiss-planar-80": {
   "accepted": {
-   "widerBlursLessNearFocus": "Contact sheet viewed 2026-12-10 (render rig, all cases ok): each aperture is drawn at its own best focus; an old design with much spherical aberration shifts focus as it is stopped down, so near the focus the wider aperture can blur less. The real lens does the same.",
-   "strayRay": "Contact sheet viewed 2026-12-10 (render rig, all cases ok): a few rays of the patent example's coma and lateral colour reach far out at the edge of the field; the spot has a faint tail, as the real lens draws it."
+   "strayRay": "Contact sheet viewed 2026-12-10 (render rig, all cases ok): a few rays of the patent example's coma and lateral colour reach far out at the edge of the field; the spot has a faint tail, as the real lens draws it.",
+   "widerBlursLessNearFocus": "Contact sheet viewed 2026-12-10 (render rig, all cases ok): each aperture is drawn at its own best focus; an old design with much spherical aberration shifts focus as it is stopped down, so near the focus the wider aperture can blur less. The real lens does the same."
   },
   "numbers": {
    "axisPupil": 1,
@@ -514,6 +640,70 @@
    "vignettingRises": 0,
    "widerBlursLess": 0.114,
    "widerBlursLessNearFocus": 0.121
+  }
+ },
+ "1957-zeiss-sonnar-150": {
+  "accepted": {
+   "strayRay": "Contact sheet viewed 2026-12-10 (render rig, all cases ok): a few rays of the patent example's coma and lateral colour reach far out at the edge of the field; the spot has a faint tail, as the real lens draws it."
+  },
+  "numbers": {
+   "axisPupil": 1,
+   "axisRmsStoppedUm": 0.6,
+   "cornerEVOpen": -0.75,
+   "cornerEVStopped": -0.19,
+   "fieldStep": 1.1,
+   "liveRays": 0.648,
+   "previewRays": 25,
+   "shrinksAwayFromFocus": 0,
+   "stoppingDarkens": 0,
+   "strayRay": 5.06,
+   "taps": 128,
+   "vignettingRises": 0,
+   "widerBlursLess": 0,
+   "widerBlursLessNearFocus": 0.027
+  }
+ },
+ "1959-zeiss-jena-biometar-80": {
+  "accepted": {
+   "strayRay": "Contact sheet viewed 2026-12-10 (render rig, all cases ok): a few rays of the patent example's coma and lateral colour reach far out at the edge of the field; the spot has a faint tail, as the real lens draws it.",
+   "widerBlursLessNearFocus": "Contact sheet viewed 2026-12-10 (render rig, all cases ok): each aperture is drawn at its own best focus; an old design with much spherical aberration shifts focus as it is stopped down, so near the focus the wider aperture can blur less. The real lens does the same."
+  },
+  "numbers": {
+   "axisPupil": 1,
+   "axisRmsStoppedUm": 0.2,
+   "cornerEVOpen": -1.21,
+   "cornerEVStopped": -0.63,
+   "fieldStep": 1.55,
+   "liveRays": 0.656,
+   "previewRays": 25,
+   "shrinksAwayFromFocus": 0,
+   "stoppingDarkens": 0,
+   "strayRay": 5.39,
+   "taps": 128,
+   "vignettingRises": 0,
+   "widerBlursLess": 0.119,
+   "widerBlursLessNearFocus": 0.168
+  }
+ },
+ "1969-asahi-takumar-300": {
+  "accepted": {
+   "strayRay": "Contact sheet viewed 2026-12-10 (render rig, all cases ok): a few rays of the patent example's coma and lateral colour reach far out at the edge of the field; the spot has a faint tail, as the real lens draws it."
+  },
+  "numbers": {
+   "axisPupil": 1,
+   "axisRmsStoppedUm": 0.9,
+   "cornerEVOpen": -0.51,
+   "cornerEVStopped": -0.06,
+   "fieldStep": 1.06,
+   "liveRays": 0.703,
+   "previewRays": 26,
+   "shrinksAwayFromFocus": 0,
+   "stoppingDarkens": 0,
+   "strayRay": 5.17,
+   "taps": 128,
+   "vignettingRises": 0,
+   "widerBlursLess": 0,
+   "widerBlursLessNearFocus": 0
   }
  },
  "1978-minolta-varisoft-85": {
