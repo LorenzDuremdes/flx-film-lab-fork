@@ -170,12 +170,13 @@ def _stf_apodization(transmission):
 STF_APODIZATION = _stf_apodization((2.8/4.5)**2)
 
 STF = Family("1999-minolta-stf-135", "STF 135 mm f/2.8 [T4.5] (1999)", 135, (2.8, 4, 5.6, 8),
-             "https://en.wikipedia.org/wiki/Minolta_STF_135mm_f/2.8_T4.5", "Minolta STF 135 mm f/2.8 [T4.5]",
+             "https://patents.google.com/patent/US3843235A/en", "Minolta STF 135 mm f/2.8 [T4.5]",
              "An ideal pupil with a Gaussian apodization filter whose strength follows from the lens's published "
              "f/2.8 and T4.5: it passes 38.7% of the light wide open and weakens as the iris closes.",
              "generic-design")
 OTUS = Family("2013-zeiss-otus-55", "Otus 55 mm f/1.4 (2013)", 55, (1.4, 2, 2.8, 4, 8),
-              "https://www.zeiss.com/consumer-products/int/photography/otus/otus-1455.html", "Zeiss Otus 1.4/55",
+              "https://www.zeiss.com/content/dam/consumer-products/downloads/photography/datasheets/en/otus-lenses/datasheet-zeiss-otus-1455.pdf",
+              "Zeiss Otus 1.4/55",
               "An ideal, fully corrected circular pupil with coincident RGB responses. No Otus prescription is "
               "public; this models the correction the lens is known for, not its data.", "generic-design")
 
@@ -211,14 +212,36 @@ RELEASES = (
                               'colour data.'))),
     (FAMILIES[2], "art-1-petzval", dict(
         name="Petzval portrait look (artistic)",
+        source="https://en.wikipedia.org/wiki/Petzval_lens",
+        assumptions="A curved field and radially compressed off-axis spots produce tangential swirl. Original pupil model, "
+                    "no measured commercial lens data. Basis: the Petzval design trades astigmatism, corrected by the stop "
+                    "position, for field curvature and vignetting (Wikipedia, Petzval lens); measured out-of-focus spots of the "
+                    "Lomography 58 mm f/1.9 Petzval show strong off-axis occlusion of the aperture "
+                    "(https://blog.kasson.com/the-last-word/lomography-58-mm-petzval-psfs). Field curvature, astigmatism and "
+                    "clipping strengths are chosen by FLX.",
         description="Based on Joseph Petzval's portrait lens of 1840, the first fast portrait lens. Known for "
                     "swirling background blur from field curvature and astigmatism. Original look model, not a traced design.")),
     (FAMILIES[1], "art-2-trioplan", dict(
         name="Trioplan soap-bubble look (artistic)",
+        source="https://phillipreeve.net/blog/meyer-trioplan-100mm-28-review-sony-a7/",
+        assumptions="A luminous rim surrounds a filled disc. The rim is strongest behind the focus plane. Original pupil model, "
+                    "no measured commercial lens data. Basis: the Trioplan 100 mm f/2.8 is a triplet (3 elements in 3 groups) "
+                    "with very strong outlining of background highlights at f/2.8 and smooth bokeh at f/4 (Phillip Reeve's "
+                    "review); a spherically over-corrected lens draws a bright ring on blur discs behind the focus plane and a "
+                    "soft-edged disc in front (H. H. Nasse, Depth of Field and Bokeh, Carl Zeiss, March 2010, pp. 36-38, "
+                    "https://lenspire.zeiss.com/photo/app/uploads/2018/02/cln35_en_web_special_bokeh.pdf). The amount of "
+                    "spherical aberration is chosen by FLX.",
         description="Based on the Meyer-Optik Trioplan triplets, known for soap-bubble highlights: a bright rim "
                     "around a filled disc, strongest behind the subject. Original look model, not a traced design.")),
     (FAMILIES[6], "art-3-anamorphic", dict(
         name="Anamorphic 2x look (artistic)",
+        source="https://patents.google.com/patent/US2821110A/en",
+        assumptions="A fixed sensor-axis pupil gives vertical 2:1 oval bokeh in a desqueezed image. Original pupil model, "
+                    "no measured commercial lens data. Basis: an anamorphic attachment is an afocal system of cylindrical lenses "
+                    "in front of a normal lens; G. H. Cook's design for Taylor, Taylor & Hobson (US 2,821,110, 1958) has two "
+                    "cylindrical doublets with a telescopic power of 2.0 in its examples 1, 2 and 5. It changes the focal "
+                    "length in one direction only, so the entrance pupil seen from the subject, and with it every blur disc, "
+                    "is twice as tall as wide after desqueeze. Flare and the desqueeze itself are not modelled.",
         description="Based on 2x anamorphic cinema lenses such as CinemaScope (1953). Known for vertical oval "
                     "highlights in the desqueezed image. Original look model; flare and desqueeze are not included.")),
 )
