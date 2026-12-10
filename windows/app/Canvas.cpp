@@ -1094,7 +1094,7 @@ void Canvas::paintFocusMap(QPainter &p)
     font.setWeight(QFont::DemiBold);
     capsule(p, QPointF(width() / 2.0, 8 + QFontMetricsF(font).height() + 10),
             depth ? QStringLiteral("Focus map   grey: sharp   blue: behind the focus   orange: in front of it")
-                  : QStringLiteral("Focus map   grey: sharp   tinted: blurred, stronger the more"),
+                  : QStringLiteral("Focus map   grey: sharp   tinted: blurred, stronger with more blur"),
             font, light ? QColor(235, 235, 235, 230) : QColor(40, 40, 40, 220),
             light ? QColor(40, 40, 40) : QColor(230, 230, 230));
 }
