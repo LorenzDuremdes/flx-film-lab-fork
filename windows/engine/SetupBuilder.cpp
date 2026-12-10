@@ -627,6 +627,17 @@ BuiltSetup SetupBuilder::build(const Recipe &recipe, float exposureEV, int width
             fillLensCharacter(s, l, s.atlas->character, width, height);
             fillLensDiffraction(s, l, *s.atlas, lensFormatDiagonal(l, s.atlas->diagonalMm, frameLong, frameShort),
                                 width, height, l.wholeImage ? double(s.lens.character.z) : 0.0, !l.wholeImage);
+        } else {
+            // The Custom Lens's vignetting: the corners this many stops
+            // down, on the cos^4 law's course (lens_bokeh.comp, vignette).
+            s.lens.shading.x = float(l.customVignetting / 100);
+            // Its out-of-focus blur off: 6 draws every pixel in focus, with
+            // the lens's softness and glow over a reach of 1.5 % of the long
+            // edge, the same share of the frame at every size.
+            if (l.blurOff()) {
+                s.lens.mask.z = 6;
+                s.lens.aperture.x = l.customInFocus() ? float(0.015 * std::max(width, height)) : 0.0f;
+            }
         }
     }
 

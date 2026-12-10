@@ -8,6 +8,8 @@
 - **Shorter Settings tabs.** General is split into General, Preview and Lenses (with Experimental), so no tab needs scrolling. The fork's own settings show one line under the control; hovering it shows the full text. Updates moves back to General, as upstream has it.
 - **No depth model in the installer.** Its *Download the depth model now* option is gone: the depth-map blur is experimental, and once it is turned on in Settings the Lens panel offers the download.
 - **Faster start with many traced lenses:** the lens list no longer reads every traced lens in the lens cache at each start (with 36 traced lenses that took about 3 s before the window was ready). Each traced lens gets a small index file the first time, so later starts read a few kilobytes per lens.
+- **Out-of-focus blur for the Custom Lens too.** The switch now also shows with *Custom Lens*. Off, it keeps what the lens does in focus: *Spherical aberration* softens the sharp picture, *Optical diffusion* adds a glow. The blur's sliders are greyed out until it is turned on again.
+- **Vignetting for the Custom Lens:** darkens the corners, one stop at 100%, off by default.
 
 ### Details
 
