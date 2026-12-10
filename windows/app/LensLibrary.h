@@ -34,7 +34,7 @@ QString rowLabel(const PsfInfo &lens);
 // profile's own design format ("native").
 QString effectiveFormat(const LensSimulation &lens, const std::string &filmFormat);
 // The line that says what happens to the lens's format, at the head of its
-// description: "Made for 6x6. Simulated on 6x6: the lens at its own size."
+// description: "Made for 6x6. Simulated on 6x6, with the lens at its own size."
 // Empty for a lens with no format of its own.
 QString formatLine(const PsfInfo &lens, const QString &usedOn, double designDiagonalUsed = 0);
 // The lens's own format, the first it was made for; empty if none.
