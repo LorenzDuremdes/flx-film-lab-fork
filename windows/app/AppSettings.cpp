@@ -289,14 +289,14 @@ void setLensBrowserState(const QString &state)
     appSettings().setValue("lensBrowser", state);
 }
 
-int lensGridCellSize()
+int lensPreviewHeight()
 {
-    return std::clamp(appSettings().value("lensGridCell", 384).toInt(), 256, 768);
+    return std::clamp(appSettings().value("lensPreviewHeight", 100).toInt(), 20, 100);
 }
 
-void setLensGridCellSize(int pixels)
+void setLensPreviewHeight(int percent)
 {
-    appSettings().setValue("lensGridCell", pixels);
+    appSettings().setValue("lensPreviewHeight", percent);
 }
 
 bool lensGridComputes()

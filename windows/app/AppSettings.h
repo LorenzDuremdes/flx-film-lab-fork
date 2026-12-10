@@ -117,8 +117,9 @@ void setShowsAllBaseLenses(bool all);
 // computed yet.
 QString lensBrowserState();
 void setLensBrowserState(const QString &state);
-int lensGridCellSize();
-void setLensGridCellSize(int pixels);
+// Open previews: each preview's height, % of the window (20 to 100).
+int lensPreviewHeight();
+void setLensPreviewHeight(int percent);
 bool lensGridComputes();
 void setLensGridComputes(bool on);
 // The lens cache's limit in MB (Settings, General, Lenses), 0 for none.

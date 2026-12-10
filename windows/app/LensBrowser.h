@@ -13,7 +13,6 @@
 #include <optional>
 #include <vector>
 
-class LensBigView;
 class LensGridRenderer;
 class LensRowsModel;
 class LensRowDelegate;
@@ -100,10 +99,10 @@ private:
     void dropWaiting();
     QImage cellImage(const QString &id) const;
     QString cellStatus(const QString &id) const;
-    // Compare: the large picture and the strip's width
-    void showBig();
-    void stripWidth();
-    int bigSide() const;
+    // Open previews: the headings hidden, and the size a preview renders at
+    void showHeadings(bool shown);
+    int previewSide() const;
+    int m_wheel = 0;
     // Undo and redo of what is done in the window: a lens highlighted, a
     // star, the filters and sort, a lens chosen (the picture's own step)
     struct Step {
@@ -126,16 +125,12 @@ private:
     bool m_ascending = true;
     bool m_grid = false;
     QRect m_listGeometry;
-    QWidget *m_bigBox;
-    LensBigView *m_big;
-    QLabel *m_bigCaption;
+    QWidget *m_chrome;
     QPushButton *m_bigUse, *m_back;
-    QHash<QString, QString> m_bigKey;   // the key of each lens's large render now
-    QHash<QString, QImage> m_lastBig;
 
     LensRowsModel *m_model;
     LensRowDelegate *m_delegate;
-    QListView *m_view;
+    QListView *m_view = nullptr;
     QLineEdit *m_search;
     std::vector<QToolButton *> m_facetButtons; // in Facet's order
     QCheckBox *m_realOnly;

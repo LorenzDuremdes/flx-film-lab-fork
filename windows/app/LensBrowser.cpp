@@ -29,6 +29,7 @@
 #include <QTimer>
 #include <QToolButton>
 #include <QVBoxLayout>
+#include <QWheelEvent>
 
 #include <algorithm>
 #include <cmath>
@@ -99,7 +100,8 @@ public:
     LensRowDelegate(LensBrowser *browser, LensRowsModel *model) : QStyledItemDelegate(browser), m_browser(browser), m_model(model) {}
 
     bool grid = false;
-    int side = 384;
+    int percent = 100; // Open previews: each preview's height, % of the view's
+    double aspect = 1.5; // the picture's width over its height, from its previews
     std::function<void(const QString &id)> starClicked;
 
     QSize sizeHint(const QStyleOptionViewItem &option, const QModelIndex &index) const override
@@ -108,8 +110,16 @@ public:
         const int width = std::max(100, m_browser->m_view->viewport()->width() - theme::px(4));
         if (heading)
             return {grid ? width - theme::px(8) : width, theme::px(grid ? 26 : 22)};
-        if (grid)
-            return {side, side * 2 / 3 + theme::px(38)};
+        if (grid) {
+            // at 100% one preview fills the view; smaller, they stand side by
+            // side as a grid, each as wide as the picture's shape asks
+            const QSize view = m_browser->m_view->viewport()->size();
+            if (percent >= 100)
+                return {view.width(), view.height()};
+            const int height = std::max(theme::px(160), view.height() * percent / 100);
+            const int pictureWidth = int((height - theme::px(46)) * aspect) + theme::px(8);
+            return {std::min(view.width(), pictureWidth), height};
+        }
         Q_UNUSED(option);
         return {width, theme::px(24)};
     }
@@ -258,45 +268,6 @@ private:
     LensRowsModel *m_model;
 };
 
-// Open previews: the lens highlighted, rendered as large as the
-// screen allows, fitted; until it arrives, the strip's small render scaled up.
-class LensBigView : public QWidget
-{
-public:
-    void show(const QImage &image, const QString &status)
-    {
-        m_image = image;
-        m_status = status;
-        update();
-    }
-
-protected:
-    void paintEvent(QPaintEvent *) override
-    {
-        QPainter p(this);
-        p.fillRect(rect(), QColor(0x14, 0x14, 0x14));
-        if (!m_image.isNull()) {
-            p.setRenderHint(QPainter::SmoothPixmapTransform);
-            const qreal ratio = devicePixelRatioF();
-            const QSizeF fitted = QSizeF(m_image.size()).scaled(QSizeF(size()), Qt::KeepAspectRatio);
-            const QRectF at((width() - fitted.width()) / 2, (height() - fitted.height()) / 2, fitted.width(), fitted.height());
-            Q_UNUSED(ratio);
-            p.drawImage(at, m_image);
-        }
-        if (!m_status.isEmpty()) {
-            p.setFont(theme::panelSmall());
-            const QRect box = QRect(0, 0, width(), theme::px(26));
-            p.fillRect(box, QColor(0, 0, 0, 140));
-            p.setPen(theme::secondary());
-            p.drawText(box, Qt::AlignCenter, m_status);
-        }
-    }
-
-private:
-    QImage m_image;
-    QString m_status;
-};
-
 namespace {
 
 QToolButton *menuButton(const QString &text)
@@ -344,6 +315,12 @@ LensBrowser::LensBrowser(const AppData &data, QWidget *parent)
     layout->setContentsMargins(theme::px(10), theme::px(10), theme::px(10), theme::px(10));
     layout->setSpacing(theme::px(6));
 
+    // the list's own controls, hidden in Open previews
+    m_chrome = new QWidget;
+    auto *chrome = new QVBoxLayout(m_chrome);
+    chrome->setContentsMargins(0, 0, 0, 0);
+    chrome->setSpacing(theme::px(6));
+    layout->addWidget(m_chrome);
     auto *top = new QHBoxLayout;
     top->setSpacing(theme::px(6));
     m_search = new QLineEdit;
@@ -357,13 +334,12 @@ LensBrowser::LensBrowser(const AppData &data, QWidget *parent)
     m_compare->setCheckable(true);
     m_compare->setCursor(Qt::PointingHandCursor);
     m_compare->setToolTip(QStringLiteral(
-        "Full screen: the lens highlighted large, rendered through this picture with its settings and only the "
-        "lens changed, and every lens the list shows as a small preview in a strip at the right (Cell size sets "
-        "their size). The aperture and focus distance are mapped per lens as when choosing one. Small previews show "
-        "vignetting, distortion, colour cast, glow, soft focus, swirl and the size and shape of the blur, not "
-        "sharpness in focus: that is the class under each preview. Esc goes back to the list."));
+        "Full screen: this picture through each lens the list shows, with its settings and only the lens "
+        "changed, one lens a screen; the wheel or the arrow keys go to the next lens. A smaller Cell size shows "
+        "several as a grid. The aperture and focus distance are mapped per lens as when choosing one. Only the "
+        "previews in view are rendered. Esc goes back to the list."));
     top->addWidget(m_compare);
-    layout->addLayout(top);
+    chrome->addLayout(top);
 
     auto *filters = new QHBoxLayout;
     filters->setSpacing(theme::px(4));
@@ -374,7 +350,7 @@ LensBrowser::LensBrowser(const AppData &data, QWidget *parent)
         connect(button->menu(), &QMenu::aboutToShow, this, [this] { showFilterMenus(); });
     }
     filters->addStretch(1);
-    layout->addLayout(filters);
+    chrome->addLayout(filters);
 
     auto *third = new QHBoxLayout;
     third->setSpacing(theme::px(8));
@@ -399,7 +375,7 @@ LensBrowser::LensBrowser(const AppData &data, QWidget *parent)
     m_direction->setCursor(Qt::PointingHandCursor);
     m_direction->setToolTip(QStringLiteral("Ascending or descending. Choosing the same sort again turns it round too."));
     third->addWidget(m_direction);
-    layout->addLayout(third);
+    chrome->addLayout(third);
 
     auto *countRow = new QHBoxLayout;
     m_counter = new QLabel;
@@ -409,7 +385,7 @@ LensBrowser::LensBrowser(const AppData &data, QWidget *parent)
     countRow->addStretch(1);
     m_clear = new LinkButton(QStringLiteral("Clear filters"));
     countRow->addWidget(m_clear);
-    layout->addLayout(countRow);
+    chrome->addLayout(countRow);
 
     // the grid's own controls, shown with it
     m_gridBar = new QWidget;
@@ -419,28 +395,39 @@ LensBrowser::LensBrowser(const AppData &data, QWidget *parent)
     sizeLabel->setFont(theme::panelSmall());
     gridLayout->addWidget(sizeLabel);
     m_cellSize = new QSlider(Qt::Horizontal);
-    m_cellSize->setRange(256, 768);
-    m_cellSize->setSingleStep(32);
-    m_cellSize->setPageStep(128);
-    m_cellSize->setValue(lensGridCellSize());
+    m_cellSize->setRange(20, 100);
+    m_cellSize->setSingleStep(10);
+    m_cellSize->setPageStep(20);
+    m_cellSize->setValue(lensPreviewHeight());
     m_cellSize->setFixedWidth(theme::px(160));
-    m_cellSize->setToolTip(QStringLiteral("The cells' long side, 256 to 768 px. Larger cells take longer to render."));
+    m_cellSize->setToolTip(QStringLiteral(
+        "Each preview's height, 20 to 100% of the screen: at 100% one lens fills the screen; smaller shows several "
+        "side by side as a grid. Larger previews take longer to render."));
     gridLayout->addWidget(m_cellSize);
     gridLayout->addStretch(1);
-    m_computes = new QCheckBox(QStringLiteral("Compute lenses for the grid"));
+    m_computes = new QCheckBox(QStringLiteral("Compute lenses not traced yet"));
     m_computes->setFont(theme::panelSmall());
     m_computes->setChecked(lensGridComputes());
     m_computes->setToolTip(QStringLiteral(
         "On, a lens not traced yet is traced for its cell, in the background, one at a time: 1 to 2 s per lens, "
         "once, about 3.5 MB each in the lens cache (Settings, General). Off, those cells stay empty."));
     gridLayout->addWidget(m_computes);
+    gridLayout->addSpacing(theme::px(16));
+    m_bigUse = new QPushButton(QStringLiteral("Use this lens (Enter)"));
+    m_bigUse->setFont(theme::panelSmall());
+    m_bigUse->setCursor(Qt::PointingHandCursor);
+    gridLayout->addWidget(m_bigUse);
+    m_back = new QPushButton(QStringLiteral("Back to the list (Esc)"));
+    m_back->setFont(theme::panelSmall());
+    m_back->setCursor(Qt::PointingHandCursor);
+    gridLayout->addWidget(m_back);
     m_gridBar->setVisible(false);
     layout->addWidget(m_gridBar);
 
     m_model = new LensRowsModel(this);
     m_model->lenses = &m_lenses;
     m_delegate = new LensRowDelegate(this, m_model);
-    m_delegate->side = m_cellSize->value();
+    m_delegate->percent = m_cellSize->value();
     m_view = new QListView;
     m_view->setModel(m_model);
     m_view->setItemDelegate(m_delegate);
@@ -452,34 +439,8 @@ LensBrowser::LensBrowser(const AppData &data, QWidget *parent)
     m_view->setFrameShape(QFrame::NoFrame);
     m_view->setStyleSheet(QStringLiteral("QListView { background: %1; }").arg(theme::window().name()));
     m_view->installEventFilter(this);
-    // in Compare, the large picture at the left and the cells in a strip at the right
-    m_bigBox = new QWidget;
-    auto *bigLayout = new QVBoxLayout(m_bigBox);
-    bigLayout->setContentsMargins(0, 0, 0, 0);
-    bigLayout->setSpacing(theme::px(6));
-    m_big = new LensBigView;
-    m_big->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
-    bigLayout->addWidget(m_big, 1);
-    auto *bigBar = new QHBoxLayout;
-    m_bigCaption = new QLabel;
-    m_bigCaption->setFont(theme::panelLabel());
-    m_bigCaption->setTextFormat(Qt::PlainText);
-    bigBar->addWidget(m_bigCaption, 1);
-    m_bigUse = new QPushButton(QStringLiteral("Use this lens (Enter)"));
-    m_bigUse->setFont(theme::panelSmall());
-    m_bigUse->setCursor(Qt::PointingHandCursor);
-    bigBar->addWidget(m_bigUse);
-    m_back = new QPushButton(QStringLiteral("Back to the list (Esc)"));
-    m_back->setFont(theme::panelSmall());
-    m_back->setCursor(Qt::PointingHandCursor);
-    bigBar->addWidget(m_back);
-    bigLayout->addLayout(bigBar);
-    m_bigBox->setVisible(false);
-    auto *body = new QHBoxLayout;
-    body->setSpacing(theme::px(8));
-    body->addWidget(m_bigBox, 1);
-    body->addWidget(m_view, 1);
-    layout->addLayout(body, 1);
+    m_view->viewport()->installEventFilter(this);
+    layout->addWidget(m_view, 1);
 
     m_detailBox = new QWidget;
     auto *detailLayout = new QVBoxLayout(m_detailBox);
@@ -539,9 +500,8 @@ LensBrowser::LensBrowser(const AppData &data, QWidget *parent)
     });
     connect(m_compare, &QPushButton::toggled, this, [this](bool on) { setGrid(on); });
     connect(m_cellSize, &QSlider::valueChanged, this, [this](int value) {
-        setLensGridCellSize(value);
-        m_delegate->side = value;
-        stripWidth();
+        setLensPreviewHeight(value);
+        m_delegate->percent = value;
         m_view->doItemsLayout();
         dropWaiting();
         scheduleGrid(300);
@@ -573,9 +533,8 @@ LensBrowser::LensBrowser(const AppData &data, QWidget *parent)
             m_lastHighlight = id;
         showDetail();
         if (m_grid) {
-            // the large picture follows; the picture under the window stays as it is
-            showBig();
-            dropWaiting();
+            // the picture under the window stays as it is
+            m_bigUse->setEnabled(!id.isEmpty() && id != m_currentId);
             scheduleGrid(0);
         } else {
             emit lensHighlighted(id);
@@ -637,8 +596,6 @@ void LensBrowser::setPicture(const QString &path, std::function<std::optional<Lo
         m_renders.clear();
         m_keyOf.clear();
         m_lastRender.clear();
-        m_bigKey.clear();
-        m_lastBig.clear();
         dropWaiting();
     }
     m_path = path;
@@ -725,6 +682,7 @@ void LensBrowser::rebuild()
         m_view->setCurrentIndex(m_model->index(row));
     }
     showDetail();
+    showHeadings(!m_grid);
     if (m_grid) {
         dropWaiting();
         scheduleGrid(150);
@@ -982,80 +940,56 @@ void LensBrowser::setGrid(bool on)
     }
     m_delegate->grid = on;
     m_gridBar->setVisible(on);
+    m_chrome->setVisible(!on);
     m_detailBox->setVisible(!on);
-    m_bigBox->setVisible(on);
+    showHeadings(!on);
     if (on) {
-        // full screen on the app's screen: the lens highlighted large, the
-        // others in a strip at the right; the picture under the window goes
-        // back to the lens in use, so it is not rendered twice
+        // full screen on the app's screen, one lens a preview, scrolled
+        // through; the picture under the window goes back to the lens in
+        // use, so it is not rendered twice
         emit lensHighlighted(QString());
         m_listGeometry = geometry();
         if (QWidget *main = parentWidget())
             if (QScreen *screen = main->screen())
                 setGeometry(screen->geometry());
-        stripWidth();
         showFullScreen();
+        m_view->setViewMode(QListView::IconMode);
+        m_view->setFlow(QListView::LeftToRight);
+        m_view->setWrapping(true);
+        m_view->setMovement(QListView::Static);
+        m_view->setSpacing(0);
+        m_bigUse->setEnabled(!highlighted().isEmpty() && highlighted() != m_currentId);
         scheduleGrid(0);
     } else {
         dropWaiting();
         m_gridTimer->stop();
-        m_view->setMinimumWidth(0);
-        m_view->setMaximumWidth(QWIDGETSIZE_MAX);
+        m_view->setViewMode(QListView::ListMode);
+        m_view->setFlow(QListView::TopToBottom);
+        m_view->setWrapping(false);
         showNormal();
         if (m_listGeometry.isValid())
             setGeometry(m_listGeometry);
         emit lensHighlighted(highlighted());
     }
     m_view->doItemsLayout();
-    showBig();
     const QModelIndex current = m_view->currentIndex();
     if (current.isValid())
-        m_view->scrollTo(current);
+        m_view->scrollTo(current, on ? QAbstractItemView::PositionAtTop : QAbstractItemView::EnsureVisible);
 }
 
-void LensBrowser::stripWidth()
+void LensBrowser::showHeadings(bool shown)
 {
-    if (!m_grid)
-        return;
-    const int width = m_delegate->side + theme::px(8) + m_view->verticalScrollBar()->sizeHint().width() + 2;
-    m_view->setFixedWidth(width);
+    for (int row = 0; row < int(m_model->rows.size()); ++row)
+        if (!m_model->lensAt(row))
+            m_view->setRowHidden(row, !shown);
 }
 
-int LensBrowser::bigSide() const
+int LensBrowser::previewSide() const
 {
-    const qreal ratio = m_big->devicePixelRatioF();
-    return std::clamp(int(std::max(m_big->width(), m_big->height()) * ratio), 512, 2560);
-}
-
-void LensBrowser::showBig()
-{
-    if (!m_grid)
-        return;
-    const PsfInfo *lens = m_model->lensAt(m_view->currentIndex().row());
-    if (!lens) {
-        m_big->show(QImage(), QStringLiteral("Choose a lens in the strip at the right"));
-        m_bigCaption->clear();
-        m_bigUse->setEnabled(false);
-        return;
-    }
-    QStringList caption{lens->name};
-    if (const QString label = lenslib::rowLabel(*lens); !label.isEmpty())
-        caption << label;
-    caption << lenslib::sharpnessOf(*lens);
-    if (lens->id == m_currentId)
-        caption << QStringLiteral("in use");
-    m_bigCaption->setText(caption.join(QStringLiteral(" · ")));
-    m_bigUse->setEnabled(lens->id != m_currentId);
-    const QString key = m_bigKey.value(lens->id);
-    if (const auto it = m_renders.constFind(key); !key.isEmpty() && it != m_renders.constEnd()) {
-        m_big->show(*it, QString());
-        return;
-    }
-    const QImage interim = m_lastBig.value(lens->id, cellImage(lens->id));
-    m_big->show(interim, m_path.isEmpty() ? QStringLiteral("No picture")
-                     : m_notComputed.contains(lens->id) ? QStringLiteral("Not computed yet")
-                     : m_model->ready.contains(lens->id) ? QStringLiteral("Rendering…")
-                                                         : QStringLiteral("Computing lens…"));
+    // the picture's room in a preview, less its caption, in device pixels
+    const QSize cell = m_delegate->sizeHint(QStyleOptionViewItem(), m_model->index(0));
+    const qreal ratio = m_view->devicePixelRatioF();
+    return std::clamp(int(std::max(cell.width(), cell.height() - theme::px(46)) * ratio), 256, 2560);
 }
 
 void LensBrowser::scheduleGrid(int milliseconds)
@@ -1074,36 +1008,14 @@ void LensBrowser::fillGrid()
 {
     if (!m_grid || !isVisible() || !m_lookFor || m_path.isEmpty())
         return;
-    const int side = m_delegate->side;
+    const int side = previewSide();
     const bool computes = m_computes->isChecked();
-    // the large picture first, so it is the next render
-    if (const PsfInfo *lens = m_model->lensAt(m_view->currentIndex().row())) {
-        const std::optional<Look> look = m_lookFor(lens->id);
-        const bool ready = psf::isReady(lens->id);
-        if (look && (ready || computes)) {
-            const int big = bigSide();
-            const QString key = ThumbnailStore::printKey(m_path, *look, big);
-            m_bigKey.insert(lens->id, key);
-            if (!m_renders.contains(key) && !m_waiting.contains(key)) {
-                m_waiting.insert(key);
-                const QString id = lens->id;
-                m_renderer->render(m_path, *look, big, this, [this, key, id, big](QImage image, double ms) {
-                    m_waiting.remove(key);
-                    if (image.isNull())
-                        return;
-                    flxlog::line("lens compare: %s at %d px in %.1f ms", qPrintable(id), big, ms);
-                    if (m_renders.size() > 300)
-                        m_renders.clear();
-                    m_renders.insert(key, image);
-                    m_lastBig.insert(id, image);
-                    m_model->ready.insert(id);
-                    if (highlighted() == id)
-                        showBig();
-                });
-            }
-        } else if (!ready && !computes) {
-            m_notComputed.insert(lens->id);
-        }
+    // the lens most in view is the one Enter and Use this lens choose
+    if (const QModelIndex middle = m_view->indexAt(m_view->viewport()->rect().center());
+        middle.isValid() && m_model->lensAt(middle.row()) && middle != m_view->currentIndex()) {
+        m_replaying = true;
+        m_view->setCurrentIndex(middle);
+        m_replaying = false;
     }
     const QRect shown = m_view->viewport()->rect();
     // the cells in view, top to bottom
@@ -1140,14 +1052,16 @@ void LensBrowser::fillGrid()
                 m_renders.clear();
             m_renders.insert(key, image);
             m_lastRender.insert(id, image);
+            if (image.height() > 0 && std::abs(double(image.width()) / image.height() - m_delegate->aspect) > 0.01) {
+                m_delegate->aspect = double(image.width()) / image.height();
+                m_view->doItemsLayout();
+            }
             if (!ready) {
                 m_model->ready.insert(id);
                 if (highlighted() == id)
                     showDetail();
             }
             m_view->viewport()->update();
-            if (highlighted() == id)
-                showBig();
         });
     }
     m_view->viewport()->update();
@@ -1197,6 +1111,8 @@ void LensBrowser::keyPressEvent(QKeyEvent *e)
 
 bool LensBrowser::eventFilter(QObject *watched, QEvent *e)
 {
+    if (!m_view) // still being built
+        return QWidget::eventFilter(watched, e);
     if (e->type() == QEvent::KeyPress) {
         auto *key = static_cast<QKeyEvent *>(e);
         // the arrows go through the rows (in the grid, Left and Right through
@@ -1223,6 +1139,17 @@ bool LensBrowser::eventFilter(QObject *watched, QEvent *e)
         default:
             break;
         }
+    }
+    if (watched == m_view->viewport() && e->type() == QEvent::Wheel && m_grid && m_delegate->percent >= 100) {
+        // a notch of the wheel: the next or the previous lens, at the top
+        const auto *wheel = static_cast<QWheelEvent *>(e);
+        m_wheel += wheel->angleDelta().y();
+        while (std::abs(m_wheel) >= 120) {
+            const int dir = m_wheel < 0 ? 1 : -1;
+            m_wheel += dir * 120;
+            step(dir);
+        }
+        return true;
     }
     if (watched == m_view && e->type() == QEvent::Resize) {
         // the headings span the new width
