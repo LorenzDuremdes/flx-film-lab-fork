@@ -2054,6 +2054,17 @@ void Inspector::buildStocks()
     });
     auto *backingRow = labelled(QStringLiteral("Backing"), backing);
     body->addWidget(backingRow);
+    auto *printing = new Segmented({QStringLiteral("Contact"), QStringLiteral("Enlarger")});
+    printing->setHelp(QStringLiteral(
+        "Contact (the default): the plate laid on the paper and exposed under a bare tungsten lamp, as plates were "
+        "printed about 1920; the print is the plate's size, nothing enlarged. Enlarger: the paper exposed by an "
+        "enlarger's lamp through its heat filter. Grain, sharpness and halation are the plate's in both: the app "
+        "has no enlarger lens or paper blur."));
+    connect(printing, &Segmented::chosen, this, [this](int i) {
+        edit([&](Recipe &r) { r.contactPrint = i == 0 ? std::nullopt : std::optional<bool>(false); });
+    });
+    auto *printingRow = labelled(QStringLiteral("Printing"), printing);
+    body->addWidget(printingRow);
 
     auto *sharpness = new Segmented({QStringLiteral("Film"), QStringLiteral("Camera")});
     sharpness->setHelp(QStringLiteral(
@@ -2104,6 +2115,8 @@ void Inspector::buildStocks()
         instantNote->setVisible(instant);
         plateFormatRow->setVisible(plate);
         backingRow->setVisible(plate);
+        printingRow->setVisible(plate);
+        printing->setCurrent(r.contactPrint.value_or(true) ? 0 : 1);
         backing->setCurrent(r.plateBacked.value_or(true) ? 1 : 0);
         for (size_t i = 0; i < std::size(plateFormats); ++i)
             if (r.plateFormatKey() == plateFormats[i].key)

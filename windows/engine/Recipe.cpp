@@ -226,6 +226,8 @@ Recipe recipeFromJson(const QJsonObject &o)
         r.cameraSharpness = o.value("cameraSharpness").toBool();
     if (o.value("plateBacked").isBool())
         r.plateBacked = o.value("plateBacked").toBool();
+    if (o.value("contactPrint").isBool())
+        r.contactPrint = o.value("contactPrint").toBool();
     if (o.value("plateFormat").isString())
         r.plateFormat = o.value("plateFormat").toString().toStdString();
     read(o, "grainEnabled", r.grainEnabled);
@@ -580,6 +582,8 @@ QJsonObject recipeToJson(const Recipe &r)
         o.insert("cameraSharpness", *r.cameraSharpness);
     if (r.plateBacked)
         o.insert("plateBacked", *r.plateBacked);
+    if (r.contactPrint)
+        o.insert("contactPrint", *r.contactPrint);
     if (r.plateFormat)
         o.insert("plateFormat", QString::fromStdString(*r.plateFormat));
     if (r.scanFilm)
