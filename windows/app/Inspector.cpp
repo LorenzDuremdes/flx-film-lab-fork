@@ -184,6 +184,32 @@ QString lensShortName(const QString &name)
     }
     return kept.isEmpty() ? name : kept.join(QLatin1Char(' '));
 }
+// A short description under the film or paper for the fork's own stocks,
+// which have no maker's name to say what they are.
+QString stockDescription(const std::string &stock)
+{
+    static const QHash<QString, QString> text = {
+        {QStringLiteral("nbs_1922_ordinary_plate"),
+         QStringLiteral("A glass plate of 1922 that sees only violet and blue, so reds and greens print dark. "
+                        "Read from the Bureau of Standards' survey of American plates.")},
+        {QStringLiteral("nbs_1922_orthochromatic_plate"),
+         QStringLiteral("A glass plate of 1922 that sees blue and green but no red, so reds print dark. Read from "
+                        "the Bureau of Standards' survey of American plates.")},
+        {QStringLiteral("nbs_1922_panchromatic_plate"),
+         QStringLiteral("A glass plate of 1922 that sees all colours, weaker in green and red than a film of "
+                        "today. Read from the Bureau of Standards' survey of American plates.")},
+        {QStringLiteral("artura_iris_glossy_1920"),
+         QStringLiteral("A glossy silver chloride contact paper for professionals, about 1920, with a warm black. "
+                        "Rebuilt from its published contrast and deepest black.")},
+        {QStringLiteral("velox_special_velvet_1920"),
+         QStringLiteral("A velvet silver chloride contact paper for amateurs, about 1920, with a neutral black. "
+                        "Rebuilt from its published contrast and deepest black.")},
+        {QStringLiteral("albumen_gold_toned_trial"),
+         QStringLiteral("A trial of a gold-toned albumen print of the 19th century, purple-brown. Its colour is "
+                        "an estimate, and it is not meant for release as it is.")},
+    };
+    return text.value(QString::fromStdString(stock));
+}
 } // namespace
 
 std::string Inspector::filmFormatKey(const Recipe &r)
@@ -1029,8 +1055,9 @@ void Inspector::buildLens()
         }
         misfitNote->setVisible(misfit);
         filmLens->setVisible(misfit);
-        info->setText(p ? (formatLine.isEmpty() ? QString() : formatLine + "\n") +
-                          (p->description.isEmpty() ? QString() : p->description + "\n") +
+        // format, description and source as paragraphs of their own
+        info->setText(p ? (formatLine.isEmpty() ? QString() : formatLine + "\n\n") +
+                          (p->description.isEmpty() ? QString() : p->description + "\n\n") +
                           origin.value(p->category) + " · " + p->attribution : id.isEmpty() ?
                       QStringLiteral("Artistically inspired procedural approximation") :
                       QStringLiteral("Profile unavailable. Using Custom Lens. Import the original profile to restore it."));
@@ -2131,6 +2158,17 @@ void Inspector::buildStocks()
     });
     connect(film, &Choice::hoverEnded, this, [this] { m_doc.endStockPreview(); });
     body->addWidget(film);
+    // the fork's own stocks say in small text what they are
+    auto descriptionLabel = [] {
+        auto *label = new QLabel;
+        label->setWordWrap(true);
+        label->setTextFormat(Qt::PlainText);
+        label->setFont(theme::panelSmall());
+        label->setStyleSheet(QStringLiteral("color: %1;").arg(theme::secondary().name()));
+        return label;
+    };
+    auto *filmDescription = descriptionLabel();
+    body->addWidget(filmDescription);
 
     auto *format = new Segmented({QStringLiteral("35 mm"), QStringLiteral("120")});
     format->setHelp(QStringLiteral(
@@ -2170,11 +2208,13 @@ void Inspector::buildStocks()
     for (const PlateFormat &pf : plateFormats)
         plateLabels << QString::fromLatin1(pf.key);
     auto *plateFormat = new Segmented(plateLabels);
-    plateFormat->setHelp(QStringLiteral(
-        "Sets the size of the plate's image area: 9x12 cm (115 x 85 mm), 4x5 inch (120 x 96 mm), 5x7 inch (170 x "
-        "120 mm) or 8x10 inch (245 x 195 mm). It sets the pixel pitch as Film format does for film. On a larger "
-        "plate the grain and the halation ring, which lies about 2.6 mm out whatever the size, are smaller "
-        "against the picture."));
+    plateFormat->setHelp(tips::text(
+        QStringLiteral("Sets the size of the plate. A larger plate shows finer grain and a smaller halation ring against the "
+                       "picture."),
+        QStringLiteral("Sets the size of the plate's image area, and with it the pixel pitch, as Film format does for "
+                       "film.\n\n9x12 cm: 115 x 85 mm.\n4x5 inch: 120 x 96 mm.\n5x7 inch: 170 x 120 mm.\n8x10 inch: 245 x "
+                       "195 mm.\n\nThe halation ring lies about 2.6 mm out on every size, so on a larger plate it and the "
+                       "grain are smaller against the picture.")));
     connect(plateFormat, &Segmented::chosen, this, [this](int i) {
         if (i < 0 || size_t(i) >= std::size(plateFormats))
             return;
@@ -2186,25 +2226,28 @@ void Inspector::buildStocks()
     auto *plateMisfit = misfitLabel();
     body->addWidget(plateMisfit);
     auto *backing = new Segmented({QStringLiteral("None"), QStringLiteral("Backed")});
-    backing->setHelp(QStringLiteral(
-        "None is an unbacked plate. Light that the emulsion scatters into the glass beyond the critical angle is "
-        "reflected whole by the glass's back and comes back as a ring around bright points, with a dark gap "
-        "inside it. Backed (the default) has a dark coating on the back that takes that light up. What the "
-        "coating itself still reflects comes back through the glass as a small soft glow around the brightest "
-        "lamps."));
+    backing->setHelp(tips::text(
+        QStringLiteral("Backed, the default, shows only a small soft glow around bright lamps. None draws the ring of an "
+                       "unbacked plate."),
+        QStringLiteral("None: an unbacked plate. Light that the emulsion scatters into the glass beyond the critical angle "
+                       "is reflected whole by the glass's back and comes back as a ring around bright points, with a dark "
+                       "gap inside it.\n\nBacked (the default): a dark coating on the back of the glass takes that light up. "
+                       "What the coating itself still reflects comes back through the glass as a small soft glow around the "
+                       "brightest lamps.")));
     connect(backing, &Segmented::chosen, this, [this](int i) {
         edit([&](Recipe &r) { r.plateBacked = i == 1 ? std::nullopt : std::optional<bool>(false); });
     });
     auto *backingRow = labelled(QStringLiteral("Backing"), backing);
     body->addWidget(backingRow);
     auto *printing = new Segmented({QStringLiteral("Contact"), QStringLiteral("Enlarger")});
-    printing->setHelp(QStringLiteral(
-        "Contact (the default) lays the plate on the paper and exposes it under a bare tungsten lamp, as plates "
-        "were printed about 1920, so the paper sees the plate's full measured density range. Enlarger is a "
-        "condenser enlarger. Its lens collects little of the light that the silver grains scatter, so the plate "
-        "prints with about 1.3 times its contact density range (the Callier effect), which is roughly one paper "
-        "grade harder, with coarser grain. Mid-grey stays mid-grey. Sharpness and halation are the plate's own in "
-        "both, because the app has no enlarger lens blur or flare."));
+    printing->setHelp(tips::text(
+        QStringLiteral("Contact, the default, prints the plate as it is. Enlarger prints it about one paper grade harder."),
+        QStringLiteral("Contact (the default): the plate lies on the paper and is exposed under a bare tungsten lamp, as "
+                       "plates were printed about 1920. The paper sees the plate's full measured density range.\n\nEnlarger: "
+                       "a condenser enlarger. Its lens collects little of the light that the silver grains scatter, so the "
+                       "plate prints with about 1.3 times its contact density range (the Callier effect). That is roughly "
+                       "one paper grade harder, with coarser grain, and mid-grey stays mid-grey.\n\nSharpness and halation "
+                       "are the plate's own in both, because the app has no enlarger lens blur or flare.")));
     connect(printing, &Segmented::chosen, this, [this](int i) {
         edit([&](Recipe &r) { r.contactPrint = i == 0 ? std::nullopt : std::optional<bool>(false); });
     });
@@ -2212,11 +2255,12 @@ void Inspector::buildStocks()
     body->addWidget(printingRow);
 
     auto *sharpness = new Segmented({QStringLiteral("Film"), QStringLiteral("Camera")});
-    sharpness->setHelp(QStringLiteral(
-        "Film: detail as the film renders it. Scattering inside the emulsion softens the finest detail and "
-        "development's edge effects lift coarser edges, so on 35 mm a high-resolution file's finest detail softens "
-        "as the film's would. Camera: the camera file's own detail, with the film's colour, tone, halation and "
-        "grain."));
+    sharpness->setHelp(tips::text(
+        QStringLiteral("Film softens the finest detail as the film would. Camera keeps the camera file's own detail."),
+        QStringLiteral("Film: detail as the film renders it. Scattering inside the emulsion softens the finest detail, and "
+                       "development's edge effects lift coarser edges, so on 35 mm a high-resolution file's finest detail "
+                       "softens as the film's would.\n\nCamera: the camera file's own detail, with the film's colour, tone, "
+                       "halation and grain.")));
     connect(sharpness, &Segmented::chosen, this, [this](int i) {
         edit([&](Recipe &r) { r.cameraSharpness = i == 1 ? std::optional<bool>(true) : std::nullopt; });
     });
@@ -2238,6 +2282,8 @@ void Inspector::buildStocks()
     });
     connect(paper, &Choice::hoverEnded, this, [this] { m_doc.endStockPreview(); });
     body->addWidget(paper);
+    auto *paperDescription = descriptionLabel();
+    body->addWidget(paperDescription);
 
     auto *reference = new LinkButton(QStringLiteral("Use this film's reference paper"));
     connect(reference, &QPushButton::clicked, this, [this] {
@@ -2251,6 +2297,8 @@ void Inspector::buildStocks()
         // the films Settings leaves in the menu, and the one in use
         film->setGroups(stockGroups(filmmenu::shown(m_doc.packs().filmEntries(), hiddenFilms(), r.filmStock), true));
         film->setCurrent(QString::fromStdString(r.filmStock));
+        filmDescription->setText(stockDescription(r.filmStock));
+        filmDescription->setVisible(!filmDescription->text().isEmpty());
         format->setCurrent(r.filmFormat == "35 mm" ? 0 : 1);
         sharpness->setCurrent(r.keepsCameraSharpness() ? 1 : 0);
         const ProfilePack *f = m_doc.filmPack();
@@ -2323,6 +2371,8 @@ void Inspector::buildStocks()
         onPaper->setChecked(printing);
         paper->setVisible(printing);
         paper->setCurrent(QString::fromStdString(r.printStock));
+        paperDescription->setText(stockDescription(r.printStock));
+        paperDescription->setVisible(!paperDescription->text().isEmpty());
         // offered only while the paper does not suit the film: a paper of the
         // reference's kind (and section) is one of several right ones
         bool suggest = false;
