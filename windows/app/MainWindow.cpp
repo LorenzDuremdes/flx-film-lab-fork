@@ -539,9 +539,10 @@ MainWindow::MainWindow(Document &document, MotionDocument &motion, QWidget *pare
                              [this] { m_doc.setPrintSizeView(!m_doc.printSizeView()); });
     m_printSize->setCheckable(true);
     m_printSize->setToolTip(QStringLiteral(
-        "The print at its real size on the screen (Ctrl+0): the negative's frame at 1:1, as a contact print is, "
-        "4x5 inch as 12 x 9.6 cm. Grain and fine blur show as on the print in the hand; the loupe still "
-        "magnifies. Uses the size the screen reports; never larger than the window."));
+        "Shows the print at its real size on the screen (Ctrl+0), with the negative's frame at 1:1 as in a "
+        "contact print, so 4x5 inch is 12 x 9.6 cm. Grain and fine blur show as they do on the print in the hand, "
+        "and the loupe still magnifies. The view uses the size that the screen reports and is never larger than "
+        "the window."));
     m_focusMap = menuAction(view, QStringLiteral("&Focus Map"), QKeySequence(Qt::Key_F), this, [this] {
         if (m_doc.hasImage())
             m_doc.setFocusMapShown(!m_doc.focusMapShown());

@@ -977,11 +977,11 @@ void Inspector::buildLens()
             const int year = lenslib::filmYear(r.filmStock);
             const bool newer = year > 0 && p->year > year;
             misfitNote->setText(
-                (newer ? QStringLiteral("\u26A0 Not compatible with this film: made in %1, after the film (%2).")
-                             .arg(p->year).arg(year)
-                       : QStringLiteral("\u26A0 Not compatible with this film: not made for %1.")
-                             .arg(lenslib::formatLabel(lenslib::filmLensFormat(filmFormatKey(r))))) +
-                QStringLiteral(" The lens still works as set."));
+                newer ? QStringLiteral("\u26A0 This lens was made in %1, after this film (%2). It still works as set.")
+                            .arg(p->year).arg(year)
+                      : QStringLiteral("\u26A0 This lens was not made for %1, the format of this film. It still works "
+                                       "as set.")
+                            .arg(lenslib::formatLabel(lenslib::filmLensFormat(filmFormatKey(r)))));
             filmLens->setText(QStringLiteral("Use a lens for this film: %1").arg((*profiles)[size_t(pick)].name));
         }
         misfitNote->setVisible(misfit);
@@ -2118,9 +2118,10 @@ void Inspector::buildStocks()
         plateLabels << QString::fromLatin1(pf.key);
     auto *plateFormat = new Segmented(plateLabels);
     plateFormat->setHelp(QStringLiteral(
-        "The plate's size, image area: 9x12 cm (115 x 85 mm), 4x5 inch (120 x 96 mm), 5x7 inch (170 x 120 mm) or "
-        "8x10 inch (245 x 195 mm). It sets the pixel pitch as Film format does for film: on a larger plate the "
-        "grain and the halation ring, about 2.6 mm out whatever the size, are smaller against the picture."));
+        "Sets the size of the plate's image area: 9x12 cm (115 x 85 mm), 4x5 inch (120 x 96 mm), 5x7 inch (170 x "
+        "120 mm) or 8x10 inch (245 x 195 mm). It sets the pixel pitch as Film format does for film. On a larger "
+        "plate the grain and the halation ring, which lies about 2.6 mm out whatever the size, are smaller "
+        "against the picture."));
     connect(plateFormat, &Segmented::chosen, this, [this](int i) {
         if (i < 0 || size_t(i) >= std::size(plateFormats))
             return;
@@ -2131,10 +2132,11 @@ void Inspector::buildStocks()
     body->addWidget(plateFormatRow);
     auto *backing = new Segmented({QStringLiteral("None"), QStringLiteral("Backed")});
     backing->setHelp(QStringLiteral(
-        "None: an unbacked plate. Light the emulsion scatters into the glass beyond the critical angle is reflected "
-        "whole by the glass's back and comes back as a ring around bright points, a dark gap inside it. Backed (the "
-        "default): a dark coating on the back takes that light up; what the coating itself still reflects comes "
-        "back through the glass as a small soft glow around the brightest lamps."));
+        "None is an unbacked plate. Light that the emulsion scatters into the glass beyond the critical angle is "
+        "reflected whole by the glass's back and comes back as a ring around bright points, with a dark gap "
+        "inside it. Backed (the default) has a dark coating on the back that takes that light up. What the "
+        "coating itself still reflects comes back through the glass as a small soft glow around the brightest "
+        "lamps."));
     connect(backing, &Segmented::chosen, this, [this](int i) {
         edit([&](Recipe &r) { r.plateBacked = i == 1 ? std::nullopt : std::optional<bool>(false); });
     });
@@ -2142,12 +2144,12 @@ void Inspector::buildStocks()
     body->addWidget(backingRow);
     auto *printing = new Segmented({QStringLiteral("Contact"), QStringLiteral("Enlarger")});
     printing->setHelp(QStringLiteral(
-        "Contact (the default): the plate laid on the paper and exposed under a bare tungsten lamp, as plates were "
-        "printed about 1920; the paper sees the plate's full measured density range. Enlarger: a condenser "
-        "enlarger. Its lens collects little of the light the silver grains scatter, so the plate prints with "
-        "about 1.3 times its contact density range (Callier effect): roughly one paper grade harder, with "
-        "coarser grain. Mid-grey stays mid-grey. Sharpness and halation are the plate's in both: the app has "
-        "no enlarger lens blur or flare."));
+        "Contact (the default) lays the plate on the paper and exposes it under a bare tungsten lamp, as plates "
+        "were printed about 1920, so the paper sees the plate's full measured density range. Enlarger is a "
+        "condenser enlarger. Its lens collects little of the light that the silver grains scatter, so the plate "
+        "prints with about 1.3 times its contact density range (the Callier effect), which is roughly one paper "
+        "grade harder, with coarser grain. Mid-grey stays mid-grey. Sharpness and halation are the plate's own in "
+        "both, because the app has no enlarger lens blur or flare."));
     connect(printing, &Segmented::chosen, this, [this](int i) {
         edit([&](Recipe &r) { r.contactPrint = i == 0 ? std::nullopt : std::optional<bool>(false); });
     });

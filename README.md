@@ -63,7 +63,7 @@ A patent example is the designer's published version of the lens; the production
 - **Profile focus distance** sets where the lens is focused, from its close focus. Switching lenses keeps its place in the lens's focus range (on a log scale), like the aperture. Lenses with spherical aberration (Sonnar, Nikkor-N, Varisoft) are focused at their sharpest plane for the chosen aperture, as when focusing at the taking aperture, so the sharp area of the focus mask is the sharpest part of the picture.
 - **Background / foreground** places the blur outside the sharp region. Negative values put it behind the subject, positive in front. The default, −0.5, is a background at twice the focus distance; −1 is at infinity.
 - **Lens format** follows the film format under Film & Paper by default (35 mm, 120 as 6x9, or an instant film's frame). Any format from 110 (17 x 13 mm) to 8x10 inch can be chosen, or the profile's own design format. The lens is scaled so the picture keeps its framing, so at the same f-number a larger format blurs more. After you choose another format, the link **Follow the film format** under the menu switches back to the film's format, as **Use this film's reference paper** does for the paper.
-- **Lens for this film** (top of the *Optical profile* menu) picks a lens for the film once: one made for its format (for a glass plate its Plate format) and, for a film with a year such as the 1922 plates, of that year or earlier. Real lens data comes first, then a lens of about normal angle of view, then the newest. The focus distance and f-number stay as set where the new lens has them. The lens is never changed by itself: when the film or its format changes and the lens no longer fits, a yellow note under it says *Not compatible with this film* (the lens still renders as set), with a link to one that does. The menu's first group, *For this film*, lists the lenses that fit.
+- **Lens for this film** (top of the *Optical profile* menu) picks a lens for the film once: one made for its format (for a glass plate its Plate format) and, for a film with a year such as the 1922 plates, of that year or earlier. Real lens data comes first, then a lens of about normal angle of view, then the newest. The focus distance and f-number stay as set where the new lens has them. The lens is never changed by itself: when the film or its format changes and the lens no longer fits, a yellow note under it says why (the lens still works as set), with a link to one that does. The menu's first group, *For this film*, lists the lenses that fit.
 - **Physical blur.** With a profile, the lens, aperture, format, focus distance and the photograph's focal length from its metadata set the blur size. At the same f-number and distance, blur relative to the frame grows with the square of the focal length. It is limited to 12% of the long edge. **Advanced blur controls** expose Blur strength and Maximum radius.
 
 ### Focus area
@@ -973,26 +973,27 @@ each kind; the survey names no makers. The ordinary plate sees only violet and
 blue (to about 540 nm) and takes only the blue filter; the orthochromatic plate
 adds a band at 550 nm and sees nothing past 600; the panchromatic plate sees to
 about 680 nm, weaker in green and red than a modern film. Their speed points
-come out at about ISO 27, 24 and 7 (`docs/profiles.md`). They are unbacked
-plates: a bright point draws the ring an unbacked plate's glass reflects back
-to the emulsion: a dark gap, then a thin light ring about 2.6 mm out on the
-plate. The plates have their own *Plate format* (9x12 cm, 4x5, 5x7 or 8x10
-inch) in place of Film format, and *Backing* (Backed by default; None for
-the full rings): Backed is a plate with an
-anti-halation coating on the glass's back: no ring, only a small soft glow
-around the brightest lamps from what the coating itself still reflects. Halation Size
-sets the glass's thickness. The ring's strength follows each plate's
-measured emulsion transmittance (the panchromatic plate's is strongest), and
-larger plates have thicker glass, so a wider ring in millimetres. They print
-by default on **Artura Iris, glossy (1920)**, a contact paper; **Velox
-Special, velvet (1920)** is the other. Both are reconstructions from their
-published exposure scale and deepest black, under *Historic papers*. *Printing*:
-Contact (the default) lays the plate on the paper, which then sees its full
-measured density; Enlarger is a condenser enlarger, whose lens misses most
-of the light the silver grains scatter, so the paper sees 1.3 times the
+come out at about ISO 27, 24 and 7 (`docs/profiles.md`). A bright point on
+an unbacked plate draws the ring that the plate's glass reflects back to the
+emulsion, which is a dark gap and then a thin light ring about 2.6 mm out on
+the plate. The plates have their own *Plate format* (9x12 cm, 4x5, 5x7 or
+8x10 inch) in place of Film format, and a *Backing* control. *Backed* (the
+default) is a plate with an anti-halation coating on the glass's back, which
+shows no ring and only a small soft glow around the brightest lamps from
+what the coating itself still reflects. *None* draws the full rings.
+Halation Size sets the glass's thickness. The ring's strength follows each
+plate's measured emulsion transmittance (the orthochromatic plate's is
+strongest), and larger plates have thicker glass, so the ring is wider in
+millimetres. The plates print by default on **Artura Iris, glossy (1920)**,
+a contact paper, and **Velox Special, velvet (1920)** is the other. Both are
+reconstructions from their published exposure scale and deepest black, and
+both are under *Historic papers*. With *Printing* set to Contact (the
+default) the plate lies on the paper, which then sees its full measured
+density. Enlarger is a condenser enlarger, whose lens misses most of the
+light that the silver grains scatter, so the paper sees 1.3 times the
 plate's density (the Callier factor; Mees 1942 gives 1.25 for a practical
-projection printer and 1.6 in collimated light): about one paper grade
-harder, with coarser grain, mid-grey in place.
+projection printer and 1.6 in collimated light). That is about one paper
+grade harder, with coarser grain and mid-grey in place.
 
 - **The film is panchromatic, and bluer than the eye.** Each film sees the
   scene through its own measured spectral sensitivity, so an unfiltered blue
