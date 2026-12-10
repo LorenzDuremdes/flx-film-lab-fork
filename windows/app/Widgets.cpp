@@ -24,6 +24,8 @@
 #include <QVBoxLayout>
 
 #include <algorithm>
+#include <functional>
+#include <numbers>
 #include <cmath>
 
 // MARK: - ValueSlider
@@ -487,9 +489,15 @@ public:
         setCursor(Qt::PointingHandCursor);
         setFocusPolicy(Qt::NoFocus);
         setFixedHeight(theme::px(24));
+        setMouseTracking(true);
     }
     bool expanded = true;
     int count = 0;
+    // where the count was drawn (empty without one), whether the pointer is
+    // on it, and whether a press began on it
+    QRectF pill;
+    bool onPill = false, pressedPill = false;
+    std::function<void()> reset;
     // the panels' text size when it was made (Theme)
     const double scale = theme::panelScale();
     const QFont font = theme::panelHeader();
@@ -518,6 +526,7 @@ protected:
         const QRectF titleArea = QRectF(14 * s, 0, width() - 14 * s, height()).adjusted(0, 4 * s, 0, 0);
         QRectF drawn;
         p.drawText(titleArea, Qt::AlignLeft | Qt::AlignVCenter, text().toUpper(), &drawn);
+        pill = {};
         if (count <= 0)
             return;
         // the number of changed settings: a pill in the accent after the title
@@ -530,13 +539,83 @@ protected:
         const QFontMetricsF metrics(small);
         const double h = std::round(metrics.height() + 1 * s);
         const double w = std::max(h, std::round(metrics.horizontalAdvance(number) + 9 * s));
-        const QRectF pill(drawn.right() + 6 * s, drawn.center().y() - h / 2, w, h);
+        pill = QRectF(drawn.right() + 6 * s, drawn.center().y() - h / 2, w, h);
         p.setPen(Qt::NoPen);
-        p.setBrush(theme::accent());
+        p.setBrush(onPill ? theme::accent().lighter(118) : theme::accent());
         p.drawRoundedRect(pill, h / 2, h / 2);
-        p.setFont(small);
-        p.setPen(Qt::white);
-        p.drawText(pill, Qt::AlignCenter, number);
+        if (!onPill) {
+            p.setFont(small);
+            p.setPen(Qt::white);
+            p.drawText(pill, Qt::AlignCenter, number);
+            return;
+        }
+        // under the pointer the number turns into a reset arrow: an open
+        // circle drawn anticlockwise from the lower left, its head at the top
+        const QPointF c = pill.center();
+        const double r = h * 0.26;
+        const QRectF circle(c.x() - r, c.y() - r, 2 * r, 2 * r);
+        constexpr double start = 210, sweep = 270;
+        QPainterPath arc;
+        arc.arcMoveTo(circle, start);
+        arc.arcTo(circle, start, sweep);
+        p.setBrush(Qt::NoBrush);
+        p.setPen(QPen(Qt::white, std::max(1.0, 1.3 * s), Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+        p.drawPath(arc);
+        // the head where the arc ends, along its travel (screen y points down)
+        const double end = (start + sweep) * std::numbers::pi / 180;
+        const QPointF tip(c.x() + r * std::cos(end), c.y() - r * std::sin(end));
+        const QPointF along(-std::sin(end), -std::cos(end)), across(-along.y(), along.x());
+        const double a = r * 0.62;
+        QPainterPath head;
+        head.moveTo(tip - along * a + across * (a * 0.8));
+        head.lineTo(tip);
+        head.lineTo(tip - along * a - across * (a * 0.8));
+        p.drawPath(head);
+    }
+
+    // a click on the count resets the section; anywhere else opens or closes it
+    bool hitButton(const QPoint &pos) const override
+    {
+        return QAbstractButton::hitButton(pos) && !pill.contains(pos);
+    }
+    void mousePressEvent(QMouseEvent *e) override
+    {
+        pressedPill = e->button() == Qt::LeftButton && pill.contains(e->position());
+        if (pressedPill) {
+            e->accept();
+            return;
+        }
+        QAbstractButton::mousePressEvent(e);
+    }
+    void mouseReleaseEvent(QMouseEvent *e) override
+    {
+        if (pressedPill) {
+            pressedPill = false;
+            e->accept();
+            if (e->button() == Qt::LeftButton && pill.contains(e->position()) && reset)
+                reset();
+            return;
+        }
+        QAbstractButton::mouseReleaseEvent(e);
+    }
+    void mouseMoveEvent(QMouseEvent *e) override
+    {
+        setOnPill(pill.contains(e->position()));
+        QAbstractButton::mouseMoveEvent(e);
+    }
+    void leaveEvent(QEvent *e) override
+    {
+        setOnPill(false);
+        QAbstractButton::leaveEvent(e);
+    }
+
+private:
+    void setOnPill(bool on)
+    {
+        if (on == onPill)
+            return;
+        onPill = on;
+        update();
     }
 };
 
@@ -545,6 +624,7 @@ Section::Section(const QString &title, const QString &subtitle, bool expanded, Q
 {
     m_header = new Header(title, this);
     m_header->expanded = expanded;
+    m_header->reset = [this] { emit resetRequested(); };
     m_subtitle = note(subtitle);
     m_subtitle->setVisible(!subtitle.isEmpty() && expanded);
     m_body = new QWidget;
@@ -623,9 +703,14 @@ void Section::setChangeCount(int count)
     if (count == m_header->count)
         return;
     m_header->count = count;
-    m_header->setToolTip(count > 0 ? QStringLiteral("%1 setting%2 changed from how a new picture opens")
-                                         .arg(count)
-                                         .arg(count == 1 ? QString() : QStringLiteral("s"))
+    if (count <= 0)
+        m_header->onPill = false;
+    const QString settings = count == 1 ? QStringLiteral("1 setting") : QStringLiteral("%1 settings").arg(count);
+    m_header->setToolTip(count > 0 ? tips::text(
+        QStringLiteral("%1 changed from how a new picture opens. Click the number to reset them.").arg(settings),
+        QStringLiteral("%1 changed from how a new picture opens on this film. Click the number to set them back: "
+                       "only this section changes, the other sections keep their settings. Undo (Ctrl+Z) brings "
+                       "them back.").arg(settings))
                                    : QString());
     m_header->update();
 }

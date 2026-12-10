@@ -57,6 +57,11 @@ QString lensBrief(const char *key)
                       "brightest lights."},
         {"saturation", "Colour of the light the boost adds. 100% keeps its colour, lower turns it toward white, "
                        "higher saturates it."},
+        {"aberration", "Light within blurred highlights: positive brightens the rim, negative the centre. With "
+                       "Out-of-focus blur off, a soft halo around the sharp picture."},
+        {"diffusion", "A glow of spread light around blurred detail, or with Out-of-focus blur off around the "
+                      "sharp picture. Higher glows more; 0% turns it off."},
+        {"customVignetting", "Darkening toward the corners: one stop at 100%, two at 200%; 0% turns it off."},
         {"soft", "Softens the rim of out-of-focus highlights. Higher fades it gradually, lower keeps it crisp."},
     };
     return briefs.value(QString::fromUtf8(key));

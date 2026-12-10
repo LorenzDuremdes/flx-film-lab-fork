@@ -185,6 +185,9 @@ public:
 signals:
     // Opened with a click on its header (not by the app).
     void openedByHeader();
+    // The count of changed settings clicked: those settings back to how a
+    // new picture opens. The section stays open or closed as it was.
+    void resetRequested();
 
 private:
     class Header;

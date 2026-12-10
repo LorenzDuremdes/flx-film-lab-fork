@@ -1490,6 +1490,29 @@ static void lensGuideChecks()
               "a focus at infinity keeps a depth to divide by, and every depth map has its own id");
     }
     check(LensSimulation{}.wholeImage, "Apply lens to starts at Entire image");
+    {
+        LensSimulation custom;
+        custom.enabled = true;
+        custom.amount = 20;
+        custom.radius = 4;
+        const bool blurring = custom.active() && custom.usesFocusMask();
+        custom.addBlur = false;
+        LensSimulation profile = custom;
+        profile.profileId = "zeiss-otus-55";
+        LensSimulation glowing = custom, vignetted = custom;
+        glowing.diffusion = 40;
+        vignetted.customVignetting = 100;
+        check(blurring && !custom.active() && !custom.usesFocusMask() && custom.blurOff() && profile.active() &&
+                  profile.characterOnly() && glowing.active() && vignetted.active() && !glowing.usesFocusMask() &&
+                  LensSimulation{}.customVignetting == 0 && recipeFromJson(recipeToJson([&] {
+                      Recipe r;
+                      r.lens = glowing;
+                      r.lens.customVignetting = 50;
+                      return r;
+                  }())).lens == [&] { LensSimulation l = glowing; l.customVignetting = 50; return l; }(),
+              "the Custom Lens without out-of-focus blur draws only its glow, softness and vignetting, and the "
+              "switch and its vignetting keep in the edit");
+    }
     check(recipeFromJson({}).lens.wholeImage && !recipeFromJson({{"lensSimulation", QJsonObject{{"mode", 0}}}}).lens.wholeImage,
           "a new edit opens at Entire image, a saved Bokeh only stays Bokeh only");
     check(LensSimulation::withoutDeadZone(0.02, -0.5) == 0.1 && LensSimulation::withoutDeadZone(0, -0.5) == -0.1 &&
