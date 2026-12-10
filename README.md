@@ -3,14 +3,14 @@
 Based on FLX Film Lab 2.3.0. This fork adds to Windows Stills:
 
 - **DxO PureRAW 6 import.** Open three-channel linear DNGs directly, including uncompressed, lossless JPEG and High-Fidelity JPEG XL files.
-- **Tiled export.** **Render in tiles**, an on/off switch in the inspector's Output section and in Settings, Export, renders Export and Export Selected in tiles: less GPU memory, so a high-resolution print exports where a whole one would run out of it, at the cost of speed. The print is the same either way. It is one setting for the app, kept between pictures and launches; presets and pasted settings do not change it.
+- **Tiled export.** **Render in tiles** is an on/off switch in the inspector's Output section and in Settings, Export. It renders Export and Export Selected in tiles, which uses less GPU memory, so a high-resolution print exports where a whole one would run out of it, at the cost of speed. The print is the same either way. It is one setting for the app, kept between pictures and launches, and presets and pasted settings do not change it.
 - **Lens emulation.** The Lens panel shapes the light before it reaches the film: bokeh, highlight boost, diffraction, vignetting and the lens's other characteristics are computed in linear light. Choose one of [53 lenses](docs/lenses.md), from a Wollaston meniscus (1812) to the Otus (2013), most traced from their patents, a labelled look model, a procedural aperture, or import your own profile. Adjust focus and fall-off directly on the photo. A line under the lens gives its sharpness in focus. The traced lenses ship as prescriptions and are traced once on your computer by the app's C++ tracer ([why](#the-lens-tracer-in-c)). See [Lens Emulation](#lens-emulation).
 - **Blur from a depth map (experimental).** *Sharp area from: Focus shape and depth map* lets a depth model's estimate of the scene set the blur outside the focus shape, so that what lies at the focus distance stays sharp and the rest blurs by its own distance. The estimate is often wrong at outlines and fine detail, and the blur shows it; the focus shape alone stays the default and the dependable way. It is in the app as groundwork for when depth estimation gets better, and off until turned on under *Settings > Lenses > Experimental*. See [Blur from a depth map](#blur-from-a-depth-map-experimental).
 - **Round loupe.** The loupe magnifies the print as the window shows it, by the steps real loupes are made in (2x, 3x, 4x, 5x, 6x, 8x, 10x, 16x), or shows it at 100%. See [The loupe](#magnifications-windows).
-- **Reset all settings.** Edit > Reset All Settings (Ctrl+Shift+R), or the link under the last inspector section, returns the picture on screen to how a new picture opens with the default film and paper. One step to undo.
-- **7:6 crop** (6×7 medium format), and crop proportions named as they stand on the picture: on an upright picture 5:4 reads 4:5.
-- **Presets can keep the crop.** *Save crop* in Save Settings as Preset keeps the crop's proportions and its share of the frame, put on from the middle; turns, mirroring and levelling stay with each picture. *Crop follows the picture's orientation* (on by default) stands a crop saved on a landscape picture upright on a portrait one (3:2 becomes 2:3); off, it keeps the orientation it was saved with. Kept in the preset file beside the Mac's keys, which the Mac app passes over.
-- **Settings, Export.** A default **Output colour space** that every picture gets when settings come to it (opening without settings of its own, a preset, pasted settings, Reset All), Render in tiles, and the exported-file comment settings.
+- **Reset all settings.** Edit > Reset All Settings (Ctrl+Shift+R), or the link under the last inspector section, returns the picture on screen to how a new picture opens with the default film and paper. Undo brings everything back in one step.
+- **7:6 crop.** A 7:6 proportion for 6×7 medium format is added, and crop proportions are named as they stand on the picture, so on an upright picture 5:4 reads 4:5.
+- **Presets can keep the crop.** *Save crop* in Save Settings as Preset keeps the crop's proportions and its share of the frame, applied from the middle. Turns, mirroring and levelling stay with each picture. *Crop follows the picture's orientation* (on by default) stands a crop saved on a landscape picture upright on a portrait one (3:2 becomes 2:3). When it is off, the crop keeps the orientation it was saved with. Both are stored in the preset file beside the Mac's keys, and the Mac app ignores them.
+- **Settings, Export.** This tab holds a default **Output colour space** that every picture gets whenever it gets settings (when it opens without settings of its own, from a preset, from pasted settings or with Reset All), Render in tiles, and the exported-file comment settings.
 
 The rest of this README after the Lens Emulation section is the upstream FLX Film Lab README, with notes where the fork's Windows app differs. See the [fork changelog](CHANGELOG-FORK.md) for each change.
 
@@ -20,11 +20,11 @@ The rest of this README after the Lens Emulation section is the upstream FLX Fil
 
 The Lens panel shapes the light before it reaches the film. Blur, highlight boost, vignetting and the lens's other characteristics are computed in scene-linear light, ahead of exposure, development and print, so out-of-focus highlights and glare are developed by the film like any other light.
 
-Emulation, because a traced lens is not a filter that imitates a look: FLX traces rays through the lens's own prescription from its patent (glass, curvatures, spacings, stop), and the blur and aberrations follow from that design at the chosen aperture and focus distance. Look models such as the Petzval, Trioplan and Anamorphic are not traced from a prescription and are labelled as artistic look models.
+It is called emulation because a traced lens is not a filter that imitates a look. FLX traces rays through the lens's own prescription from its patent (glass, curvatures, spacings, stop), and the blur and aberrations follow from that design at the chosen aperture and focus distance. Look models such as the Petzval, Trioplan and Anamorphic are not traced from a prescription and are labelled as artistic look models.
 
 ### Lenses in the base package
 
-**[All 53 lenses of this release](docs/lenses.md)**, with what each was made for and its patent. The *Optical profile* menu shows the base lenses below that suit the film's format, your favourites and the lenses used last; every lens is in the Lens Browser (last line of the menu).
+**[All 53 lenses of this release](docs/lenses.md)** are listed with what each was made for and its patent. The *Optical profile* menu shows the base lenses below that suit the film's format, your favourites and the lenses used last; every lens is in the Lens Browser (last line of the menu).
 
 Each name ends with the year the lens came out; the text under the menu opens with that year and says what the lens is known for. Real lenses come first, oldest to newest, then three look models. Sources and transcriptions are listed in [docs/optical-profiles.md](docs/optical-profiles.md#shipped-profiles).
 
@@ -48,16 +48,16 @@ A patent example is the designer's published version of the lens; the production
 ### Aperture, focus and format
 
 - **Profile aperture** starts at the same place in the profile lens's range as the photograph's f-number has in the camera lens's range, measured in stops.
-  - Wide open stays wide open, the smallest aperture stays the smallest. Example: f/8 on an f/2.8–f/22 lens sits halfway, so an 8x10 lens of f/4.5–f/64 starts at about f/18.
+  - Wide open stays wide open, and the smallest aperture stays the smallest. For example, f/8 on an f/2.8–f/22 lens sits halfway, so an 8x10 lens of f/4.5–f/64 starts at about f/18.
   - The camera lens's range at the focal length used comes from the raw file (LibRaw's lens data and maker notes), so no lens list is needed in FLX.
-  - No smallest aperture in the file: f/22 stands in. No range at all: the photograph's own f-number, rounded to the nearest third stop. No f-number: the lens opens wide.
+  - Where the file gives no smallest aperture, f/22 stands in. Where it gives no range at all, the profile starts at the photograph's own f-number, rounded to the nearest third stop. Where it gives no f-number, the lens opens wide.
   - Applying a preset does the same, so a preset does not carry its own aperture to another photograph.
   - It moves in third stops (2.8, 3.2, 3.5, 4 ...) down to where lenses for the format usually stop: f/16 below 35 mm, f/22 on 35 mm, f/32 on medium format, f/64 on 4x5 inch and larger.
   - Beyond the f-numbers sampled in the profile, the blur keeps the shape of the largest one and shrinks as 1/N. A fixed-aperture lens such as the mirror lens stays fixed.
-- Under the lens description a line gives its **sharpness in focus** at the centre: the verdict and MTF50 in line pairs per picture height, with smaller lines under it for the value in lp/mm on this format, the value with the photograph's sensor and how far to trust it. With Bokeh only it reads *Sharpness: as photographed*; see [Sharpness of the lens in focus](#sharpness-of-the-lens-in-focus).
+- Under the lens description a line gives its **sharpness in focus** at the centre: the verdict and MTF50 in line pairs per picture height, with smaller lines under it for the value in lp/mm on this format, the value with the photograph's sensor and how far to trust it. With Outside the focus area it reads *Sharpness: as photographed*; see [Sharpness of the lens in focus](#sharpness-of-the-lens-in-focus).
 - Under each lens characteristic a line gives its physical value for the chosen lens at the current settings (for example the Airy disc in µm, or the share of light in veiling glare), so a characteristic the lens barely has is not mistaken for a control that does nothing.
 - **Soft focus** (lenses with a soft-focus ring, such as the Varisoft) turns the ring. It sits right under the lens description, in a box marked "Only on this lens".
-  - 0% is the sharp position, 100% the softest: one widened air space adds spherical aberration, and a glow surrounds a sharp core.
+  - 0% is the sharp position and 100% the softest. One widened air space adds spherical aberration, so a glow surrounds a sharp core.
   - The glow is strongest wide open and nearly gone from f/5.6.
   - 0, 33, 67 and 100% are the ring at 0, 1, 2 and 3. Each position is traced from the patent and refocused as the lens does; between them the app interpolates. Edits from before this slider keep the softest position.
 - **Profile focus distance** sets where the lens is focused, from its close focus. Switching lenses keeps its place in the lens's focus range (on a log scale), like the aperture. Lenses with spherical aberration (Sonnar, Nikkor-N, Varisoft) are focused at their sharpest plane for the chosen aperture, as when focusing at the taking aperture, so the sharp area of the focus mask is the sharpest part of the picture.
@@ -67,46 +67,46 @@ A patent example is the designer's published version of the lens; the production
 
 ### Focus area
 
-The sharp area is an ellipse or a band drawn on the photo, with a fall-off to full blur. **Focus radius** sets its size as a share of the short edge (up to 400%, past the corners), **Focus fall-off** under it the distance to full blur as a share of the radius (up to 1000%): with the outer outline beyond the frame the edges get only part of the blur. **Background / foreground** sets where the blur lies; it skips the band between -0.1 and 0.1, because at zero the background would lie at the focus distance and nothing would blur. A lens with spherical aberration can draw a tighter spot a little to one side of focus than in focus (the Sonnar wide open toward the foreground); FLX never lets the blur shrink away from the focus, so the transition is never sharper than the sharp area.
+The sharp area is an ellipse or a band drawn on the photo, with a fall-off to full blur. **Focus radius** sets its size as a share of the short edge (up to 400%, past the corners). **Focus fall-off** under it sets the distance to full blur as a share of the radius (up to 1000%). With the outer outline beyond the frame the edges get only part of the blur. **Background / foreground** sets where the blur lies. It skips the band between -0.1 and 0.1, because at zero the background would lie at the focus distance and nothing would blur. A lens with spherical aberration can draw a tighter spot a little to one side of focus than in focus (the Sonnar wide open toward the foreground); FLX never lets the blur shrink away from the focus, so the transition is never sharper than the sharp area.
 
 With a profile, **Apply lens to** chooses what the lens touches:
 
 - **Entire image** (the default) keeps the mask for where the blur goes, and also gives the sharp area the lens's in-focus point spread from the trace: its sharpness or softness, such as the Varisoft's glow, without blurring what should be sharp. The lens's other characteristics apply to the whole frame: diffraction and its stars, distortion, lateral colour, lens bloom, colour cast and vignetting.
-- **Outside the focus area** (formerly *Bokeh only*) leaves everything inside the focus radius exactly as it was and applies the lens around it: the blur and, with a profile, the lens's characteristics (distortion, lateral colour, diffraction and its stars, lens bloom, colour cast, vignetting, pupil shading), fading in over the fall-off. Distortion fades in as a displacement, so the surroundings bend smoothly away from the untouched sharp area without a double image. The stars' extra light comes from lamps in focus, which lie in the sharp area, so this mode draws only the iris's physical spikes around blurred lights.
+- **Outside the focus area** (formerly *Bokeh only*) leaves everything inside the focus radius exactly as it was and applies the lens around it. That covers the blur and, with a profile, the lens's characteristics (distortion, lateral colour, diffraction and its stars, lens bloom, colour cast, vignetting, pupil shading), which fade in over the fall-off. Distortion fades in as a displacement, so the surroundings bend smoothly away from the untouched sharp area without a double image. The stars' extra light comes from lamps in focus, which lie in the sharp area, so this mode draws only the iris's physical spikes around blurred lights.
 
-With Entire image, **Out-of-focus blur** off adds no blur: the whole frame gets the lens's in-focus rendering and its other characteristics, and the photograph's own background blur stays as photographed. Background / foreground and Bokeh do nothing then and are greyed out. The Custom Lens has the same switch: off, it keeps only what it does in focus. Spherical aberration then softens the sharp picture with a faint halo (about 0.4% of the long edge), Optical diffusion spreads a glow around it (up to 1.5% of the long edge), and its Vignetting darkens the corners (one stop at 100%, on the cos^4 law's course; it also applies with the blur on). The blur's own sliders are greyed out until it is turned on again.
+With Entire image, turning **Out-of-focus blur** off adds no blur. The whole frame gets the lens's in-focus rendering and its other characteristics, and the photograph's own background blur stays as photographed. Background / foreground and Bokeh do nothing then and are greyed out. The Custom Lens has the same switch, and with it off the Custom Lens keeps only what it does in focus. Spherical aberration then softens the sharp picture with a faint halo (about 0.4% of the long edge), Optical diffusion spreads a glow around it (up to 1.5% of the long edge), and its Vignetting darkens the corners (one stop at 100%, on the cos^4 law's course; it also applies with the blur on). The blur's own sliders are greyed out until it is turned on again.
 
 The Custom Lens has no in-focus rendering: it always blurs outside the focus mask.
 
-**Lock fall-off to focus shape**, a padlock (closed by default), makes the outer outline the focus shape grown by Focus fall-off. Off, the fall-off has its own **Fall-off shape** (ellipse or band), aspect ratio and rotation, so a round sharp area can fade out in an oval. Along each line from the focus centre the blur grows from the focus outline to the outer one; where the outer outline lies inside the focus shape the blur is full at once. The outer outline is then dashed, and its dots resize and turn it on their own.
+**Lock fall-off to focus shape**, a padlock (closed by default), makes the outer outline the focus shape grown by Focus fall-off. With the padlock open, the fall-off has its own **Fall-off shape** (ellipse or band), aspect ratio and rotation, so a round sharp area can fade out in an oval. Along each line from the focus centre the blur grows from the focus outline to the outer one; where the outer outline lies inside the focus shape the blur is full at once. The outer outline is then dashed, and its dots resize and turn it on their own.
 
-On the photo, dragging the centre moves the shape, dragging an outline scales it, and dragging a dot along the outline turns it (toward or away from the centre it stretches that axis). The turn starts only after the pointer has moved 20 pixels along the outline, so a resize that wanders sideways does not turn the shape; Shift snaps to 15°.
+On the photo, dragging the centre moves the shape, dragging an outline scales it, and dragging a dot along the outline turns it (dragged toward or away from the centre, the dot stretches that axis). The turn starts only after the pointer has moved 20 pixels along the outline, so a resize that wanders sideways does not turn the shape; Shift snaps to 15°.
  Light from the sharp subject is kept out of the blur gathered around it, so bright edges do not leave a halo in the background.
 
 ### Blur from a depth map (experimental)
 
 **This part is experimental.** The depth map is a model's estimate of the scene from the one picture, and it is often imperfect: outlines lie a few pixels off, thin and fine things (twigs, hair, fences, things behind glass) are merged with what lies behind them, and the blur then shows hard or stepped edges, bands or patches that the focus shape alone does not have. It also renders more slowly. It is built as groundwork for when depth estimation is better; for a picture that has to be right, use the focus shape, which stays the default.
 
-It is hidden until **Lens blur from a depth map** is turned on under *Settings > Lenses > Experimental*. Off, the Lens panel offers neither *Sharp area from* nor the model's download, no depth map is made, and a picture set to use its depth map renders with the focus shape alone; its setting is kept for when the switch is on again. For a test run the command line's `--experimental-depth` turns it on, and so does the test switch `FLX_DEPTH_DIR`.
+It is hidden until **Lens blur from a depth map** is turned on under *Settings > Lenses > Experimental*. While it is off, the Lens panel offers neither *Sharp area from* nor the model's download, no depth map is made, and a picture set to use its depth map renders with the focus shape alone; its setting is kept for when the switch is on again. For a test run the command line's `--experimental-depth` turns it on, and so does the test switch `FLX_DEPTH_DIR`.
 
 **Sharp area from**, above Focus radius, chooses what sets the sharp area:
 
-- **Focus shape** (the default): the shape drawn on the photo, as described above.
-- **Focus shape and depth map (experimental)**: inside the focus shape the picture stays sharp as before. Outside it the depth map sets the blur: what lies at the distance of the focus point (the shape's centre dot) stays sharp, and everything else blurs by how far in front of or behind that distance it lies, each with the lens's own spot for that side and distance. Over Focus fall-off the blur grows from none to what the depth gives. A shape drawn around the subject keeps all of it sharp where the map is off; a small Focus radius leaves the blur to the depth alone. Background / foreground is not shown: the map says what lies behind and in front.
+- **Focus shape** (the default) uses the shape drawn on the photo, as described above.
+- With **Focus shape and depth map (experimental)**, the picture stays sharp inside the focus shape as before. Outside it the depth map sets the blur. What lies at the distance of the focus point (the shape's centre dot) stays sharp, and everything else blurs by how far in front of or behind that distance it lies, each with the lens's own spot for that side and distance. Over Focus fall-off the blur grows from none to what the depth gives. A shape drawn around the subject keeps all of it sharp where the map is wrong, and a small Focus radius leaves the blur to the depth alone. Background / foreground is not shown, because the map says what lies behind and in front.
 
 Under it, while the depth map sets the blur:
 
 - **Focus depth** (0 to 100%) keeps everything within that distance of the focus fully sharp, for a subject that is deep itself. Higher values keep more in front of and behind the focus sharp; the far background does not change.
-- **Depth range** (10 to 400%) is how much the scene's depth counts. At 100% the blur is the lens's own for the distances the map gives; lower values blur what lies in front of and behind the focus less, higher values more.
-- **Show focus map** (also *View > Focus Map*, **F**) shows what the lens keeps sharp before any blur is drawn: the picture in grey, blue behind the focus and orange in front of it. It is the quickest way to see where the map is wrong.
+- **Depth range** (10 to 400%) sets how much the scene's depth counts. At 100% the blur is the lens's own for the distances the map gives; lower values blur what lies in front of and behind the focus less, higher values more.
+- **Show focus map** (also *View > Focus Map*, **F**) shows what the lens keeps sharp before any blur is drawn. The picture turns grey, with blue behind the focus and orange in front of it. It is the quickest way to see where the map is wrong.
 
 The map is made the first time a picture asks for it and kept. The depth model (MoGe-2, MIT licence, 1.3 GB) is an optional download offered in the Lens panel; it runs on this computer's graphics card and no picture leaves the computer. Where the map gives distances in metres the focus distance is the scene's own and Profile focus distance is not shown; a picture through a long lens (from 200 mm in 35 mm terms) gets a map without metres, and Profile focus distance sets the distance. *Make the depth map again* makes the map anew after an update.
 
-The blur is drawn in depth slices, from the nearest to the furthest, each blurred on its own. Known limits: content hidden behind a blurred foreground has to be made up; each pixel has one depth, so hair and other half-transparent edges cannot be right; a very large blur (limited by *Maximum radius*) is slow and can show steps at outlines.
+The blur is drawn in depth slices, from the nearest to the furthest, each blurred on its own. There are known limits. Content hidden behind a blurred foreground has to be made up. Each pixel has one depth, so hair and other half-transparent edges cannot be right. A very large blur (limited by *Maximum radius*) is slow and can show steps at outlines.
 
 ### Lens character
 
-At the top of the panel, **Amount** and one gain per characteristic, each from 0 to 200%. 100% is the lens as traced, 0% turns the characteristic off and 200% doubles it. Amount multiplies every gain.
+At the top of the panel are **Amount** and one gain per characteristic, each from 0 to 200%. 100% is the lens as traced, 0% turns the characteristic off and 200% doubles it. Amount multiplies every gain.
 
 - **Bokeh**: the size of the out-of-focus blur.
 - **Off-axis aberrations**: how much the blur changes toward the corners (coma, astigmatism, cat's-eye clipping and the swirl they produce). 0% gives the whole frame the centre's blur.
@@ -116,13 +116,13 @@ At the top of the panel, **Amount** and one gain per characteristic, each from 0
   - About 4–5% for the uncoated Tessar and Sonnar, 1.5% for the single-coated Nikkor-N, 0.1–0.3% for multicoated lenses.
   - One half lifts the whole frame by its mean light; the other spreads around bright areas.
   - It happens before the film and is separate from Bloom and Glow, which act on the print.
-- **Softness in focus**: the blur the lens's aberrations give a point in focus, from the trace: a fast lens's glow wide open, a soft-focus lens's halo. 0% keeps the photograph's own detail and micro-contrast in the sharp area while the other characteristics stay. Entire image only.
+- **Softness in focus**: the blur the lens's aberrations give a point in focus, from the trace: a fast lens's glow wide open, a soft-focus lens's halo. 0% keeps the photograph's own detail and micro-contrast in the sharp area while the other characteristics stay. It applies with Entire image only.
 - **Diffraction**: every point spreads into the Airy pattern of the lens's iris, computed as the Fourier transform of its opening.
   - It grows with the working f-number at the focus distance and with the wavelength, and shrinks relative to the frame on larger formats.
   - Example: on 35 mm at f/22 the Airy disc is about 30 µm across; on 4x5 at f/64 about 86 µm, which is relatively smaller.
   - It softens sharp areas too.
   - The slider is progressive (its value squared), so the low half is fine-grained; 0% keeps the original detail.
-- **Diffraction stars**: the spikes that straight iris blades diffract around bright points. Off by default: a switch turns them on, with **Strength** and **Threshold** under it. They add light around every lamp in focus, which a soft lens or a strong Highlight boost can make too bright. How the lamps' light is estimated is described in [Diffraction stars in detail](#diffraction-stars-in-detail).
+- **Diffraction stars**: the spikes that straight iris blades diffract around bright points. They are off by default, and a switch turns them on, with **Strength** and **Threshold** under it. They add light around every lamp in focus, which a soft lens or a strong Highlight boost can make too bright. How the lamps' light is estimated is described in [Diffraction stars in detail](#diffraction-stars-in-detail).
 - **Colour cast**: the transmission per colour of uncoated glass, which passes slightly more red than blue.
 - **Vignetting**: the corner falloff the lens predicts at this aperture and distance, from its pupil clipping and the cos⁴ law. **Pupil shading** adds only the light loss beyond it.
 
@@ -153,19 +153,19 @@ These bands are a rule of thumb, not a standard.
 - *Diffraction* (with Entire image and Diffraction on): depends only on the f-number and the wavelength. The Airy disc, 2.44·λ·N across, is as many µm on 8x10 as on 35 mm, so relative to the picture it is far smaller on a large format. That is why large-format lenses stop down to f/64: f/64 on 8x10 is about as sharp per picture height as f/8 to f/11 on 35 mm.
 - *Sensor* (the photograph's own pixels): a sensor records at most one line pair per two pixels (the Nyquist limit), so at most half its pixel height in line pairs per picture height: 2,000 for a 24 MP sensor (4,000 px high), 2,750 for 45 MP (5,500 px high). Each pixel also averages the light over its own width, which lowers contrast as sinc(π·ν·p) for pixel pitch p. In practice a sharp lens on a 24 MP sensor gives an MTF50 of about 1,200–1,600 line pairs per picture height; Bayer demosaicing and an anti-aliasing filter lower it a little further, and these are not counted.
 
-The first line gives the verdict from the table above and MTF50 of the lens in line pairs per picture height (for example *Estimated sharpness: soft*, with the value in lp/ph at the right, where a slider shows its value), from MTF_lens = MTF_aberrations · MTF_diffraction, averaged over eight directions of the traced in-focus spot in green. Smaller lines under it give the same MTF50 in lp/mm on the chosen format, with the f-number and whether diffraction is included; the value with this photograph's sensor, MTF_lens · MTF_pixel, capped at the Nyquist limit, and that limit; and how far to trust the number. Hovering explains MTF50, lp/ph and the bands. With **Bokeh only** the sharp area keeps the photograph's own sharpness, so the first line reads *Sharpness: as photographed*, and the lens's value is named as what Entire image would give. When the lens value is far above the sensor's limit, the sensor decides how sharp the picture can be; when it is far below, the lens does.
+The first line gives the verdict from the table above and MTF50 of the lens in line pairs per picture height (for example *Estimated sharpness: soft*, with the value in lp/ph at the right, where a slider shows its value), from MTF_lens = MTF_aberrations · MTF_diffraction, averaged over eight directions of the traced in-focus spot in green. Smaller lines under it give the same MTF50 in lp/mm on the chosen format, with the f-number and whether diffraction is included; the value with this photograph's sensor, MTF_lens · MTF_pixel, capped at the Nyquist limit, and that limit; and how far to trust the number. Hovering explains MTF50, lp/ph and the bands. With **Outside the focus area** the sharp area keeps the photograph's own sharpness, so the first line reads *Sharpness: as photographed*, and the lens's value is named as what Entire image would give. When the lens value is far above the sensor's limit, the sensor decides how sharp the picture can be; when it is far below, the lens does.
 
 **How far to trust it.** The last small line says so itself:
 - Patent lenses: an estimate from the patent design, with ideal glass and perfect assembly. Production lenses are usually softer; the absolute value may be off by roughly 20–30%, but comparisons between lenses and apertures hold.
 - Otus: an idealized model, since no prescription is public.
 - Petzval, Trioplan and Anamorphic: look models, not real lenses' values.
 - A model that draws what is in focus without blur of its own (the look models, and idealized designs such as the Otus) has no lens sharpness to estimate: the line reads *Estimated sharpness: not modelled*, and the line under it says that only diffraction softens it there and that a real lens of that kind is softer.
-- Diffraction is exact physics; the sensor's pixel and Nyquist limits are exact, demosaicing is not counted.
+- Diffraction is exact physics. The sensor's pixel and Nyquist limits are exact, but demosaicing is not counted.
 
 ### Diffraction stars in detail
 
 **Spikes.**
-- As many spikes as blades for an even count, twice as many for an odd count, weaker for rounded blades.
+- There are as many spikes as blades for an even count and twice as many for an odd count, and they are weaker for rounded blades.
 - Rounded blades are cut to an arc that makes the opening about round two stops below the widest aperture. Closed further, the opening shrinks while the arc stays, so the sides straighten: the curvature falls as `curvature · min(1, 2 · N_widest / N)`. The Otus (9 rounded blades, f/1.4) is round to f/2.8 and nearly a straight-sided nonagon at f/22, where it draws clear stars.
 - A lamp's extra light (below) is drawn from the middle of its clipped core, a few pixels across, not from the whole core. The core is as wide as the camera lens's halo made it at the clipping level; the lamp itself is far smaller. Spikes drawn from the whole core were as wide as the core and about π R / 2 times fainter.
 - Blade counts follow the production lenses where published: Sonnar 16 curved, Varisoft 8, STF and Otus 9 rounded. The Tessar and Nikkor-N are modelled round; the Zuiko Reflex has no iris but diffracts around its central mirror.
@@ -191,7 +191,7 @@ c = 0.015 · (N_open / N)^1.5      near halo of aberrations: 15% wide open, abou
 - Mist, snow or a dirty lens widen the halo. That matters because a wider halo clips a larger area around the same lamp, so R grows and E = R²/c would overestimate the lamp: a street lamp in fog would get far brighter stars than the same lamp on a clear night. To correct for it, the halo is measured at 2R: a clean 1/r² halo is a quarter of the clipping level there. Where it is h instead, with h above a quarter, c becomes c · 4h, which lowers the estimate by the same factor the halo widened.
 - The spikes' share of the light is the Fourier transform of the iris, which Lendermann et al. (2018) validated against photographs of a real 7-blade iris.
 
-**Upper bound.** At most a lamp of 50,000 cd/m². The photograph's f-number, shutter time t and ISO give the scene luminance at which the sensor clips (ISO 12232's saturation-based speed):
+**Upper bound.** The estimate is capped at a lamp of 50,000 cd/m². The photograph's f-number, shutter time t and ISO give the scene luminance at which the sensor clips (ISO 12232's saturation-based speed):
 
 ```
 L_clip = 78 · N² / (0.65 · t · ISO)   cd/m²
@@ -200,12 +200,12 @@ L_clip = 78 · N² / (0.65 · t · ISO)   cd/m²
 The lamp's luminance over L_clip is how much more light it had; the Highlight boost's share is taken off. Extra dynamic range lies below the clipping point, so this is the same on every camera. The slider's help names the number of stops for the photograph.
 
 **Which pixels count as lamps.**
-- Only the clipped cores: pixels near the frame's brightest (the peak is the brightest 0.001% of the unblurred scene), found at full resolution before the blur. The glow around a lamp in mist or snow adds none.
+- Only the clipped cores count. These are pixels near the frame's brightest (the peak is the brightest 0.001% of the unblurred scene), found at full resolution before the blur. The glow around a lamp in mist or snow adds none.
 - **Threshold** (10–95%, 50% by default) sets where that starts: a pixel's lamp weight rises smoothly from T to T + 0.8·(1 − T) of the peak. Lower values give stars to reflections and lit windows too; the iris's own physical spikes do not depend on it.
 
 **Out of focus.** A light out of focus draws its stars blurred by its own bokeh disc, as through a real stopped-down lens. The extra core light goes to lamps in focus only: a defocused lamp's bokeh shows the boosted raw light without the clipped part, so its stars carry none either, or they would outshine the disc they come from.
 
-**Soft lenses.** A lens that spreads light in focus (the Varisoft at a high Soft focus, an aberrated design wide open) spreads a lamp's light and its stars too. The extra light is drawn sharp, so only the share of the lens's in-focus spot that stays within the core (two pixels or the Airy core) carries it; the rest would have glowed. Before, a soft Varisoft drew bright sharp star roots on a dimmed glow.
+**Soft lenses.** A lens that spreads light in focus (the Varisoft at a high Soft focus, an aberrated design wide open) spreads a lamp's light and its stars too. The extra light is drawn sharp, so only the share of the lens's in-focus spot that stays within the core (two pixels or the Airy core) carries it; the rest would have glowed. Before this change, a soft Varisoft drew bright sharp star roots on a dimmed glow.
 
 **Other modes.**
 - Without exposure metadata the stars are scaled to stay visible out to a two-hundredth of the half diagonal.
@@ -226,7 +226,7 @@ Before the lens spreads the light, highlights can be lifted so that small light 
 
 - **Highlight boost** is one percentage (0–400%, 0% by default) that adapts to the photo.
 - **Threshold** (10–95%, 50% by default, indented under it, as for the stars and the lamp light) sets where the boost begins, as a share of the level where the brightest 0.1% of the frame begins: 50% is one stop below it, 25% two stops. It never comes closer than 2.5 stops to the median, with a soft knee of one stop. Only light that clearly stands out is lifted, so a flat frame or a night sky stays as it is while its lamps are raised.
-- **Not in the focus area.** The boost stands for clipped light where the lens spreads it, in the blur. The focus area keeps its highlights as recorded, and the boost grows with the blur: none at the edge of the focus area, all of it where the blur is full; with a profile also with **Bokeh** up to 100%. A lens with a glow of its own in focus (Entire image with a soft lens) otherwise spread boosted lamps through its sharp area.
+- **Not in the focus area.** The boost stands for clipped light where the lens spreads it, in the blur. The focus area keeps its highlights as recorded, and the boost grows with the blur: none at the edge of the focus area, all of it where the blur is full; with a profile also with **Bokeh** up to 100%. A lens with a glow of its own in focus (Entire image with a soft lens) would otherwise spread boosted lamps through its sharp area.
 - At 100% those highlights are lifted until they stand about three stops above the median (lift at least 0.25, at most 3 stops). A frame whose highlights already stand far above the median gets only the minimum lift. Other percentages scale the lift, up to 4 stops.
 - **Highlight boost follows film and paper** (off by default) corrects the lift for how contrasty the chosen film, paper and grade print compared with Portra 400 on Endura: the lift is lowered by log₂ of that contrast ratio (a print twice as contrasty gets one stop less), so highlights stand out about equally on every stock.
 - **Advanced highlight controls** expose the boost in EV, threshold, knee and saturation.
@@ -251,7 +251,7 @@ A lamp in a raw file is clipped: its recorded light stops at the sensor's white,
 
 **Halation** (Film Character) is the film's own: light passes through the emulsion, reflects off the base and comes back as a red glow.
 - Strength and spread per stock come from spektrafilm: for example 1.5% red and 65 µm for Portra 400, 8% for Superia and Gold.
-- Spread over the recorded, clipped light of a small lamp, that is a fraction of a percent of white. That is why halation used to be invisible around lamps, even at 4.00.
+- Applied to the recorded, clipped light of a small lamp, that amounts to a fraction of a percent of white. That is why halation used to be invisible around lamps, even at 4.00.
 - Halation now spreads each lamp's estimated light. A clipped core pixel is raised to
 
   ```
@@ -260,7 +260,7 @@ A lamp in a raw file is clipped: its recorded light stops at the sensor's white,
 
   about 21× at f/2 or without metadata, about 37× at f/8 where diffraction joins in.
 - Only the light the halation spreads is raised; the exposure itself stays what the raw recorded. A pixel the Highlight boost already lifted keeps what it has, so no light is counted twice.
-- Under Halation, indented: **Lamp light** (0–200%; 100% the estimate, 0% only the recorded light) and **Threshold** (as for the stars).
+- Indented under Halation are **Lamp light** (0–200%, where 100% is the estimate and 0% is only the recorded light) and **Threshold** (as for the stars).
 - It works with the lens off.
 
 **Order in the pipeline.**
@@ -287,7 +287,7 @@ scale = (fitted diagonal of chosen format / fitted diagonal of design format)
       × N_max / N                                          only above the largest sampled f-number
 ```
 
-- Capped at 12% of the long edge.
+- The radius is capped at 12% of the long edge.
 - The in-focus rendering scales only with the focal-length ratio, not with the format, so a lens on 8x10 does not blur the sharp area.
 
 **Formats and apertures.**
@@ -355,7 +355,7 @@ flxlens-trace [--designs FILE] [--profiles DIR] [--output DIR] [--check] [--thre
 - Reads the prescriptions in [designs.json](tools/optics/designs.json) and traces them exactly as `generate.py` does: paraxial transport, real ray aiming to the stop, 3D tracing with Snell refraction and mirrors, best focus per aperture, clear diameters, the soft-focus air space, distortion and lateral colour from the chief rays, and the packing of the `.flxpsf` file.
 - `--output DIR` writes the profiles; `--check` traces every design and requires the SHA-256 recorded in `tools/optics/atlas-manifest.json`, and exits with an error on any difference.
 
-**Byte-identical to the Python generator.** Every operation follows `generate.py` in the same order, including Python's rounding (`round()` rounds half to even, on the exact binary value), CPython's own `math.hypot` (the C library's differs in about 1 case in 1,000) and Python's way of writing floats and JSON. So for all nine designs in `designs.json` (the five traced lenses in the menu and four older profiles kept for earlier edits) the C++ tracer writes the same file, byte for byte. The Windows release build runs `flxlens-trace --check` next to `generate.py --check`, so the two cannot drift apart: a change to the tracer goes into both, and `generate.py` stays the reference. The look models and fitted pupils (STF, Otus and the three artistic profiles, made by `tools/optics/basis.py`) are not ported and stay files.
+**Byte-identical to the Python generator.** Every operation follows `generate.py` in the same order, including Python's rounding (`round()` rounds half to even, on the exact binary value), CPython's own `math.hypot` (the C library's differs in about 1 case in 1,000) and Python's way of writing floats and JSON. So for all nine designs in `designs.json` (the five traced lenses in the menu and four older profiles kept for earlier edits) the C++ tracer writes the same file, byte for byte. The Windows release build runs `flxlens-trace --check` next to `generate.py --check`, so the two cannot drift apart: a change to the tracer goes into both, and `generate.py` stays the reference. The look models and fitted pupils (STF, Otus and the three artistic profiles, made by `tools/optics/basis.py`) are not ported and still ship as files.
 
 **Why.**
 - *Speed.* `generate.py` needs about 41 s for the Sonnar and over 4 minutes for all nine designs. The C++ tracer traces the Sonnar in 1.3 s on one core and all nine in 7.5 s (2.3 s on four cores). That is fast enough to trace the lenses inside the app instead of shipping their traced tables.
@@ -364,10 +364,10 @@ flxlens-trace [--designs FILE] [--profiles DIR] [--output DIR] [--check] [--thre
 
 **In the app.**
 - The installer carries the prescriptions of the nine traced designs ([designs.json](tools/optics/designs.json)) instead of their tables. The look models and fitted pupils (STF, Otus, Petzval, Trioplan, Anamorphic) still ship as tables.
-- After an install or update, FLX traces each lens once on this computer, on a worker thread. The Lens panel shows which lens it is tracing and how many remain: about 2 to 8 seconds for all, depending on the processor. Choosing a lens before its trace is done waits for it.
+- After an install or update, FLX traces each lens once on this computer, on a worker thread. The Lens panel shows which lens it is tracing and how many remain. All of them take about 2 to 8 seconds, depending on the processor. Choosing a lens before its trace is done waits for it.
 - The result is kept in a `lens-cache` folder next to the imported lens profiles (under `%LOCALAPPDATA%`), named after the lens and a hash of the tracer version and the prescription, so an update that changes either traces again.
 - The lens menu reads each profile's entry once per session instead of reading every profile's rays each time it is built; a lens not yet traced is listed from its prescription.
-- The repository keeps the SHA-256 of each traced table in [atlas-manifest.json](tools/optics/atlas-manifest.json) instead of the tables; `--check` compares against it. Details in [docs/optical-profiles.md](docs/optical-profiles.md#generation), and the checks every lens must pass in [docs/lens-checks.md](docs/lens-checks.md).
+- The repository keeps the SHA-256 of each traced table in [atlas-manifest.json](tools/optics/atlas-manifest.json) instead of the tables; `--check` compares against it. Details are in [docs/optical-profiles.md](docs/optical-profiles.md#generation), and the checks every lens must pass are in [docs/lens-checks.md](docs/lens-checks.md).
 
 ### Sources for more custom lens emulations
 
@@ -554,8 +554,9 @@ a video mode. That is where most of the work in this repository went.
     for each, on its values as the file will hold them.
   - The finished print's RGB histogram, and behind the curves the histogram
     of what they are given.
-  - A round loupe at a loupe's magnifications of the print as the window
-    shows it (2x to 16x) or at 100%, its pixels the export's.
+  - A round loupe that magnifies the print as the window shows it by a
+    real loupe's steps (2x to 16x), or shows it at 100% with the
+    export's pixels.
 - **Undo and redo**, one step per gesture, with a history for each image.
 - **Folders of pictures and clips**, with culling, batch paste and export, and
   settings kept between launches (*A folder of pictures*).
@@ -684,9 +685,9 @@ Settings chooses what it says: *Edited with FLX Film Lab.*, the film profile,
 the paper or print film and the camera filter, or nothing at all (*Settings*;
 in the Windows fork its Export tab, which adds the lens).
 
-In the Windows fork the exported file is named after the picture and the film,
-and with a
-lens, the lens after it with an underscore, spaces left out:
+In the Windows fork the exported file is named after the picture and the film.
+With a lens, the lens's name follows after an underscore, with spaces left
+out:
 `DSC_0655_KodakPortra400_Sonnar5cmf1.5.tif`. With Lens only it names the lens alone.
 
 The format and the size are chosen beside Export in the toolbar, and kept
@@ -1390,8 +1391,9 @@ Loupe Magnification. The step is kept between launches. Choosing one opens the
 loupe. Past the print's edges the loupe shows the surround the print lies on.
 
 **Labels.** With **Darkroom** control names (Settings, Interface) the loupe's
-label shows the magnification, "8x"; with **Photographic** names the zoom in
-%, screen pixels per pixel of the export. The menu lists each step with the
+label shows the magnification, "8x"; with **Photographic** names it shows
+the zoom in %, which is screen pixels per pixel of the export. The menu
+lists each step with the
 other name beside it, and above them the fitted print's own zoom.
 
 ```
@@ -1417,11 +1419,11 @@ Steps past 800% are left out.
 **Why not the negative.** A loupe on a light table magnifies the negative:
 8x shows 1 mm of film as 8 mm. That depends on the film format and the
 screen's size in mm, and the fitted window already shows a 120 negative about
-4x and a 35 mm one about 10x, so the lower steps magnified little or nothing.
-The steps are of the print as it is seen, as a loupe on a print, so 2x always
-doubles what the window shows. The film format still decides the grain's,
-the halation's and the lens's sizes on the print, which the loupe shows as the
-export has them.
+4x and a 35 mm one about 10x, so the lower steps would magnify little or
+nothing. The steps therefore apply to the print as it is seen, like a loupe on
+a print, so 2x always doubles what the window shows. The film format still
+decides the sizes of the grain, the halation and the lens on the print, which
+the loupe shows as the export has them.
 
 **Which pixels it shows.** Where the loupe's circle needs at most 1024 × 1024
 pixels of the export (on a 1080p screen at 100% scaling, from a zoom of about 29%), that part is printed
@@ -1448,8 +1450,9 @@ exported, or a menu item is previewed. The loupe says how far it is (*Lens at
 full size… 40%*).
 
 Where the lens blurs, a draft of that frame is made first (*Lens at full
-size (draft)… 40%*): the blur gathered from 192 points a pixel, as the
-preview does, instead of the export's 1,536, which is an eighth of the blur's
+size (draft)… 40%*). Its blur is gathered from 192 points a pixel, as
+in the preview, instead of the export's 1,536, which is an eighth of
+the blur's
 work. What is in focus is as sharp in the draft as in the frame itself; the
 edges of blurred discs are softer. Until the draft is whole the loupe prints
 its part with the lens drawn the same way, which follows a slider; from then
@@ -1547,14 +1550,15 @@ presets.
 In the Windows fork, the comment settings above move to a fourth tab,
 **Export**, which also holds:
 
-- **Output colour space.** Each picture's own (as above), or one colour space
-  that every picture gets whenever settings come to it: opening with no
-  settings of its own, a preset, pasted settings and Reset All. It overrides
-  the one the preset or copied picture brings; the Output section still
-  changes it for the picture on screen.
+- **Output colour space.** This is either each picture's own (as above), or
+  one colour space that every picture gets whenever it gets settings: when it
+  opens with no settings of its own, from a preset, from pasted settings and
+  with Reset All. It overrides the one the preset or copied picture brings.
+  The Output section still changes it for the picture on screen.
 - **Render in tiles.** Export and Export Selected render a still in tiles, for
-  less GPU memory and at the cost of speed; the print is the same. The same
-  setting as the switch in the Output section, kept for every picture.
+  less GPU memory and at the cost of speed. The print is the same. It is the
+  same setting as the switch in the Output section and is kept for every
+  picture.
 - **Comment in exported files**, with **Lens** as a fifth item.
 
 The fork also splits the General tab so that no tab needs scrolling. General
