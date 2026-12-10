@@ -193,8 +193,12 @@ jobs:
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           python windows/tools/compare/lens_simulation.py "windows/dist/FLX Film Lab/FLXFilmLab.exe"
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          python windows/tools/compare/lens_profiles.py "windows/dist/FLX Film Lab/FLXFilmLab.exe" --out lens-sheets
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          # every lens through the app with contact sheets: hours for 53 lenses on the runner's software GPU,
+          # so on pushes to branches only; a tag's release run builds the same commit main already checked
+          if ($env:GITHUB_REF -notlike 'refs/tags/*') {
+            python windows/tools/compare/lens_profiles.py "windows/dist/FLX Film Lab/FLXFilmLab.exe" --out lens-sheets
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          }
 
       - name: Keep the lens contact sheets
         if: always()
