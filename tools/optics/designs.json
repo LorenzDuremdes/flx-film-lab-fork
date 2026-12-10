@@ -277,13 +277,13 @@
     "nominalFocalTolerance": 0.01
   },
   "1812-wollaston-meniscus-300": {
-    "name": "Wollaston meniscus 300 mm f/16 (1812)",
+    "name": "Wollaston meniscus 300 mm f/11 (1812)",
     "category": "historical-reconstruction",
     "source": "https://www.jstor.org/stable/107325",
-    "attribution": "William Hyde Wollaston, periscopic meniscus (1812); FLX reconstruction, no prescription survives",
-    "description": "A lens of 1812 by William Hyde Wollaston. Known as the first lens made specifically for the camera: a single crown-glass meniscus with its hollow side to the subject behind a small stop, which gave a flatter image than the biconvex lenses before it. The type Niépce is thought to have used for the first photographs. Not corrected for colour: soft, with colour fringes toward the corners.",
-    "assumptions": "From Wollaston's own description (On a Periscopic Camera Obscura and Microscope, Philosophical Transactions 102, 1812): a meniscus of plate glass (index 1.505) with its concave side to the objects, curvatures about two to one, focus about 22 inches, lens 4 inches across, a circular opening 2 inches across at about one eighth of the focal length in front of the concave side (f/11), designed for a 60-degree field. No radii are given. Chosen by FLX in this reconstruction, and differing from the paper: f/16 as widest aperture, the stop at 0.17 of the focal length, crown nd 1.5168, Abbe 60, a curvature ratio of 2.1 set for the flattest meridional field at f/16 over 24 degrees (f=100: stop 17 in front, r1 -58, r2 -27.3, thickness 3), traced 96.8 and scaled to 300 mm for a whole plate (6.5x8.5 inch). Not corrected for colour, as Wollaston's lens was not.",
-    "scale": 3.0999741668819425,
+    "attribution": "William Hyde Wollaston, periscopic meniscus (1812); FLX reconstruction from his description, which gives no radii",
+    "description": "A lens of 1812 by William Hyde Wollaston. Known as the first lens made specifically for the camera: a single plate-glass meniscus with its hollow side to the subject behind a small stop, which gave a flatter image than the biconvex lenses before it. The type Niépce is thought to have used for the first photographs. Not corrected for colour: soft, with colour fringes toward the corners.",
+    "assumptions": "Built from Wollaston's own description (On a Periscopic Camera Obscura and Microscope, Philosophical Transactions 102, 1812): a meniscus of plate glass (index 1.505, his m = 1.98) with its concave side to the objects, curvatures about two to one, focus about 22 inches, lens 4 inches across, a circular opening 2 inches across at about one eighth of the focal length in front of the concave side (f/11), designed for a 60-degree field. No radii or thickness are given. Chosen by FLX: curvatures exactly 2:1 and the radii from his thin-lens focus (f=100: stop 12.5 in front, r1 -52.513, r2 -26.257), thickness 3, Abbe 60 for plate glass, f/16 and f/22 as smaller stops; traced 100.15 and scaled to 300 mm for a whole plate (6.5x8.5 inch), which uses 49 of the 60 degrees. Not corrected for colour, as Wollaston's lens was not.",
+    "scale": 2.995495557005853,
     "stop": 0,
     "focalMm": 300,
     "fieldDegrees": 24.3714,
@@ -292,9 +292,9 @@
     "taps": 128,
     "clearField": 0.8,
     "apertures": [
+      11,
       16,
-      22,
-      32
+      22
     ],
     "focusM": [
       2.5,
@@ -324,20 +324,20 @@
     "surfaces": [
       [
         0,
-        17,
+        12.5,
         1,
         0,
         null
       ],
       [
-        -58,
+        -52.513,
         3,
-        1.5168,
+        1.505,
         60,
         null
       ],
       [
-        -27.329,
+        -26.257,
         0,
         1,
         0,

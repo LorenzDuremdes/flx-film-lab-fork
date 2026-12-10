@@ -4,6 +4,7 @@
 
 ### In short
 
+- **Lens sources you can check:** every lens without a patent now names a specific technical document: Wollaston's own 1812 paper, the Leitz and Oxford Chevalier lenses, Minolta's STF patent, the ZEISS Otus 1.4/55 datasheet, Cook's anamorphic attachment patent, and reviews and a Zeiss article for the Petzval and Trioplan looks. The Wollaston meniscus now follows that paper: plate glass, f/11, the stop at an eighth of the focal length. It is noticeably softer than before.
 - **Reset one section with a click:** click the count of changed settings beside a section's title (Lens, Film & Paper, The Print …) to set only that section back to how a new picture opens. Ctrl+Z brings it back.
 - **Shorter Settings tabs.** General is split into General, Preview and Lenses (with Experimental), so no tab needs scrolling. The fork's own settings show one line under the control; hovering it shows the full text. Updates moves back to General, as upstream has it.
 - **No depth model in the installer.** Its *Download the depth model now* option is gone: the depth-map blur is experimental, and once it is turned on in Settings the Lens panel offers the download.

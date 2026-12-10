@@ -8,7 +8,7 @@ How the lenses are traced and checked: [optical-profiles.md](optical-profiles.md
 
 | Lens | Made for | Maker (designer) | Basis | Source |
 | --- | --- | --- | --- | --- |
-| Wollaston meniscus 300 mm f/16 (1812) | whole plate, 6.5x8.5 inch | William Hyde Wollaston | Reconstruction from Wollaston's 1812 description (no radii given) | [Wollaston, On a Periscopic Camera Obscura and Microscope, Phil. Trans. 1812](https://www.jstor.org/stable/107325) |
+| Wollaston meniscus 300 mm f/11 (1812) | whole plate, 6.5x8.5 inch | William Hyde Wollaston | Built from Wollaston's 1812 description: plate glass, curvatures 2:1, stop at 1/8 of the focal length, f/11 (no radii given) | [Wollaston, On a Periscopic Camera Obscura and Microscope, Phil. Trans. 1812](https://www.jstor.org/stable/107325) |
 | Chevalier landscape lens 380 mm f/14 (1839) | whole plate, 16.5x21.5 cm | Charles Chevalier | Reconstruction from its known form (no prescription survives) | [Giroux Daguerreotype camera with Chevalier lens, Leitz auction 17 lot 544](https://www.leitz-auction.com/en/Giroux-Daguerreotype/AI-17-11400) · [Chevalier achromat, Leitz auction 45 lot 315](https://leitz-auction.com/en/Giroux-Daguerreotype-Lens-1839/A01019) · [Oxford, item 119](https://www.mhs.ox.ac.uk/cameras/item119.html) |
 | Protar 240 mm f/18 (1890) | 8x10 inch | Carl Zeiss (Paul Rudolph) | Ray-traced from the patent | [US 444,714](https://patents.google.com/patent/US444714A/en) |
 | Cooke Triplet 150 mm f/6.5 (1893) | 4x5 inch | Taylor, Taylor & Hobson (H. Dennis Taylor) | Ray-traced from the patent | [US 568,052](https://patents.google.com/patent/US568052A/en) |
