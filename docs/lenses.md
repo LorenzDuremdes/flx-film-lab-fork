@@ -1,10 +1,10 @@
 # Lenses in FLX Film Lab
 
-All 55 lenses in the *Optical profile* menu and the Lens Browser, oldest first, then the three artistic look models. ★ marks the ten base lenses, which the menu shows for the film's format next to your favourites and the lenses used last; every lens is in the Lens Browser (last line of the menu).
+This list holds all 55 lenses in the *Optical profile* menu and the Lens Browser, oldest first, followed by the three artistic look models. ★ marks the ten base lenses, which the menu shows for the film's format next to your favourites and the lenses used last; every lens is in the Lens Browser (last line of the menu).
 
 *Ray-traced from the patent* means the app traces rays through the designer's published prescription (glass, curvatures, spacings, stop). The production lens may differ in glass, spacing or coatings. *From the prescription in a book* is the same, with a prescription that a historian of optics published from the maker's data (Moritz von Rohr, 1899); the book gives only one refractive index per glass, so the glasses' dispersion is chosen as glass of the time. A reconstruction is built from the lens's known form, focal length and aperture, because no prescription survives. The STF and Otus are fitted or idealized pupils; the look models are not traced from a prescription.
 
-How the lenses are traced and checked: [optical-profiles.md](optical-profiles.md) and [lens-checks.md](lens-checks.md). This list is made from [tools/optics/library.json](../tools/optics/library.json) and [designs.json](../tools/optics/designs.json).
+How the lenses are traced and checked is described in [optical-profiles.md](optical-profiles.md) and [lens-checks.md](lens-checks.md). This list is made from [tools/optics/library.json](../tools/optics/library.json) and [designs.json](../tools/optics/designs.json).
 
 | Lens | Made for | Maker (designer) | Basis | Source |
 | --- | --- | --- | --- | --- |
