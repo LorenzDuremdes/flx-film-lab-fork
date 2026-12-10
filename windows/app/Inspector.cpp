@@ -172,6 +172,18 @@ QString filterFactor(float factor)
     return QStringLiteral("%1×, %2 stops").arg(factor, 0, 'f', 1).arg(std::log2(std::max(factor, 1.0f)), 0, 'f', 1);
 }
 
+// "Tessar 75 mm (1902)" -> "Tessar": a lens's name up to its focal length,
+// for "The Tessar was not made for 8x10"
+QString lensShortName(const QString &name)
+{
+    QStringList kept;
+    for (const QString &word : name.split(QLatin1Char(' '), Qt::SkipEmptyParts)) {
+        if (word.front().isDigit() || word.front() == QLatin1Char('('))
+            break;
+        kept << word;
+    }
+    return kept.isEmpty() ? name : kept.join(QLatin1Char(' '));
+}
 } // namespace
 
 std::string Inspector::filmFormatKey(const Recipe &r)
@@ -779,10 +791,10 @@ void Inspector::buildLens()
             return QString();
         const int year = lenslib::filmYear(r.filmStock);
         if (year > 0 && p->year > year)
-            return QStringLiteral("\u26A0 The lens %1 was made in %2, after this film (%3). It still works as set.")
-                .arg(p->name).arg(p->year).arg(year);
-        return QStringLiteral("\u26A0 The lens %1 was not made for %2, the format of this film. It still works as set.")
-            .arg(p->name, lenslib::formatLabel(lenslib::filmLensFormat(filmFormatKey(r))));
+            return QStringLiteral("\u26A0 The %1 was made in %2, after this film (%3). It still works as set.")
+                .arg(lensShortName(p->name)).arg(p->year).arg(year);
+        return QStringLiteral("\u26A0 The %1 was not made for %2, the format of this film. It still works as set.")
+            .arg(lensShortName(p->name), lenslib::formatLabel(lenslib::filmLensFormat(filmFormatKey(r))));
     };
     connect(picker, &Choice::chosen, this, [this, picker, chooseProfile, showBrowser, useFilmLens](const QVariant &v) {
         const QString id = v.toString();
