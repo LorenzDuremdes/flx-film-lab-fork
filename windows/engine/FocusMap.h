@@ -12,6 +12,10 @@
 // a depth map the scene's depth beside it. For the viewer's focus map, which
 // shows what stays sharp before any blur is drawn.
 struct FocusMap {
+    // The focus size, in %, that stands for no focus shape: so large that
+    // the whole frame lies inside it, sharp (keep in step with SetupBuilder,
+    // which hands the kernels the same).
+    static constexpr double focusShapeOff = 100000;
     // `depthFocus`: the inverse depth in focus as the shader reads the map
     // (DepthMap::focus), or 0 where the focus shape alone sets the blur.
     // `masks`: the field of the picture's focus masks, or null without any;
@@ -19,11 +23,11 @@ struct FocusMap {
     FocusMap(const LensSimulation &l, double frameWidth, double frameHeight, double depthFocus,
              const FocusField *masks = nullptr)
         : width(frameWidth), height(frameHeight), cx(l.cx / 100 * frameWidth), cy(l.cy / 100 * frameHeight),
-          axis(std::min(frameWidth, frameHeight) * l.size / 100), grown(1 + l.falloff / 100),
+          axis(std::min(frameWidth, frameHeight) * (l.focusShapeOn ? l.size : focusShapeOff) / 100), grown(1 + l.falloff / 100),
           inner{l.angle * rad, l.aspect, l.mode == 1}, outer{l.outerAngle() * rad, l.outerAspect(), l.outerMode() == 1},
           locked(l.falloffLocked), inverted(l.inverted), focus(depthFocus), range(l.depthRange / 100),
           zone(l.depthField / 200), behind(l.signedDefocus < 0 || l.profileId.empty()),
-          curvature(l.profileId.empty() ? l.field / 100 : 0), masks(masks)
+          curvature(l.profileId.empty() ? l.field / 100 : 0), shapeOn(l.focusShapeOn), masks(masks)
     {
         if (masks)
             ceiling = largestShare();
@@ -41,8 +45,12 @@ struct FocusMap {
     // anywhere in the frame (inverted or not; no masks, no depth): what a
     // blurring focus mask at +100 % goes to (FocusField::apply, the kernels'
     // masks.y). Read on a grid of 65 x 65 points, the frame's edges included.
+    // Without a focus shape (LensSimulation::focusShapeOn) the scene's full
+    // blur.
     double largestShare() const
     {
+        if (!shapeOn)
+            return 1;
         double most = 0;
         for (int j = 0; j <= 64 && most < 1; ++j)
             for (int i = 0; i <= 64; ++i) {
@@ -118,6 +126,7 @@ private:
     double focus, range, zone;
     bool behind;
     double curvature;
+    bool shapeOn;
     const FocusField *masks;
     double ceiling = 1;
 };

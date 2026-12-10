@@ -1628,7 +1628,7 @@ void Document::addGradient(bool oval)
         return;
     ExposureGradient g;
     g.id = newIdentifier();
-    g.name = QStringLiteral("%1 %2").arg(oval ? "Oval" : "Gradient").arg(r.gradients.size() + 1).toStdString();
+    g.name = numberedName(oval ? QStringLiteral("Oval") : QStringLiteral("Gradient"), r.gradients);
     std::vector<PointD> points = {{g.ax, g.ay}, {g.bx, g.by}};
     if (oval) {
         g.shape = GradientShape::Oval;
@@ -1660,7 +1660,7 @@ void Document::addMask(MaskShape shape)
     m.id = newIdentifier();
     m.shape = shape;
     const char *names[] = {"Polygon", "Oval", "Gradient"};
-    m.name = QStringLiteral("%1 %2").arg(QLatin1StringView(names[int(shape)])).arg(r.masks.size() + 1).toStdString();
+    m.name = numberedName(QString(QLatin1StringView(names[int(shape)])), r.masks);
     switch (shape) {
     case MaskShape::Polygon: m.points = {{0.35, 0.35}, {0.65, 0.35}, {0.65, 0.65}, {0.35, 0.65}}; break;
     case MaskShape::Oval: m.points = {{0.5, 0.5}, {0.72, 0.5}, {0.5, 0.72}}; break;
@@ -1703,7 +1703,7 @@ void Document::addFocusMask(MaskShape shape)
     m.id = newIdentifier();
     m.shape = int(shape);
     const char *names[] = {"Polygon", "Oval", "Gradient"};
-    m.name = QStringLiteral("%1 %2").arg(QLatin1StringView(names[int(shape)])).arg(r.lens.masks.size() + 1).toStdString();
+    m.name = numberedName(QString(QLatin1StringView(names[int(shape)])), r.lens.masks);
     std::vector<PointD> points;
     switch (shape) {
     case MaskShape::Polygon: points = {{0.35, 0.35}, {0.65, 0.35}, {0.65, 0.65}, {0.35, 0.65}}; break;
@@ -1719,6 +1719,43 @@ void Document::addFocusMask(MaskShape shape)
         appSettings().setValue("hideMaskLines", false);
     }
     setRecipe(r);
+}
+
+void Document::duplicateFocusMask(const std::string &id, bool invert)
+{
+    Recipe r = m_edits.recipe;
+    const auto it = std::find_if(r.lens.masks.begin(), r.lens.masks.end(), [&](const FocusMask &m) { return m.id == id; });
+    if (it == r.lens.masks.end())
+        return;
+    FocusMask copy = *it;
+    copy.id = newIdentifier();
+    // its kind: the name without the number at its end
+    QString kind = QString::fromStdString(copy.name);
+    kind.remove(QRegularExpression(QStringLiteral("\\s+\\d+$")));
+    if (kind.isEmpty())
+        kind = QStringLiteral("Mask");
+    copy.name = numberedName(kind, r.lens.masks);
+    if (invert && copy.shape == int(MaskShape::Gradient) && copy.points.size() >= 2) {
+        // A gradient's other side is the other side of the picture: its
+        // lines mirrored through the middle of the print in view, so a
+        // gradient over the lower part gets its copy over the upper part,
+        // fading the other way (Invert would keep the line where it is).
+        const PointD centre = framePoints({{0.5, 0.5}}).front();
+        for (FocusMaskPoint &p : copy.points) {
+            p.x = 2 * centre.x - p.x;
+            p.y = 2 * centre.y - p.y;
+        }
+    } else if (invert) {
+        copy.inverted = !copy.inverted;
+    }
+    // ... and does the opposite there: a mask that blurs gets a copy that
+    // deblurs as much, and the other way round
+    if (invert)
+        copy.amount = -copy.amount;
+    const std::string name = invert ? "Duplicate and Invert Focus Mask" : "Duplicate Focus Mask";
+    r.lens.masks.insert(it + 1, copy);
+    m_selected = copy.id;
+    m_history->named(name, [&] { setRecipe(r); });
 }
 
 void Document::removeFocusMask(const std::string &id)

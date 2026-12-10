@@ -20,6 +20,10 @@
 #include <QProcess>
 #include <QTimer>
 
+#include <QRegularExpression>
+#include <QString>
+
+#include <algorithm>
 #include <atomic>
 #include <functional>
 #include <map>
@@ -27,6 +31,22 @@
 #include <optional>
 #include <set>
 #include <vector>
+
+// A new mask's name: its kind and the next number after the highest that
+// kind has in the list ("Brush 3" after "Brush 1" and "Brush 2", whatever
+// was deleted in between), so that no two masks share a name.
+template <class Items>
+std::string numberedName(const QString &kind, const Items &items)
+{
+    const QRegularExpression pattern(QStringLiteral("^%1 (\\d+)$").arg(QRegularExpression::escape(kind)));
+    int highest = 0;
+    for (const auto &item : items) {
+        const QRegularExpressionMatch match = pattern.match(QString::fromStdString(item.name));
+        if (match.hasMatch())
+            highest = std::max(highest, match.captured(1).toInt());
+    }
+    return QStringLiteral("%1 %2").arg(kind).arg(highest + 1).toStdString();
+}
 
 // The open image, its edits, and the loop that keeps the canvas in step with
 // the controls (DocumentModel.swift).
@@ -260,6 +280,10 @@ public:
         emit focusMaskRevealed(id);
     }
     void removeFocusMask(const std::string &id);
+    // A copy of the focus mask right below it in the list, selected, with
+    // the next number of its kind; `invert`: with Invert the other way, so
+    // the copy acts where the mask does not.
+    void duplicateFocusMask(const std::string &id, bool invert);
     // MARK: brush masks and the object model (DocumentObjects.cpp)
     // A focus mask painted with a brush (FocusMask shape 3). While brushing
     // is on and a brush mask is selected, a drag on the picture paints a
@@ -307,8 +331,10 @@ public:
     // Picking a focus mask's blur (FocusMask::fromPoint): while on for the
     // selected mask, a click on the picture sets the point whose blur the
     // mask's Adaptive blur / deblur takes, turns Adaptive on and ends picking.
+    // `point` 2 picks a two-point mask's second point (FocusMask::twoPoints).
     bool blurPicking() const;
-    void setBlurPicking(bool on);
+    int blurPickingPoint() const { return m_blurPickingPoint; }
+    void setBlurPicking(bool on, int point = 1);
     void pickBlurPoint(double fx, double fy);
     void removeRangeColour(int index);
     // points given as fractions of the print on screen, in the frame's own
@@ -646,6 +672,7 @@ private:
     bool m_brushing = false;
     bool m_rangePicking = false;
     bool m_blurPicking = false;
+    int m_blurPickingPoint = 1;
     // a colour clicked before the picture was read for it: picked once it is
     struct PendingPick {
         std::string id;
@@ -666,6 +693,11 @@ private:
         std::vector<float> lab;
     } m_autoFrame;
     QString m_autoFrameComing;
+    // Feather along object being worked out: mask id -> the key it is made for
+    std::map<std::string, std::string> m_featherJobs;
+    // the picture's CIELAB for them, shared with the work while it runs
+    std::shared_ptr<const std::vector<float>> m_featherLab;
+    QString m_featherLabPicture;
     void readAutoFrame(const QString &picture, int width, int height);
     // The object model's program, kept running for the picture it has read.
     struct ObjectJob {
