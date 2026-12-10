@@ -21,7 +21,7 @@
 #include <QPainter>
 #include <QPushButton>
 #include <QScrollArea>
-#include <QGuiApplication>
+#include <QApplication>
 #include <QScreen>
 #include <QScrollBar>
 #include <QShortcut>
@@ -282,6 +282,38 @@ private:
 };
 
 namespace {
+
+// While Open previews is up, the keys are its own, even when Windows has
+// left another window of the app active (the picture under it would take
+// them otherwise): their shortcuts are held back and the keys go to the
+// previews.
+class KeyRedirect : public QObject
+{
+public:
+    KeyRedirect(QWidget *window, QWidget *target) : QObject(window), m_window(window), m_target(target) {}
+
+protected:
+    bool eventFilter(QObject *watched, QEvent *e) override
+    {
+        const QEvent::Type type = e->type();
+        if (type != QEvent::ShortcutOverride && type != QEvent::KeyPress && type != QEvent::KeyRelease)
+            return false;
+        auto *widget = qobject_cast<QWidget *>(watched);
+        if (!widget || widget->window() == m_window || !m_window->isVisible())
+            return false;
+        if (type == QEvent::ShortcutOverride) {
+            e->accept(); // no shortcut of the other window
+            return true;
+        }
+        const auto *key = static_cast<QKeyEvent *>(e);
+        QKeyEvent copy(type, key->key(), key->modifiers(), key->text(), key->isAutoRepeat(), ushort(key->count()));
+        QCoreApplication::sendEvent(m_target, &copy);
+        return true;
+    }
+
+private:
+    QWidget *m_window, *m_target;
+};
 
 QToolButton *menuButton(const QString &text)
 {
@@ -1039,6 +1071,9 @@ void LensBrowser::setGrid(bool on)
             if (QScreen *screen = main->screen())
                 setGeometry(screen->geometry());
         showFullScreen();
+        if (!m_keyRedirect)
+            m_keyRedirect = new KeyRedirect(this, m_view);
+        qApp->installEventFilter(m_keyRedirect);
         // the keys work at once: the window active and the previews focused
         raise();
         activateWindow();
@@ -1060,6 +1095,8 @@ void LensBrowser::setGrid(bool on)
     } else {
         dropWaiting();
         m_gridTimer->stop();
+        if (m_keyRedirect)
+            qApp->removeEventFilter(m_keyRedirect);
         m_view->setViewMode(QListView::ListMode);
         m_view->setFlow(QListView::TopToBottom);
         m_view->setWrapping(false);
@@ -1226,6 +1263,8 @@ QString LensBrowser::comparisonCaption() const
 
 void LensBrowser::closeEvent(QCloseEvent *e)
 {
+    if (m_keyRedirect)
+        qApp->removeEventFilter(m_keyRedirect);
     dropWaiting();
     m_gridTimer->stop();
     emit closed();
@@ -1299,7 +1338,12 @@ bool LensBrowser::eventFilter(QObject *watched, QEvent *e)
         holdComparison({}); // a key let go elsewhere is not seen here
     if (watched == m_view && e->type() == QEvent::Resize) {
         // the headings span the new width
-        QTimer::singleShot(0, this, [this] { m_view->doItemsLayout(); });
+        // and in the previews the lens in view fills the screen again
+        QTimer::singleShot(0, this, [this] {
+            m_view->doItemsLayout();
+            if (m_grid && m_view->currentIndex().isValid())
+                m_view->scrollTo(m_view->currentIndex(), QAbstractItemView::PositionAtTop);
+        });
         scheduleGrid(200);
     }
     return QWidget::eventFilter(watched, e);
