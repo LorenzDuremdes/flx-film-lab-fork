@@ -960,7 +960,15 @@ void Inspector::buildLens()
         const auto *p = selected();
         picker->setCurrent(p ? id : QString());
         const QString own = p ? lenslib::ownFormat(*p) : QString();
-        ownFormat->setVisible(p && !own.isEmpty() && !p->madeFor.contains(format));
+        // On a glass plate the plate is the frame: a lens of another size is
+        // flagged in yellow with a lens for the plate instead, so no link
+        // offers to simulate the plate at the lens's size.
+        bool plate = false;
+        try {
+            plate = m_doc.packs().pack(r.filmStock).isGlassPlate();
+        } catch (const std::exception &) {
+        }
+        ownFormat->setVisible(p && !own.isEmpty() && !p->madeFor.contains(format) && !plate);
         ownFormat->setText(QStringLiteral("Use this lens's own format (%1)").arg(lenslib::formatLabel(own)));
         static const QHash<QString, QString> origin = {
             {"measured", "Measured physical lens profile"}, {"patent-simulation", "Patent-derived optical design"},
