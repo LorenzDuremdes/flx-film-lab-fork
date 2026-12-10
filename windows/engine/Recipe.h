@@ -189,6 +189,10 @@ struct Recipe {
     bool effectMaskSpread = false;
     bool normalizeToBase = true;
     std::string outputColorSpace = "sRGB";
+    // Picked by hand in Output for this picture: Settings' default output
+    // colour space no longer replaces it. Older edits lack it, so they follow
+    // the default.
+    bool outputColorSpaceChosen = false;
     bool gamutCompress = true;
     std::string filmFormat = "120"; // "35 mm" or "120"
     // An instant print's processing temperature, degrees Celsius

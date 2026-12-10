@@ -261,6 +261,10 @@ struct LensSimulation {
     double field = 0;
     double aberration = 0;
     double diffusion = 0;
+    // The Custom Lens's own vignetting: the corners' darkening, in % of one
+    // stop, on the cos^4 law's course. Off by default, so edits made before
+    // it stay as they were.
+    double customVignetting = 0;
     std::string profileId; // empty selects procedural Custom Lens
     double apertureF = 4, focusMetres = 1.5, signedDefocus = -0.5, pupilShading = 0;
     // What sets the sharp area: 0 the focus shape, 1 the focus shape and,
@@ -300,9 +304,17 @@ struct LensSimulation {
     // character (its in-focus rendering over the whole frame, diffraction,
     // distortion, lateral colour, bloom, cast, vignetting) and adds no
     // out-of-focus blur, for a photograph whose own bokeh is already strong.
+    // The Custom Lens off draws no blur either, only its in-focus glow
+    // (Optical diffusion), its softness (Spherical aberration) and its
+    // vignetting.
     bool addBlur = true;
     // Entire image with a profile and no added blur: no focus mask.
     bool characterOnly() const { return wholeImage && !profileId.empty() && !addBlur; }
+    // No out-of-focus blur: a profile's character only, or the Custom Lens's
+    // glow, softness and vignetting. Either way there is no focus mask.
+    // What the Custom Lens draws in focus with its blur off.
+    bool customInFocus() const { return diffusion > 0 || aberration != 0; }
+    bool blurOff() const { return characterOnly() || (profileId.empty() && !addBlur); }
     double characterGain(double LensSimulation::*gain) const { return this->*gain * lensAmount / 10000; }
     // The format an optical profile is simulated on (lensFormats): empty
     // follows the film format, "native" keeps the profile's own design frame.
@@ -389,7 +401,7 @@ struct LensSimulation {
     // The procedural lens has no in-focus PSF: it blurs outside the focus
     // mask with either choice.
     bool inFocusCharacter() const { return wholeImage && !profileId.empty(); }
-    bool usesFocusMask() const { return !characterOnly(); }
+    bool usesFocusMask() const { return !blurOff(); }
     // The focus shape's own controls and guides: off without a focus shape.
     bool usesFocusShape() const { return usesFocusMask() && focusShapeOn; }
     // The masks as the focus field takes them. Without a focus shape there
@@ -417,7 +429,11 @@ struct LensSimulation {
     }
     bool physical() const { return !profileId.empty() && !advancedBlur; }
     bool active() const {
-        return enabled && (physical() || (amount > 0 && radius > 0) || (!profileId.empty() && lensAmount > 0));
+        if (!enabled) return false;
+        // the Custom Lens without its blur: only what it does in focus
+        if (profileId.empty() && !addBlur) return customInFocus() || customVignetting > 0;
+        return physical() || (amount > 0 && radius > 0) || (!profileId.empty() && lensAmount > 0) ||
+               (profileId.empty() && customVignetting > 0);
     }
     double strength() const { return physical() ? 100 : amount; }
     double pixels(int width, int height) const {
@@ -544,8 +560,9 @@ inline constexpr LensControl lensControls[] = {
     {"cat", "Cat-eye", &LensSimulation::cat, 0, 100, 0, " %", "Clip the aperture toward the image edges to give highlights a cat-eye shape. Higher values clip more; 0% keeps them round across the frame."},
     {"swirl", "Swirl", &LensSimulation::swirl, 0, 100, 0, " %", "Flatten off-centre highlights along the radial direction to create a swirling pattern. Higher values swirl more; 0% turns it off."},
     {"field", "Field curvature", &LensSimulation::field, -100, 100, 0, " %", "Change how quickly blur builds toward the image edges within the focus transition. Positive values blur the edges sooner, negative values later."},
-    {"aberration", "Spherical aberration", &LensSimulation::aberration, -100, 100, 0, " %", "Shift light within out-of-focus highlights. Positive values brighten the rim, negative values the centre; 0% leaves them even."},
-    {"diffusion", "Optical diffusion", &LensSimulation::diffusion, 0, 100, 0, " %", "Add a soft spread of light around blurred detail. Higher values give more glow; 0% turns it off."},
+    {"aberration", "Spherical aberration", &LensSimulation::aberration, -100, 100, 0, " %", "Shift light within out-of-focus highlights. Positive values brighten the rim, negative values the centre; 0% leaves them even. With Out-of-focus blur off it softens the sharp picture instead: a faint halo about 0.4% of the long edge wide around a sharp core, stronger further from 0% either way."},
+    {"diffusion", "Optical diffusion", &LensSimulation::diffusion, 0, 100, 0, " %", "Add a soft spread of light around blurred detail. Higher values give more glow; 0% turns it off. With Out-of-focus blur off it spreads light around the sharp picture instead, up to about 1.5% of the long edge: a glow that lifts the shadows next to bright areas."},
+    {"customVignetting", "Vignetting", &LensSimulation::customVignetting, 0, 200, 0, " %", "Darken the frame toward the corners as the cos^4 law does: the corners by one stop at 100%, two at 200%; 0% turns it off. It also applies to sharp areas and with Out-of-focus blur off."},
 };
 
 // Formats an optical profile can be simulated on, image area long side by
