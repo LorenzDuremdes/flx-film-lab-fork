@@ -48,7 +48,7 @@ A patent example is the designer's published version of the lens; the production
 ### Aperture, focus and format
 
 - **Profile aperture** starts at the same place in the profile lens's range as the photograph's f-number has in the camera lens's range, measured in stops.
-  - Wide open stays wide open, and the smallest aperture stays the smallest. For example, f/8 on an f/2.8–f/22 lens sits halfway, so an 8x10 lens of f/4.5–f/64 starts at about f/18.
+  - Wide open stays wide open, and the smallest aperture stays the smallest. For example, f/8 on an f/2.8–f/22 lens sits halfway, so an 8x10 lens of f/4.5–f/64 starts at approx. f/18.
   - The camera lens's range at the focal length used comes from the raw file (LibRaw's lens data and maker notes), so no lens list is needed in FLX.
   - Where the file gives no smallest aperture, f/22 stands in. Where it gives no range at all, the profile starts at the photograph's own f-number, rounded to the nearest third stop. Where it gives no f-number, the lens opens wide.
   - Applying a preset does the same, so a preset does not carry its own aperture to another photograph.
@@ -74,7 +74,7 @@ With a profile, **Apply lens to** chooses what the lens touches:
 - **Entire image** (the default) keeps the mask for where the blur goes, and also gives the sharp area the lens's in-focus point spread from the trace: its sharpness or softness, such as the Varisoft's glow, without blurring what should be sharp. The lens's other characteristics apply to the whole frame: diffraction and its stars, distortion, lateral colour, lens bloom, colour cast and vignetting.
 - **Outside the focus area** (formerly *Bokeh only*) leaves everything inside the focus radius exactly as it was and applies the lens around it. That covers the blur and, with a profile, the lens's characteristics (distortion, lateral colour, diffraction and its stars, lens bloom, colour cast, vignetting, pupil shading), which fade in over the fall-off. Distortion fades in as a displacement, so the surroundings bend smoothly away from the untouched sharp area without a double image. The stars' extra light comes from lamps in focus, which lie in the sharp area, so this mode draws only the iris's physical spikes around blurred lights.
 
-With Entire image, turning **Out-of-focus blur** off adds no blur. The whole frame gets the lens's in-focus rendering and its other characteristics, and the photograph's own background blur stays as photographed. Background / foreground and Bokeh do nothing then and are greyed out. The Custom Lens has the same switch, and with it off the Custom Lens keeps only what it does in focus. Spherical aberration then softens the sharp picture with a faint halo (about 0.4% of the long edge), Optical diffusion spreads a glow around it (up to 1.5% of the long edge), and its Vignetting darkens the corners (one stop at 100%, on the cos^4 law's course; it also applies with the blur on). The blur's own sliders are greyed out until it is turned on again.
+With Entire image, turning **Out-of-focus blur** off adds no blur. The whole frame gets the lens's in-focus rendering and its other characteristics, and the photograph's own background blur stays as photographed. Background / foreground and Bokeh do nothing then and are greyed out. The Custom Lens has the same switch, and with it off the Custom Lens keeps only what it does in focus. Spherical aberration then softens the sharp picture with a faint halo (approx. 0.4% of the long edge), Optical diffusion spreads a glow around it (up to 1.5% of the long edge), and its Vignetting darkens the corners (one stop at 100%, on the cos^4 law's course; it also applies with the blur on). The blur's own sliders are greyed out until it is turned on again.
 
 The Custom Lens has no in-focus rendering: it always blurs outside the focus mask.
 
@@ -113,13 +113,13 @@ At the top of the panel are **Amount** and one gain per characteristic, each fro
 - **Distortion**: barrel or pincushion distortion from the traced chief rays, for example −4.3% in the corners of the Nikkor-N and +2.1% for the Sonnar. The picture is scaled so the frame stays filled.
 - **Lateral colour**: red and blue shifted against green toward the corners, from the chief rays at each wavelength.
 - **Lens bloom**: veiling glare from reflections between the lens's air-glass surfaces, estimated per surface from its coating generation.
-  - About 4–5% for the uncoated Tessar and Sonnar, 1.5% for the single-coated Nikkor-N, 0.1–0.3% for multicoated lenses.
+  - Approx. 4–5% for the uncoated Tessar and Sonnar, 1.5% for the single-coated Nikkor-N, 0.1–0.3% for multicoated lenses.
   - One half lifts the whole frame by its mean light; the other spreads around bright areas.
   - It happens before the film and is separate from Bloom and Glow, which act on the print.
 - **Softness in focus**: the blur the lens's aberrations give a point in focus, from the trace: a fast lens's glow wide open, a soft-focus lens's halo. 0% keeps the photograph's own detail and micro-contrast in the sharp area while the other characteristics stay. It applies with Entire image only.
 - **Diffraction**: every point spreads into the Airy pattern of the lens's iris, computed as the Fourier transform of its opening.
   - It grows with the working f-number at the focus distance and with the wavelength, and shrinks relative to the frame on larger formats.
-  - Example: on 35 mm at f/22 the Airy disc is about 30 µm across; on 4x5 at f/64 about 86 µm, which is relatively smaller.
+  - Example: on 35 mm at f/22 the Airy disc is approx. 30 µm across; on 4x5 at f/64 approx. 86 µm, which is relatively smaller.
   - It softens sharp areas too.
   - The slider is progressive (its value squared), so the low half is fine-grained; 0% keeps the original detail.
 - **Diffraction stars**: the spikes that straight iris blades diffract around bright points. They are off by default, and a switch turns them on, with **Strength** and **Threshold** under it. They add light around every lamp in focus, which a soft lens or a strong Highlight boost can make too bright. How the lamps' light is estimated is described in [Diffraction stars in detail](#diffraction-stars-in-detail).
@@ -142,16 +142,16 @@ The focus area is meant to be sharp, and how sharp is the lens's own character: 
 | --- | --- | --- |
 | under 500 | under 21 | soft: visibly unsharp on a 4K screen or an A4 print; soft-focus and look lenses wide open |
 | 500 – 1,000 | 21 – 42 | moderately sharp: good on screen and in small prints, just short of crisp in A4 at reading distance |
-| 1,000 – 1,500 | 42 – 63 | sharp: a 4K screen (2,160 px high, at most 1,080 line pairs) or an A4 print seen at 25 cm (the eye resolves about 5 lp/mm) shows no difference |
+| 1,000 – 1,500 | 42 – 63 | sharp: a 4K screen (2,160 px high, at most 1,080 line pairs) or an A4 print seen at 25 cm (the eye resolves approx. 5 lp/mm) shows no difference |
 | over 1,500 | over 63 | very sharp: the difference shows only in large prints or when zooming in |
 
-For comparison, a good modern lens reaches about 60–90 lp/mm at the centre at f/5.6 on 35 mm; old lenses wide open are often well below.
+For comparison, a good modern lens reaches approx. 60–90 lp/mm at the centre at f/5.6 on 35 mm; old lenses wide open are often well below.
 These bands are a rule of thumb, not a standard.
 
 **What it depends on.**
 - *Aberrations* (the traced spot): Lens format scales the whole lens with the frame, so the spot keeps its size relative to the picture. lp/mm falls on a larger format; line pairs per picture height stay the same. Stopping down usually reduces aberrations, the soft-focus ring adds them.
 - *Diffraction* (with Entire image and Diffraction on): depends only on the f-number and the wavelength. The Airy disc, 2.44·λ·N across, is as many µm on 8x10 as on 35 mm, so relative to the picture it is far smaller on a large format. That is why large-format lenses stop down to f/64: f/64 on 8x10 is about as sharp per picture height as f/8 to f/11 on 35 mm.
-- *Sensor* (the photograph's own pixels): a sensor records at most one line pair per two pixels (the Nyquist limit), so at most half its pixel height in line pairs per picture height: 2,000 for a 24 MP sensor (4,000 px high), 2,750 for 45 MP (5,500 px high). Each pixel also averages the light over its own width, which lowers contrast as sinc(π·ν·p) for pixel pitch p. In practice a sharp lens on a 24 MP sensor gives an MTF50 of about 1,200–1,600 line pairs per picture height; Bayer demosaicing and an anti-aliasing filter lower it a little further, and these are not counted.
+- *Sensor* (the photograph's own pixels): a sensor records at most one line pair per two pixels (the Nyquist limit), so at most half its pixel height in line pairs per picture height: 2,000 for a 24 MP sensor (4,000 px high), 2,750 for 45 MP (5,500 px high). Each pixel also averages the light over its own width, which lowers contrast as sinc(π·ν·p) for pixel pitch p. In practice a sharp lens on a 24 MP sensor gives an MTF50 of approx. 1,200–1,600 line pairs per picture height; Bayer demosaicing and an anti-aliasing filter lower it a little further, and these are not counted.
 
 The first line gives the verdict from the table above and MTF50 of the lens in line pairs per picture height (for example *Estimated sharpness: soft*, with the value in lp/ph at the right, where a slider shows its value), from MTF_lens = MTF_aberrations · MTF_diffraction, averaged over eight directions of the traced in-focus spot in green. Smaller lines under it give the same MTF50 in lp/mm on the chosen format, with the f-number and whether diffraction is included; the value with this photograph's sensor, MTF_lens · MTF_pixel, capped at the Nyquist limit, and that limit; and how far to trust the number. Hovering explains MTF50, lp/ph and the bands. With **Outside the focus area** the sharp area keeps the photograph's own sharpness, so the first line reads *Sharpness: as photographed*, and the lens's value is named as what Entire image would give. When the lens value is far above the sensor's limit, the sensor decides how sharp the picture can be; when it is far below, the lens does.
 
@@ -182,7 +182,7 @@ lamp's light:            E = R² / c               = 1/(π c) × what its clippe
 c follows the photograph's own lens and aperture (N the f-number, N_open the camera lens's widest aperture from the raw file, p the pixel pitch, λ = 550 nm):
 
 ```
-c = 0.015 · (N_open / N)^1.5      near halo of aberrations: 15% wide open, about 0.6× per stop closed down
+c = 0.015 · (N_open / N)^1.5      near halo of aberrations: 15% wide open, approx. 0.6× per stop closed down
   + (λ N / p) / (π³ R)            the camera lens's own diffraction tail, for small lamps at small apertures
   + 3.5·10⁻⁴                      far veiling glare (Imatest: 0.3–0.6%)
 ```
@@ -227,7 +227,7 @@ Before the lens spreads the light, highlights can be lifted so that small light 
 - **Highlight boost** is one percentage (0–400%, 0% by default) that adapts to the photo.
 - **Threshold** (10–95%, 50% by default, indented under it, as for the stars and the lamp light) sets where the boost begins, as a share of the level where the brightest 0.1% of the frame begins: 50% is one stop below it, 25% two stops. It never comes closer than 2.5 stops to the median, with a soft knee of one stop. Only light that clearly stands out is lifted, so a flat frame or a night sky stays as it is while its lamps are raised.
 - **Not in the focus area.** The boost stands for clipped light where the lens spreads it, in the blur. The focus area keeps its highlights as recorded, and the boost grows with the blur: none at the edge of the focus area, all of it where the blur is full; with a profile also with **Bokeh** up to 100%. A lens with a glow of its own in focus (Entire image with a soft lens) would otherwise spread boosted lamps through its sharp area.
-- At 100% those highlights are lifted until they stand about three stops above the median (lift at least 0.25, at most 3 stops). A frame whose highlights already stand far above the median gets only the minimum lift. Other percentages scale the lift, up to 4 stops.
+- At 100% those highlights are lifted until they stand approx. three stops above the median (lift at least 0.25, at most 3 stops). A frame whose highlights already stand far above the median gets only the minimum lift. Other percentages scale the lift, up to 4 stops.
 - **Highlight boost follows film and paper** (off by default) corrects the lift for how contrasty the chosen film, paper and grade print compared with Portra 400 on Endura: the lift is lowered by log₂ of that contrast ratio (a print twice as contrasty gets one stop less), so highlights stand out about equally on every stock.
 - **Advanced highlight controls** expose the boost in EV, threshold, knee and saturation.
 
@@ -258,7 +258,7 @@ A lamp in a raw file is clipped: its recorded light stops at the sensor's white,
   lamp light = 1/(π c) × peak        (c as for the stars, with R = 0.05% of the frame's diagonal)
   ```
 
-  about 21× at f/2 or without metadata, about 37× at f/8 where diffraction joins in.
+  approx. 21× at f/2 or without metadata, approx. 37× at f/8 where diffraction joins in.
 - Only the light the halation spreads is raised; the exposure itself stays what the raw recorded. A pixel the Highlight boost already lifted keeps what it has, so no light is counted twice.
 - Indented under Halation are **Lamp light** (0–200%, where 100% is the estimate and 0% is only the recorded light) and **Threshold** (as for the stars).
 - It works with the lens off.
@@ -337,7 +337,7 @@ gain = RI^(Vignetting / 100)
 **Lens bloom.** Veiling glare from reflectance products over pairs of air-glass surfaces, per coating generation:
 
 ```
-glare = Σ R_i · R_j        one half lifts the frame by its mean light, the other spreads over a disc of about 6% of the diagonal
+glare = Σ R_i · R_j        one half lifts the frame by its mean light, the other spreads over a disc of approx. 6% of the diagonal
 ```
 
 **Preview and export match.** The preview judges ray spacing and prefilter widths in full-resolution pixels, so it shows the same blur as the export, only with fewer rays.
@@ -355,16 +355,16 @@ flxlens-trace [--designs FILE] [--profiles DIR] [--output DIR] [--check] [--thre
 - Reads the prescriptions in [designs.json](tools/optics/designs.json) and traces them exactly as `generate.py` does: paraxial transport, real ray aiming to the stop, 3D tracing with Snell refraction and mirrors, best focus per aperture, clear diameters, the soft-focus air space, distortion and lateral colour from the chief rays, and the packing of the `.flxpsf` file.
 - `--output DIR` writes the profiles; `--check` traces every design and requires the SHA-256 recorded in `tools/optics/atlas-manifest.json`, and exits with an error on any difference.
 
-**Byte-identical to the Python generator.** Every operation follows `generate.py` in the same order, including Python's rounding (`round()` rounds half to even, on the exact binary value), CPython's own `math.hypot` (the C library's differs in about 1 case in 1,000) and Python's way of writing floats and JSON. So for all nine designs in `designs.json` (the five traced lenses in the menu and four older profiles kept for earlier edits) the C++ tracer writes the same file, byte for byte. The Windows release build runs `flxlens-trace --check` next to `generate.py --check`, so the two cannot drift apart: a change to the tracer goes into both, and `generate.py` stays the reference. The look models and fitted pupils (STF, Otus and the three artistic profiles, made by `tools/optics/basis.py`) are not ported and still ship as files.
+**Byte-identical to the Python generator.** Every operation follows `generate.py` in the same order, including Python's rounding (`round()` rounds half to even, on the exact binary value), CPython's own `math.hypot` (the C library's differs in approx. 1 case in 1,000) and Python's way of writing floats and JSON. So for all nine designs in `designs.json` (the five traced lenses in the menu and four older profiles kept for earlier edits) the C++ tracer writes the same file, byte for byte. The Windows release build runs `flxlens-trace --check` next to `generate.py --check`, so the two cannot drift apart: a change to the tracer goes into both, and `generate.py` stays the reference. The look models and fitted pupils (STF, Otus and the three artistic profiles, made by `tools/optics/basis.py`) are not ported and still ship as files.
 
 **Why.**
-- *Speed.* `generate.py` needs about 41 s for the Sonnar and over 4 minutes for all nine designs. The C++ tracer traces the Sonnar in 1.3 s on one core and all nine in 7.5 s (2.3 s on four cores). That is fast enough to trace the lenses inside the app instead of shipping their traced tables.
-- *A smaller installer.* A traced table is large: 3.5 MB for the Sonnar or Nikkor-N, 11.6 MB for the Varisoft with its four soft-focus positions; together the traced lenses were about 10 MB of the installer, compressed. The prescription they come from is about 2 KB, so the installer is now about 10 MB smaller.
+- *Speed.* `generate.py` needs approx. 41 s for the Sonnar and over 4 minutes for all nine designs. The C++ tracer traces the Sonnar in 1.3 s on one core and all nine in 7.5 s (2.3 s on four cores). That is fast enough to trace the lenses inside the app instead of shipping their traced tables.
+- *A smaller installer.* A traced table is large: 3.5 MB for the Sonnar or Nikkor-N, 11.6 MB for the Varisoft with its four soft-focus positions; together the traced lenses were approx. 10 MB of the installer, compressed. The prescription they come from is approx. 2 KB, so the installer is now approx. 10 MB smaller.
 - *Lens packs, later.* With tracing in the app, a lens only needs its prescription, so more lenses can later be added as small files, without a new installer. Such packs are not part of this release.
 
 **In the app.**
 - The installer carries the prescriptions of the nine traced designs ([designs.json](tools/optics/designs.json)) instead of their tables. The look models and fitted pupils (STF, Otus, Petzval, Trioplan, Anamorphic) still ship as tables.
-- After an install or update, FLX traces each lens once on this computer, on a worker thread. The Lens panel shows which lens it is tracing and how many remain. All of them take about 2 to 8 seconds, depending on the processor. Choosing a lens before its trace is done waits for it.
+- After an install or update, FLX traces each lens once on this computer, on a worker thread. The Lens panel shows which lens it is tracing and how many remain. All of them take approx. 2 to 8 seconds, depending on the processor. Choosing a lens before its trace is done waits for it.
 - The result is kept in a `lens-cache` folder next to the imported lens profiles (under `%LOCALAPPDATA%`), named after the lens and a hash of the tracer version and the prescription, so an update that changes either traces again.
 - The lens menu reads each profile's entry once per session instead of reading every profile's rays each time it is built; a lens not yet traced is listed from its prescription.
 - The repository keeps the SHA-256 of each traced table in [atlas-manifest.json](tools/optics/atlas-manifest.json) instead of the tables; `--check` compares against it. Details are in [docs/optical-profiles.md](docs/optical-profiles.md#generation), and the checks every lens must pass are in [docs/lens-checks.md](docs/lens-checks.md).
@@ -1419,14 +1419,14 @@ Steps past 800% are left out.
 **Why not the negative.** A loupe on a light table magnifies the negative:
 8x shows 1 mm of film as 8 mm. That depends on the film format and the
 screen's size in mm, and the fitted window already shows a 120 negative about
-4x and a 35 mm one about 10x, so the lower steps would magnify little or
+4x and a 35 mm one approx. 10x, so the lower steps would magnify little or
 nothing. The steps therefore apply to the print as it is seen, like a loupe on
 a print, so 2x always doubles what the window shows. The film format still
 decides the sizes of the grain, the halation and the lens on the print, which
 the loupe shows as the export has them.
 
 **Which pixels it shows.** Where the loupe's circle needs at most 1024 × 1024
-pixels of the export (on a 1080p screen at 100% scaling, from a zoom of about 29%), that part is printed
+pixels of the export (on a 1080p screen at 100% scaling, from a zoom of approx. 29%), that part is printed
 from the picture at full size as the export prints it and scaled to the zoom:
 averaged down below 100%, filtered up above it. Below that the loupe enlarges
 the preview's print, which also shows at once under every step while a part
@@ -1443,7 +1443,7 @@ print.
 RX 6700 XT. So the loupe also makes the whole frame through the lens once, as
 the export does, and keeps it while the lens's settings stay; a part printed
 from it needs only the film and paper around it, 9 ms. A 24 MP frame takes
-about 6 seconds of the graphics card. It is made a tile at a time (65 to
+approx. 6 seconds of the graphics card. It is made a tile at a time (65 to
 380 ms each), and only while nothing else needs the card: not while the loupe
 moves or prints a part, a slider redraws the picture, a picture is opened or
 exported, or a menu item is previewed. The loupe says how far it is (*Lens at

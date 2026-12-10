@@ -359,7 +359,7 @@ QWidget *SettingsDialog::buildLenses()
     cacheLayout->addWidget(m_clearLensCache);
     lenses->addUnder(cacheRow);
     lenses->addUnder(explanation(QStringLiteral("Traced lenses are kept on disk, about 3.5 MB each."), QStringLiteral(
-        "Lenses are traced from their prescriptions on this computer once and kept on disk, at about 3.5 MB each.\n\n"
+        "Lenses are traced from their prescriptions on this computer once and kept on disk, at approx. 3.5 MB each.\n\n"
         "Over the limit, the lenses used longest ago are removed, and the base lenses stay. A removed lens is traced "
         "again when it is next chosen, in 1 to 2 seconds.")));
     layout->addWidget(lenses);
@@ -372,13 +372,13 @@ QWidget *SettingsDialog::buildLenses()
     connect(m_depthBlur, &QAbstractButton::clicked, this, [this](bool on) { chooseDepthBlur(on); });
     experimental->addRow(QStringLiteral("Lens blur from a depth map"), m_depthBlur);
     experimental->addUnder(explanation(QStringLiteral("Adds an unfinished depth-map blur to the Lens panel, often "
-                                                      "wrong at outlines."),
+                                                      "inaccurate at outlines."),
                                        QStringLiteral(
         "Adds the choice Focus shape and depth map to Sharp area from in the Lens panel. The blur then follows a depth "
         "map that a depth model (MoGe-2, a 1.3 GB download, run on this computer) estimates from the picture.\n\n"
-        "It is not finished and often looks wrong. The model misplaces outlines and thin or fine things (hair, twigs, "
-        "fences, glass), which shows as hard or stepped edges, halos and bands in the blur, and pictures render more "
-        "slowly.\n\n"
+        "It is not finished and often renders incorrectly. The model misplaces outlines and thin or fine structures "
+        "(hair, twigs, fences, glass), which shows as hard or stepped edges, halos and bands in the blur, and "
+        "pictures render more slowly.\n\n"
         "**When off**, a picture set to use its depth map renders with the focus shape alone and keeps that setting "
         "for when this is on again.")));
     layout->addWidget(experimental);

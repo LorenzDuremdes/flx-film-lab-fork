@@ -28,7 +28,7 @@ What to do when it fails:
 
 **The lens list's data.** Every lens in the menu also needs its entry in [library.json](../tools/optics/library.json): the year it came out, maker, designer, camera, `madeFor` (the `lensFormats` keys it was made for, its own first, with `madeForLabel` for a historical plate or cine size), `designType`, `traits`, elements and groups, the patent (number, example, year published), `productMatch` (how sure it is that the example is the lens sold: `stated`, `by-specification` or `design-family`; `reconstruction`, `model` or `look` for the others) and, for a base lens, `baseReason`. A traced lens is a base lens through `"base": true` in designs.json. `check_library.py` (also in `test_optics.py`) fails for a lens without them, so the list's filters and sorting never meet an empty field. Its numbers (sharpness in focus, corner fall-off) are in [lens-index.json](../tools/optics/lens-index.json), written by `flxlens-audit --index tools/optics/lens-index.json`: run it with every new lens and every change that moves the audit's numbers.
 
-The Sonnar 5 cm f/1.5 and the Nikkor-N 5 cm f/1.1 match their patent scans to every digit (checked 2026-12-08) and reach about f/1.78 and f/1.2 on the axis: both are declared.
+The Sonnar 5 cm f/1.5 and the Nikkor-N 5 cm f/1.1 match their patent scans to every digit (checked 2026-12-08) and reach approx. f/1.78 and f/1.2 on the axis: both are declared.
 
 ## 2. Numbers on the atlas: `flxlens-audit`
 
@@ -36,7 +36,7 @@ The Sonnar 5 cm f/1.5 and the Nikkor-N 5 cm f/1.1 match their patent scans to ev
 flxlens-audit [--designs FILE] [--profiles DIR] [--baseline FILE] [--write-baseline] [--json FILE] [--dump DIR] [ID ...]
 ```
 
-It traces every lens of `designs.json` (C++, about a second each) and reads the shipped atlases of the others, then samples each atlas as the app does (`psf::sliceOf`, the same code as `psf::slice`) at every aperture node and the stops between them, every focus distance and every soft-focus position. For each slice it computes the spot `lens_bokeh.comp` draws with [LensSpot](../windows/engine/LensSpot.cpp), the C++ copy of the shader's spot sizing that the Inspector's blur readout also uses, at 21 places from the centre to the corner and 41 steps from the background through the focus to the foreground, on three formats (the lens's own, 2.3 and 7.3 times its defocus, about 6x9 and 8x10 for a 35 mm lens) with *Maximum radius* at 12 % of the long edge. All 23 atlases take about 20 s.
+It traces every lens of `designs.json` (C++, approx. a second each) and reads the shipped atlases of the others, then samples each atlas as the app does (`psf::sliceOf`, the same code as `psf::slice`) at every aperture node and the stops between them, every focus distance and every soft-focus position. For each slice it computes the spot `lens_bokeh.comp` draws with [LensSpot](../windows/engine/LensSpot.cpp), the C++ copy of the shader's spot sizing that the Inspector's blur readout also uses, at 21 places from the centre to the corner and 41 steps from the background through the focus to the foreground, on three formats (the lens's own, 2.3 and 7.3 times its defocus, approx. 6x9 and 8x10 for a 35 mm lens) with *Maximum radius* at 12 % of the long edge. All 23 atlases take approx. 20 s.
 
 | Check | Level | Flagged at | What it finds |
 | --- | --- | --- | --- |
@@ -73,9 +73,9 @@ flxlens-audit --dump /tmp/dump
 python tools/optics/render_rig.py /tmp/dump --out /tmp/sheets
 ```
 
-It needs numpy, moderngl and Pillow, and all 23 lenses take about 15 minutes on four cores. It checks that the picture is finite and not negative, that the grey patch is within 1 % and without ripple (under 0.5 %), that each point light keeps 90 to 110 % of its light (where its spot lies inside the frame), that each spot's RMS radius is 0.7 to 1.6 times LensSpot's prediction (measured 0.97 to 1.12 on the shipped lenses), and that preview and export draw the same spot within 20 %. Light and RMS are measured over the pixels nearer each point than the others, since large spots overlap; the grey patch is judged only where no spot is wider than its distance to the patch's edges.
+It needs numpy, moderngl and Pillow, and all 23 lenses take approx. 15 minutes on four cores. It checks that the picture is finite and not negative, that the grey patch is within 1 % and without ripple (under 0.5 %), that each point light keeps 90 to 110 % of its light (where its spot lies inside the frame), that each spot's RMS radius is 0.7 to 1.6 times LensSpot's prediction (measured 0.97 to 1.12 on the shipped lenses), and that preview and export draw the same spot within 20 %. Light and RMS are measured over the pixels nearer each point than the others, since large spots overlap; the grey patch is judged only where no spot is wider than its distance to the patch's edges.
 
-**A point on the optical axis** (fixed). The gather turns the lens's spot, at every pixel, towards that pixel's direction from the centre. Within a spot's radius of the centre the pixels around a point turned the spot each its own way, so the point's light was not kept: in export quality within about 20 %, in the preview down to 53 % for the Nikkor and 15 % for the Zuiko Reflex's ring. `lens_bokeh.comp` now draws the spot unturned within one spot radius of the axis and blends to turned at five. `render_rig.py` still reports a fault at the centre point apart, as `axis:` in amber.
+**A point on the optical axis** (fixed). The gather turns the lens's spot, at every pixel, towards that pixel's direction from the centre. Within a spot's radius of the centre the pixels around a point turned the spot each its own way, so the point's light was not kept: in export quality within approx. 20 %, in the preview down to 53 % for the Nikkor and 15 % for the Zuiko Reflex's ring. `lens_bokeh.comp` now draws the spot unturned within one spot radius of the axis and blends to turned at five. `render_rig.py` still reports a fault at the centre point apart, as `axis:` in amber.
 
 **Preview against export** (fixed). The preview reads a quarter of the 128 rays (half of 64). It took every fourth pair of the atlas's golden-angle spiral, which turns by 190 degrees from one to the next, so a disc of 20 to 60 px came out as a four-armed pinwheel; it now takes from each group of four pairs the one nearest a golden-angle spiral of its own. It also widened each ray's prefilter by sqrt(stride), which drew a small aberrated spot up to a third larger than the export (the Nikkor's corner at f/1.1); now by stride^(1/4). The contact sheets show the preview next to the export.
 
@@ -83,7 +83,7 @@ It needs numpy, moderngl and Pillow, and all 23 lenses take about 15 minutes on 
 
 ## Who looks
 
-Claude looks at every contact sheet and the list of flags of a new batch; Lorenz looks at the flagged lenses and about ten others. Lenses are added in batches: the first ten new ones through all three gates to set the limits, then batches of about thirty.
+Claude looks at every contact sheet and the list of flags of a new batch; Lorenz looks at the flagged lenses and approx. ten others. Lenses are added in batches: the first ten new ones through all three gates to set the limits, then batches of about thirty.
 
 ## Not covered
 

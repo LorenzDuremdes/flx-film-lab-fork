@@ -482,7 +482,7 @@ LensBrowser::LensBrowser(const AppData &data, QWidget *parent)
     m_computes->setChecked(lensGridComputes());
     m_computes->setToolTip(QStringLiteral(
         "**When on**, a lens not traced yet is traced for its cell in the background, one at a time. Each lens takes 1 "
-        "to 2 s once, and about 3.5 MB in the lens cache (Settings, Lenses).\n\n"
+        "to 2 s once, and approx. 3.5 MB in the lens cache (Settings, Lenses).\n\n"
         "**When off**, those cells stay empty."));
     gridLayout->addWidget(m_computes);
     gridLayout->addSpacing(theme::px(16));

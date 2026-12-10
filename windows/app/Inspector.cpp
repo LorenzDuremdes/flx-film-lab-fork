@@ -518,7 +518,7 @@ void Inspector::buildLens()
     picker->setHelp(QStringLiteral(
         "Chooses a lens traced from its patent, or a labelled look model.\n\n"
         "The preview reads a quarter (of 128) or half (of 64 or 96) of the profile's traced rays per channel, so its "
-        "bokeh is a little softer. The export and the 100% loupe read all of them."));
+        "bokeh is slightly softer. The export and the 100% loupe read all of them."));
     auto *info = new QLabel;
     info->setWordWrap(true);
     info->setTextFormat(Qt::PlainText);
@@ -988,16 +988,17 @@ void Inspector::buildLens()
                 "seconds, and is then kept. A picture taken through a long lens (from 200 mm in 35 mm terms) gets a "
                 "map without metres, because the model misjudges those distances.\n\n"
                 "This option is experimental because the map is the model's estimate from this one picture. It is "
-                "often wrong at outlines and at thin or fine things (twigs, hair, fences, glass), where the blur can "
-                "then show hard or stepped edges and bands, and the picture renders more slowly. The focus shape "
-                "alone is the dependable way."));
+                "often inaccurate at outlines and at thin or fine structures (twigs, hair, fences, glass), where the "
+                "blur can then show hard or stepped edges and bands, and the picture renders more slowly. The focus "
+                "shape alone is the dependable way."));
             body->addWidget(from);
             // Said in the panel too while the depth map sets the blur: the
             // choice's own text is cut short at the panel's width.
             auto *trialNote = ::note(QStringLiteral(
                 "This option is experimental. The depth is a model's estimate from this one picture, so outlines, thin "
-                "things and fine detail are often placed wrong. That shows as hard or stepped edges in the blur, and "
-                "the picture renders more slowly. Show focus map shows what the map makes of the picture."));
+                "structures and fine detail are often placed at the wrong depth. That shows as hard or stepped edges "
+                "in the blur, and the picture renders more slowly. Show focus map shows what the map makes of the "
+                "picture."));
             body->addWidget(trialNote);
             connect(from, &Choice::chosen, this, [this](const QVariant &v) {
                 edit([&](Recipe &r) {
@@ -1145,9 +1146,9 @@ void Inspector::buildLens()
             auto *follows = new ToggleRow(QStringLiteral("Highlight boost follows film and paper"));
             follows->setHelp(tips::text(QStringLiteral(
                 "Scales the boost to the contrast of the film, paper and Contrast, so bokeh highlights stand out "
-                "about equally on every stock."), QStringLiteral(
+                "approximately equally on every stock."), QStringLiteral(
                 "**When on**, the boost is scaled by how contrasty the film, paper and Contrast print compared with "
-                "Portra 400 on Endura, so bokeh highlights stand out about equally on every stock.\n\n"
+                "Portra 400 on Endura, so bokeh highlights stand out approximately equally on every stock.\n\n"
                 "**When off**, the boost is a fixed lift in scene light.")));
             body->addWidget(follows);
             // what following the print does to this picture, shown while it is on
@@ -1339,8 +1340,8 @@ void Inspector::buildLens()
                 "- Untinted parts are sharp.\n"
                 "- Blue parts lie behind the focus.\n"
                 "- Orange parts lie in front of it.\n\n"
-                "With a depth map it shows everything at the focus point's depth, and where the map is wrong, before "
-                "any blur is drawn. With the focus shape alone the tint follows the shape's fall-off."));
+                "With a depth map it shows everything at the focus point's depth, and where the map is inaccurate, "
+                "before any blur is drawn. With the focus shape alone the tint follows the shape's fall-off."));
             body->addWidget(focusMap);
             connect(focusMap, &ToggleRow::toggled, this, [this](bool on) { m_doc.setFocusMapShown(on); });
             m_refreshers.push_back([this, focusMap] {
@@ -1545,8 +1546,8 @@ QString Inspector::lensNote(double LensSimulation::*member, const PsfInfo &profi
     // axialLimit): said at the apertures it does not reach.
     if (member == &LensSimulation::apertureF && profile.axialLimitF > 0 && l.apertureF < profile.axialLimitF - 1e-6)
         return QStringLiteral("The patent example this lens is traced from passes its whole bundle on the axis only "
-                              "from about f/%1. At wider settings its outer rays are lost, so the lens draws about as "
-                              "at f/%1 there, not as the setting says.")
+                              "from approx. f/%1. At wider settings its outer rays are lost, so the lens renders "
+                              "approximately as at f/%1 there, not as at the set f-number.")
             .arg(profile.axialLimitF, 0, 'g', 3);
     // A lens still being traced has no values yet; the GUI does not wait for it.
     if (!psf::isReady(QString::fromStdString(l.profileId)))
@@ -2659,8 +2660,8 @@ std::function<void()> Inspector::brushControls(QLayout *layout, const std::strin
     auto *autoMask = new QCheckBox(QStringLiteral("Auto Mask"));
     autoMask->setFont(theme::panelSmall());
     autoMask->setToolTip(QStringLiteral(
-        "**When on**, a stroke covers only what has about the colour under the brush's middle and is joined to it, so "
-        "it stops at edges.\n\n"
+        "**When on**, a stroke covers only what is close in colour to the point under the brush's centre and is "
+        "connected to it, so it stops at edges.\n\n"
         "**When off**, a stroke covers everything the brush went over.\n\n"
         "Turning it on turns Find object off."));
     connect(autoMask, &QCheckBox::toggled, this, [this](bool on) { m_doc.setBrushAutoMask(on); });
@@ -2668,8 +2669,8 @@ std::function<void()> Inspector::brushControls(QLayout *layout, const std::strin
     auto *find = new QCheckBox(QStringLiteral("Find object"));
     find->setFont(theme::panelSmall());
     find->setToolTip(QStringLiteral(
-        "**When on**, each stroke covers the thing it was drawn over, as the object model (SAM 2.1) finds it, with the "
-        "thing's own edge, so paint roughly over the whole thing.\n\n"
+        "**When on**, each stroke covers the object it was drawn over, as the object model (SAM 2.1) finds it, with the "
+        "object's own edge, so paint roughly over the whole object.\n\n"
         "**When off**, a stroke covers what the brush went over, freehand.\n\n"
         "Turning it on turns Auto Mask off. Strokes keep how they were painted."));
     connect(find, &QCheckBox::toggled, this, [this](bool on) { m_doc.setBrushFindsObject(on); });
@@ -3005,8 +3006,8 @@ void Inspector::buildFocusMasks(QVBoxLayout *body)
             "Adds an area you paint on the picture.\n\n"
             "- Painted **freehand**, it covers what the brush goes over.\n"
             "- With **Auto Mask** it stops at edges.\n"
-            "- With **Find object** the object model finds the thing a stroke was drawn over and covers that, edge "
-            "and all.\n\n"
+            "- With **Find object** the object model finds the object a stroke was drawn over and covers it up to its "
+            "edge.\n\n"
             "Alt while painting takes paint away, Ctrl + wheel sizes the brush, and Escape or Return puts it down."));
         connect(b, &QPushButton::clicked, this, [this] { m_doc.addBrushMask(); });
         brushRow->addWidget(b);
@@ -3184,8 +3185,8 @@ void Inspector::buildFocusMasks(QVBoxLayout *body)
                             "effect at Respect focus area 0%.\n\n"
                             "With **Adaptive deblur** (left of the middle), higher values keep more of the fall-off "
                             "under the mask, so what lies further from the focus stays more blurred, only less (at "
-                            "100% and -100% a third of the root, about 6% of the blur). At 0% the mask goes as sharp "
-                            "as its surroundings allow."),
+                            "100% and -100% a third of the root, approx. 6% of the blur). At 0% the mask goes as "
+                            "sharp as its surroundings allow."),
                         &FocusMask::respectFalloff);
                     adaptive = new QCheckBox(m.amount < 0 ? QStringLiteral("Adaptive deblur") : QStringLiteral("Adaptive blur"));
                     adaptive->setFont(theme::panelSmall());
@@ -3328,8 +3329,8 @@ void Inspector::buildFocusMasks(QVBoxLayout *body)
                         feather->setHelp(QStringLiteral(
                             "Sets how wide the mask's edge fades, as a fraction of the frame's short side.\n\n"
                             "Lower values give a harder edge, which can show as a line where sharp meets blurred. At "
-                            "0 the edge is still about four thousandths of the frame's long side wide. Higher values "
-                            "give a wider transition, which also reaches further inside and outside the outline.\n\n"
+                            "0 the edge is still approx. 0.4% of the frame's long side wide. Higher values give a "
+                            "wider transition, which also reaches further inside and outside the outline.\n\n"
                             "With Feather along object it sets how far the fade runs along the object, outward from "
                             "the mask. A colour or lightness mask without brush strokes has an edge only with Feather "
                             "along object."));
@@ -3770,9 +3771,9 @@ void Inspector::buildFilmCharacter()
                                "halation spreads. Higher values give a stronger red halo around lamps, and 0% spreads "
                                "only what the raw recorded."),
                            QStringLiteral("Sets how much of a clipped lamp's estimated real light the halation spreads. "
-                               "The raw clips a lamp far below its real brightness.\n\n"
-                               "- 100% restores the estimate from the camera lens's halo, about 20-40 times what each "
-                               "clipped pixel recorded.\n"
+                               "The raw file clips a lamp far below its real luminance.\n\n"
+                               "- 100% restores the estimate from the camera lens's halo, approx. 20-40 times what "
+                               "each clipped pixel recorded.\n"
                                "- Lower values give a weaker red halo around lamps, down to only what the raw "
                                "recorded at 0%.\n"
                                "- Higher values give a stronger one.\n\n"
