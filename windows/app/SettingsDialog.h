@@ -124,6 +124,7 @@ private:
     Switch *m_sidecars;
     Switch *m_hoverPreview;
     Switch *m_onePanel;
+    Switch *m_fullTooltips;
     QComboBox *m_outputSpace;
     Switch *m_tiles;
     Switch *m_depthBlur;

@@ -1,5 +1,7 @@
 #include "Tooltips.h"
 
+#include "AppSettings.h"
+
 #include <QApplication>
 #include <QCursor>
 #include <QFontMetrics>
@@ -43,7 +45,8 @@ public:
             m_widget = widget;
             m_position = help->globalPos();
             m_parts = parts;
-            m_full = QGuiApplication::queryKeyboardModifiers() & Qt::AltModifier;
+            m_always = fullTooltips();
+            m_full = m_always || (QGuiApplication::queryKeyboardModifiers() & Qt::AltModifier);
             show();
             help->accept();
             return true;
@@ -56,7 +59,8 @@ public:
             // a lone Alt press and release as "open the menus", and the
             // focus moving to it hides the tooltip.
             if (key->isAutoRepeat()) return true;
-            const bool down = event->type() != QEvent::KeyRelease;
+            // with full tooltips set, the full text shows whatever Alt does
+            const bool down = m_always || event->type() != QEvent::KeyRelease;
             if (m_full != down) {
                 m_full = down;
                 show();
@@ -102,6 +106,7 @@ private:
     QPoint m_position;
     Parts m_parts;
     bool m_full = false;
+    bool m_always = false;     // Settings: full tooltips
     QString m_shown;
 };
 

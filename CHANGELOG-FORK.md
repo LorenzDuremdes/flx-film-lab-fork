@@ -6,6 +6,7 @@
 
 - **Reset one section with a click:** click the count of changed settings beside a section's title (Lens, Film & Paper, The Print …) to set only that section back to how a new picture opens. Ctrl+Z brings it back.
 - **Shorter Settings tabs.** General is split into General, Preview and Lenses (with Experimental), so no tab needs scrolling. The fork's own settings show one line under the control; hovering it shows the full text. Updates moves back to General, as upstream has it.
+- **Full tooltip text** (*Settings > General > Interface*, off by default): on, every tooltip shows its full text at once, without holding Alt.
 - **No depth model in the installer.** Its *Download the depth model now* option is gone: the depth-map blur is experimental, and once it is turned on in Settings the Lens panel offers the download.
 - **The default output colour space holds** (*Settings > Export*): pictures edited before it was set, or seen earlier in the session, open in it too instead of sRGB. Only a space picked by hand in *Output* for that picture stays.
 - **Faster start with many traced lenses:** the lens list no longer reads every traced lens in the lens cache at each start (with 36 traced lenses that took about 3 s before the window was ready). Each traced lens gets a small index file the first time, so later starts read a few kilobytes per lens.

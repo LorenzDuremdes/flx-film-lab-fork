@@ -236,6 +236,16 @@ QWidget *SettingsDialog::buildGeneral()
         "Opening a section of the inspector closes the other sections, so only one is open. A section's own parts, "
         "such as Colour crossover, open inside it and close nothing. A number beside a section's name counts its "
         "settings that differ from how a new picture opens, with or without this.")));
+    m_fullTooltips = new Switch;
+    connect(m_fullTooltips, &QAbstractButton::clicked, this, [this](bool on) {
+        setFullTooltips(on);
+        refresh();
+    });
+    interface->addRow(QStringLiteral("Full tooltip text"), m_fullTooltips);
+    interface->addUnder(explanation(QStringLiteral("On, tooltips show their full text at once, without holding Alt."),
+                                    QStringLiteral(
+        "Off, a tooltip shows its short text and holding Alt shows the full text. On, every tooltip shows its full "
+        "text at once, and Alt changes nothing.")));
     layout->addWidget(interface);
 
     layout->addSpacing(8);
@@ -784,6 +794,7 @@ void SettingsDialog::refresh()
     m_sidecars->setChecked(m_doc.library().savesSidecars());
     m_hoverPreview->setChecked(previewsStockOnHover());
     m_onePanel->setChecked(onePanelAtATime());
+    m_fullTooltips->setChecked(fullTooltips());
     const int space = m_outputSpace->findData(QString::fromStdString(defaultOutputColorSpace()));
     m_outputSpace->setCurrentIndex(space >= 0 ? space : 0);
     m_tiles->setChecked(renderInTiles());
