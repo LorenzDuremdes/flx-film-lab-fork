@@ -4125,10 +4125,12 @@ void Inspector::buildFilmCharacter()
                            QStringLiteral("Larger clouds and coarser grain, as a faster emulsion has.")));
     body->addWidget(hairline());
 
-    body->addWidget(toggle(QStringLiteral("Viewing glare"), &Recipe::glareEnabled,
-                           QStringLiteral("Light scattering off the print surface, which is why a real print's blacks "
-                                          "are never as deep as the numbers suggest.")));
-    body->addWidget(slider(QStringLiteral("Glare"), 0, 0.4, 0.03, 3, QStringLiteral("%"), &Recipe::glareAmount));
+    auto *glare = toggle(QStringLiteral("Viewing glare"), &Recipe::glareEnabled,
+                         QStringLiteral("Light scattering off the print surface, which is why a real print's blacks "
+                                        "are never as deep as the numbers suggest."));
+    body->addWidget(glare);
+    auto *glareAmount = slider(QStringLiteral("Glare"), 0, 0.4, 0.03, 3, QStringLiteral("%"), &Recipe::glareAmount);
+    body->addWidget(glareAmount);
     body->addWidget(slider(QStringLiteral("Curve gamma"), 0.5, 2, 1, 2, {}, &Recipe::densityCurveGamma,
                            QStringLiteral("Development contrast of the negative itself: push and pull processing.")));
 
@@ -4140,13 +4142,19 @@ void Inspector::buildFilmCharacter()
         const ProfilePack *film = m_doc.filmPack();
         const bool monochrome = film && film->isMonochrome();
         const bool hasCouplers = film && film->dirCouplers.has_value() && !monochrome;
-        edges->setVisible(monochrome);
         couplers->setVisible(hasCouplers);
-        diffusion->setVisible(hasCouplers && film->dirCouplers->diffusionSizeUm > 0);
+        // Controls that do nothing for this film are hidden, not greyed: the
+        // emulsion's spread with Sharpness set to Camera, and the print's
+        // surface glare for a film seen on the light table (a slide, the
+        // Autochrome), which has no print.
         const bool camera = m_doc.recipe().keepsCameraSharpness();
-        edgeWidth->setEnabled(!camera);
-        diffusion->setEnabled(!camera);
-        scatter->setEnabled(!camera);
+        edges->setVisible(monochrome);
+        edgeWidth->setVisible(!camera);
+        diffusion->setVisible(hasCouplers && film->dirCouplers->diffusionSizeUm > 0 && !camera);
+        scatter->setVisible(!camera);
+        const bool printed = m_doc.printsOnPaper();
+        glare->setVisible(printed);
+        glareAmount->setVisible(printed);
     });
 }
 
