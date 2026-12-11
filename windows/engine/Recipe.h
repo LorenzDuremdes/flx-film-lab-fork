@@ -179,6 +179,11 @@ struct Recipe {
     // reversal, as Lumiere recommended: the factor on the silver's density,
     // 1 the plain plate (Film & Paper, Intensification)
     double plateIntensification = 1.6;
+    // How far an additive screen plate's dyes have aged, in per cent: 0 the
+    // plate as new, 100 the granules measured on plates about a century old.
+    // It changes the plate as it is seen, not as it was exposed (Film & Paper,
+    // Ageing).
+    double plateAgeing = 0;
     // A glass plate's size (plateFormats); none is 4x5. Films keep filmFormat.
     std::optional<std::string> plateFormat;
     bool grainEnabled = true;

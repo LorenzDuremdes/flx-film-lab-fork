@@ -644,6 +644,8 @@ def bake_profile(stock: str, out_dir: Path, tc_lut_size_note: dict) -> dict:
         sidecar = json.loads(screen.read_text())
         pack["screen"] = {"transmittance": _f(sidecar["transmittance"]), "area": _f(sidecar["area"]),
                           "carbon": float(sidecar["carbon"]), "grainsPerMM2": float(sidecar["grainsPerMM2"])}
+        if "agedTransmittance" in sidecar:
+            pack["screen"]["agedTransmittance"] = _f(sidecar["agedTransmittance"])
 
     (out_dir / f"{stock}.json").write_text(json.dumps(pack))
     return pack

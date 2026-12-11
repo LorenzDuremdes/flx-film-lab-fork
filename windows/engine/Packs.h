@@ -90,6 +90,7 @@ struct LensFilterRef {
 // silver behind the granules of colour i (print_and_scan.comp).
 struct ScreenDefaults {
     std::vector<float> transmittance;   // (81, 3): a granule of each colour, orange-red, green, blue-violet
+    std::vector<float> agedTransmittance;  // (81, 3), the same after about a century; empty if none
     float area[3] = {};                 // each colour's share of the whole area
     float carbon = 0;                   // the share the charcoal between the granules covers
     float grainsPerMM2 = 0;

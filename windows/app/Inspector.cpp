@@ -2317,8 +2317,8 @@ void Inspector::buildStocks()
             QStringLiteral("Multiplies the plate's silver density, as the intensification Lumière recommended after "
                            "reversal did. Higher values give deeper, more saturated colours and darker shadows."),
             QStringLiteral("Multiplies the plate's silver density above the clear glass, as the intensification that "
-                           "Lumière recommended after reversal did. The plate is exposed correspondingly more, so "
-                           "mid-grey keeps its density.\n\n"
+                           "Lumière recommended after reversal did. The exposure stays as it was, so the whole plate "
+                           "grows denser, mid-grey included.\n\n"
                            "Higher values deepen and saturate the colours, darken the shadows and raise the maximum "
                            "density. Lower values give a paler, softer plate, which suits a contrasty subject.\n\n"
                            "- **1.00** is the plate as it came out of reversal processing, with the gradient of 1.0 that "
@@ -2326,6 +2326,22 @@ void Inspector::buildStocks()
                            "- **1.60** (the default) is a reconstruction, because no intensified plate's curve was "
                            "measured.")));
     body->addWidget(intensificationRow);
+    auto *ageingRow = slider(
+        QStringLiteral("Ageing"), 0, 100, 0, 0, QStringLiteral(" %"), &Recipe::plateAgeing,
+        tips::text(
+            QStringLiteral("Shows the plate with its dyes aged, as most surviving plates are seen today. At 0 % the "
+                           "plate is shown as it was when new."),
+            QStringLiteral("Shows the plate with its granules' dyes aged. Their transmittance moves from that of the "
+                           "fresh dyes towards that measured on five plates about a century old (Trumpy and Ciortan, "
+                           "2025). The silver image stays as it was exposed, and the light table's white stays that "
+                           "of the new plate, so the ageing shows as a colour cast.\n\n"
+                           "Higher values fade the blue-violet and green granules and yellow the plate, which warms "
+                           "the whites and pales the blues. Lower values keep the plate closer to how it looked when "
+                           "it was made.\n\n"
+                           "- **0 %** (the default) is the plate as new.\n"
+                           "- **100 %** is the shape of the measured old granules, a reconstruction, because the "
+                           "measurement passes through the silver, the varnish and the starch as well.")));
+    body->addWidget(ageingRow);
 
     auto *sharpness = new Segmented({QStringLiteral("Film"), QStringLiteral("Camera")});
     sharpness->setHelp(tips::text(
@@ -2391,6 +2407,7 @@ void Inspector::buildStocks()
         printingRow->setVisible(plate && !screenPlate);
         printing->setCurrent(r.contactPrint.value_or(true) ? 0 : 1);
         intensificationRow->setVisible(screenPlate);
+        ageingRow->setVisible(screenPlate);
         backing->setCurrent(r.plateBacked.value_or(true) ? 1 : 0);
         for (size_t i = 0; i < std::size(plateFormats); ++i)
             if (r.plateFormatKey() == plateFormats[i].key)

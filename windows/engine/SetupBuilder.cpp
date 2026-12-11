@@ -313,40 +313,14 @@ void fillLensCharacter(RenderSetup &s, const LensSimulation &l, const LensCharac
 // An Autochrome's intensification after reversal, which Lumiere recommended
 // ("renforcement", to raise "l'eclat des couleurs"; Wall 1925, p. 525): the
 // intensifier deposits more silver where there is silver, so every density
-// above the plate's clear glass is multiplied by k, D-max included. A plate to
-// be intensified was exposed more, so that mid-grey kept its density. The
-// factor is the recipe's (1 the plain plate Thovert measured, 1924); no
-// intensified plate's curve was measured, so it is a reconstruction.
+// above the plate's clear glass is multiplied by k, D-max included. It acts
+// on the developed plate and leaves the exposure as it was, so the whole
+// plate grows denser, mid-grey too. The factor is the recipe's (1 the plain
+// plate Thovert measured, 1924); no intensified plate's curve was measured,
+// so it is a reconstruction.
 float screenIntensification(const Recipe &recipe, const ProfilePack &film)
 {
     return film.isScreenPlate() ? std::clamp(float(recipe.plateIntensification), 1.0f, 2.0f) : 1.0f;
-}
-
-// The extra exposure, in stops, after which the plate intensified by k shows
-// mid-grey at its plain density: where the curve's mean net density is the
-// plain plate's mid-grey density divided by k. Curve gamma scales log E
-// before the curve, so the shift is divided by it.
-float intensificationStops(const ProfilePack &film, float k, float curveGamma)
-{
-    if (k <= 1.0f)
-        return 0.0f;
-    const std::vector<float> &le = film.logExposure;
-    const std::vector<float> &d = film.densityCurves;
-    float shift = 0.65f * (1.0f - 1.0f / k);  // a gradient of 1.0 about a net mid-grey density of 0.65
-    if (le.size() >= 2 && d.size() == le.size() * 3) {
-        auto mean = [&](size_t i) { return (d[3 * i] + d[3 * i + 1] + d[3 * i + 2]) / 3.0f; };
-        size_t zero = 0;
-        while (zero + 1 < le.size() && le[zero + 1] <= 0.0f)
-            ++zero;
-        const float target = mean(zero) / k;
-        for (size_t i = zero; i + 1 < le.size(); ++i)
-            if (mean(i) >= target && mean(i + 1) < target) {
-                const float t = (mean(i) - target) / std::max(mean(i) - mean(i + 1), 1e-6f);
-                shift = le[i] + t * (le[i + 1] - le[i]) - le[zero];
-                break;
-            }
-    }
-    return shift / std::max(curveGamma, 0.1f) / std::log10(2.0f);
 }
 
 } // namespace
@@ -568,7 +542,21 @@ BuiltSetup SetupBuilder::build(const Recipe &recipe, float exposureEV, int width
     // an additive screen plate's, its granules' transmittances
     const ProfilePack &scanned = scanFilm ? film : paper;
     const ScreenDefaults *screen = scanFilm && film.screen ? &*film.screen : nullptr;
-    put(screen ? screen->transmittance : scanned.channelDensity, kOffPrintChannelDensity, kWavelengths * 3);
+    // An aged plate (Ageing) is seen through granules whose dyes have faded
+    // and yellowed: each one's density moves from the fresh dye's towards
+    // that measured on plates about a century old. It was exposed through
+    // the fresh ones, so the silver stays as it is, and the light table's
+    // white stays set by the fresh plate, so the ageing shows as a cast.
+    std::vector<float> viewedScreen;
+    if (screen) {
+        viewedScreen = screen->transmittance;
+        const float ageing = std::clamp(float(recipe.plateAgeing) / 100.0f, 0.0f, 1.0f);
+        if (ageing > 0 && screen->agedTransmittance.size() == viewedScreen.size())
+            for (size_t i = 0; i < viewedScreen.size(); ++i)
+                viewedScreen[i] = std::pow(std::max(screen->transmittance[i], 1e-6f), 1.0f - ageing)
+                                * std::pow(std::max(screen->agedTransmittance[i], 1e-6f), ageing);
+    }
+    put(screen ? viewedScreen : scanned.channelDensity, kOffPrintChannelDensity, kWavelengths * 3);
     put(scanned.baseDensity, kOffPrintBaseDensity, kWavelengths);
     put(scanned.spectralValid, kOffPrintValid, kWavelengths);
     // a transparency's colour balance acts on the light table, with the opposite sign
@@ -717,9 +705,7 @@ BuiltSetup SetupBuilder::build(const Recipe &recipe, float exposureEV, int width
 
     // film_expose
     putColumns(film.rgbToXYZMatrix(), s.film.rgbToXYZ);
-    // an intensified Autochrome was exposed more (screenIntensification)
-    const float intensification = screenIntensification(recipe, film);
-    s.film.scale = {std::pow(2.0f, exposureEV + intensificationStops(film, intensification, curveGamma)), 0, 0, 0};
+    s.film.scale = {std::pow(2.0f, exposureEV), 0, 0, 0};
     // three vec4 a gradient, as the Mac's ExposureGradientUniform: its handles
     // in pixels (a linear gradient's two, an oval's centre and axis ends), then
     // the compensation, the kind, an oval's feather and side
@@ -768,7 +754,7 @@ BuiltSetup SetupBuilder::build(const Recipe &recipe, float exposureEV, int width
         // of the area (measured), so e = carbon / 2.4.
         s.print.screen = {pixelSizeUm(width, height, frameLong, frameShort), 1000 / std::sqrt(screen->grainsPerMM2),
                           screen->carbon, screen->carbon / 2.4f};
-        s.print.screenArea = {screen->area[0], screen->area[1], screen->area[2], intensification};
+        s.print.screenArea = {screen->area[0], screen->area[1], screen->area[2], screenIntensification(recipe, film)};
         // output RGB <-> linear sRGB, where the granules' colours are kept in gamut
         const Mat3 toSafe = shared.xyzToRGBMatrix(scanned.viewingIlluminant, "sRGB")
                           * shared.xyzToRGBMatrix(scanned.viewingIlluminant, recipe.outputColorSpace).inverse();
@@ -890,7 +876,9 @@ std::function<float(float3)> SetupBuilder::printPath(const ProfilePack &film, co
     const std::vector<float> &tables = probe.setup.spectral.floats;
     const float3 factor{probe.setup.print.exposureFactorMidgray.x, probe.setup.print.exposureFactorMidgray.y,
                         probe.setup.print.exposureFactorMidgray.z};
-    return [&film, &lut, &tables, matrix, curves, factor, exposureScale, scanFilm](float3 rgb) -> float {
+    // an intensified screen plate's silver, as print_and_scan multiplies it
+    const float intensification = std::max(probe.setup.print.screenArea.w, 1.0f);
+    return [&film, &lut, &tables, matrix, curves, factor, exposureScale, scanFilm, intensification](float3 rgb) -> float {
         const float3 xyz = matrix * rgb;
         float b = xyz.x + xyz.y + xyz.z;
         if (!std::isfinite(b))
@@ -901,7 +889,7 @@ std::function<float(float3)> SetupBuilder::printPath(const ProfilePack &film, co
         const float3 cmy = filmmath::sampleCurves(curves, logRaw, film.logExposureStart(), film.logExposureStep(),
                                                   float3::all(1));
         if (scanFilm)
-            return (cmy.x + cmy.y + cmy.z) / 3;
+            return intensification * (cmy.x + cmy.y + cmy.z) / 3;
         float3 printRaw;
         for (int l = 0; l < kWavelengths; ++l) {
             if (tables[size_t(kOffFilmValid + l)] == 0)
@@ -1197,6 +1185,8 @@ BuiltSetup SetupBuilder::prepare(Recipe recipe, const Dump &picture, const std::
     BuiltSetup built = build(resolved, exposureEV, picture.width, picture.height);
     built.setup.fileSeed = fnv1a(fileName);
     built.setup.grainSeed = fnv1a(film.stock) ^ (built.setup.fileSeed * 0x9E3779B9u);
+    // a screen plate's granules: the picture's own screen (print_and_scan)
+    built.setup.print.flags2.z = int32_t(built.setup.fileSeed);
     return built;
 }
 

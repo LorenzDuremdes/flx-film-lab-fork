@@ -143,7 +143,12 @@ uint hashU(uint x)
     x ^= x >> 16;
     return x;
 }
-uint hashCell(ivec2 c, uint salt) { return hashU(uint(c.x) * 0x9E3779B1u ^ hashU(uint(c.y) ^ salt)); }
+// salted with the picture's own seed (flags2.z), so each picture has its own
+// screen and the same one at every size
+uint hashCell(ivec2 c, uint salt)
+{
+    return hashU(uint(c.x) * 0x9E3779B1u ^ hashU(uint(c.y) ^ salt ^ (uint(u.flags2.z) * 0x85EBCA6Bu)));
+}
 float unitOf(uint h) { return float(h >> 8) * (1.0 / 16777216.0); }
 
 // The granule at q (in granule spacings): its colour 0, 1, 2, or 3 for the
@@ -177,6 +182,10 @@ float gaussianAt(ivec2 id, uint which)
 
 // The share of a print pixel each granule colour covers. `frame` is the
 // pixel's centre in the frame's pixels, `footprint` its side on the plate in um.
+// The two ways of finding it agree where they meet: their spreads were
+// calibrated against the same screen sampled 25 times finer (side 3 to 12:
+// each colour's share spreads by 0.9 times the binomial spread of the
+// granule count, the charcoal by 0.062 / side).
 vec3 screenWeights(vec2 frame, float footprint)
 {
     float pitch = u.screen.x, spacing = u.screen.y, carbon = u.screen.z;
@@ -184,18 +193,23 @@ vec3 screenWeights(vec2 frame, float footprint)
     vec3 shares = area / max(area.x + area.y + area.z, 1e-6);
     vec2 centre = frame * pitch / spacing;             // in granule spacings
     float side = footprint / spacing;
-    if (side > 5.0) {
+    if (side > 3.0) {
         // many granules a pixel: their count's chance spread about the shares
         vec2 cell = floor(centre / side);
         ivec2 id = ivec2(cell);
         float n = side * side;
         vec3 z = vec3(gaussianAt(id, 0u), gaussianAt(id, 1u), gaussianAt(id, 2u));
-        vec3 w = max(shares + 0.8 * sqrt(shares * (1.0 - shares) / n) * z, 0.0);
-        return w / max(w.x + w.y + w.z, 1e-6) * (1.0 - carbon);
+        vec3 w = max(shares + 1.17 * sqrt(shares * (1.0 - shares) / n) * z, 0.0);
+        float c = clamp(carbon + 0.062 / side * gaussianAt(id, 3u), 0.0, 1.0);
+        return w / max(w.x + w.y + w.z, 1e-6) * (1.0 - c);
     }
     // few: the granules themselves, sampled over the pixel
     int k = clamp(int(ceil(2.0 * side)), 1, 6);
-    float edge = u.screen.w;
+    // Where a pixel holds a granule or more, point samples would catch the
+    // thin charcoal bands far too unevenly: there the colours are sampled
+    // and the charcoal takes its mean share with its calibrated spread.
+    bool bands = side < 1.0;
+    float edge = bands ? u.screen.w : 0.0;
     vec3 w = vec3(0.0);
     for (int j = 0; j < k; ++j)
         for (int i = 0; i < k; ++i) {
@@ -203,7 +217,12 @@ vec3 screenWeights(vec2 frame, float footprint)
             int g = granuleAt(q, shares, edge);
             w += vec3(g == 0 ? 1.0 : 0.0, g == 1 ? 1.0 : 0.0, g == 2 ? 1.0 : 0.0);
         }
-    return w / float(k * k);
+    w /= float(k * k);
+    if (bands)
+        return w;
+    ivec2 id = ivec2(floor(centre / max(side, 1e-3)));
+    float c = clamp(carbon + 0.062 / side * gaussianAt(id, 3u), 0.0, 1.0);
+    return w * (1.0 - c);
 }
 
 void main()

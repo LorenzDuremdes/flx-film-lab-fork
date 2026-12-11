@@ -762,7 +762,10 @@ carries the one layer three times, each with a third of its density.
     developer the development factor reaches 1 after the standard 2.5
     minutes, the condition for a correct positive (p. 251), that reversal
     gives D' = A − D and thus the same slope (p. 224), and that the straight
-    part spans at most 1 : 20, i.e. 1.3 log E (p. 253).
+    part spans at most 1 : 20, i.e. 1.3 log E (p. 253). In his fig. 92 the
+    mean relative densities of the low and the high plateau differ by
+    approx. 1.8, the range the curve is given (a first development, so the
+    figure is indicative).
   - The granules: 6,000 to 7,000 per mm² (Ventujol, Wall p. 467), 6,500
     taken, a mean spacing of 12.4 µm; 0.006 to 0.025 mm across (Wall).
   - The plate passes 7.5 % of the incident light (Mees and Pledge's
@@ -774,31 +777,32 @@ carries the one layer three times, each with a third of its density.
     615 nm, the red reaching approx. 660 nm, as E. Stenger describes it
     (maxima at 530, 560 to 570 and 610 to 620 nm, the maximum sensitivity at
     425 nm; von Hübl: 450, 550 and a limit at 650 nm; Wall p. 468). The red
-    band's height makes the emulsion act alike under the red and the green
-    granules in daylight, as the plates were sensitised (Mees and Pledge's
-    sixth condition, Wall p. 464).
+    band's height and the compensating filter's density are set together,
+    so that behind the filter a grey in daylight exposes the silver under
+    all three granule colours alike, as the plates were sensitised and the
+    filter made (Mees and Pledge's sixth condition and "second black
+    condition", Wall p. 464).
   - The compensating filter: a yellow filter, full density below 425 nm and
-    clear beyond approx. 500 nm, whose density (0.92) makes a grey reproduce
-    as a grey (the "second black condition"), with the bromide band's height
-    set so that the filter costs twice the exposure (Mees and Pledge's
-    compensation factor of 2, Wall p. 470). It is part of the plate's
-    sensitivity, so the plate takes no other camera filter.
+    clear beyond approx. 500 nm, of density 0.94, with the bromide band's
+    height set so that the filter costs twice the exposure of the plate as
+    a whole, each granule colour weighted by its share of the area (Mees and
+    Pledge's compensation factor of 2, Wall p. 470). It is part of the
+    plate's sensitivity, so the plate takes no other camera filter.
   - Crosstalk: a tenth of the light that passes a granule spreads in the
     emulsion under its neighbours (an estimate for a 4 µm emulsion under
     12 µm granules), which lowers the saturation a little.
   - The level of the reversal curve: a straight line of the measured
     gradient through mid-grey at D 0.75, rounded off into D-min 0.10 and
-    D-max 2.40 with a softness of 0.25 in density.
+    D-max 1.90 (Thovert's range of 1.8) with a softness of 0.25 in density.
   - Intensification (*Intensification*, 1.00 to 2.00, default 1.60):
     Lumière recommended intensifying the plate after reversal to raise
     "l'éclat des couleurs", and the makers advised it as a rule (Wall
     p. 525); Steichen avoided it for the "glaring colors" it gave (p. 527).
     An intensifier multiplies the silver's density (Thovert p. 223), so
-    every density above the clear glass is multiplied by the factor k, and
-    D-max rises with it (to approx. 3.8 at 1.60). A plate meant for it was
-    exposed a little more: the plate is exposed by as much as brings
-    mid-grey back to its plain density (0.27 log E at 1.60). The factor 1.60
-    is a reconstruction, because no intensified plate's curve was measured;
+    every density above the clear glass is multiplied by the factor k: the
+    whole plate grows denser, mid-grey included (net D 0.65 becomes 1.04 at
+    1.60), and D-max rises with it (to approx. 3.0 at 1.60). The exposure is
+    left as it was. The factor 1.60 is a reconstruction, because no intensified plate's curve was measured;
     1.00 is the plain plate with Thovert's measured gradient of 1.0. *Curve
     gamma* stays a separate control and is not changed by it.
   - Exposure: a plate was exposed by tables for the light (Thovert p. 156),
@@ -806,6 +810,17 @@ carries the one layer three times, each with a third of its density.
     exposure puts the scene's brightest highlights (the 99.5 % point)
     0.3 log E past the point where the plate clears, and opens up a scene
     without whites by one stop at most.
+  - Ageing (*Ageing*, 0 to 100 %, default 0 %): the plate as most
+    surviving plates are seen today. The granules' transmittance moves, in
+    density, from the fresh dyes towards the shape measured on five plates
+    approx. a century old (Trumpy and Ciortan, COLOURS repository, 2025;
+    `tools/bake/data/autochrome/aged_granules.csv`), scaled to the fresh
+    dyes' highest transmittance. The silver stays as it was exposed through
+    the fresh dyes, and the light table's white stays that of the new
+    plate, so the ageing shows as a cast: the blue-violet granules pass
+    less blue and more of the light they used to absorb, and the plate
+    yellows. The measurement passes through the silver, the varnish and the
+    starch as well, so the aged spectra are a reconstruction.
   - The neutral base density, 0.44, holds the reversal's base fog, the
     charcoal (a tenth of the area) and the varnish, set so the clear plate
     passes 7.5 % of daylight.
@@ -824,17 +839,32 @@ carries the one layer three times, each with a third of its density.
   with the shares above, so granules of one colour clump as Mees and Pledge
   counted (Wall p. 465). The charcoal fills the band where a point's two
   nearest granules are within 0.042 spacings of being equally near, which
-  covers a tenth of the area. A pixel covering at most five spacings samples
+  covers a tenth of the area. A pixel covering at most three spacings samples
   the granules (up to 6 × 6 points); a larger pixel takes each colour's share
-  with the spread its count of granules gives by chance. A single granule's
+  with the spread its count of granules gives by chance. Both were matched to
+  the same screen sampled 25 times finer: a colour's share spreads by
+  0.9 times the binomial spread of the granule count, and the charcoal's by
+  0.062 divided by the pixel's side in spacings, so the stipple does not
+  change where the two meet. Each picture has its own screen, seeded by its
+  file name, the same at every size. A single granule's
   colour lies well outside the gamut of a screen (the orange-red ones beyond
   sRGB's red), so where the granules are resolved, as in the loupe, each
   channel's departure from the mean colour is scaled down until all three
   granule colours fit within linear sRGB. The factor depends on the mean
   colour only, so the mosaic averages to the same colour as the whole
   picture; clipping instead would remove the red granules' excess and turn
-  the mosaic green. The plate is shown as it was when new: faded dyes, and the warmer hue that ageing gives, are
-  not drawn.
+  the mosaic green. The plate is shown as it was when new unless *Ageing*
+  is raised.
+
+  A reference renderer (`tools/autochrome/reference_render.py`) exposes a
+  1 µm grid of plate through its own granules, spreads the light in the
+  emulsion, develops it point by point and views it through the same
+  granules. With a spread of 1.5 µm it agrees with the app's model within
+  approx. 2 in L* and 2 in chroma on flat areas at a 2400-pixel export's
+  scale; the two differ more only at detail finer than a pixel, such as
+  twigs of 15 µm. The spread in the emulsion is not measured, and it moves
+  the reference's saturation (a spread of 3 µm lowers its chroma by a
+  fifth), so the crosstalk of a tenth remains an estimate.
 - **Velox Special, velvet** and **Artura Iris, glossy** (1920,
   reconstructions; `tools/bake/contact_papers_1920.py`). A 1922 plate was
   contact-printed, mostly on a silver chloride "gaslight" paper: Velox for

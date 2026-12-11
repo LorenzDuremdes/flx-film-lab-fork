@@ -40,13 +40,14 @@ What is reconstructed, from what the literature describes:
   highest near 425 nm and gone by about 510 nm, and sensitised bands at
   about 530, 565 and 615 nm (E. Stenger, Wall p. 468; von Huebl gives 450,
   550 and a limit at 650 nm), the red reaching 640 to 690 nm. The red band's
-  height is set so the emulsion acts alike under the red and the green
-  granules in daylight, as the plate was made (Mees and Pledge's sixth
-  condition, Wall p. 464).
+  height and the compensating filter's density are set together, so that
+  behind the filter a grey in daylight exposes the silver under all three
+  granule colours alike (Mees and Pledge's sixth condition and "second black
+  condition", Wall p. 464).
 - the compensating filter Lumiere sold with the plate, a yellow screen over
-  the lens: an absorption band below 500 nm whose density makes a grey
-  reproduce as a grey (the "second black condition"), and the native band's
-  height so that this filter costs two times the exposure (Mees and Pledge's
+  the lens: an absorption band below 500 nm, and the native band's height so
+  that this filter costs two times the exposure of the plate as a whole, each
+  granule colour weighted by its share of the area (Mees and Pledge's
   "compensation factor" of 2 for the Autochrome, Wall p. 470).
 - crosstalk: light that passes one granule and spreads in the emulsion
   exposes the silver under its neighbours as well. A tenth of each granule's
@@ -60,7 +61,14 @@ What is reconstructed, from what the literature describes:
   the same slope (p. 224), and that the straight part spans at most 1 : 20,
   1.3 log E (p. 253). The curve is a straight line of gradient 1.0 through
   mid-grey at D 0.75, softly limited (softness 0.25 D) by D-min 0.10 and
-  D-max 2.40, which are reconstructions.
+  D-max 1.90. The range of 1.8 is read from fig. 92, where the mean relative
+  densities of the low and the high plateau differ by about 1.8 (first
+  development, so indicative); the ends themselves are reconstructions.
+- the plate after about a century (agedTransmittance in the screen sidecar,
+  for the Ageing control only): the shape of the granules' transmittance
+  measured on five old plates (Trumpy and Ciortan, COLOURS repository,
+  2025), scaled to the fresh dyes' highest transmittance. The measurement
+  passes through silver, varnish and starch, so this is a reconstruction.
 - the neutral loss of the charcoal between the granules (a tenth of the area)
   and of the varnish and the reversal's base fog, set so the clear plate
   passes 7.5 per cent of daylight.
@@ -96,7 +104,7 @@ GRAINS_PER_MM2 = 6500.0                 # Ventujol: 6,000 to 7,000
 PLATE_TRANSMITTANCE = 0.075             # Mees and Pledge
 CROSSTALK = 0.10                        # share of a granule's light under its neighbours (estimate)
 COMPENSATION_FACTOR = 2.0               # Mees and Pledge
-D_MIN, D_MAX, GRADIENT, MID_DENSITY = 0.10, 2.40, 1.0, 0.75     # gradient: Thovert 1924 p. 251
+D_MIN, D_MAX, GRADIENT, MID_DENSITY = 0.10, 1.90, 1.0, 0.75     # gradient and range: Thovert 1924 p. 251, fig. 92
 KNEE = 0.25                             # softness of the curve's ends, in density (estimate)
 
 
@@ -107,6 +115,17 @@ def dyes() -> np.ndarray:
     table = np.array(rows, float)
     assert np.allclose(table[:, 0], WAVELENGTHS)
     return 10.0 ** -table[:, 1:]
+
+
+def aged() -> np.ndarray:
+    """Each granule's transmittance after about a century (aged_granules.csv):
+    the measured shape, scaled so its highest value is the fresh dye's."""
+    rows = [line.split(",") for line in (HERE / "data" / "autochrome" / "aged_granules.csv").read_text().splitlines()
+            if line and not line.startswith(("#", "wavelength"))]
+    table = np.array(rows, float)
+    assert np.allclose(table[:, 0], WAVELENGTHS)
+    shape = table[:, 1:] / table[:, 1:].max(axis=0)
+    return shape * dyes().max(axis=0)
 
 
 def light(name: str) -> np.ndarray:
@@ -139,21 +158,29 @@ def granule_sensitivities(screen: np.ndarray, native: float, red: float, density
 
 
 def solve(screen: np.ndarray) -> dict:
-    """The red band, the compensator and the native band, under daylight (D55)."""
+    """The red band, the compensator and the native band, under daylight (D55):
+    behind the compensator, the silver under all three granule colours is
+    exposed alike by a grey, and the compensator lengthens the exposure of
+    the plate as a whole (each colour weighted by its share of the area) by
+    the compensation factor."""
     day = light("D55")
     exposure = lambda s: (day[:, None] * s).sum(axis=0)     # noqa: E731
 
     def balanced(native: float) -> tuple[float, float]:
-        red = brentq(lambda r: np.log(exposure(granule_sensitivities(screen, native, r, 0))[0]
-                                      / exposure(granule_sensitivities(screen, native, r, 0))[1]), 0.01, 100)
-        density = brentq(lambda d: np.log(exposure(granule_sensitivities(screen, native, red, d))[2]
-                                          / exposure(granule_sensitivities(screen, native, red, d))[1]), 0, 8)
-        return red, density
+        def red_for(density: float) -> float:
+            return brentq(lambda r: np.log(exposure(granule_sensitivities(screen, native, r, density))[0]
+                                           / exposure(granule_sensitivities(screen, native, r, density))[1]),
+                          0.01, 100)
+
+        density = brentq(lambda d: np.log(exposure(granule_sensitivities(screen, native, red_for(d), d))[2]
+                                          / exposure(granule_sensitivities(screen, native, red_for(d), d))[1]),
+                         0, 8)
+        return red_for(density), density
 
     def factor(native: float) -> float:
         red, density = balanced(native)
-        bare = exposure(granule_sensitivities(screen, native, red, 0)).sum()
-        return float(bare / exposure(granule_sensitivities(screen, native, red, density)).sum())
+        bare = (exposure(granule_sensitivities(screen, native, red, 0)) * AREA).sum()
+        return float(bare / (exposure(granule_sensitivities(screen, native, red, density)) * AREA).sum())
 
     native = brentq(lambda n: factor(n) - COMPENSATION_FACTOR, 1.0, 10)
     red, density = balanced(native)
@@ -208,12 +235,12 @@ def build() -> tuple[Profile, dict]:
         f"shares {AREA[0]:.2f}, {AREA[1]:.2f}, {AREA[2]:.2f} (Haddon), their number and the plate's "
         "transmittance of 7.5 % (E. J. Wall, The History of Three-Color Photography, 1925, pp. 465-470). "
         "Reconstructed: the emulsion's sensitivity from the bands Stenger and von Huebl describe (Wall p. 468), "
-        f"its red band set for equal action under the red and green granules (scale {fit['red']:.3f}); the "
-        f"compensating filter, density {fit['compensatorDensity']:.3f} below 425 nm, for a grey reproduced grey, "
-        f"with the native band ({fit['native']:.3f}) set for a filter factor of {fit['factor']:.2f} (Mees and "
-        f"Pledge give 2); crosstalk {CROSSTALK:.2f}; the reversal curve's level, a straight line of the "
+        f"its red band (scale {fit['red']:.3f}) and the compensating filter (density "
+        f"{fit['compensatorDensity']:.3f} below 425 nm) set together so that behind the filter a grey exposes "
+        f"the silver under all three granule colours alike, with the native band ({fit['native']:.3f}) set for an "
+        f"area-weighted filter factor of {fit['factor']:.2f} (Mees and Pledge give 2); crosstalk {CROSSTALK:.2f}; the reversal curve's level, a straight line of the "
         f"gradient Thovert measured ({GRADIENT}, La photographie des couleurs, 1924, p. 251) through mid-grey at "
-        f"D {MID_DENSITY:.2f}, rounded off into D {D_MIN:.2f} and D {D_MAX:.2f}; a neutral base density "
+        f"D {MID_DENSITY:.2f}, rounded off into D {D_MIN:.2f} and D {D_MAX:.2f}, a range of 1.8 as in Thovert's fig. 92; a neutral base density "
         f"of {base:.3f} for the charcoal ({CARBON:.0%} of the area), the varnish and the fog. The screen's "
         "spectra are in the profile's screen sidecar; the channel densities here are neutral (a third each), "
         "the silver behind each granule.")
@@ -232,6 +259,7 @@ def build() -> tuple[Profile, dict]:
     sidecar = {
         "about": "The additive screen of the Lumiere Autochrome (tools/bake/autochrome.py).",
         "transmittance": [[float(v) for v in row] for row in screen],
+        "agedTransmittance": [[float(v) for v in row] for row in aged()],
         "area": [float(v) for v in AREA * (1 - CARBON)],
         "carbon": CARBON,
         "grainsPerMM2": GRAINS_PER_MM2,

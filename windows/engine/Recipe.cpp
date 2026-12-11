@@ -229,6 +229,7 @@ Recipe recipeFromJson(const QJsonObject &o)
     if (o.value("contactPrint").isBool())
         r.contactPrint = o.value("contactPrint").toBool();
     read(o, "plateIntensification", r.plateIntensification);
+    read(o, "plateAgeing", r.plateAgeing);
     // the earlier switch: Intensified was the default, None a plain plate
     if (o.value("plateIntensified").isBool() && !o.value("plateIntensified").toBool())
         r.plateIntensification = 1;
@@ -592,6 +593,7 @@ QJsonObject recipeToJson(const Recipe &r)
     if (r.contactPrint)
         o.insert("contactPrint", *r.contactPrint);
     o.insert("plateIntensification", r.plateIntensification);
+    o.insert("plateAgeing", r.plateAgeing);
     if (r.plateFormat)
         o.insert("plateFormat", QString::fromStdString(*r.plateFormat));
     if (r.scanFilm)

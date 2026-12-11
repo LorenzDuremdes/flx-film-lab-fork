@@ -250,6 +250,31 @@ void screenPlateChecks(PackLibrary &packs)
     check(std::abs(t[size_t(kOffPrintChannelDensity) + 3 * 50] - plate.screen->transmittance[3 * 50]) < 1e-6f,
           "the print slots hold the granules' transmittances");
     check(!s.halation.glassBacked, "exposed through its glass, so never backed");
+
+    // Intensification multiplies the silver after development: the exposure
+    // stays as it was, and the factor reaches print_and_scan.
+    Recipe plain = r;
+    plain.plateIntensification = 1;
+    Recipe strong = r;
+    strong.plateIntensification = 5;
+    const RenderSetup a = builder.build(plain, 0, 3000, 2400).setup, b = builder.build(strong, 0, 3000, 2400).setup;
+    check(std::abs(s.print.screenArea.w - 1.6f) < 1e-6f && a.print.screenArea.w == 1.0f && b.print.screenArea.w == 2.0f
+              && a.film.scale.x == s.film.scale.x && b.film.scale.x == s.film.scale.x,
+          "intensification 1.6 by default, clamped to 1 to 2, and the exposure unchanged by it");
+
+    // Ageing changes the granules as they are seen, from the fresh dyes to
+    // the measured old ones, a geometric mean on the way.
+    check(plate.screen->agedTransmittance.size() == plate.screen->transmittance.size(), "the screen has aged spectra");
+    Recipe half = r, old = r;
+    half.plateAgeing = 50;
+    old.plateAgeing = 100;
+    const std::vector<float> &th = builder.build(half, 0, 3000, 2400).setup.spectral.floats;
+    const std::vector<float> &to = builder.build(old, 0, 3000, 2400).setup.spectral.floats;
+    const size_t at = size_t(kOffPrintChannelDensity) + 3 * 20 + 2;  // blue-violet at 480 nm
+    const float fresh = plate.screen->transmittance[3 * 20 + 2], aged = plate.screen->agedTransmittance[3 * 20 + 2];
+    check(std::abs(to[at] - aged) < 1e-5f && std::abs(th[at] - std::sqrt(fresh * aged)) < 1e-5f && fresh != aged,
+          "Ageing 100 % shows the old granules, 50 % halfway in density");
+    check(builder.build(old, 0, 3000, 2400).setup.film.scale.x == s.film.scale.x, "ageing leaves the exposure as it was");
 }
 
 void instantChecks(PackLibrary &packs)

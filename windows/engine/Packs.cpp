@@ -153,6 +153,10 @@ ProfilePack parsePack(const QJsonObject &o)
         const QJsonObject q = o.value("screen").toObject();
         ScreenDefaults d;
         d.transmittance = floats(q.value("transmittance"));
+        if (q.value("agedTransmittance").isArray())
+            d.agedTransmittance = floats(q.value("agedTransmittance"));
+        if (!d.agedTransmittance.empty() && d.agedTransmittance.size() != size_t(kWavelengths * 3))
+            fail(QString::fromStdString(p.stock) + ": a screen's aged transmittances have to be 81 x 3");
         floats(q.value("area"), d.area);
         d.carbon = float(q.value("carbon").toDouble(0));
         d.grainsPerMM2 = float(q.value("grainsPerMM2").toDouble(0));

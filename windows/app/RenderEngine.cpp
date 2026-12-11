@@ -659,6 +659,8 @@ BuiltSetup RenderEngine::setupFor(const Recipe &resolved, int width, int height,
     // the grain's seed is the picture's name, the same wherever its folder is
     built.setup.fileSeed = fnv1a(QFileInfo(QString::fromStdString(picture)).fileName().toStdString());
     built.setup.grainSeed = fnv1a(resolved.filmStock) ^ (built.setup.fileSeed * 0x9E3779B9u);
+    // a screen plate's granules: the picture's own screen (print_and_scan)
+    built.setup.print.flags2.z = int32_t(built.setup.fileSeed);
     return built;
 }
 
