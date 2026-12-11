@@ -809,7 +809,10 @@ carries the one layer three times, each with a third of its density.
     so that the subject's whites just cleared (H. Bourée, 1912). Auto
     exposure puts the scene's brightest highlights (the 99.5 % point)
     0.3 log E past the point where the plate clears, and opens up a scene
-    without whites by one stop at most.
+    without whites by one stop at most. The highlights are read in each
+    pixel's strongest channel, because the silver under one granule colour
+    clears on its own: a bright saturated red would otherwise clear its red
+    granules and turn pale pink.
   - Ageing (*Ageing*, 0 to 100 %, default 0 %): the plate as most
     surviving plates are seen today. The granules' transmittance moves, in
     density, from the fresh dyes towards the shape measured on five plates

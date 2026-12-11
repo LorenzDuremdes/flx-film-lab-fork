@@ -1099,13 +1099,21 @@ float SetupBuilder::autoExposureEV(const Dump &picture, const ProfilePack &film)
     const Mat3 m = film.rgbToXYZMatrix();
     const size_t total = size_t(width) * height;
     const size_t stride = std::max(total / 200000, size_t(1));
-    std::vector<float> luminances;
+    std::vector<float> luminances, brightest;
     luminances.reserve(total / stride + 1);
+    const bool screenPlate = film.isScreenPlate();
     for (size_t i = 0; i < total; i += stride) {
         const size_t o = i * 4;
-        const float y = m.c[0][1] * picture.floats[o] + m.c[1][1] * picture.floats[o + 1] + m.c[2][1] * picture.floats[o + 2];
-        if (std::isfinite(y) && y > 0)
+        const float r = picture.floats[o], g = picture.floats[o + 1], b = picture.floats[o + 2];
+        const float y = m.c[0][1] * r + m.c[1][1] * g + m.c[2][1] * b;
+        if (std::isfinite(y) && y > 0) {
             luminances.push_back(y);
+            // a screen plate clears under each granule colour on its own: a
+            // saturated red clears the silver under the red granules long
+            // before its luminance says so, so its strongest channel is read
+            if (screenPlate)
+                brightest.push_back(std::max({r, g, b, y}));
+        }
     }
     if (luminances.size() <= 32)
         return 0;
@@ -1120,10 +1128,13 @@ float SetupBuilder::autoExposureEV(const Dump &picture, const ProfilePack &film)
         // scene (Thovert pp. 221-224 and 250). The exposure puts the scene's
         // brightest highlights 0.3 log E past the point where the plate
         // clears, 0.65 log E above mid-grey on its curve: 0.95 log E in all.
+        // The highlights are read in each pixel's strongest channel.
         // A scene without whites is opened up by one stop at most, since a
         // table set the exposure for the light, not for the subject.
+        std::sort(brightest.begin(), brightest.end());
+        const float strongest = brightest.size() > 32 ? percentileOf(brightest, 0.995f) : highlight;
         const float clearStops = 0.95f / std::log10(2.0f);
-        const float ev = clearStops - std::log2(highlight / kMidgrayValue);
+        const float ev = clearStops - std::log2(strongest / kMidgrayValue);
         return std::isfinite(ev) ? std::clamp(ev, -4.0f, 1.0f) : 0.0f;
     }
     const float headroom = highlightHeadroomStops(film) - 0.5f;
