@@ -1,6 +1,7 @@
 """Generate FLX v1 ray-quadrature PSF atlases. Python 3 standard library."""
 import argparse
 import base64
+import bisect
 import hashlib
 import json
 import math
@@ -208,37 +209,162 @@ def aim_at_stop(rows, stop, slope, vergence, wave, x0, tx, ty, gain):
     return x, y
 
 
-def best_focus(design, surfaces, free, stop, focal, v, sensor, pupil, fno=None):
-    """Image plane of the sharpest on-axis green core at f/`fno` (wide open
-    by default), where the photographer focuses. With spherical aberration
-    it lies short of the paraxial focus. The atlas focuses at each aperture,
-    as when focusing at the taking aperture, so the sharp area of the focus
-    mask is the sharpest part of the picture; focusing wide open and then
-    stopping down would leave the sharpest plane slightly behind or in front
-    of it (focus shift)."""
-    rs = abs(paraxial(surfaces,stop,1,0,WAVES[1])[0])*focal/(2*(fno or design['apertures'][0]))
-    ah = paraxial(surfaces,stop,1,v,WAVES[1])[0]
-    x0 = real_chief(free,stop,0,v,WAVES[1],rs) if design.get('realAim') else 0
-    rays = []
-    for u, w in pupil:
-        x, y = (aim_at_stop(free,stop,0,v,WAVES[1],x0,rs*u,rs*w,ah) if design.get('realAim')
-                else (rs*u/ah, rs*w/ah))
-        hit = []
-        # Record the ray at two planes to get its line near the image.
-        a = trace(surfaces,stop,rs,x,y,x*v,y*v,WAVES[1],sensor)
-        b = trace(surfaces,stop,rs,x,y,x*v,y*v,WAVES[1],sensor+1)
-        if a and b:
-            rays.append((a[0],a[1],b[0]-a[0],b[1]-a[1]))
-    def rms(dz):
-        # Median distance from the on-axis point: the sharp core the eye
-        # focuses on, not a halo of marginal rays.
-        dist = sorted(math.hypot(x+dx*dz, y+dy*dz) for x,y,dx,dy in rays)
+# The app's colour channels (psf::sample mixes each from the two traced
+# wavelengths around it) with their shares of the luminance, and the
+# frequencies, in cycles per mm, at which half() of LensSharpness.h looks for
+# the MTF's fall to one half.
+CHANNELS = ((630., 0.2126), (550., 0.7152), (460., 0.0722))
+SHARPNESS_LIMIT = 2000
+SCAN = []
+_nu = 0.5
+while _nu < SHARPNESS_LIMIT:
+    SCAN.append(_nu)
+    _nu *= 1.06
+DIRECTIONS = ((1., 0.), (math.sqrt(.5), math.sqrt(.5)), (0., 1.), (-math.sqrt(.5), math.sqrt(.5)))
+
+
+def best_focus(design, surfaces, free, stop, focal, v, sensor, pupil, fno=None, core_only=False):
+    """Image plane where the centre of the picture is sharpest at f/`fno`
+    (wide open by default), where the photographer focuses.
+
+    Sharpest by the measure the app shows (windows/engine/LensSharpness):
+    the MTF50 of the luminance, which is the red, green and blue channels'
+    spots weighted 0.2126, 0.7152 and 0.0722, with the iris's diffraction.
+    The plane of the tightest core of the 587.56 nm rays, the earlier rule,
+    is another one: most prescriptions bring the colours to slightly
+    different distances, and with spherical aberration the smallest core
+    is not the highest contrast. That plane is now only the first guess.
+
+    The atlas focuses at each aperture, as when focusing at the taking
+    aperture, so the sharp area of the focus mask is the sharpest part of
+    the picture; focusing wide open and then stopping down would leave the
+    sharpest plane slightly behind or in front of it (focus shift).
+
+    The result is one of a fixed ladder of planes, so the C++ tracer, whose
+    cosines may differ from Python's in the last bit, picks the same one.
+
+    With `core_only` the first guess is the answer. A soft-focus position
+    is focused that way: its spot is a small core inside a wide glow, the
+    MTF50 follows the glow, and the photographer focuses on the core.
+    """
+    fno = fno or design['apertures'][0]
+    rs = abs(paraxial(surfaces,stop,1,0,WAVES[1])[0])*focal/(2*fno)
+    # The axial bundle at each traced wavelength. Recording a ray at two
+    # planes gives its line near the image: x, y, dx, dy and its weight.
+    lines = []
+    for wave in WAVES:
+        ah = paraxial(surfaces,stop,1,v,wave)[0]
+        x0 = real_chief(free,stop,0,v,wave,rs) if design.get('realAim') else 0
+        row = []
+        for u, w in pupil:
+            x, y = (aim_at_stop(free,stop,0,v,wave,x0,rs*u,rs*w,ah) if design.get('realAim')
+                    else (rs*u/ah, rs*w/ah))
+            a = trace(surfaces,stop,rs,x,y,x*v,y*v,wave,sensor)
+            b = trace(surfaces,stop,rs,x,y,x*v,y*v,wave,sensor+1)
+            row.append((a[0],a[1],b[0]-a[0],b[1]-a[1],a[2] if len(a) > 2 else 1) if a and b else None)
+        lines.append(row)
+    green = [ray for ray in lines[1] if ray]
+    if not green:
+        raise ValueError('best focus: no ray reaches the image')
+    def core(dz):
+        # Median distance of the green rays from the on-axis point.
+        dist = sorted(math.hypot(x+dx*dz, y+dy*dz) for x,y,dx,dy,_ in green)
         return dist[len(dist)//2]
-    lo, hi = -0.05*focal, 0.05*focal
+    span = 0.05*focal
+    lo, hi = -span, span
     for _ in range(80):
         m1, m2 = lo+(hi-lo)/3, hi-(hi-lo)/3
-        lo, hi = (lo, m2) if rms(m1) < rms(m2) else (m1, hi)
-    return sensor+(lo+hi)/2
+        lo, hi = (lo, m2) if core(m1) < core(m2) else (m1, hi)
+    guess = (lo+hi)/2
+    if core_only:
+        return sensor+guess
+    # The channels' rays, mixed tap by tap as psf::sample mixes them, each
+    # ray carrying its share of the luminance.
+    rays, weight = [], 0
+    for colour, share in CHANNELS:
+        if colour <= WAVES[0]:
+            below, above, t = 0, 0, 0.
+        elif colour >= WAVES[-1]:
+            below, above, t = len(WAVES)-1, len(WAVES)-1, 0.
+        else:
+            above = next(i for i,wave in enumerate(WAVES) if wave >= colour)
+            below = above-1
+            t = (colour-WAVES[below])/(WAVES[above]-WAVES[below])
+        mixed, mass = [], 0
+        for a, b in zip(lines[below], lines[above]):
+            ma, mb = ((1-t)*a[4] if a else 0), (t*b[4] if b else 0)
+            m = ma+mb
+            if m <= 0:
+                continue
+            a, b = a or b, b or a
+            mixed.append(((ma*a[0]+mb*b[0])/m, (ma*a[1]+mb*b[1])/m, (ma*a[2]+mb*b[2])/m, (ma*a[3]+mb*b[3])/m, m))
+            mass += m
+        if mass <= 0:
+            continue
+        rays += [(x,y,dx,dy,share*m/mass) for x,y,dx,dy,m in mixed]
+        weight += share
+    masses = [ray[4] for ray in rays]
+    # Diffraction at the working f-number of this focus distance.
+    working = fno/(1-focal*v) if focal*v < 0.9 else fno
+    cos, tau = math.cos, 2*math.pi
+    def spot(dz):
+        # The rays' positions along each direction at this plane, times 2 pi.
+        return [[tau*((x+dx*dz)*c+(y+dy*dz)*s) for x,y,dx,dy,_ in rays] for c,s in DIRECTIONS]
+    def mtf(phases, nu):
+        # On the axis the spot is point-symmetric, so its transform is real.
+        cut = nu*0.000588*working
+        if cut >= 1:
+            return 0
+        total = 0
+        for row in phases:
+            total += abs(sum(m*cos(nu*p) for m,p in zip(masses, row)))
+        return 2/math.pi*(math.acos(cut)-cut*math.sqrt(1-cut*cut))*total/(len(phases)*weight)
+    def half(phases):
+        # MTF50 as half() of LensSharpness.h finds it.
+        below = 0
+        for nu in SCAN:
+            if mtf(phases, nu) <= 0.5:
+                break
+            below = nu
+        else:
+            return SHARPNESS_LIMIT
+        for _ in range(6):
+            mid = (below+nu)/2
+            if mtf(phases, mid) > 0.5:
+                below = mid
+            else:
+                nu = mid
+        return (below+nu)/2
+    def sharper(dz, than):
+        # MTF50 at this plane, or None when it cannot exceed `than`: the MTF
+        # is already down to half at a scanned frequency below it.
+        phases = spot(dz)
+        at = bisect.bisect_right(SCAN, than)-1
+        if at >= 0 and mtf(phases, SCAN[at]) <= 0.5:
+            return None
+        return half(phases)
+    # A ladder of planes over the same range around the paraxial focus as
+    # the first guess: 201 planes, then two finer rounds about the best.
+    step = span/100
+    first = min(max(int(math.floor((guess+span)/step+0.5)), 0), 200)
+    best = -span+step*first
+    value = half(spot(best))
+    for i in range(201):
+        if i == first:
+            continue
+        candidate = sharper(-span+step*i, value)
+        if candidate is not None and candidate > value:
+            best, value = -span+step*i, candidate
+    for _ in range(2):
+        step = step/6
+        centre = best
+        for i in range(-5, 6):
+            if i == 0:
+                continue
+            candidate = sharper(centre+step*i, value)
+            if candidate is not None and candidate > value:
+                best, value = centre+step*i, candidate
+    return sensor+best
 
 
 def auto_clear(surfaces, stop, rs, slope_max, fraction, wave, stopped=0):
@@ -396,7 +522,8 @@ def generate(design):
             for fno in design['apertures']:
                 sensor = paraxialSensor
                 if design.get('bestFocus'):
-                    sensor = best_focus(design, surfaces, free, stop, focal, v, paraxialSensor, pupil, fno)
+                    sensor = best_focus(design, surfaces, free, stop, focal, v, paraxialSensor, pupil, fno,
+                                        bool(soft) and soft['values'][variants.index(thickness)] > 0)
                 astop = paraxial(surfaces,stop,1,0,WAVES[1])[0]
                 rs = abs(astop)*focal/(2*fno)
                 for field in fields:
@@ -469,7 +596,8 @@ def generate(design):
         hp,sp = paraxial(surfaces,len(surfaces),1,v,WAVES[1])
         sensor = vertex-hp/sp
         if design.get('bestFocus'):
-            sensor = best_focus(design, surfaces, free, stop, focal, v, sensor, pupil)
+            sensor = best_focus(design, surfaces, free, stop, focal, v, sensor, pupil,
+                                core_only=bool(soft) and soft['values'][-1] > 0)
         rs = abs(paraxial(surfaces,stop,1,0,WAVES[1])[0])*focal/(2*design['apertures'][0])
         if design.get('realAim'):
             x0 = real_chief(free,stop,slope,v,WAVES[1],rs)
