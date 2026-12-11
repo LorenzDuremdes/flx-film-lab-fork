@@ -201,8 +201,9 @@ QString stockDescription(const std::string &stock)
                         "today. Read from the Bureau of Standards' survey of American plates.")},
         {QStringLiteral("autochrome_lumiere"),
          QStringLiteral("A colour plate on glass (1907) whose colours form additively in a screen of dyed starch "
-                        "granules over a panchromatic emulsion. The dyes and the shares of the granules are measured; "
-                        "the emulsion, the compensating filter and the tone curve are reconstructions.")},
+                        "granules over a panchromatic emulsion. The dyes, the shares of the granules and the gradient "
+                        "of the tone curve are measured; the emulsion, the compensating filter and the curve's end "
+                        "points are reconstructions.")},
         {QStringLiteral("artura_iris_glossy_1920"),
          QStringLiteral("A glossy silver chloride contact paper for professionals (approx. 1920) with a warm black. "
                         "Reconstructed from its published exposure scale and maximum density (D-max).")},

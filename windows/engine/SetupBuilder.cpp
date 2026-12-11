@@ -1084,7 +1084,10 @@ float SetupBuilder::autoExposureEV(const Dump &picture, const ProfilePack &film)
     const float median = percentileOf(luminances, 0.50f);
     const float highlight = percentileOf(luminances, 0.995f);
     const float fromMedian = -std::log2(median / kMidgrayValue);
-    const float headroom = highlightHeadroomStops(film) - 0.5f;
+    // An Autochrome was exposed so that only the subject's pure whites
+    // cleared (H. Bouree, 1912); a darker plate was under-exposed (Lumiere's
+    // notice), so a screen plate keeps no half-stop margin below clear.
+    const float headroom = highlightHeadroomStops(film) - (film.isScreenPlate() ? 0.0f : 0.5f);
     const float fromHighlight = headroom - std::log2(highlight / kMidgrayValue);
     float ev = std::min(fromMedian, fromHighlight);
     if (!std::isfinite(ev))

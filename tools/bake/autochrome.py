@@ -24,11 +24,11 @@ What is measured (data/autochrome/dyes_od.csv and the literature below):
   Gandolfo's measurement on a well-preserved plate as plotted by Ciortan,
   Arteaga and Trumpy, Eur. Phys. J. Plus 140, 384 (2025), fig. 5a (CC BY 4.0).
 - a_i: counts of the granules by colour, E. J. Wall, The History of
-  Three-Color Photography (1925), p. 465: A. Haddon 40, 30, 30 per cent
-  (orange-red, green, blue-violet), E. Valenta 40, 30, 30, Ferran 46, 31, 30;
-  C. Wolf-Czapek 28, 45, 27 is the one count that differs. Mees and Pledge
-  saw the screen as "a distinct pink tint" in daylight (p. 468), which the
-  red-rich counts give and Wolf-Czapek's would not.
+  Three-Color Photography (1925), p. 465: A. Haddon counted 127, 170 and 129
+  and 116, 155 and 108 (orange-red, green, blue-violet), approx. 30, 40 and
+  30 per cent; C. Wolf-Czapek 28, 45 and 27, and von Huebl's ratio 6 : 10 : 8
+  (p. 469) also put green first. Under daylight such a screen is faintly
+  pink, as Mees and Pledge saw it (p. 468).
 - the granules: 0.006 to 0.025 mm, mean 0.015 mm (Wall), 0.0106 mm
   (Benoist); 6,000 to 7,000 a square millimetre (Ventujol, Wall p. 467).
 - the whole plate passes 7.5 per cent of the incident light (Mees and
@@ -52,9 +52,15 @@ What is reconstructed, from what the literature describes:
   exposes the silver under its neighbours as well. A tenth of each granule's
   light is taken to land under the mean of the screen (an estimate: a 4 um
   emulsion under 12 um granules).
-- the reversal curve: a logistic in log exposure from D-min 0.10 to D-max
-  2.40 with a gradient of 1.8 at mid-grey, mid-grey at D 0.75; no
-  characteristic curve of the Autochrome has been found.
+- the reversal curve's level: its gradient is measured. J. Thovert, La
+  photographie des couleurs (1924), plots the Autochrome emulsion's
+  blackening curves (fig. 82, 83, 91 to 93) and states that with the makers'
+  developer the development factor is 1 after the standard 2.5 minutes, the
+  condition for a correct positive (p. 251), that reversal gives D' = A - D,
+  the same slope (p. 224), and that the straight part spans at most 1 : 20,
+  1.3 log E (p. 253). The curve is a straight line of gradient 1.0 through
+  mid-grey at D 0.75, softly limited (softness 0.25 D) by D-min 0.10 and
+  D-max 2.40, which are reconstructions.
 - the neutral loss of the charcoal between the granules (a tenth of the area)
   and of the varnish and the reversal's base fog, set so the clear plate
   passes 7.5 per cent of daylight.
@@ -84,13 +90,14 @@ WAVELENGTHS = bw.WAVELENGTHS
 LOG_EXPOSURE = bw.LOG_EXPOSURE
 SHAPE = colour.SpectralShape(380, 780, 5)
 
-AREA = np.array([0.40, 0.30, 0.30])     # orange-red, green, blue-violet (Haddon, Valenta)
+AREA = np.array([0.30, 0.40, 0.30])     # orange-red, green, blue-violet (Haddon, Wall p. 465)
 CARBON = 0.10                           # charcoal between the granules, a share of the area (estimate)
 GRAINS_PER_MM2 = 6500.0                 # Ventujol: 6,000 to 7,000
 PLATE_TRANSMITTANCE = 0.075             # Mees and Pledge
 CROSSTALK = 0.10                        # share of a granule's light under its neighbours (estimate)
 COMPENSATION_FACTOR = 2.0               # Mees and Pledge
-D_MIN, D_MAX, GRADIENT, MID_DENSITY = 0.10, 2.40, 1.8, 0.75
+D_MIN, D_MAX, GRADIENT, MID_DENSITY = 0.10, 2.40, 1.0, 0.75     # gradient: Thovert 1924 p. 251
+KNEE = 0.25                             # softness of the curve's ends, in density (estimate)
 
 
 def dyes() -> np.ndarray:
@@ -154,10 +161,17 @@ def solve(screen: np.ndarray) -> dict:
 
 
 def reversal_curve() -> np.ndarray:
-    """Net density over D-min against agx's log exposure axis, mid-grey at 0."""
-    k = 4 * GRADIENT / (D_MAX - D_MIN) / np.log(10)
-    shift = np.log((D_MAX - D_MIN) / (MID_DENSITY - D_MIN) - 1) / (k * np.log(10))
-    return (D_MAX - D_MIN) / (1 + 10.0 ** (k * (LOG_EXPOSURE + shift)))
+    """Net density over D-min against agx's log exposure axis, mid-grey at 0:
+    a straight line of the measured gradient, its ends rounded off into D-min
+    and D-max with a softness of KNEE (a smooth minimum and maximum)."""
+    line = (MID_DENSITY - D_MIN) - GRADIENT * LOG_EXPOSURE
+    top = D_MAX - D_MIN
+    below_top = -KNEE * np.logaddexp(-line / KNEE, -top / KNEE)
+    net = KNEE * np.logaddexp(below_top / KNEE, 0.0)
+    # the rounding moves mid-grey a little: put it back
+    mid = np.interp(0.0, LOG_EXPOSURE, net)
+    shift = (mid - (MID_DENSITY - D_MIN)) / GRADIENT
+    return np.interp(LOG_EXPOSURE + shift, LOG_EXPOSURE, net)
 
 
 def base_density(screen: np.ndarray) -> float:
@@ -191,14 +205,15 @@ def build() -> tuple[Profile, dict]:
         "The Lumiere Autochrome plate (1907), an additive screen of dyed starch granules over a panchromatic "
         "emulsion reversed to a positive. Measured: the dyes' spectral density (Lavedrine and Gandolfo, plotted "
         "by Ciortan, Arteaga and Trumpy, Eur. Phys. J. Plus 140, 384 (2025), fig. 5a, CC BY 4.0); the granules' "
-        f"shares {AREA[0]:.2f}, {AREA[1]:.2f}, {AREA[2]:.2f} (Haddon, Valenta), their number and the plate's "
+        f"shares {AREA[0]:.2f}, {AREA[1]:.2f}, {AREA[2]:.2f} (Haddon), their number and the plate's "
         "transmittance of 7.5 % (E. J. Wall, The History of Three-Color Photography, 1925, pp. 465-470). "
         "Reconstructed: the emulsion's sensitivity from the bands Stenger and von Huebl describe (Wall p. 468), "
         f"its red band set for equal action under the red and green granules (scale {fit['red']:.3f}); the "
         f"compensating filter, density {fit['compensatorDensity']:.3f} below 425 nm, for a grey reproduced grey, "
         f"with the native band ({fit['native']:.3f}) set for a filter factor of {fit['factor']:.2f} (Mees and "
-        f"Pledge give 2); crosstalk {CROSSTALK:.2f}; the reversal curve, a logistic from D {D_MIN:.2f} to "
-        f"{D_MAX:.2f}, gradient {GRADIENT} at mid-grey, mid-grey at D {MID_DENSITY:.2f}; a neutral base density "
+        f"Pledge give 2); crosstalk {CROSSTALK:.2f}; the reversal curve's level, a straight line of the "
+        f"gradient Thovert measured ({GRADIENT}, La photographie des couleurs, 1924, p. 251) through mid-grey at "
+        f"D {MID_DENSITY:.2f}, rounded off into D {D_MIN:.2f} and D {D_MAX:.2f}; a neutral base density "
         f"of {base:.3f} for the charcoal ({CARBON:.0%} of the area), the varnish and the fog. The screen's "
         "spectra are in the profile's screen sidecar; the channel densities here are neutral (a third each), "
         "the silver behind each granule.")

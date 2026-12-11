@@ -751,10 +751,18 @@ carries the one layer three times, each with a third of its density.
     figure 5a of I. Ciortan, Y. Arteaga and G. Trumpy, *Eur. Phys. J. Plus*
     140, 384 (2025), CC BY 4.0. The green and blue-violet dyes pass the far
     red again beyond approx. 680 nm, which the eye barely sees.
-  - The granule shares: 40 % orange-red, 30 % green and 30 % blue-violet
-    (A. Haddon and E. Valenta, Wall p. 465; Ferran found 46, 31 and 30, and
-    C. Wolf-Czapek 28, 45 and 27). Under daylight this screen is distinctly
+  - The granule shares: approx. 30 % orange-red, 40 % green and 30 %
+    blue-violet (A. Haddon counted 127, 170 and 129, and 116, 155 and 108,
+    Wall p. 465; C. Wolf-Czapek found 28, 45 and 27, and von Hübl gives a
+    ratio of 6 : 10 : 8, p. 469). Under daylight this screen is faintly
     pink, as Mees and Pledge saw it (Wall p. 468).
+  - The gradient of the reversal curve: 1.0. J. Thovert, *La photographie
+    des couleurs* (1924), plots the blackening curves of the Autochrome
+    emulsion (fig. 82, 83 and 91 to 93) and states that with the makers'
+    developer the development factor reaches 1 after the standard 2.5
+    minutes, the condition for a correct positive (p. 251), that reversal
+    gives D' = A − D and thus the same slope (p. 224), and that the straight
+    part spans at most 1 : 20, i.e. 1.3 log E (p. 253).
   - The granules: 6,000 to 7,000 per mm² (Ventujol, Wall p. 467), 6,500
     taken, a mean spacing of 12.4 µm; 0.006 to 0.025 mm across (Wall).
   - The plate passes 7.5 % of the incident light (Mees and Pledge's
@@ -778,10 +786,10 @@ carries the one layer three times, each with a third of its density.
   - Crosstalk: a tenth of the light that passes a granule spreads in the
     emulsion under its neighbours (an estimate for a 4 µm emulsion under
     12 µm granules), which lowers the saturation a little.
-  - The reversal curve: no measured curve of the Autochrome was found. A
-    logistic curve in log exposure from D 0.10 to D 2.40 with a gradient of
-    1.8 at mid-grey, mid-grey at D 0.75.
-  - The neutral base density, 0.42, holds the reversal's base fog, the
+  - The level of the reversal curve: a straight line of the measured
+    gradient through mid-grey at D 0.75, rounded off into D-min 0.10 and
+    D-max 2.40 with a softness of 0.25 in density.
+  - The neutral base density, 0.44, holds the reversal's base fog, the
     charcoal (a tenth of the area) and the varnish, set so the clear plate
     passes 7.5 % of daylight.
   - Sharpness: scatter core 1.3 µm and tail 2.2 µm, a thin emulsion of very

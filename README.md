@@ -1015,8 +1015,9 @@ of the whole plate shows them as a fine colour mottle, and the loupe at a high
 magnification shows the single coloured granules and their clumps. The dyes'
 spectral density and the share of each granule colour are measured
 (Lavédrine and Gandolfo, as plotted by Ciortan, Arteaga and Trumpy 2025;
-counts in Wall 1925). The emulsion's spectral sensitivity, the compensating
-filter and the tone curve are reconstructions from period descriptions
+counts in Wall 1925), and so is the tone curve's gradient of 1.0 (Thovert
+1924). The emulsion's spectral sensitivity, the compensating filter and the
+curve's end points are reconstructions from period descriptions
 (`docs/profiles.md`). The plate is shown as it was when new, without faded
 dyes. Because an Autochrome is a unique positive that was never printed, it is
 always shown as on a light table, and because it was exposed through its
