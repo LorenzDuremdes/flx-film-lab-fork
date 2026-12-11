@@ -789,14 +789,18 @@ carries the one layer three times, each with a third of its density.
   - The level of the reversal curve: a straight line of the measured
     gradient through mid-grey at D 0.75, rounded off into D-min 0.10 and
     D-max 2.40 with a softness of 0.25 in density.
-  - Intensification (*Intensification: Intensified*, the default): Lumière
-    recommended intensifying the plate after reversal to raise "l'éclat des
-    couleurs", and the makers advised it as a rule (Wall p. 525); Steichen
-    avoided it for the "glaring colors" it gave (p. 527). An intensifier
-    multiplies the silver's density (Thovert p. 223), and a plate meant for
-    it was exposed a little more, so it is drawn as a slope of 1.4 through
-    the same mid-grey (an estimate; no intensified curve was measured).
-    *None* keeps the plain plate's slope of 1.0.
+  - Intensification (*Intensification*, 1.00 to 2.00, default 1.60):
+    Lumière recommended intensifying the plate after reversal to raise
+    "l'éclat des couleurs", and the makers advised it as a rule (Wall
+    p. 525); Steichen avoided it for the "glaring colors" it gave (p. 527).
+    An intensifier multiplies the silver's density (Thovert p. 223), so
+    every density above the clear glass is multiplied by the factor k, and
+    D-max rises with it (to approx. 3.8 at 1.60). A plate meant for it was
+    exposed a little more: the plate is exposed by as much as brings
+    mid-grey back to its plain density (0.27 log E at 1.60). The factor 1.60
+    is a reconstruction, because no intensified plate's curve was measured;
+    1.00 is the plain plate with Thovert's measured gradient of 1.0. *Curve
+    gamma* stays a separate control and is not changed by it.
   - Exposure: a plate was exposed by tables for the light (Thovert p. 156),
     so that the subject's whites just cleared (H. Bourée, 1912). Auto
     exposure puts the scene's brightest highlights (the 99.5 % point)

@@ -310,17 +310,43 @@ void fillLensCharacter(RenderSetup &s, const LensSimulation &l, const LensCharac
     s.lensCharacterActive = warp || b.gains.z > 0 || tint;
 }
 
-// The development's slope, Curve gamma times an Autochrome's intensification.
-// Lumiere recommended intensifying the plate after reversal ("renforcement",
-// to raise "l'eclat des couleurs"; Wall 1925, p. 525), which multiplies the
-// silver's density: on a plate exposed a little more, as one that was to be
-// intensified was, that is a steeper slope through the same mid-grey. The
-// factor 1.4 is an estimate, since no intensified curve was measured.
-float curveGammaOf(const Recipe &recipe, const ProfilePack &film)
+// An Autochrome's intensification after reversal, which Lumiere recommended
+// ("renforcement", to raise "l'eclat des couleurs"; Wall 1925, p. 525): the
+// intensifier deposits more silver where there is silver, so every density
+// above the plate's clear glass is multiplied by k, D-max included. A plate to
+// be intensified was exposed more, so that mid-grey kept its density. The
+// factor is the recipe's (1 the plain plate Thovert measured, 1924); no
+// intensified plate's curve was measured, so it is a reconstruction.
+float screenIntensification(const Recipe &recipe, const ProfilePack &film)
 {
-    constexpr float kScreenIntensification = 1.4f;
-    const bool intensified = film.isScreenPlate() && recipe.plateIntensified.value_or(true);
-    return float(recipe.densityCurveGamma) * (intensified ? kScreenIntensification : 1.0f);
+    return film.isScreenPlate() ? std::clamp(float(recipe.plateIntensification), 1.0f, 2.0f) : 1.0f;
+}
+
+// The extra exposure, in stops, after which the plate intensified by k shows
+// mid-grey at its plain density: where the curve's mean net density is the
+// plain plate's mid-grey density divided by k. Curve gamma scales log E
+// before the curve, so the shift is divided by it.
+float intensificationStops(const ProfilePack &film, float k, float curveGamma)
+{
+    if (k <= 1.0f)
+        return 0.0f;
+    const std::vector<float> &le = film.logExposure;
+    const std::vector<float> &d = film.densityCurves;
+    float shift = 0.65f * (1.0f - 1.0f / k);  // a gradient of 1.0 about a net mid-grey density of 0.65
+    if (le.size() >= 2 && d.size() == le.size() * 3) {
+        auto mean = [&](size_t i) { return (d[3 * i] + d[3 * i + 1] + d[3 * i + 2]) / 3.0f; };
+        size_t zero = 0;
+        while (zero + 1 < le.size() && le[zero + 1] <= 0.0f)
+            ++zero;
+        const float target = mean(zero) / k;
+        for (size_t i = zero; i + 1 < le.size(); ++i)
+            if (mean(i) >= target && mean(i + 1) < target) {
+                const float t = (mean(i) - target) / std::max(mean(i) - mean(i + 1), 1e-6f);
+                shift = le[i] + t * (le[i + 1] - le[i]) - le[zero];
+                break;
+            }
+    }
+    return shift / std::max(curveGamma, 0.1f) / std::log10(2.0f);
 }
 
 } // namespace
@@ -505,7 +531,7 @@ BuiltSetup SetupBuilder::build(const Recipe &recipe, float exposureEV, int width
         {neutral.x, neutral.y + float(recipe.preflashM), neutral.z + float(recipe.preflashY)});
 
     // mid-grey balance, at the reference exposure
-    const float curveGamma = curveGammaOf(recipe, film);
+    const float curveGamma = float(recipe.densityCurveGamma);
     std::vector<float> midgray = filmDensitySpectral(film, midGrey(film, lensFilter), 0, curveGamma, lensFilter);
     // A glass plate in a condenser enlarger: its lens collects little of the
     // light the silver grains scatter, so the paper sees the silver density
@@ -691,7 +717,9 @@ BuiltSetup SetupBuilder::build(const Recipe &recipe, float exposureEV, int width
 
     // film_expose
     putColumns(film.rgbToXYZMatrix(), s.film.rgbToXYZ);
-    s.film.scale = {std::pow(2.0f, exposureEV), 0, 0, 0};
+    // an intensified Autochrome was exposed more (screenIntensification)
+    const float intensification = screenIntensification(recipe, film);
+    s.film.scale = {std::pow(2.0f, exposureEV + intensificationStops(film, intensification, curveGamma)), 0, 0, 0};
     // three vec4 a gradient, as the Mac's ExposureGradientUniform: its handles
     // in pixels (a linear gradient's two, an oval's centre and axis ends), then
     // the compensation, the kind, an oval's feather and side
@@ -740,7 +768,7 @@ BuiltSetup SetupBuilder::build(const Recipe &recipe, float exposureEV, int width
         // of the area (measured), so e = carbon / 2.4.
         s.print.screen = {pixelSizeUm(width, height, frameLong, frameShort), 1000 / std::sqrt(screen->grainsPerMM2),
                           screen->carbon, screen->carbon / 2.4f};
-        s.print.screenArea = {screen->area[0], screen->area[1], screen->area[2], 0};
+        s.print.screenArea = {screen->area[0], screen->area[1], screen->area[2], intensification};
         // output RGB <-> linear sRGB, where the granules' colours are kept in gamut
         const Mat3 toSafe = shared.xyzToRGBMatrix(scanned.viewingIlluminant, "sRGB")
                           * shared.xyzToRGBMatrix(scanned.viewingIlluminant, recipe.outputColorSpace).inverse();

@@ -327,8 +327,8 @@ private:
     struct PrintReadingKey {
         std::string film, paper;
         std::optional<std::string> lensFilter;
-        std::optional<bool> scanFilm, intensified;
-        double exposureEV = 0, filterY = 0, filterM = 0, gamma = 0;
+        std::optional<bool> scanFilm;
+        double intensification = 0, exposureEV = 0, filterY = 0, filterM = 0, gamma = 0;
         FrameGeometry geometry;
         bool operator==(const PrintReadingKey &) const = default;
     };
@@ -338,7 +338,8 @@ private:
     struct PrintContrastKey {
         std::string film, paper;
         std::optional<std::string> lensFilter;
-        std::optional<bool> scanFilm, intensified;
+        std::optional<bool> scanFilm;
+        double intensification = 0;
         std::optional<double> processingTemperature;
         double exposureEV = 0, filterY = 0, filterM = 0, gamma = 0, grade = 0, medianEV = 0;
         bool operator==(const PrintContrastKey &) const = default;

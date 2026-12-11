@@ -2311,20 +2311,20 @@ void Inspector::buildStocks()
     });
     auto *printingRow = labelled(QStringLiteral("Printing"), printing);
     body->addWidget(printingRow);
-    auto *intensification = new Segmented({QStringLiteral("None"), QStringLiteral("Intensified")});
-    intensification->setHelp(tips::text(
-        QStringLiteral("Intensified (the default) gives the deeper, more saturated colours of most finished plates. None "
-                       "shows the plate as it came out of reversal processing."),
-        QStringLiteral("**None** is the plate as it came out of reversal processing, with the gradient of 1.0 that Thovert "
-                       "measured (1924). Its colours are paler than those of the subject.\n\n**Intensified** (the default) is "
-                       "the plate after the intensification that Lumière recommended, which increased the silver's density "
-                       "in proportion. The gradient is then 1.4 about mid-grey, an estimate, because no intensified curve "
-                       "was measured.\n\nIntensification deepens and saturates the colours and raises the contrast, which "
-                       "suits a flat subject better than a contrasty one.")));
-    connect(intensification, &Segmented::chosen, this, [this](int i) {
-        edit([&](Recipe &r) { r.plateIntensified = i == 1 ? std::nullopt : std::optional<bool>(false); });
-    });
-    auto *intensificationRow = labelled(QStringLiteral("Intensification"), intensification);
+    auto *intensificationRow = slider(
+        QStringLiteral("Intensification"), 1, 2, 1.6, 2, QString(), &Recipe::plateIntensification,
+        tips::text(
+            QStringLiteral("Multiplies the plate's silver density, as the intensification Lumière recommended after "
+                           "reversal did. Higher values give deeper, more saturated colours and darker shadows."),
+            QStringLiteral("Multiplies the plate's silver density above the clear glass, as the intensification that "
+                           "Lumière recommended after reversal did. The plate is exposed correspondingly more, so "
+                           "mid-grey keeps its density.\n\n"
+                           "Higher values deepen and saturate the colours, darken the shadows and raise the maximum "
+                           "density. Lower values give a paler, softer plate, which suits a contrasty subject.\n\n"
+                           "- **1.00** is the plate as it came out of reversal processing, with the gradient of 1.0 that "
+                           "Thovert measured (1924).\n"
+                           "- **1.60** (the default) is a reconstruction, because no intensified plate's curve was "
+                           "measured.")));
     body->addWidget(intensificationRow);
 
     auto *sharpness = new Segmented({QStringLiteral("Film"), QStringLiteral("Camera")});
@@ -2391,7 +2391,6 @@ void Inspector::buildStocks()
         printingRow->setVisible(plate && !screenPlate);
         printing->setCurrent(r.contactPrint.value_or(true) ? 0 : 1);
         intensificationRow->setVisible(screenPlate);
-        intensification->setCurrent(r.plateIntensified.value_or(true) ? 1 : 0);
         backing->setCurrent(r.plateBacked.value_or(true) ? 1 : 0);
         for (size_t i = 0; i < std::size(plateFormats); ++i)
             if (r.plateFormatKey() == plateFormats[i].key)

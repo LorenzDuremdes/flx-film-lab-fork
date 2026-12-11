@@ -41,7 +41,7 @@ layout(std140, binding = 5) uniform PrintUniforms {
     vec4 gamutLMSToRGB1;
     vec4 gamutLMSToRGB2;
     vec4 screen;           // a frame pixel in um on the plate, granule spacing in um, charcoal's share
-    vec4 screenArea;       // each granule colour's share of the area
+    vec4 screenArea;       // each granule colour's share of the area; w the intensification
     vec4 screenToSafe0;    // output RGB -> linear sRGB, the gamut the granules are kept in
     vec4 screenToSafe1;
     vec4 screenToSafe2;
@@ -318,8 +318,11 @@ void main()
             scale = max(length(shape.columns.xy), 1e-6);
         }
         vec3 w = screenWeights(frame, u.screen.x * scale);
-        // Each colour's light where a granule of it covers the whole pixel.
-        vec3 silver = vec3(exp10f(-cmyPrint.x), exp10f(-cmyPrint.y), exp10f(-cmyPrint.z));
+        // Each colour's light where a granule of it covers the whole pixel,
+        // through the silver after intensification (screenArea.w, the factor
+        // on the density above the clear glass; 1 the plain plate).
+        vec3 dSilver = cmyPrint * max(u.screenArea.w, 1.0);
+        vec3 silver = vec3(exp10f(-dSilver.x), exp10f(-dSilver.y), exp10f(-dSilver.z));
         vec3 xyzR = vec3(0.0), xyzG = vec3(0.0), xyzB = vec3(0.0);
         for (int i = 0; i < counts.values.y; ++i) {
             vec4 d = bands[2 * (counts.values.x + i)], s = bands[2 * (counts.values.x + i) + 1];

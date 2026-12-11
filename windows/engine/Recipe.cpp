@@ -228,8 +228,10 @@ Recipe recipeFromJson(const QJsonObject &o)
         r.plateBacked = o.value("plateBacked").toBool();
     if (o.value("contactPrint").isBool())
         r.contactPrint = o.value("contactPrint").toBool();
-    if (o.value("plateIntensified").isBool())
-        r.plateIntensified = o.value("plateIntensified").toBool();
+    read(o, "plateIntensification", r.plateIntensification);
+    // the earlier switch: Intensified was the default, None a plain plate
+    if (o.value("plateIntensified").isBool() && !o.value("plateIntensified").toBool())
+        r.plateIntensification = 1;
     if (o.value("plateFormat").isString())
         r.plateFormat = o.value("plateFormat").toString().toStdString();
     read(o, "grainEnabled", r.grainEnabled);
@@ -589,8 +591,7 @@ QJsonObject recipeToJson(const Recipe &r)
         o.insert("plateBacked", *r.plateBacked);
     if (r.contactPrint)
         o.insert("contactPrint", *r.contactPrint);
-    if (r.plateIntensified)
-        o.insert("plateIntensified", *r.plateIntensified);
+    o.insert("plateIntensification", r.plateIntensification);
     if (r.plateFormat)
         o.insert("plateFormat", QString::fromStdString(*r.plateFormat));
     if (r.scanFilm)
