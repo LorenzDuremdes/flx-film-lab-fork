@@ -88,6 +88,10 @@ def problems():
         for count in ('elements', 'groups'):
             if count in e and (not isinstance(e[count], int) or e[count] < 1):
                 bad(f'{count} must be a positive whole number')
+        own = e.get('ownApertures')
+        if own is not None and not (isinstance(own, list) and len(own) == 2 and all(isinstance(f, (int, float)) for f in own)
+                                    and 0 < own[0] <= own[1]):
+            bad('ownApertures must be the widest and smallest f-number the lens itself had')
         if base is not None and 'base' in e:
             bad('a traced lens is a base lens through designs.json, not library.json')
         is_base = base if base is not None else bool(e.get('base'))

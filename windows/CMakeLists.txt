@@ -23,6 +23,7 @@ set(ENGINE_SOURCES
     engine/FilmRenderer.cpp
     engine/PsfAtlas.cpp
     engine/LensSpot.cpp
+    engine/LensSharpness.cpp
     engine/LensTracer.cpp
     engine/Diffraction.cpp
     engine/Packs.cpp
@@ -251,7 +252,8 @@ flx_rounding(flxlens-trace)
 # The per-lens render checks (docs/lens-checks.md): every lens's atlas through
 # PsfAtlas::sample and LensSpot (lens_bokeh.comp's spot sizing), against
 # tools/optics/audit-baseline.json.
-qt_add_executable(flxlens-audit tools/lens-audit/main.cpp engine/PsfAtlas.cpp engine/LensSpot.cpp engine/LensTracer.cpp)
+qt_add_executable(flxlens-audit tools/lens-audit/main.cpp engine/PsfAtlas.cpp engine/LensSpot.cpp engine/LensSharpness.cpp
+                  engine/LensTracer.cpp)
 set_target_properties(flxlens-audit PROPERTIES MACOSX_BUNDLE OFF WIN32_EXECUTABLE OFF)
 target_include_directories(flxlens-audit PRIVATE engine)
 target_link_libraries(flxlens-audit PRIVATE Qt6::Core)
