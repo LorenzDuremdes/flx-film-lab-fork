@@ -1091,7 +1091,7 @@ float SetupBuilder::autoExposureEV(const Dump &picture, const ProfilePack &film)
     const float fromHighlight = headroom - std::log2(highlight / kMidgrayValue);
     // A screen plate is viewed directly, with no print to bring a high-key
     // scene back from grey: it was exposed by table for the light, so that
-    // the whites just cleared (Bouree 1912; Thovert 1924, pp. 142-143). It
+    // the whites just cleared (Bouree 1912; Thovert 1924, p. 156). It
     // follows the highlights alone, all the way.
     float ev = film.isScreenPlate() ? fromHighlight : std::min(fromMedian, fromHighlight);
     if (!std::isfinite(ev))
