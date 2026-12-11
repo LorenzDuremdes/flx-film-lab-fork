@@ -1186,6 +1186,31 @@ const ProfilePack *tryPack(PackLibrary &packs, const std::string &name)
 
 } // namespace
 
+double defaultGrade(const ProfilePack *film, const ProfilePack *paper)
+{
+    const double own = film ? double(film->defaultGrade()) : double(kGradeReference);
+    const double paperOwn = paper ? double(paper->defaultGrade()) : double(kGradeReference);
+    const double softest = film ? double(film->softestGrade()) : double(kGradeMax);
+    return std::clamp(own * paperOwn / double(kGradeReference), double(kGradeMin), std::max(softest, own));
+}
+
+double defaultGrade(PackLibrary &packs, const Recipe &recipe)
+{
+    return defaultGrade(tryPack(packs, recipe.filmStock), tryPack(packs, recipe.printStock));
+}
+
+Recipe pickingPaper(const Recipe &recipe, const std::string &stock, PackLibrary &packs)
+{
+    Recipe r = recipe;
+    if (stock == r.printStock)
+        return r;
+    const double before = defaultGrade(packs, r);
+    r.printStock = stock;
+    if (r.grade == before)
+        r.grade = defaultGrade(packs, r);
+    return r;
+}
+
 Recipe loadingFilm(const Recipe &recipe, const std::string &stock, PackLibrary &packs, PaperRule papers,
                    const PaperMemory &remembered)
 {
@@ -1194,12 +1219,11 @@ Recipe loadingFilm(const Recipe &recipe, const std::string &stock, PackLibrary &
         return r;
     const ProfilePack *film = tryPack(packs, stock);
     const ProfilePack *previous = tryPack(packs, r.filmStock);
+    const double gradeBefore = defaultGrade(packs, r);
     r.filmStock = stock;
     if (film && previous) {
         if (film->isPositive() != previous->isPositive())
             r.scanFilm.reset();
-        if (r.grade == double(previous->defaultGrade()))
-            r.grade = double(film->defaultGrade());
     }
     if (film && !film->targetPrint.empty() && isPaper(packs, film->targetPrint)) {
         if (papers == PaperRule::FollowsFilm) {
@@ -1216,6 +1240,9 @@ Recipe loadingFilm(const Recipe &recipe, const std::string &stock, PackLibrary &
     }
     if (r.lensFilter && (!film || !film->lensFilter(r.lensFilter)))
         r.lensFilter.reset();
+    // after the paper, which may have come with the film
+    if (film && previous && r.grade == gradeBefore)
+        r.grade = defaultGrade(packs, r);
     return r;
 }
 
@@ -1248,8 +1275,7 @@ Recipe startingRecipe(PackLibrary &packs, const std::string &film, const std::st
     const bool known = std::any_of(films.begin(), films.end(), [&](const PackIndexEntry &e) { return e.stock == film; });
     if (known && film != r.filmStock)
         r = loadingFilm(r, film, packs, PaperRule::FollowsFilm);
-    if (const ProfilePack *pack = tryPack(packs, r.filmStock))
-        r.grade = double(pack->defaultGrade());
     r.printStock = isPaper(packs, paper) ? paper : ownPaper(packs, r.filmStock).value_or(Recipe().printStock);
+    r.grade = defaultGrade(packs, r);
     return r;
 }

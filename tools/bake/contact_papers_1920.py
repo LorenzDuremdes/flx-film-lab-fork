@@ -19,7 +19,7 @@ profiles are built from:
 So: Ilford Multigrade FB Classic grade 1's curve shape (a baryta paper, as
 these were), its densities scaled to the paper's D-max, its log-exposure
 axis stretched about log E 0 so that D 0.04 over the base to 0.98 D-max spans
-the paper's scale. Image tone, an estimate as in albumen_trial.py: a CIELAB
+the paper's scale. Image tone, an estimate: a CIELAB
 target at visual density 0.75 in D50, Velox in Elon-hydroquinone neutral to a
 little cold (a* 0, b* -1.5), Artura Iris a warm black (a* +1, b* +4). Base:
 FB Classic's, a baryta without optical brightener: plus 0.02 at 400 nm
