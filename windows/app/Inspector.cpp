@@ -4,6 +4,7 @@
 #include "PsfAtlas.h"
 #include <QColorDialog>
 #include <QComboBox>
+#include "LensSharpness.h"
 #include "LensSpot.h"
 #include <QApplication>
 #include <QFileDialog>
@@ -974,10 +975,13 @@ void Inspector::buildLens()
     sharpnessDetail->setStyleSheet(QStringLiteral("color: %1;").arg(theme::secondary().name()));
     sharpnessLayout->addWidget(sharpnessDetail);
     sharpness->setToolTip(tips::text(QStringLiteral(
-        "The estimated sharpness in focus at the centre, as MTF50 in line pairs per picture height. Higher values are "
-        "sharper, from soft below 500 to very sharp above 1,500."), QStringLiteral(
-        "This is an estimate of how sharply the lens draws what is in focus at the centre of the frame, at the current "
-        "aperture and soft-focus position. It is computed from the traced in-focus spot.\n\n"
+        "The estimated sharpness in focus, as MTF50 in line pairs per picture height averaged over the picture. Higher "
+        "values are sharper, from soft below 500 to very sharp above 1,500."), QStringLiteral(
+        "This is an estimate of how sharply the lens draws what is in focus, at the current aperture and soft-focus "
+        "position. It is computed from the traced in-focus spots.\n\n"
+        "A lens is sharpest at the centre and softer toward the corners, so the verdict uses the average over the "
+        "whole picture. The line under it gives the values at the centre, halfway to the corners and in the "
+        "corners.\n\n"
         "MTF50 is the finest pattern of lines the lens still renders at half its contrast. The unit lp/ph means line "
         "pairs per picture height, which is the number of such line pairs that fit along the short side of the "
         "picture, so it compares lenses across formats. The unit lp/mm counts the same line pairs on the film itself. "
@@ -986,9 +990,9 @@ void Inspector::buildLens()
         "- From 500 to 1,000 it is moderately sharp.\n"
         "- From 1,000 to 1,500 it is sharp.\n"
         "- Above 1,500 it is very sharp.\n\n"
-        "The line \"With this photo's sensor\" gives the lens and the photograph's own pixels together. A sensor "
-        "records at most half its pixel height in lp/ph. Film grain, Bayer demosaicing and an anti-aliasing filter "
-        "are not counted.")));
+        "A sensor records at most half its pixel height in lp/ph. The value of the lens and the pixels together is an "
+        "upper limit, because the lens that took the photograph, Bayer demosaicing and an anti-aliasing filter lower "
+        "it further. Film grain is not counted.")));
     body->addWidget(sharpness);
     m_refreshers.push_back([this, sharpness, sharpnessVerdict, sharpnessValue, sharpnessDetail, selected] {
         const auto *p = selected();
@@ -1753,6 +1757,17 @@ QString Inspector::lensNote(double LensSimulation::*member, const PsfInfo &profi
                               "from approx. f/%1. At wider settings its outer rays are lost, so the lens renders "
                               "approximately as at f/%1 there, not as at the set f-number.")
             .arg(profile.axialLimitF, 0, 'g', 3);
+    // An aperture smaller than the lens itself had (library.json ownApertures): Profile
+    // aperture runs as far as lenses for the format stop down, and says so there.
+    if (member == &LensSimulation::apertureF && profile.ownApertureSmallest > 0 &&
+        l.apertureF > profile.ownApertureSmallest * 1.01) {
+        const QString own = QString::number(profile.ownApertureSmallest, 'g', 3);
+        if (profile.ownApertureWidest >= profile.ownApertureSmallest * 0.99)
+            return QStringLiteral("The lens itself had one fixed stop of approx. f/%1. A smaller aperture shows what a smaller "
+                                  "stop in the same lens would give.").arg(own);
+        return QStringLiteral("The lens itself stopped down no further than f/%1. A smaller aperture shows what a smaller "
+                              "stop in the same lens would give.").arg(own);
+    }
     // A lens still being traced has no values yet; the GUI does not wait for it.
     if (!psf::isReady(QString::fromStdString(l.profileId)))
         return member ? QString() : QStringLiteral("Tracing this lens from its prescription. Its values follow.");
@@ -1784,96 +1799,74 @@ QString Inspector::lensNote(double LensSimulation::*member, const PsfInfo &profi
         const double t = hi > lo ? std::clamp((d - a) / (b - a), 0.0, 1.0) : 0.0;
         return (1 - t) * slice->data[bounds + lo].x + t * slice->data[bounds + hi].x;
     };
-    // No member: the lens's sharpness in focus, under its description. The
-    // traced in-focus spot on axis (green) gives the geometric MTF, averaged
+    // No member: the lens's sharpness in focus, under its description
+    // (LensSharpness). The traced in-focus spots give the MTF at each field
+    // position, the three colour channels weighted as luminance and averaged
     // over eight directions; with Entire image the iris's diffraction MTF
-    // multiplies it. MTF50 is where contrast falls to half.
+    // multiplies it. MTF50 is where contrast falls to half. The verdict is
+    // for its average over the picture's area, because a lens is sharpest at
+    // the centre; the centre, halfway and corner values are given under it.
     if (member == nullptr) {
         if (taps <= 0) return {};
-        int focus = 0;
-        for (int d = 0; d < nd; ++d) if (std::abs(slice->data[1 + nf + d].x) < 1e-6) focus = d;
-        const size_t base = size_t(slice->data[0].z) + (size_t(focus) * 3 + 1) * size_t(taps);
         const double formatDiagonal = lensFormatDiagonal(l, slice->diagonalMm, frameLong, frameShort);
-        // mm on the chosen format per unit of the slice's spot coordinates
         const double focusGain = l.characterGain(&LensSimulation::focusGain);
         if (l.wholeImage && focusGain <= 0 && l.characterGain(&LensSimulation::diffractionGain) <= 0)
             return QStringLiteral("Sharpness: as photographed\t\tSoftness in focus and Diffraction are 0%, so the "
                 "sharp area keeps the photograph's own detail. The lens's other characteristics still apply.");
-        const double toMm = slice->supportPerDiagonal * lensSharpScale(l, slice->diagonalMm, slice->focalLengthMm) *
-                            formatDiagonal * (l.wholeImage ? focusGain : 1);
-        std::vector<std::array<double, 3>> rays;
-        double mass = 0;
-        for (int i = 0; i < taps && base + i < slice->data.size(); ++i) {
-            const Vec4 &v = slice->data[base + i];
-            if (v.z <= 0) continue;
-            rays.push_back({v.x / v.z * toMm, v.y / v.z * toMm, v.z});
-            mass += v.z;
-        }
-        if (mass <= 0) return {};
+        lenssharp::Setup setup;
+        // mm on the chosen format per unit of the slice's spot coordinates
+        setup.toMm = slice->supportPerDiagonal * lensSharpScale(l, slice->diagonalMm, slice->focalLengthMm) *
+                     formatDiagonal * (l.wholeImage ? focusGain : 1);
+        setup.offAxis = l.characterGain(&LensSimulation::offAxisGain);
+        setup.frameLong = frameLong;
+        setup.frameShort = frameShort;
         // Diffraction as Entire image applies it, also outside the focus area, whose
         // line says what Entire image would give.
-        double diffractionGain = l.characterGain(&LensSimulation::diffractionGain);
-        bool diffraction = diffractionGain > 0;
-        double working = l.apertureF;
-        auto setWorking = [&] {
+        const double diffractionGain = l.characterGain(&LensSimulation::diffractionGain);
+        const bool diffraction = diffractionGain > 0;
+        if (diffraction) {
             double focal = slice->focalLengthMm * formatDiagonal / std::max(slice->diagonalMm, 1e-6);
             if (l.photoFocal35 > 0) focal = l.photoFocal35 * formatDiagonal / std::hypot(36.0, 24.0);
             const double distance = l.focusDistance() * 1000;
-            working = l.apertureF * (1 + (distance > focal * 1.01 ? focal / (distance - focal) : 0)) * diffractionGain;
-        };
-        if (diffraction) setWorking();
-        auto mtf = [&](double nu) { // nu in cycles per mm
-            double sum = 0;
-            for (int k = 0; k < 8; ++k) {
-                const double a = k * 3.14159265358979 / 8, cx = std::cos(a), cy = std::sin(a);
-                double re = 0, im = 0;
-                for (const auto &ray : rays) {
-                    const double phase = 2 * 3.14159265358979 * nu * (ray[0] * cx + ray[1] * cy);
-                    re += ray[2] * std::cos(phase);
-                    im += ray[2] * std::sin(phase);
-                }
-                sum += std::hypot(re, im) / mass;
+            setup.working = l.apertureF * (1 + (distance > focal * 1.01 ? focal / (distance - focal) : 0)) * diffractionGain;
+        }
+        const double shortSide = std::min(frameLong, frameShort) * formatDiagonal / std::hypot(frameLong, frameShort);
+        // The photo's sensor: its pixels, each the width of its pitch, pass contrast as sinc(pi nu p) and
+        // record nothing finer than the Nyquist limit of half a line pair per pixel. The lens that took
+        // the photograph, Bayer demosaicing and any anti-aliasing filter soften it further; not counted,
+        // so the value of the lens and the pixels together is a ceiling.
+        const double nyquist = l.photoShortEdgePx / 2; // line pairs per picture height
+        // Measured once per setting: the panel refreshes far more often than the lens changes.
+        struct Measured { uint64_t content = 0; lenssharp::Setup setup; double shortSide = 0, nyquist = 0;
+                          lenssharp::Sharpness sharp; double withSensor = 0; bool valid = false; };
+        static Measured kept;
+        if (!kept.valid || kept.content != slice->content || !(kept.setup == setup) || kept.shortSide != shortSide ||
+            kept.nyquist != nyquist) {
+            kept = {slice->content, setup, shortSide, nyquist, lenssharp::measure(*slice, setup), 0, true};
+            if (nyquist > 0 && !kept.sharp.noBlur && kept.sharp.centre > 0) {
+                const lenssharp::Curve centre(*slice, 0, setup);
+                const double pitch = shortSide / l.photoShortEdgePx; // mm per pixel on the chosen format
+                auto both = [&](double f) {
+                    const double x = 3.14159265358979 * f * pitch;
+                    return centre(f) * (x < 1e-9 ? 1.0 : std::abs(std::sin(x) / x));
+                };
+                kept.withSensor = std::min(lenssharp::half(both, std::min(lenssharp::kLimit, nyquist / shortSide)) * shortSide, nyquist);
             }
-            double value = sum / 8;
-            if (diffraction) {
-                const double cut = nu * 0.000588 * working; // frequency over the cut-off 1/(lambda N)
-                value *= cut >= 1 ? 0 : 2 / 3.14159265358979 * (std::acos(cut) - cut * std::sqrt(1 - cut * cut));
-            }
-            return value;
-        };
-        // the first frequency where contrast drops below half, in steps of 1%
-        auto mtf50 = [&] {
-            double f = 0.5;
-            while (f < 2000 && mtf(f) > 0.5) f *= 1.01;
-            return f;
-        };
+        }
+        const lenssharp::Sharpness &sharp = kept.sharp;
         // A model whose in-focus spot has no blur of its own (a look model's
         // sharp core, an idealized design) has no sharpness to estimate: only
         // diffraction softens it, and a real lens of its kind is softer. Its
-        // line says so and gives the diffraction limit as a ceiling, not as
-        // the lens's sharpness.
-        const bool wanted = diffraction;
-        diffraction = false;
-        const bool noBlur = mtf50() >= 2000;
-        diffraction = wanted;
-        if (noBlur && !diffraction) {
-            diffraction = true;
-            diffractionGain = 1;
-            setWorking();
-        }
-        const double nu = mtf50();
-        const double shortSide = std::min(frameLong, frameShort) * formatDiagonal / std::hypot(frameLong, frameShort);
+        // line says so and gives no value.
+        const bool noBlur = sharp.noBlur;
+        if (!noBlur && sharp.centre <= 0) return {};
         auto lpph = [](double v) { return QLocale(QLocale::English).toString(qRound(v)); };
         QStringList detail;
-        const QString where = QStringLiteral("at the centre, f/%1%2")
-                                  .arg(num(l.apertureF, 3))
-                                  .arg(diffraction ? QStringLiteral(", with diffraction") : QString());
         // rough bands in line pairs per picture height (README, Sharpness of the lens in focus)
-        const double perHeight = nu * shortSide;
+        const double perHeight = sharp.average * shortSide;
         const QString verdict = noBlur && l.wholeImage && focusGain <= 0 ? QStringLiteral("diffraction only")
                               : noBlur ? QStringLiteral("not modelled")
-                              : perHeight < 500 ? QStringLiteral("soft") : perHeight < 1000 ? QStringLiteral("moderately sharp")
-                              : perHeight < 1500 ? QStringLiteral("sharp") : QStringLiteral("very sharp");
+                              : QString::fromLatin1(lenssharp::verdict(perHeight));
         const QString value = noBlur ? QString() : QStringLiteral("%1 lp/ph").arg(lpph(perHeight));
         if (noBlur && l.wholeImage && focusGain <= 0) {
             detail << QStringLiteral("Softness in focus is 0%, so only diffraction softens the sharp area.");
@@ -1882,23 +1875,20 @@ QString Inspector::lensNote(double LensSimulation::*member, const PsfInfo &profi
                 "diffraction softens it, so there is no lens sharpness to estimate. A real lens "
                                      "of this kind is softer. Its character shows off the axis and out of focus.");
         } else {
-            detail << QStringLiteral("MTF50 %1 is %2 lp/mm on this format.").arg(where).arg(num(nu, 3));
-            // The photo's sensor: its pixels, each the width of its pitch, pass contrast as sinc(pi nu p) and
-            // record nothing finer than the Nyquist limit of half a line pair per pixel. Bayer demosaicing and
-            // any anti-aliasing filter soften it further; not counted.
-            if (l.photoShortEdgePx > 0) {
-                const double nyquist = l.photoShortEdgePx / 2; // line pairs per picture height
-                const double pitch = shortSide / l.photoShortEdgePx; // mm per pixel on the chosen format
-                auto sensor = [&](double f) {
-                    const double x = 3.14159265358979 * f * pitch;
-                    return x < 1e-9 ? 1.0 : std::abs(std::sin(x) / x);
-                };
-                double both = 0.5;
-                while (both * shortSide < nyquist && both < 2000 && mtf(both) * sensor(both) > 0.5) both *= 1.01;
-                const double withSensor = std::min(both * shortSide, nyquist);
-                detail << QStringLiteral("With this photo's sensor: %1 lp/ph (the sensor's limit is %2 at %3 px high).")
-                              .arg(lpph(withSensor)).arg(lpph(nyquist)).arg(lpph(l.photoShortEdgePx));
-            }
+            const QString at = QStringLiteral("f/%1%2").arg(num(l.apertureF, 3))
+                                   .arg(diffraction ? QStringLiteral(", with diffraction") : QString());
+            if (setup.offAxis > 0)
+                detail << QStringLiteral("This is MTF50 averaged over the picture at %1. It is %2 lp/ph at the centre, %3 halfway "
+                                         "to the corners and %4 in the corners.")
+                              .arg(at, lpph(sharp.centre * shortSide), lpph(sharp.halfway * shortSide), lpph(sharp.corner * shortSide));
+            else
+                detail << QStringLiteral("This is MTF50 at %1. Off-axis aberrations is at 0%, so the whole picture has the "
+                                         "centre's value.").arg(at);
+            detail << QStringLiteral("The average is %1 lp/mm on this format.").arg(num(sharp.average, 3));
+            if (nyquist > 0)
+                detail << QStringLiteral("This photograph's pixels show at most %1 lp/ph, at %2 px high. The lens and the pixels "
+                                         "together give at most %3 lp/ph at the centre.")
+                              .arg(lpph(nyquist), lpph(l.photoShortEdgePx), lpph(kept.withSensor));
         }
         // how far to trust the number
         if (profile.category == QStringLiteral("patent-simulation"))
@@ -1907,8 +1897,8 @@ QString Inspector::lensNote(double LensSimulation::*member, const PsfInfo &profi
             detail << QStringLiteral("This is an estimate from a published prescription. Production lenses are usually "
                 "softer.");
         else if (profile.category == QStringLiteral("historical-reconstruction"))
-            detail << QStringLiteral("This is an estimate from a reconstruction, because no prescription of the lens "
-                "survives.");
+            detail << QStringLiteral("This is an estimate from a reconstruction, because no prescription of the lens survives. "
+                                     "The lens as it was made was probably softer.");
         else if (profile.category == QStringLiteral("artistic"))
             detail << QStringLiteral("This is a look model, not a traced lens.");
         else

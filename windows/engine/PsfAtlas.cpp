@@ -604,6 +604,11 @@ void addLibrary(PsfInfo &info) {
     info.patentPublished = patent.value("published").toInt();
     info.productMatch = l.value("productMatch").toString();
     info.baseReason = l.value("baseReason").toString();
+    const QJsonArray own = l.value("ownApertures").toArray();
+    if (own.size() == 2) {
+        info.ownApertureWidest = own[0].toDouble();
+        info.ownApertureSmallest = own[1].toDouble();
+    }
     // a traced design's "base" is in designs.json (it is traced after install)
     if (const BuiltinDesign *design = designFor(info.id)) {
         const auto *base = design->json.find("base");
@@ -612,6 +617,8 @@ void addLibrary(PsfInfo &info) {
         info.base = l.value("base").toBool();
     }
     const QJsonObject n = libraryFile(":/lens-designs/lens-index.json").value("lenses").toObject().value(stem).toObject();
+    info.mtf50PictureOpen = n.value("mtf50PictureOpen").toDouble();
+    info.mtf50PictureStopped = n.value("mtf50PictureStopped").toDouble();
     info.mtf50CentreOpen = n.value("mtf50CentreOpen").toDouble();
     info.mtf50CornerOpen = n.value("mtf50CornerOpen").toDouble();
     info.mtf50CentreStopped = n.value("mtf50CentreStopped").toDouble();

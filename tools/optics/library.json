@@ -5,6 +5,10 @@
     "maker": "William Hyde Wollaston",
     "designer": "William Hyde Wollaston",
     "camera": "camera obscura",
+    "ownApertures": [
+      11,
+      11
+    ],
     "madeFor": [
       "8x10"
     ],
@@ -23,6 +27,10 @@
     "maker": "Charles Chevalier",
     "designer": "Charles Chevalier",
     "camera": "Giroux daguerreotype camera",
+    "ownApertures": [
+      14,
+      14
+    ],
     "madeFor": [
       "8x10"
     ],

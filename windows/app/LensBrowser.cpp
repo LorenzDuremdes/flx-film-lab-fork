@@ -862,15 +862,18 @@ void LensBrowser::showDetail()
     } else if (!lens->attribution.isEmpty()) {
         rows.push_back({QStringLiteral("Source"), escaped(lens->attribution)});
     }
-    if (lens->mtf50CentreOpen > 0) {
+    if (lens->mtf50PictureOpen > 0) {
+        // the audit's numbers (lens-index.json): the verdict is for the average over the picture
         QString verdict = lenslib::sharpnessOf(*lens);
         if (!verdict.isEmpty())
             verdict[0] = verdict[0].toUpper();
-        QString sharp = QStringLiteral("%1 in focus. MTF50 on its own format: centre %2, corner %3 lp/ph wide open")
-                            .arg(verdict, number(lens->mtf50CentreOpen), number(lens->mtf50CornerOpen));
-        if (lens->mtf50CentreStopped > 0 && lens->stoppedF > 0)
-            sharp += QStringLiteral("; %1 and %2 at f/%3").arg(number(lens->mtf50CentreStopped), number(lens->mtf50CornerStopped),
-                                                              QLocale::c().toString(lens->stoppedF, 'g', 3));
+        QString sharp = QStringLiteral("%1 over the whole picture, wide open. MTF50 on its own format, with diffraction, is "
+                                       "%2 lp/ph averaged over the picture, %3 at the centre and %4 in the corners")
+                            .arg(verdict, number(lens->mtf50PictureOpen), number(lens->mtf50CentreOpen), number(lens->mtf50CornerOpen));
+        if (lens->mtf50PictureStopped > 0 && lens->stoppedF > lens->apertureMin * 1.01)
+            sharp += QStringLiteral(". At f/%1 the average is %2 lp/ph, the centre %3 and the corners %4")
+                         .arg(QLocale::c().toString(lens->stoppedF, 'g', 3), number(lens->mtf50PictureStopped),
+                              number(lens->mtf50CentreStopped), number(lens->mtf50CornerStopped));
         rows.push_back({QStringLiteral("Sharpness"), escaped(sharp + QStringLiteral("."))});
     } else {
         rows.push_back({QStringLiteral("Sharpness"), escaped(QStringLiteral("Sharpness in focus is not modelled, "
