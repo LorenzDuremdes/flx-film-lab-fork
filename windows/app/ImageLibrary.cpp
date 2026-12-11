@@ -79,14 +79,14 @@ ImageLibrary::~ImageLibrary()
 
 QString ImageLibrary::standardDirectory()
 {
-    // %APPDATA%\FLX Film Lab\Library on Windows
+    // %APPDATA%\Post-Analog Film Lab\Library on Windows
     return QDir(QStandardPaths::writableLocation(QStandardPaths::AppDataLocation)).filePath(QStringLiteral("Library"));
 }
 
 QString ImageLibrary::software()
 {
     const QString version = QCoreApplication::applicationVersion();
-    return version.isEmpty() ? QStringLiteral("FLX Film Lab") : QStringLiteral("FLX Film Lab ") + version;
+    return version.isEmpty() ? QStringLiteral("Post-Analog Film Lab") : QStringLiteral("Post-Analog Film Lab ") + version;
 }
 
 bool ImageLibrary::savesSidecars() const

@@ -681,7 +681,7 @@ void MotionDocument::step(int frames)
 
 QString MotionDocument::suggestedExportName()
 {
-    const QString stem = m_clip ? duplicates::exportStem(m_clipPath) : QStringLiteral("FLX Film Lab");
+    const QString stem = m_clip ? duplicates::exportStem(m_clipPath) : QStringLiteral("Post-Analog Film Lab");
     QString film = filmName();
     for (const QString &maker : {QStringLiteral("Kodak "), QStringLiteral("Fujifilm "), QStringLiteral("Ilford ")})
         film.remove(maker);
@@ -826,7 +826,7 @@ void MotionDocument::exportLUT(const QString &path)
     const std::pair<std::string, std::string> description = printDescription();
     const std::string title = description.first;
     std::vector<std::string> comments{
-        "Made with FLX Film Lab (Motion): " + description.second,
+        "Made with Post-Analog Film Lab (Motion): " + description.second,
         QString::asprintf("Exposure %+.2f EV, brightness %+.3f, grade R%.0f, shadows %+.2f, highlights %+.2f",
                           recipe.exposureEV, recipe.brightness, recipe.grade, recipe.shadows, recipe.highlights)
             .toStdString(),

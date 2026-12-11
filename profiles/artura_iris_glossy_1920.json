@@ -1,10 +1,10 @@
 {
     "metadata": {
         "version": "0.3.4",
-        "copyright": "Derived by the FLX Film Lab DNG fork (https://github.com/LorenzDuremdes/flx-film-lab-fork) from the published measurements that the datasource names, in the profile format of spektrafilm by Andrea Volpato (https://github.com/andreavolpato/spektrafilm) and for its film model, with the profile builders of FLX Film Lab by Felix Jablonka (https://github.com/felixjablonka/flx-film-lab).",
+        "copyright": "Derived by Post-Analog Film Lab (https://github.com/LorenzDuremdes/flx-film-lab-fork) from the published measurements that the datasource names, in the profile format of spektrafilm by Andrea Volpato (https://github.com/andreavolpato/spektrafilm) and for its film model, with the profile builders of FLX Film Lab by Felix Jablonka (https://github.com/felixjablonka/flx-film-lab).",
         "created": "2026-12-10",
         "license": "CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0/; the full text is in profiles/LICENSE-CC-BY-SA-4.0.txt), as spektrafilm's profiles are.",
-        "citation": "FLX Film Lab DNG fork, https://github.com/LorenzDuremdes/flx-film-lab-fork. Built with FLX Film Lab by Felix Jablonka, https://github.com/felixjablonka/flx-film-lab. Profile format and film model: spektrafilm by Andrea Volpato, https://github.com/andreavolpato/spektrafilm.",
+        "citation": "Post-Analog Film Lab, https://github.com/LorenzDuremdes/flx-film-lab-fork. Built with FLX Film Lab by Felix Jablonka, https://github.com/felixjablonka/flx-film-lab. Profile format and film model: spektrafilm by Andrea Volpato, https://github.com/andreavolpato/spektrafilm.",
         "datasource": "RECONSTRUCTION. Artura Iris, glossy surface: scale 1:60 (log 1.78), D-max 1.70 (2 % reflected) (Mees, Studio Light Aug. 1917; The Fundamentals of Photography, 1921). Curve: Ilford Multigrade FB Classic grade 1's shape, densities x0.822, log exposure stretched x1.343 about log E 0 so that D 0.04 to 0.98 D-max spans the scale. Image colour: an estimate, blue band +0.13, green band +0.05, sized so mid-grey reads a* +1.0, b* +4.0 in D50, scaled to keep visual density. Base: FB Classic's plus 0.02 at 400 nm falling to 0 at 500 nm. Built by tools/bake/contact_papers_1920.py."
     },
     "info": {

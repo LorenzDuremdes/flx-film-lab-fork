@@ -369,6 +369,7 @@ target_compile_definitions(flxport-checks PRIVATE FLX_SOURCE_DIR="${CMAKE_CURREN
 set(APP_SOURCES
     app/main.cpp
     app/AppSettings.cpp
+    app/FormerName.cpp
     app/Theme.cpp
     app/Vocabulary.cpp
     app/Loupe.cpp

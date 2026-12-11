@@ -240,7 +240,7 @@ void pictureChecks(MainWindow &window, Document &doc, const QString &pictures, c
         QFile file(path);
         return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
     };
-    const QByteArray commented = QByteArray("ASCII\0\0\0", 8) + "Edited with FLX Film Lab. Film profile: ";
+    const QByteArray commented = QByteArray("ASCII\0\0\0", 8) + "Edited with Post-Analog Film Lab. Film profile: ";
     check(!made.isEmpty() && std::all_of(made.begin(), made.end(), [&](const QString &name) {
               return bytesOf(QDir(out).filePath(name)).contains(commented);
           }), QStringLiteral("each says in its comment it was edited here, and with which film"));
@@ -294,22 +294,22 @@ void pictureChecks(MainWindow &window, Document &doc, const QString &pictures, c
           QStringLiteral("and the status line says how large: %1").arg(doc.status()));
     const std::string said = provenance(doc.recipe(), doc.packs(), "").description;
     check(bytesOf(single).contains(QByteArray("ASCII\0\0\0", 8) + QByteArray::fromStdString(said))
-              && QString::fromStdString(said).startsWith(QStringLiteral("Edited with FLX Film Lab. Film profile: ")),
+              && QString::fromStdString(said).startsWith(QStringLiteral("Edited with Post-Analog Film Lab. Film profile: ")),
           QStringLiteral("its comment names the film and the paper: %1").arg(QString::fromStdString(said)));
     setExportComment({false, true, true, true});
     const QString uncredited = QDir(scratch).filePath(QStringLiteral("uncredited.jpg"));
     doc.exportTo(uncredited, ExportFormat::Jpeg, 300);
     const bool uncreditedDone = waitUntil([&] { return !doc.isExporting(); }, 300000);
     check(uncreditedDone && bytesOf(uncredited).contains(QByteArray("ASCII\0\0\0", 8) + "Film profile: ")
-              && !bytesOf(uncredited).contains("Edited with FLX Film Lab"),
+              && !bytesOf(uncredited).contains("Edited with Post-Analog Film Lab"),
           QStringLiteral("the credit switched off, the comment starts at the film"));
     setExportComment(ExportComment::none());
     const QString silent = QDir(scratch).filePath(QStringLiteral("silent.jpg"));
     doc.exportTo(silent, ExportFormat::Jpeg, 300);
     const bool silentDone = waitUntil([&] { return !doc.isExporting(); }, 300000);
     setExportComment({});
-    check(silentDone && !bytesOf(silent).contains("Edited with FLX Film Lab") && bytesOf(silent).contains("FLX Film Lab"),
-          QStringLiteral("with nothing asked for in Settings, no comment: FLX Film Lab only as the software"));
+    check(silentDone && !bytesOf(silent).contains("Edited with Post-Analog Film Lab") && bytesOf(silent).contains("Post-Analog Film Lab"),
+          QStringLiteral("with nothing asked for in Settings, no comment: Post-Analog Film Lab only as the software"));
     const QString outSmall = QDir(scratch).filePath(QStringLiteral("Prints small"));
     QDir().mkpath(outSmall);
     doc.browser().setSelection({items[1].path, items[2].path, items[3].path});
@@ -492,7 +492,7 @@ void clipChecks(MainWindow &window, MotionDocument &motion, const QString &clips
                   .arg(QString::fromStdString(label ? label->description() : "nothing")));
         QFile movie(QDir(out).filePath(made[0]));
         const QByteArray bytes = movie.open(QIODevice::ReadOnly) ? movie.readAll() : QByteArray();
-        check(bytes.contains("com.apple.quicktime.description") && bytes.contains("Edited with FLX Film Lab. Film profile: "),
+        check(bytes.contains("com.apple.quicktime.description") && bytes.contains("Edited with Post-Analog Film Lab. Film profile: "),
               QStringLiteral("its description says it was edited here, and with which film"));
     }
 }
@@ -1024,7 +1024,7 @@ void settingsChecks(MainWindow &window, Document &doc, const QString &scratch)
 
     std::printf("the comment in exported files\n");
     check(exportComment() == ExportComment{} && settings->commentExampleText()
-              == QStringLiteral("For example: Edited with FLX Film Lab. Film profile: Kodak Tri-X 400; camera filter: Red, "
+              == QStringLiteral("For example: Edited with Post-Analog Film Lab. Film profile: Kodak Tri-X 400; camera filter: Red, "
                                 "Wratten 25; paper: Ilford Multigrade RC Deluxe"),
           QStringLiteral("the film, the filter and the paper, as the example says: %1").arg(settings->commentExampleText()));
     settings->chooseExportComment({true, true, false, true});
@@ -1784,18 +1784,18 @@ void updateChecks(MainWindow &window)
 {
     using Phase = UpdateCheck::Phase;
     std::printf("check for updates\n");
-    const QByteArray answer = R"({"tag_name": "v2.10.0", "name": "FLX Film Lab 2.10.0", "draft": false,
+    const QByteArray answer = R"({"tag_name": "v2.10.0", "name": "Post-Analog Film Lab 2.10.0", "draft": false,
         "html_url": "https://github.com/LorenzDuremdes/flx-film-lab-fork/releases/tag/v2.10.0",
         "body": "Version 2.10 adds things.\r\n\r\n### New\r\n- **A thing** that works.\r\n",
-        "assets": [{"name": "FLX.Film.Lab.2.10.0.Setup.exe", "browser_download_url": "https://example.invalid/FLX.Film.Lab.2.10.0.Setup.exe"},
+        "assets": [{"name": "Post-Analog.Film.Lab.2.10.0.Setup.exe", "browser_download_url": "https://example.invalid/Post-Analog.Film.Lab.2.10.0.Setup.exe"},
                    {"name": "FLX.Film.Lab.dmg", "browser_download_url": "https://example.invalid/FLX.Film.Lab.dmg"}]})";
     const std::optional<UpdateCheck::Release> release = UpdateCheck::parse(answer);
 #if defined(Q_OS_WIN)
-    const QString file = QStringLiteral("FLX.Film.Lab.2.10.0.Setup.exe");
+    const QString file = QStringLiteral("Post-Analog.Film.Lab.2.10.0.Setup.exe");
 #else
     const QString file = QStringLiteral("FLX.Film.Lab.dmg");
 #endif
-    check(release && release->version == QStringLiteral("2.10.0") && release->title == QStringLiteral("FLX Film Lab 2.10.0")
+    check(release && release->version == QStringLiteral("2.10.0") && release->title == QStringLiteral("Post-Analog Film Lab 2.10.0")
               && release->download.fileName() == file && release->page.toString().endsWith(QStringLiteral("/v2.10.0")),
           QStringLiteral("GitHub's latest release read: its version, title, page and this platform's download (%1)")
               .arg(release ? release->download.fileName() : QStringLiteral("none")));
