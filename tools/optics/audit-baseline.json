@@ -182,15 +182,15 @@
   },
   "numbers": {
    "axisPupil": 0.969,
-   "axisRmsStoppedUm": 6.7,
+   "axisRmsStoppedUm": 1.8,
    "cornerEVOpen": -0.25,
    "cornerEVStopped": -0.23,
-   "fieldStep": 2.13,
+   "fieldStep": 1.21,
    "liveRays": 0.953,
    "previewRays": 30,
-   "shrinksAwayFromFocus": 0.534,
+   "shrinksAwayFromFocus": 0.226,
    "stoppingDarkens": 0,
-   "strayRay": 2.03,
+   "strayRay": 3.18,
    "taps": 64,
    "vignettingRises": 0,
    "widerBlursLess": 0,
@@ -203,15 +203,15 @@
   },
   "numbers": {
    "axisPupil": 1,
-   "axisRmsStoppedUm": 5.8,
+   "axisRmsStoppedUm": 1.8,
    "cornerEVOpen": -0.6,
    "cornerEVStopped": -0.54,
-   "fieldStep": 1.38,
+   "fieldStep": 1.18,
    "liveRays": 0.961,
    "previewRays": 31,
-   "shrinksAwayFromFocus": 0.175,
+   "shrinksAwayFromFocus": 0,
    "stoppingDarkens": 0,
-   "strayRay": 2.8,
+   "strayRay": 3.42,
    "taps": 128,
    "vignettingRises": 0,
    "widerBlursLess": 0,
@@ -222,7 +222,7 @@
   "accepted": {},
   "numbers": {
    "axisPupil": 1,
-   "axisRmsStoppedUm": 0.6,
+   "axisRmsStoppedUm": 0.3,
    "cornerEVOpen": -0.39,
    "cornerEVStopped": -0.35,
    "fieldStep": 1.13,
@@ -230,7 +230,7 @@
    "previewRays": 31,
    "shrinksAwayFromFocus": 0,
    "stoppingDarkens": 0,
-   "strayRay": 3.42,
+   "strayRay": 3.86,
    "taps": 128,
    "vignettingRises": 0,
    "widerBlursLess": 0,
@@ -249,21 +249,21 @@
    "previewRays": 15,
    "shrinksAwayFromFocus": 0,
    "stoppingDarkens": 0,
-   "strayRay": 3.9,
+   "strayRay": 3.94,
    "taps": 128,
    "vignettingRises": 0,
    "widerBlursLess": 0.035,
-   "widerBlursLessNearFocus": 0.037
+   "widerBlursLessNearFocus": 0.035
   }
  },
  "1866-steinheil-aplanat-210": {
   "accepted": {},
   "numbers": {
    "axisPupil": 1,
-   "axisRmsStoppedUm": 0.6,
+   "axisRmsStoppedUm": 0.1,
    "cornerEVOpen": -2.15,
    "cornerEVStopped": -0.36,
-   "fieldStep": 1.15,
+   "fieldStep": 1.16,
    "liveRays": 0.281,
    "previewRays": 10,
    "shrinksAwayFromFocus": 0,
@@ -271,18 +271,18 @@
    "strayRay": 3.44,
    "taps": 128,
    "vignettingRises": 0,
-   "widerBlursLess": 0.001,
-   "widerBlursLessNearFocus": 0.061
+   "widerBlursLess": 0.012,
+   "widerBlursLessNearFocus": 0.001
   }
  },
  "1890-zeiss-protar-240": {
   "accepted": {},
   "numbers": {
    "axisPupil": 1,
-   "axisRmsStoppedUm": 0.3,
+   "axisRmsStoppedUm": 0.1,
    "cornerEVOpen": -1.15,
    "cornerEVStopped": -1.09,
-   "fieldStep": 1.35,
+   "fieldStep": 1.21,
    "liveRays": 0.961,
    "previewRays": 31,
    "shrinksAwayFromFocus": 0,
@@ -301,19 +301,19 @@
   },
   "numbers": {
    "axisPupil": 1,
-   "axisRmsStoppedUm": 0.6,
+   "axisRmsStoppedUm": 0.2,
    "cornerEVOpen": -0.85,
    "cornerEVStopped": -0.67,
-   "fieldStep": 1.92,
+   "fieldStep": 1.98,
    "liveRays": 0.875,
    "previewRays": 28,
    "shrinksAwayFromFocus": 0,
    "stoppingDarkens": 0,
-   "strayRay": 5.56,
+   "strayRay": 5.66,
    "taps": 128,
    "vignettingRises": 0,
-   "widerBlursLess": 0.034,
-   "widerBlursLessNearFocus": 0.037
+   "widerBlursLess": 0.077,
+   "widerBlursLessNearFocus": 0.077
   }
  },
  "1893-goerz-dagor-150": {
@@ -322,19 +322,19 @@
   },
   "numbers": {
    "axisPupil": 1,
-   "axisRmsStoppedUm": 0.4,
+   "axisRmsStoppedUm": 0.2,
    "cornerEVOpen": -1.07,
    "cornerEVStopped": -0.67,
-   "fieldStep": 1.21,
+   "fieldStep": 1.17,
    "liveRays": 0.75,
    "previewRays": 26,
    "shrinksAwayFromFocus": 0,
    "stoppingDarkens": 0,
-   "strayRay": 4.48,
+   "strayRay": 4.49,
    "taps": 128,
    "vignettingRises": 0,
-   "widerBlursLess": 0.194,
-   "widerBlursLessNearFocus": 0.301
+   "widerBlursLess": 0.051,
+   "widerBlursLessNearFocus": 0.022
   }
  },
  "1896-zeiss-planar-150": {
@@ -343,7 +343,7 @@
   },
   "numbers": {
    "axisPupil": 1,
-   "axisRmsStoppedUm": 0.1,
+   "axisRmsStoppedUm": 0,
    "cornerEVOpen": -1.85,
    "cornerEVStopped": -0.67,
    "fieldStep": 1.32,
@@ -351,7 +351,7 @@
    "previewRays": 22,
    "shrinksAwayFromFocus": 0,
    "stoppingDarkens": 0,
-   "strayRay": 4.62,
+   "strayRay": 4.67,
    "taps": 128,
    "vignettingRises": 0,
    "widerBlursLess": 0,
@@ -368,16 +368,16 @@
    "axisRmsStoppedUm": 0.1,
    "cornerEVOpen": -1.04,
    "cornerEVStopped": -0.67,
-   "fieldStep": 1.33,
+   "fieldStep": 1.35,
    "liveRays": 0.75,
    "previewRays": 26,
    "shrinksAwayFromFocus": 0,
    "stoppingDarkens": 0,
-   "strayRay": 5.26,
+   "strayRay": 5.23,
    "taps": 128,
    "vignettingRises": 0,
    "widerBlursLess": 0.051,
-   "widerBlursLessNearFocus": 0.133
+   "widerBlursLessNearFocus": 0.045
   }
  },
  "1900-goerz-hypergon-75": {
@@ -386,15 +386,15 @@
   },
   "numbers": {
    "axisPupil": 1,
-   "axisRmsStoppedUm": 1.2,
+   "axisRmsStoppedUm": 0.4,
    "cornerEVOpen": -4.91,
    "cornerEVStopped": -4.84,
-   "fieldStep": 1.16,
+   "fieldStep": 1.17,
    "liveRays": 0.914,
    "previewRays": 30,
    "shrinksAwayFromFocus": 0,
    "stoppingDarkens": 0,
-   "strayRay": 3.3,
+   "strayRay": 3.31,
    "taps": 128,
    "vignettingRises": 0,
    "widerBlursLess": 0,
@@ -413,11 +413,11 @@
    "previewRays": 24,
    "shrinksAwayFromFocus": 0,
    "stoppingDarkens": 0,
-   "strayRay": 4.21,
+   "strayRay": 4.22,
    "taps": 128,
    "vignettingRises": 0,
-   "widerBlursLess": 0.021,
-   "widerBlursLessNearFocus": 0.019
+   "widerBlursLess": 0.022,
+   "widerBlursLessNearFocus": 0.02
   }
  },
  "1902-zeiss-tessar-75": {
@@ -427,15 +427,15 @@
   },
   "numbers": {
    "axisPupil": 0.969,
-   "axisRmsStoppedUm": 6.7,
+   "axisRmsStoppedUm": 1.8,
    "cornerEVOpen": -0.25,
    "cornerEVStopped": -0.23,
-   "fieldStep": 2.13,
+   "fieldStep": 1.21,
    "liveRays": 0.953,
    "previewRays": 30,
-   "shrinksAwayFromFocus": 0.528,
+   "shrinksAwayFromFocus": 0.213,
    "stoppingDarkens": 0,
-   "strayRay": 2.08,
+   "strayRay": 3.18,
    "taps": 64,
    "vignettingRises": 0,
    "widerBlursLess": 0,
@@ -446,7 +446,7 @@
   "accepted": {},
   "numbers": {
    "axisPupil": 1,
-   "axisRmsStoppedUm": 0,
+   "axisRmsStoppedUm": 0.1,
    "cornerEVOpen": -1.08,
    "cornerEVStopped": -0.81,
    "fieldStep": 1.34,
@@ -454,11 +454,11 @@
    "previewRays": 27,
    "shrinksAwayFromFocus": 0,
    "stoppingDarkens": 0,
-   "strayRay": 4.47,
+   "strayRay": 4.49,
    "taps": 128,
    "vignettingRises": 0,
-   "widerBlursLess": 0.004,
-   "widerBlursLessNearFocus": 0.044
+   "widerBlursLess": 0.006,
+   "widerBlursLessNearFocus": 0.056
   }
  },
  "1914-goerz-dogmar-100": {
@@ -469,10 +469,10 @@
   },
   "numbers": {
    "axisPupil": 1,
-   "axisRmsStoppedUm": 0.4,
+   "axisRmsStoppedUm": 0.1,
    "cornerEVOpen": -1.19,
    "cornerEVStopped": -0.65,
-   "fieldStep": 2.71,
+   "fieldStep": 2.6,
    "liveRays": 0.688,
    "previewRays": 25,
    "shrinksAwayFromFocus": 0,
@@ -480,27 +480,27 @@
    "strayRay": 5.09,
    "taps": 128,
    "vignettingRises": 0,
-   "widerBlursLess": 0.14,
-   "widerBlursLessNearFocus": 0.2
+   "widerBlursLess": 0.054,
+   "widerBlursLessNearFocus": 0.07
   }
  },
  "1923-goerz-box-achromat-105": {
   "accepted": {},
   "numbers": {
    "axisPupil": 1,
-   "axisRmsStoppedUm": 1.8,
+   "axisRmsStoppedUm": 0.9,
    "cornerEVOpen": -1.51,
    "cornerEVStopped": -1.06,
-   "fieldStep": 1.3,
+   "fieldStep": 1.31,
    "liveRays": 0.523,
    "previewRays": 16,
    "shrinksAwayFromFocus": 0,
    "stoppingDarkens": 0,
-   "strayRay": 3.65,
+   "strayRay": 3.76,
    "taps": 128,
    "vignettingRises": 0,
-   "widerBlursLess": 0.054,
-   "widerBlursLessNearFocus": 0.05
+   "widerBlursLess": 0.039,
+   "widerBlursLessNearFocus": 0.036
   }
  },
  "1924-ernemann-ernostar-100": {
@@ -509,19 +509,19 @@
   },
   "numbers": {
    "axisPupil": 1,
-   "axisRmsStoppedUm": 1,
+   "axisRmsStoppedUm": 0.2,
    "cornerEVOpen": -1.16,
    "cornerEVStopped": -0.17,
-   "fieldStep": 1.58,
+   "fieldStep": 1.59,
    "liveRays": 0.453,
    "previewRays": 16,
    "shrinksAwayFromFocus": 0,
    "stoppingDarkens": 0,
-   "strayRay": 4.52,
+   "strayRay": 5.74,
    "taps": 128,
    "vignettingRises": 0,
-   "widerBlursLess": 0.042,
-   "widerBlursLessNearFocus": 0.04
+   "widerBlursLess": 0,
+   "widerBlursLessNearFocus": 0.009
   }
  },
  "1930-cooke-speed-panchro-50": {
@@ -531,41 +531,42 @@
   },
   "numbers": {
    "axisPupil": 1,
-   "axisRmsStoppedUm": 0.5,
+   "axisRmsStoppedUm": 0.1,
    "cornerEVOpen": -0.73,
    "cornerEVStopped": -0.25,
-   "fieldStep": 1.44,
+   "fieldStep": 1.43,
    "liveRays": 0.688,
    "previewRays": 25,
    "shrinksAwayFromFocus": 0,
    "stoppingDarkens": 0,
-   "strayRay": 5.28,
+   "strayRay": 5.16,
    "taps": 128,
    "vignettingRises": 0,
-   "widerBlursLess": 0.086,
-   "widerBlursLessNearFocus": 0.137
+   "widerBlursLess": 0.07,
+   "widerBlursLessNearFocus": 0.087
   }
  },
  "1930-schneider-angulon-90": {
   "accepted": {
    "fieldStep": "Contact sheet viewed 2026-12-10 (render rig, all cases ok): the corner coma grows quickly in the last tenth of the field when the lens is put on a much larger frame (format x2.3 and more); smooth on the sheet, no step visible.",
+   "strayRay": "Contact sheet viewed 2026-12-11 (render rig, all cases ok): since the lens is focused on its sharpest plane the spot's spread is smaller, so the outermost rays of the corner's coma lie further out in proportion. The spot keeps its faint tail.",
    "widerBlursLessNearFocus": "Contact sheet viewed 2026-12-10 (render rig, all cases ok): each aperture is drawn at its own best focus; an old design with much spherical aberration shifts focus as it is stopped down, so near the focus the wider aperture can blur less. The real lens does the same."
   },
   "numbers": {
    "axisPupil": 1,
-   "axisRmsStoppedUm": 0.3,
+   "axisRmsStoppedUm": 0,
    "cornerEVOpen": -2.63,
    "cornerEVStopped": -1.58,
-   "fieldStep": 2.12,
+   "fieldStep": 2.22,
    "liveRays": 0.484,
    "previewRays": 15,
    "shrinksAwayFromFocus": 0,
    "stoppingDarkens": 0,
-   "strayRay": 4.28,
+   "strayRay": 4.57,
    "taps": 128,
    "vignettingRises": 0,
-   "widerBlursLess": 0.16,
-   "widerBlursLessNearFocus": 0.187
+   "widerBlursLess": 0.098,
+   "widerBlursLessNearFocus": 0.094
   }
  },
  "1932-zeiss-sonnar-50": {
@@ -576,26 +577,26 @@
   },
   "numbers": {
    "axisPupil": 0.703,
-   "axisRmsStoppedUm": 3.1,
+   "axisRmsStoppedUm": 0.7,
    "cornerEVOpen": -1.71,
    "cornerEVStopped": -0.5,
-   "fieldStep": 1.33,
+   "fieldStep": 1.31,
    "liveRays": 0.273,
    "previewRays": 11,
    "shrinksAwayFromFocus": 0,
    "stoppingDarkens": 0,
-   "strayRay": 4.27,
+   "strayRay": 4.2,
    "taps": 128,
    "vignettingRises": 0,
-   "widerBlursLess": 0.236,
-   "widerBlursLessNearFocus": 0.392
+   "widerBlursLess": 0.083,
+   "widerBlursLessNearFocus": 0.109
   }
  },
  "1933-zeiss-topogon-66": {
   "accepted": {},
   "numbers": {
    "axisPupil": 1,
-   "axisRmsStoppedUm": 0.2,
+   "axisRmsStoppedUm": 0.1,
    "cornerEVOpen": -2.96,
    "cornerEVStopped": -2.47,
    "fieldStep": 1.42,
@@ -603,11 +604,11 @@
    "previewRays": 26,
    "shrinksAwayFromFocus": 0,
    "stoppingDarkens": 0,
-   "strayRay": 3.83,
+   "strayRay": 3.78,
    "taps": 128,
    "vignettingRises": 0,
-   "widerBlursLess": 0.055,
-   "widerBlursLessNearFocus": 0.055
+   "widerBlursLess": 0.031,
+   "widerBlursLessNearFocus": 0.031
   }
  },
  "1936-zeiss-biogon-35": {
@@ -616,19 +617,19 @@
   },
   "numbers": {
    "axisPupil": 1,
-   "axisRmsStoppedUm": 0.9,
+   "axisRmsStoppedUm": 0.1,
    "cornerEVOpen": -2.49,
    "cornerEVStopped": -0.93,
-   "fieldStep": 4.25,
+   "fieldStep": 3.47,
    "liveRays": 0.297,
    "previewRays": 12,
    "shrinksAwayFromFocus": 0,
    "stoppingDarkens": 0,
-   "strayRay": 3.92,
+   "strayRay": 3.98,
    "taps": 128,
    "vignettingRises": 0,
-   "widerBlursLess": 0.025,
-   "widerBlursLessNearFocus": 0.025
+   "widerBlursLess": 0.029,
+   "widerBlursLessNearFocus": 0.029
   }
  },
  "1942-kodak-aero-ektar-178": {
@@ -638,19 +639,19 @@
   },
   "numbers": {
    "axisPupil": 1,
-   "axisRmsStoppedUm": 0.6,
+   "axisRmsStoppedUm": 0.1,
    "cornerEVOpen": -1.59,
    "cornerEVStopped": -0.66,
-   "fieldStep": 1.55,
+   "fieldStep": 1.57,
    "liveRays": 0.5,
    "previewRays": 17,
    "shrinksAwayFromFocus": 0,
    "stoppingDarkens": 0,
-   "strayRay": 5.17,
+   "strayRay": 5.05,
    "taps": 128,
    "vignettingRises": 0,
-   "widerBlursLess": 0.205,
-   "widerBlursLessNearFocus": 0.268
+   "widerBlursLess": 0.108,
+   "widerBlursLessNearFocus": 0.085
   }
  },
  "1946-rusinov-russar-70": {
@@ -662,12 +663,12 @@
    "axisRmsStoppedUm": 0.1,
    "cornerEVOpen": -3.6,
    "cornerEVStopped": -3.57,
-   "fieldStep": 1.85,
+   "fieldStep": 1.86,
    "liveRays": 0.977,
    "previewRays": 32,
    "shrinksAwayFromFocus": 0,
    "stoppingDarkens": 0,
-   "strayRay": 3.32,
+   "strayRay": 3.55,
    "taps": 128,
    "vignettingRises": 0,
    "widerBlursLess": 0,
@@ -680,7 +681,7 @@
   },
   "numbers": {
    "axisPupil": 1,
-   "axisRmsStoppedUm": 1.2,
+   "axisRmsStoppedUm": 0.4,
    "cornerEVOpen": -0.5,
    "cornerEVStopped": -0.11,
    "fieldStep": 1.14,
@@ -688,11 +689,11 @@
    "previewRays": 26,
    "shrinksAwayFromFocus": 0,
    "stoppingDarkens": 0,
-   "strayRay": 3.66,
+   "strayRay": 3.82,
    "taps": 128,
    "vignettingRises": 0,
-   "widerBlursLess": 0.075,
-   "widerBlursLessNearFocus": 0.163
+   "widerBlursLess": 0,
+   "widerBlursLessNearFocus": 0
   }
  },
  "1949-voigtlander-color-heliar-105": {
@@ -702,19 +703,19 @@
   },
   "numbers": {
    "axisPupil": 1,
-   "axisRmsStoppedUm": 0.2,
+   "axisRmsStoppedUm": 0,
    "cornerEVOpen": -1.02,
    "cornerEVStopped": -0.6,
-   "fieldStep": 1.25,
+   "fieldStep": 1.26,
    "liveRays": 0.734,
    "previewRays": 26,
    "shrinksAwayFromFocus": 0,
    "stoppingDarkens": 0,
-   "strayRay": 4.86,
+   "strayRay": 5,
    "taps": 128,
    "vignettingRises": 0,
-   "widerBlursLess": 0.139,
-   "widerBlursLessNearFocus": 0.191
+   "widerBlursLess": 0.046,
+   "widerBlursLessNearFocus": 0.077
   }
  },
  "1950-angenieux-retrofocus-35": {
@@ -725,7 +726,7 @@
   },
   "numbers": {
    "axisPupil": 1,
-   "axisRmsStoppedUm": 0.3,
+   "axisRmsStoppedUm": 0.1,
    "cornerEVOpen": -2.04,
    "cornerEVStopped": -0.93,
    "fieldStep": 1.72,
@@ -736,8 +737,8 @@
    "strayRay": 4.83,
    "taps": 128,
    "vignettingRises": 0,
-   "widerBlursLess": 0.089,
-   "widerBlursLessNearFocus": 0.135
+   "widerBlursLess": 0.119,
+   "widerBlursLessNearFocus": 0.095
   }
  },
  "1951-voigtlander-ultragon-115": {
@@ -746,19 +747,19 @@
   },
   "numbers": {
    "axisPupil": 1,
-   "axisRmsStoppedUm": 0.7,
+   "axisRmsStoppedUm": 0.1,
    "cornerEVOpen": -1.8,
    "cornerEVStopped": -1.06,
-   "fieldStep": 1.3,
+   "fieldStep": 1.33,
    "liveRays": 0.586,
    "previewRays": 23,
    "shrinksAwayFromFocus": 0,
    "stoppingDarkens": 0,
-   "strayRay": 5.17,
+   "strayRay": 5.09,
    "taps": 128,
    "vignettingRises": 0,
-   "widerBlursLess": 0.095,
-   "widerBlursLessNearFocus": 0.089
+   "widerBlursLess": 0.084,
+   "widerBlursLessNearFocus": 0.079
   }
  },
  "1952-angenieux-retrofocus-28": {
@@ -769,10 +770,10 @@
   },
   "numbers": {
    "axisPupil": 1,
-   "axisRmsStoppedUm": 0.7,
+   "axisRmsStoppedUm": 0.1,
    "cornerEVOpen": -1.72,
    "cornerEVStopped": -1.35,
-   "fieldStep": 1.97,
+   "fieldStep": 1.95,
    "liveRays": 0.617,
    "previewRays": 25,
    "shrinksAwayFromFocus": 0,
@@ -780,8 +781,8 @@
    "strayRay": 4.8,
    "taps": 128,
    "vignettingRises": 0,
-   "widerBlursLess": 0.117,
-   "widerBlursLessNearFocus": 0.117
+   "widerBlursLess": 0.11,
+   "widerBlursLessNearFocus": 0.11
   }
  },
  "1954-schneider-super-angulon-90": {
@@ -790,19 +791,19 @@
   },
   "numbers": {
    "axisPupil": 1,
-   "axisRmsStoppedUm": 0.2,
+   "axisRmsStoppedUm": 0,
    "cornerEVOpen": -1.58,
    "cornerEVStopped": -1.58,
-   "fieldStep": 1.25,
+   "fieldStep": 1.24,
    "liveRays": 1,
    "previewRays": 32,
    "shrinksAwayFromFocus": 0,
    "stoppingDarkens": 0,
-   "strayRay": 4.25,
+   "strayRay": 4.39,
    "taps": 128,
    "vignettingRises": 0,
-   "widerBlursLess": 0.131,
-   "widerBlursLessNearFocus": 0.131
+   "widerBlursLess": 0.165,
+   "widerBlursLessNearFocus": 0.165
   }
  },
  "1954-voigtlander-apo-lanthar-150": {
@@ -811,7 +812,7 @@
   },
   "numbers": {
    "axisPupil": 1,
-   "axisRmsStoppedUm": 0.3,
+   "axisRmsStoppedUm": 0.2,
    "cornerEVOpen": -1.12,
    "cornerEVStopped": -0.67,
    "fieldStep": 1.41,
@@ -822,8 +823,8 @@
    "strayRay": 4.36,
    "taps": 128,
    "vignettingRises": 0,
-   "widerBlursLess": 0.025,
-   "widerBlursLessNearFocus": 0.127
+   "widerBlursLess": 0.023,
+   "widerBlursLessNearFocus": 0.016
   }
  },
  "1954-zeiss-planar-80": {
@@ -833,19 +834,19 @@
   },
   "numbers": {
    "axisPupil": 1,
-   "axisRmsStoppedUm": 0.5,
+   "axisRmsStoppedUm": 0.2,
    "cornerEVOpen": -1.4,
    "cornerEVStopped": -0.63,
-   "fieldStep": 1.29,
+   "fieldStep": 1.27,
    "liveRays": 0.555,
    "previewRays": 23,
    "shrinksAwayFromFocus": 0,
    "stoppingDarkens": 0,
-   "strayRay": 5.31,
+   "strayRay": 5.18,
    "taps": 128,
    "vignettingRises": 0,
-   "widerBlursLess": 0.124,
-   "widerBlursLessNearFocus": 0.228
+   "widerBlursLess": 0.108,
+   "widerBlursLessNearFocus": 0.159
   }
  },
  "1956-canon-35": {
@@ -856,19 +857,19 @@
   },
   "numbers": {
    "axisPupil": 1,
-   "axisRmsStoppedUm": 0.6,
+   "axisRmsStoppedUm": 0.3,
    "cornerEVOpen": -2.43,
    "cornerEVStopped": -0.93,
-   "fieldStep": 1.77,
+   "fieldStep": 1.75,
    "liveRays": 0.352,
    "previewRays": 14,
    "shrinksAwayFromFocus": 0,
    "stoppingDarkens": 0,
-   "strayRay": 4.81,
+   "strayRay": 4.52,
    "taps": 128,
    "vignettingRises": 0,
-   "widerBlursLess": 0.19,
-   "widerBlursLessNearFocus": 0.205
+   "widerBlursLess": 0.189,
+   "widerBlursLessNearFocus": 0.19
   }
  },
  "1956-nikkor-n-50": {
@@ -880,19 +881,19 @@
   },
   "numbers": {
    "axisPupil": 0.828,
-   "axisRmsStoppedUm": 2.9,
+   "axisRmsStoppedUm": 0.6,
    "cornerEVOpen": -1.81,
    "cornerEVStopped": -0.5,
-   "fieldStep": 1.38,
+   "fieldStep": 1.44,
    "liveRays": 0.266,
    "previewRays": 12,
    "shrinksAwayFromFocus": 0,
    "stoppingDarkens": 0,
-   "strayRay": 4.67,
+   "strayRay": 5.18,
    "taps": 128,
    "vignettingRises": 0,
-   "widerBlursLess": 0.114,
-   "widerBlursLessNearFocus": 0.121
+   "widerBlursLess": 0.113,
+   "widerBlursLessNearFocus": 0.154
   }
  },
  "1956-w-nikkor-35": {
@@ -903,19 +904,19 @@
   },
   "numbers": {
    "axisPupil": 1,
-   "axisRmsStoppedUm": 0.7,
+   "axisRmsStoppedUm": 0,
    "cornerEVOpen": -2.32,
    "cornerEVStopped": -0.93,
-   "fieldStep": 1.86,
+   "fieldStep": 1.76,
    "liveRays": 0.336,
    "previewRays": 13,
    "shrinksAwayFromFocus": 0,
    "stoppingDarkens": 0,
-   "strayRay": 5.56,
+   "strayRay": 5.49,
    "taps": 128,
    "vignettingRises": 0,
-   "widerBlursLess": 0.195,
-   "widerBlursLessNearFocus": 0.219
+   "widerBlursLess": 0.231,
+   "widerBlursLessNearFocus": 0.231
   }
  },
  "1957-zeiss-sonnar-150": {
@@ -924,7 +925,7 @@
   },
   "numbers": {
    "axisPupil": 1,
-   "axisRmsStoppedUm": 0.6,
+   "axisRmsStoppedUm": 0.2,
    "cornerEVOpen": -0.75,
    "cornerEVStopped": -0.19,
    "fieldStep": 1.1,
@@ -932,11 +933,11 @@
    "previewRays": 25,
    "shrinksAwayFromFocus": 0,
    "stoppingDarkens": 0,
-   "strayRay": 5.06,
+   "strayRay": 4.96,
    "taps": 128,
    "vignettingRises": 0,
    "widerBlursLess": 0,
-   "widerBlursLessNearFocus": 0.027
+   "widerBlursLessNearFocus": 0.011
   }
  },
  "1958-zeiss-distagon-35": {
@@ -946,19 +947,19 @@
   },
   "numbers": {
    "axisPupil": 1,
-   "axisRmsStoppedUm": 0.6,
+   "axisRmsStoppedUm": 0.1,
    "cornerEVOpen": -1.66,
    "cornerEVStopped": -0.93,
-   "fieldStep": 2.11,
+   "fieldStep": 1.83,
    "liveRays": 0.5,
    "previewRays": 23,
    "shrinksAwayFromFocus": 0,
    "stoppingDarkens": 0,
-   "strayRay": 4.57,
+   "strayRay": 4.56,
    "taps": 128,
    "vignettingRises": 0,
-   "widerBlursLess": 0.034,
-   "widerBlursLessNearFocus": 0.031
+   "widerBlursLess": 0.026,
+   "widerBlursLessNearFocus": 0.026
   }
  },
  "1959-zeiss-jena-biometar-80": {
@@ -968,19 +969,19 @@
   },
   "numbers": {
    "axisPupil": 1,
-   "axisRmsStoppedUm": 0.2,
+   "axisRmsStoppedUm": 0.1,
    "cornerEVOpen": -1.21,
    "cornerEVStopped": -0.63,
-   "fieldStep": 1.55,
+   "fieldStep": 1.53,
    "liveRays": 0.656,
    "previewRays": 25,
    "shrinksAwayFromFocus": 0,
    "stoppingDarkens": 0,
-   "strayRay": 5.39,
+   "strayRay": 5.34,
    "taps": 128,
    "vignettingRises": 0,
-   "widerBlursLess": 0.119,
-   "widerBlursLessNearFocus": 0.168
+   "widerBlursLess": 0.098,
+   "widerBlursLessNearFocus": 0.112
   }
  },
  "1960-leitz-summilux-35": {
@@ -991,7 +992,7 @@
   },
   "numbers": {
    "axisPupil": 0.984,
-   "axisRmsStoppedUm": 0.2,
+   "axisRmsStoppedUm": 0.1,
    "cornerEVOpen": -2.42,
    "cornerEVStopped": -0.93,
    "fieldStep": 2.03,
@@ -999,11 +1000,11 @@
    "previewRays": 12,
    "shrinksAwayFromFocus": 0,
    "stoppingDarkens": 0,
-   "strayRay": 6.32,
+   "strayRay": 6.33,
    "taps": 128,
    "vignettingRises": 0,
-   "widerBlursLess": 0.132,
-   "widerBlursLessNearFocus": 0.199
+   "widerBlursLess": 0.197,
+   "widerBlursLessNearFocus": 0.197
   }
  },
  "1962-nikkor-s-auto-50": {
@@ -1014,19 +1015,19 @@
   },
   "numbers": {
    "axisPupil": 1,
-   "axisRmsStoppedUm": 0.8,
+   "axisRmsStoppedUm": 0.4,
    "cornerEVOpen": -1.31,
    "cornerEVStopped": -0.5,
-   "fieldStep": 2.01,
+   "fieldStep": 2.03,
    "liveRays": 0.484,
    "previewRays": 23,
    "shrinksAwayFromFocus": 0,
    "stoppingDarkens": 0,
-   "strayRay": 6.06,
+   "strayRay": 6.04,
    "taps": 128,
    "vignettingRises": 0,
-   "widerBlursLess": 0.182,
-   "widerBlursLessNearFocus": 0.149
+   "widerBlursLess": 0.089,
+   "widerBlursLessNearFocus": 0.143
   }
  },
  "1966-asahi-super-takumar-50": {
@@ -1036,19 +1037,19 @@
   },
   "numbers": {
    "axisPupil": 1,
-   "axisRmsStoppedUm": 0.8,
+   "axisRmsStoppedUm": 0.1,
    "cornerEVOpen": -1.28,
    "cornerEVStopped": -0.5,
-   "fieldStep": 1.6,
+   "fieldStep": 1.59,
    "liveRays": 0.422,
    "previewRays": 17,
    "shrinksAwayFromFocus": 0,
    "stoppingDarkens": 0,
-   "strayRay": 5.84,
+   "strayRay": 5.39,
    "taps": 128,
    "vignettingRises": 0,
-   "widerBlursLess": 0.131,
-   "widerBlursLessNearFocus": 0.142
+   "widerBlursLess": 0.098,
+   "widerBlursLessNearFocus": 0.12
   }
  },
  "1966-schneider-super-angulon-75": {
@@ -1059,19 +1060,19 @@
   },
   "numbers": {
    "axisPupil": 1,
-   "axisRmsStoppedUm": 0.2,
+   "axisRmsStoppedUm": 0.1,
    "cornerEVOpen": -2.56,
    "cornerEVStopped": -2.07,
-   "fieldStep": 1.72,
+   "fieldStep": 1.69,
    "liveRays": 0.711,
    "previewRays": 25,
    "shrinksAwayFromFocus": 0,
    "stoppingDarkens": 0,
-   "strayRay": 4.82,
+   "strayRay": 4.83,
    "taps": 128,
    "vignettingRises": 0,
-   "widerBlursLess": 0.177,
-   "widerBlursLessNearFocus": 0.177
+   "widerBlursLess": 0.127,
+   "widerBlursLessNearFocus": 0.127
   }
  },
  "1966-zeiss-hologon-15": {
@@ -1080,15 +1081,15 @@
   },
   "numbers": {
    "axisPupil": 1,
-   "axisRmsStoppedUm": 7,
+   "axisRmsStoppedUm": 4.1,
    "cornerEVOpen": -3.25,
    "cornerEVStopped": -3.25,
-   "fieldStep": 1.46,
+   "fieldStep": 1.17,
    "liveRays": 0.977,
    "previewRays": 32,
    "shrinksAwayFromFocus": 0,
    "stoppingDarkens": 0,
-   "strayRay": 4.6,
+   "strayRay": 3.77,
    "taps": 128,
    "vignettingRises": 0,
    "widerBlursLess": 0,
@@ -1102,19 +1103,19 @@
   },
   "numbers": {
    "axisPupil": 1,
-   "axisRmsStoppedUm": 0.5,
+   "axisRmsStoppedUm": 0.1,
    "cornerEVOpen": -2.74,
    "cornerEVStopped": -1.72,
-   "fieldStep": 1.96,
+   "fieldStep": 1.91,
    "liveRays": 0.352,
    "previewRays": 15,
    "shrinksAwayFromFocus": 0,
    "stoppingDarkens": 0,
-   "strayRay": 4.25,
+   "strayRay": 4.24,
    "taps": 128,
    "vignettingRises": 0,
-   "widerBlursLess": 0.226,
-   "widerBlursLessNearFocus": 0.291
+   "widerBlursLess": 0.108,
+   "widerBlursLessNearFocus": 0.101
   }
  },
  "1969-asahi-takumar-300": {
@@ -1123,7 +1124,7 @@
   },
   "numbers": {
    "axisPupil": 1,
-   "axisRmsStoppedUm": 0.9,
+   "axisRmsStoppedUm": 0.2,
    "cornerEVOpen": -0.51,
    "cornerEVStopped": -0.06,
    "fieldStep": 1.06,
@@ -1131,7 +1132,7 @@
    "previewRays": 26,
    "shrinksAwayFromFocus": 0,
    "stoppingDarkens": 0,
-   "strayRay": 5.17,
+   "strayRay": 5.15,
    "taps": 128,
    "vignettingRises": 0,
    "widerBlursLess": 0,
@@ -1145,19 +1146,19 @@
   },
   "numbers": {
    "axisPupil": 1,
-   "axisRmsStoppedUm": 0.8,
+   "axisRmsStoppedUm": 0.1,
    "cornerEVOpen": -1.95,
    "cornerEVStopped": -0.93,
-   "fieldStep": 1.86,
+   "fieldStep": 1.68,
    "liveRays": 0.375,
    "previewRays": 14,
    "shrinksAwayFromFocus": 0,
    "stoppingDarkens": 0,
-   "strayRay": 4.37,
+   "strayRay": 4.3,
    "taps": 128,
    "vignettingRises": 0,
-   "widerBlursLess": 0.224,
-   "widerBlursLessNearFocus": 0.307
+   "widerBlursLess": 0.141,
+   "widerBlursLessNearFocus": 0.132
   }
  },
  "1975-nikkor-135": {
@@ -1166,15 +1167,15 @@
   },
   "numbers": {
    "axisPupil": 1,
-   "axisRmsStoppedUm": 1.3,
+   "axisRmsStoppedUm": 0.3,
    "cornerEVOpen": -0.65,
    "cornerEVStopped": -0.07,
-   "fieldStep": 1.3,
+   "fieldStep": 1.29,
    "liveRays": 0.609,
    "previewRays": 24,
    "shrinksAwayFromFocus": 0,
    "stoppingDarkens": 0,
-   "strayRay": 7.09,
+   "strayRay": 7.46,
    "taps": 128,
    "vignettingRises": 0,
    "widerBlursLess": 0,
@@ -1183,6 +1184,7 @@
  },
  "1978-minolta-varisoft-85": {
   "accepted": {
+   "strayRay": "Contact sheet viewed 2026-12-11 (render rig, all cases ok): at the ring's sharp position the lens is focused on its sharpest plane and the spot's spread is smaller, so the outermost rays lie further out in proportion. The soft positions keep their core and glow.",
    "widerBlursLessNearFocus": "Near the focus at the edge of the field: each aperture is focused at its own best focus (focus shift), and the soft-focus design's field curves; f/5.6 is 19 % less blurred than f/8 just outside the focus. The lens's character."
   },
   "numbers": {
@@ -1195,26 +1197,26 @@
    "previewRays": 25,
    "shrinksAwayFromFocus": 0,
    "stoppingDarkens": 0,
-   "strayRay": 4.44,
+   "strayRay": 4.71,
    "taps": 128,
    "vignettingRises": 0,
    "widerBlursLess": 0,
-   "widerBlursLessNearFocus": 0.186
+   "widerBlursLessNearFocus": 0.039
   }
  },
  "1981-nikkor-180-ed": {
   "accepted": {},
   "numbers": {
    "axisPupil": 1,
-   "axisRmsStoppedUm": 0.6,
+   "axisRmsStoppedUm": 0.1,
    "cornerEVOpen": -0.91,
    "cornerEVStopped": -0.04,
-   "fieldStep": 1.16,
+   "fieldStep": 1.15,
    "liveRays": 0.5,
    "previewRays": 19,
    "shrinksAwayFromFocus": 0,
    "stoppingDarkens": 0,
-   "strayRay": 3.62,
+   "strayRay": 3.81,
    "taps": 128,
    "vignettingRises": 0,
    "widerBlursLess": 0,
@@ -1228,19 +1230,19 @@
   },
   "numbers": {
    "axisPupil": 1,
-   "axisRmsStoppedUm": 1.2,
+   "axisRmsStoppedUm": 0.4,
    "cornerEVOpen": -0.67,
    "cornerEVStopped": -0.18,
-   "fieldStep": 1.37,
+   "fieldStep": 1.36,
    "liveRays": 0.68,
    "previewRays": 24,
    "shrinksAwayFromFocus": 0,
    "stoppingDarkens": 0,
-   "strayRay": 5.76,
+   "strayRay": 5.78,
    "taps": 128,
    "vignettingRises": 0,
-   "widerBlursLess": 0.065,
-   "widerBlursLessNearFocus": 0.198
+   "widerBlursLess": 0.058,
+   "widerBlursLessNearFocus": 0.15
   }
  },
  "1983-olympus-reflex-500": {
@@ -1366,15 +1368,15 @@
   },
   "numbers": {
    "axisPupil": 1,
-   "axisRmsStoppedUm": 20.4,
+   "axisRmsStoppedUm": 3.4,
    "cornerEVOpen": -0.13,
    "cornerEVStopped": -0.13,
-   "fieldStep": 1.89,
+   "fieldStep": 1.39,
    "liveRays": 1,
    "previewRays": 32,
    "shrinksAwayFromFocus": 0,
    "stoppingDarkens": 0,
-   "strayRay": 2.61,
+   "strayRay": 3.37,
    "taps": 64,
    "vignettingRises": 0,
    "widerBlursLess": 0,
@@ -1383,42 +1385,43 @@
  },
  "litten-triplet": {
   "accepted": {
-   "stoppingDarkens": "Legacy look model, no longer in the menu (only earlier edits use it); kept as it was."
+   "stoppingDarkens": "Legacy look model, no longer in the menu (only earlier edits use it); kept as it was.",
+   "strayRay": "Legacy design, no longer in the menu (only earlier edits use it). Contact sheet viewed 2026-12-11 (render rig, all cases ok): since the lens is focused on its sharpest plane the spot's spread is smaller, so the outermost rays of the corner's coma lie further out in proportion. The spot keeps its faint tail."
   },
   "numbers": {
    "axisPupil": 0.969,
-   "axisRmsStoppedUm": 8.3,
+   "axisRmsStoppedUm": 1.6,
    "cornerEVOpen": -0.2,
    "cornerEVStopped": -0.24,
-   "fieldStep": 1.11,
+   "fieldStep": 1.19,
    "liveRays": 0.953,
    "previewRays": 31,
    "shrinksAwayFromFocus": 0,
    "stoppingDarkens": 0.04,
-   "strayRay": 3.79,
+   "strayRay": 4.7,
    "taps": 64,
    "vignettingRises": 0,
-   "widerBlursLess": 0,
-   "widerBlursLessNearFocus": 0
+   "widerBlursLess": 0.035,
+   "widerBlursLessNearFocus": 0.01
   }
  },
  "tronnier-50": {
   "accepted": {},
   "numbers": {
    "axisPupil": 1,
-   "axisRmsStoppedUm": 0.5,
+   "axisRmsStoppedUm": 0.6,
    "cornerEVOpen": -0.32,
    "cornerEVStopped": -0.36,
-   "fieldStep": 1.35,
+   "fieldStep": 1.41,
    "liveRays": 0.953,
    "previewRays": 31,
-   "shrinksAwayFromFocus": 0.077,
+   "shrinksAwayFromFocus": 0.081,
    "stoppingDarkens": 0.02,
-   "strayRay": 3.82,
+   "strayRay": 4.27,
    "taps": 64,
    "vignettingRises": 0,
-   "widerBlursLess": 0,
-   "widerBlursLessNearFocus": 0
+   "widerBlursLess": 0.006,
+   "widerBlursLessNearFocus": 0.006
   }
  }
 }
