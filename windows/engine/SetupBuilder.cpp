@@ -310,6 +310,19 @@ void fillLensCharacter(RenderSetup &s, const LensSimulation &l, const LensCharac
     s.lensCharacterActive = warp || b.gains.z > 0 || tint;
 }
 
+// The development's slope, Curve gamma times an Autochrome's intensification.
+// Lumiere recommended intensifying the plate after reversal ("renforcement",
+// to raise "l'eclat des couleurs"; Wall 1925, p. 525), which multiplies the
+// silver's density: on a plate exposed a little more, as one that was to be
+// intensified was, that is a steeper slope through the same mid-grey. The
+// factor 1.4 is an estimate, since no intensified curve was measured.
+float curveGammaOf(const Recipe &recipe, const ProfilePack &film)
+{
+    constexpr float kScreenIntensification = 1.4f;
+    const bool intensified = film.isScreenPlate() && recipe.plateIntensified.value_or(true);
+    return float(recipe.densityCurveGamma) * (intensified ? kScreenIntensification : 1.0f);
+}
+
 } // namespace
 
 float2 tcCoordinate(float3 xyz, float b, const Mat3 &matrix, bool monochrome)
@@ -492,8 +505,8 @@ BuiltSetup SetupBuilder::build(const Recipe &recipe, float exposureEV, int width
         {neutral.x, neutral.y + float(recipe.preflashM), neutral.z + float(recipe.preflashY)});
 
     // mid-grey balance, at the reference exposure
-    std::vector<float> midgray = filmDensitySpectral(film, midGrey(film, lensFilter), 0,
-                                                     float(recipe.densityCurveGamma), lensFilter);
+    const float curveGamma = curveGammaOf(recipe, film);
+    std::vector<float> midgray = filmDensitySpectral(film, midGrey(film, lensFilter), 0, curveGamma, lensFilter);
     // A glass plate in a condenser enlarger: its lens collects little of the
     // light the silver grains scatter, so the paper sees the silver density
     // times the Callier factor Q (1.30: Mees 1942, fig. 256 and table LXVI;
@@ -700,7 +713,7 @@ BuiltSetup SetupBuilder::build(const Recipe &recipe, float exposureEV, int width
     // filming.develop
     s.develop.axis = {film.logExposureStart(), film.logExposureStep(), edgeScale.empty() ? 0.0f : 1.0f,
                       film.dirCouplers ? film.dirCouplers->diffusionFraction.value_or(1.0f) : 1.0f};
-    s.develop.gammaFactor = vec4(float3::all(float(recipe.densityCurveGamma)));
+    s.develop.gammaFactor = vec4(float3::all(curveGamma));
     s.develop.densityMax = vec4(normalizedDensityMax);
     s.develop.couplers = {float(recipe.couplersAmount), film.isPositive() ? 1.0f : 0.0f, 0, 0};
 
@@ -1085,17 +1098,17 @@ float SetupBuilder::autoExposureEV(const Dump &picture, const ProfilePack &film)
     const float highlight = percentileOf(luminances, 0.995f);
     const float fromMedian = -std::log2(median / kMidgrayValue);
     if (film.isScreenPlate()) {
-        // An Autochrome was exposed by tables for the light, not metered off
-        // the subject (Thovert 1924, p. 156; H. Bouree 1912), and with its
-        // gradient of 1 the plate is a proportional copy of the scene
-        // (Thovert pp. 221-224 and 250). So it keeps the film's own anchor,
-        // mid-grey at mid-grey, and only comes down when the scene's
-        // highlights would lie more than 0.3 log E past the point where the
-        // plate clears, 0.65 log E above mid-grey on its curve: 0.95 log E in
-        // all. It is never opened up.
+        // An Autochrome was exposed by tables for the light (Thovert 1924,
+        // p. 156; H. Bouree 1912), so that the subject's whites just cleared,
+        // and with its gradient of 1 the plate is a proportional copy of the
+        // scene (Thovert pp. 221-224 and 250). The exposure puts the scene's
+        // brightest highlights 0.3 log E past the point where the plate
+        // clears, 0.65 log E above mid-grey on its curve: 0.95 log E in all.
+        // A scene without whites is opened up by one stop at most, since a
+        // table set the exposure for the light, not for the subject.
         const float clearStops = 0.95f / std::log10(2.0f);
-        const float over = std::log2(highlight / kMidgrayValue) - clearStops;
-        return std::isfinite(over) ? std::clamp(-over, -4.0f, 0.0f) : 0.0f;
+        const float ev = clearStops - std::log2(highlight / kMidgrayValue);
+        return std::isfinite(ev) ? std::clamp(ev, -4.0f, 1.0f) : 0.0f;
     }
     const float headroom = highlightHeadroomStops(film) - 0.5f;
     const float fromHighlight = headroom - std::log2(highlight / kMidgrayValue);

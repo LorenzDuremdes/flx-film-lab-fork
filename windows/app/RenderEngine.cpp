@@ -507,7 +507,7 @@ std::pair<Recipe, Metered> RenderEngine::resolve(const Recipe &recipe, const std
         return {working, metered};
     }
     const PrintReadingKey key{working.filmStock, working.printStock, working.lensFilter, working.scanFilm,
-                              working.exposureEV, working.filterShiftY, working.filterShiftM,
+                              working.plateIntensified, working.exposureEV, working.filterShiftY, working.filterShiftM,
                               working.densityCurveGamma, geometry};
     if (!m_printReading || m_printReading->first != key)
         m_printReading.emplace(key, m_builder->readPrint(working, meteredArea(geometry),
@@ -532,7 +532,7 @@ void RenderEngine::readPrintContrast(Recipe &resolved)
     if (!l.active() || l.advancedHighlights || !l.scene)
         return;
     const PrintContrastKey key{resolved.filmStock, resolved.printStock, resolved.lensFilter, resolved.scanFilm,
-                               resolved.processingTemperature, resolved.exposureEV, resolved.filterShiftY,
+                               resolved.plateIntensified, resolved.processingTemperature, resolved.exposureEV, resolved.filterShiftY,
                                resolved.filterShiftM, resolved.densityCurveGamma, resolved.grade, l.scene->medianEV};
     if (!m_printContrast || m_printContrast->first != key) {
         double ratio = 0;

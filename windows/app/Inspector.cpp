@@ -2311,6 +2311,21 @@ void Inspector::buildStocks()
     });
     auto *printingRow = labelled(QStringLiteral("Printing"), printing);
     body->addWidget(printingRow);
+    auto *intensification = new Segmented({QStringLiteral("None"), QStringLiteral("Intensified")});
+    intensification->setHelp(tips::text(
+        QStringLiteral("Intensified (the default) gives the deeper, more saturated colours of most finished plates. None "
+                       "shows the plate as it came out of reversal processing."),
+        QStringLiteral("**None** is the plate as it came out of reversal processing, with the gradient of 1.0 that Thovert "
+                       "measured (1924). Its colours are paler than those of the subject.\n\n**Intensified** (the default) is "
+                       "the plate after the intensification that Lumière recommended, which increased the silver's density "
+                       "in proportion. The gradient is then 1.4 about mid-grey, an estimate, because no intensified curve "
+                       "was measured.\n\nIntensification deepens and saturates the colours and raises the contrast, which "
+                       "suits a flat subject better than a contrasty one.")));
+    connect(intensification, &Segmented::chosen, this, [this](int i) {
+        edit([&](Recipe &r) { r.plateIntensified = i == 1 ? std::nullopt : std::optional<bool>(false); });
+    });
+    auto *intensificationRow = labelled(QStringLiteral("Intensification"), intensification);
+    body->addWidget(intensificationRow);
 
     auto *sharpness = new Segmented({QStringLiteral("Film"), QStringLiteral("Camera")});
     sharpness->setHelp(tips::text(
@@ -2375,6 +2390,8 @@ void Inspector::buildStocks()
         backingRow->setVisible(plate && !screenPlate);
         printingRow->setVisible(plate && !screenPlate);
         printing->setCurrent(r.contactPrint.value_or(true) ? 0 : 1);
+        intensificationRow->setVisible(screenPlate);
+        intensification->setCurrent(r.plateIntensified.value_or(true) ? 1 : 0);
         backing->setCurrent(r.plateBacked.value_or(true) ? 1 : 0);
         for (size_t i = 0; i < std::size(plateFormats); ++i)
             if (r.plateFormatKey() == plateFormats[i].key)

@@ -1037,8 +1037,10 @@ curve's end points are reconstructions from period descriptions
 (`docs/profiles.md`). The plate is shown as it was when new, without faded
 dyes. Because an Autochrome is a unique positive that was never printed, it is
 always shown as on a light table, and because it was exposed through its
-glass, it cannot be backed: it has no *Backing* or *Printing* control. Its
-halation ring is approx. a third of the panchromatic plate's, because the
+glass, it cannot be backed: it has no *Backing* or *Printing* control. An
+*Intensification* switch chooses between the plain plate and the plate after
+the intensification that Lumière recommended (the default), whose colours are
+deeper and more saturated. Its halation ring is approx. a third of the panchromatic plate's, because the
 reflected light passes the screen twice.
 
 - **The film is panchromatic, and bluer than the eye.** Each film sees the

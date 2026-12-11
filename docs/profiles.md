@@ -789,6 +789,19 @@ carries the one layer three times, each with a third of its density.
   - The level of the reversal curve: a straight line of the measured
     gradient through mid-grey at D 0.75, rounded off into D-min 0.10 and
     D-max 2.40 with a softness of 0.25 in density.
+  - Intensification (*Intensification: Intensified*, the default): Lumière
+    recommended intensifying the plate after reversal to raise "l'éclat des
+    couleurs", and the makers advised it as a rule (Wall p. 525); Steichen
+    avoided it for the "glaring colors" it gave (p. 527). An intensifier
+    multiplies the silver's density (Thovert p. 223), and a plate meant for
+    it was exposed a little more, so it is drawn as a slope of 1.4 through
+    the same mid-grey (an estimate; no intensified curve was measured).
+    *None* keeps the plain plate's slope of 1.0.
+  - Exposure: a plate was exposed by tables for the light (Thovert p. 156),
+    so that the subject's whites just cleared (H. Bourée, 1912). Auto
+    exposure puts the scene's brightest highlights (the 99.5 % point)
+    0.3 log E past the point where the plate clears, and opens up a scene
+    without whites by one stop at most.
   - The neutral base density, 0.44, holds the reversal's base fog, the
     charcoal (a tenth of the area) and the varnish, set so the clear plate
     passes 7.5 % of daylight.

@@ -104,6 +104,7 @@ std::vector<std::string> recipeChangeNames(const Recipe &a, const Recipe &b, Voc
     add(a.cameraSharpness != b.cameraSharpness, "Sharpness");
     add(a.plateBacked != b.plateBacked, "Plate Backing");
     add(a.contactPrint != b.contactPrint, "Plate Printing");
+    add(a.plateIntensified != b.plateIntensified, "Plate Intensification");
     add(a.plateFormat != b.plateFormat, "Plate Format");
     add(a.grainEnabled != b.grainEnabled || a.grainAmount != b.grainAmount, "Grain");
     add(a.grainScale != b.grainScale, "Grain Size");

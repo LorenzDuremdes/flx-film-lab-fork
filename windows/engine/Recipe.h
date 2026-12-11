@@ -175,6 +175,10 @@ struct Recipe {
     // tungsten lamp, the print the plate's size; none is contact, false an
     // enlarger's lamp (Film & Paper, Printing)
     std::optional<bool> contactPrint;
+    // An additive screen plate (the Autochrome) intensified after reversal,
+    // as Lumiere recommended: none is intensified, false the plain plate
+    // (Film & Paper, Intensification)
+    std::optional<bool> plateIntensified;
     // A glass plate's size (plateFormats); none is 4x5. Films keep filmFormat.
     std::optional<std::string> plateFormat;
     bool grainEnabled = true;
