@@ -33,13 +33,15 @@ layout(std140, binding = 5) uniform PrintUniforms {
     vec4 illuminantXYZ;
     vec4 gamut;            // threshold, limit, power
     ivec4 flags;           // toneLutWidth, hasDodgeBurn, gamutCompress, scanFilm
-    ivec4 flags2;          // toneShiftCount
+    ivec4 flags2;          // toneShiftCount, 1 for an additive screen
     vec4 gamutRGBToLMS0;   // output RGB <-> Oklab LMS, for the gamut compression
     vec4 gamutRGBToLMS1;
     vec4 gamutRGBToLMS2;
     vec4 gamutLMSToRGB0;
     vec4 gamutLMSToRGB1;
     vec4 gamutLMSToRGB2;
+    vec4 screen;           // a frame pixel in um on the plate, granule spacing in um, charcoal's share
+    vec4 screenArea;       // each granule colour's share of the area
 } u;
 layout(std430, binding = 6) readonly buffer ToneShift {
     float toneShift[];     // Brightness / Shadows / Highlights by mean density
@@ -121,6 +123,78 @@ vec3 compressGamut(vec3 rgb)
     float dCompressed = reinhardKnee(d, u.gamut.x, u.gamut.y, u.gamut.z);
     if (dCompressed >= d && L <= 1.0) return rgb;
     return lmsToRGB * oklabToLMS(vec3(Lb, hue * dCompressed * cMax));
+}
+
+
+// An additive screen plate's granules (the Autochrome's): a jittered grid of
+// granules at their real spacing on the plate, each one's colour drawn by
+// chance with the screen's shares, so same-coloured granules clump as on the
+// plates (Mees and Pledge's counts, Wall 1925 p. 465); charcoal in the gaps.
+uint hashU(uint x)
+{
+    x ^= x >> 16; x *= 0x7feb352du;
+    x ^= x >> 15; x *= 0x846ca68bu;
+    x ^= x >> 16;
+    return x;
+}
+uint hashCell(ivec2 c, uint salt) { return hashU(uint(c.x) * 0x9E3779B1u ^ hashU(uint(c.y) ^ salt)); }
+float unitOf(uint h) { return float(h >> 8) * (1.0 / 16777216.0); }
+
+// The granule at q (in granule spacings): its colour 0, 1, 2, or 3 for the
+// charcoal, the band where the nearest two granules come within `edge` of
+// being equally near.
+int granuleAt(vec2 q, vec3 shares, float edge)
+{
+    ivec2 base = ivec2(floor(q));
+    float d1 = 1e9, d2 = 1e9;
+    ivec2 nearest = base;
+    for (int dy = -1; dy <= 1; ++dy)
+        for (int dx = -1; dx <= 1; ++dx) {
+            ivec2 c = base + ivec2(dx, dy);
+            vec2 site = vec2(c) + vec2(unitOf(hashCell(c, 0xA511u)), unitOf(hashCell(c, 0xB733u)));
+            float d = distance(q, site);
+            if (d < d1) { d2 = d1; d1 = d; nearest = c; }
+            else if (d < d2) d2 = d;
+        }
+    if (d2 - d1 < edge) return 3;
+    float u = unitOf(hashCell(nearest, 0x51C3u));
+    return u < shares.x ? 0 : (u < shares.x + shares.y ? 1 : 2);
+}
+
+// The share of a print pixel each granule colour covers. `frame` is the
+// pixel's centre in the frame's pixels, `footprint` its side on the plate in um.
+vec3 screenWeights(vec2 frame, float footprint)
+{
+    float pitch = u.screen.x, spacing = u.screen.y, carbon = u.screen.z;
+    vec3 area = u.screenArea.xyz;
+    vec3 shares = area / max(area.x + area.y + area.z, 1e-6);
+    vec2 centre = frame * pitch / spacing;             // in granule spacings
+    float side = footprint / spacing;
+    if (side > 5.0) {
+        // many granules a pixel: their count's chance spread about the shares
+        vec2 cell = floor(centre / side);
+        ivec2 id = ivec2(cell);
+        float n = side * side;
+        vec3 z;
+        for (int i = 0; i < 3; ++i) {
+            float a = max(unitOf(hashCell(id, 0x1000u + uint(i) * 0x3779u)), 1e-7);
+            float b = unitOf(hashCell(id, 0x2000u + uint(i) * 0x3779u));
+            z[i] = sqrt(-2.0 * log(a)) * cos(6.28318530718 * b);
+        }
+        vec3 w = max(shares + 0.8 * sqrt(shares * (1.0 - shares) / n) * z, 0.0);
+        return w / max(w.x + w.y + w.z, 1e-6) * (1.0 - carbon);
+    }
+    // few: the granules themselves, sampled over the pixel
+    int k = clamp(int(ceil(2.0 * side)), 1, 6);
+    float edge = u.screen.w;
+    vec3 w = vec3(0.0);
+    for (int j = 0; j < k; ++j)
+        for (int i = 0; i < k; ++i) {
+            vec2 q = centre + (vec2(float(i), float(j)) + 0.5 - 0.5 * float(k)) * (side / float(k));
+            int g = granuleAt(q, shares, edge);
+            if (g < 3) w[g] += 1.0;
+        }
+    return w / float(k * k);
 }
 
 void main()
@@ -223,6 +297,25 @@ void main()
 
     // scanning.scan: the print's dyes under the viewing illuminant
     vec3 xyz = vec3(0.0);
+    if (u.flags2.y != 0) {
+        // An additive screen: the granules' light, each colour's through the
+        // silver behind it, T = 10^-base sum_i w_i F_i 10^-D_i, w_i the share
+        // of this pixel its granules cover. The print slots hold F_i.
+        vec2 o = vec2(gid) + 0.5;
+        vec2 frame = o;
+        float scale = 1.0;
+        if (shape.shaped.x != 0 || shape.shaped.y != 0) {
+            frame = shape.columns.xy * o.x + shape.columns.zw * o.y + shape.offsetSize.xy;
+            scale = max(length(shape.columns.xy), 1e-6);
+        }
+        vec3 w = screenWeights(frame, u.screen.x * scale);
+        vec3 silver = vec3(exp10f(-cmyPrint.x), exp10f(-cmyPrint.y), exp10f(-cmyPrint.z)) * w;
+        for (int i = 0; i < counts.values.y; ++i) {
+            vec4 d = bands[2 * (counts.values.x + i)], s = bands[2 * (counts.values.x + i) + 1];
+            float light = exp10f(-d.w) * dot(d.xyz, silver) * s.x;
+            xyz += light * s.yzw;
+        }
+    } else
     for (int i = 0; i < counts.values.y; ++i) {
         vec4 d = bands[2 * (counts.values.x + i)], s = bands[2 * (counts.values.x + i) + 1];
         float dSpec = cmyPrint.x * d.x

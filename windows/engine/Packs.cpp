@@ -149,6 +149,17 @@ ProfilePack parsePack(const QJsonObject &o)
         p.lensFilters.push_back({text(f, "id"), text(f, "name"), text(f, "file"), float(f.value("factor").toDouble()),
                                  text(f, "wratten"), text(f, "light")});
     }
+    if (o.value("screen").isObject()) {
+        const QJsonObject q = o.value("screen").toObject();
+        ScreenDefaults d;
+        d.transmittance = floats(q.value("transmittance"));
+        floats(q.value("area"), d.area);
+        d.carbon = float(q.value("carbon").toDouble(0));
+        d.grainsPerMM2 = float(q.value("grainsPerMM2").toDouble(0));
+        if (d.transmittance.size() != size_t(kWavelengths * 3) || !(d.grainsPerMM2 > 0))
+            fail(QString::fromStdString(p.stock) + ": a screen has to have 81 x 3 transmittances and a granule count");
+        p.screen = d;
+    }
     p.gradeSoftest = optionalNumber(o, "gradeSoftest");
     p.gradeDefault = optionalNumber(o, "gradeDefault");
     if (o.value("processing").isObject()) {

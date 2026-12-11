@@ -525,9 +525,11 @@ BuiltSetup SetupBuilder::build(const Recipe &recipe, float exposureEV, int width
     put(film.spectralValid, kOffFilmValid, kWavelengths);
     put(printIlluminant, kOffPrintIlluminant, kWavelengths);
     put(paper.sensitivity, kOffPaperSensitivity, kWavelengths * 3);
-    // reading a transparency, the "print" slots carry the film's own dyes
+    // reading a transparency, the "print" slots carry the film's own dyes;
+    // an additive screen plate's, its granules' transmittances
     const ProfilePack &scanned = scanFilm ? film : paper;
-    put(scanned.channelDensity, kOffPrintChannelDensity, kWavelengths * 3);
+    const ScreenDefaults *screen = scanFilm && film.screen ? &*film.screen : nullptr;
+    put(screen ? screen->transmittance : scanned.channelDensity, kOffPrintChannelDensity, kWavelengths * 3);
     put(scanned.baseDensity, kOffPrintBaseDensity, kWavelengths);
     put(scanned.spectralValid, kOffPrintValid, kWavelengths);
     // a transparency's colour balance acts on the light table, with the opposite sign
@@ -547,7 +549,12 @@ BuiltSetup SetupBuilder::build(const Recipe &recipe, float exposureEV, int width
             if (scanned.spectralValid[size_t(l)] == 0)
                 continue;
             const float base = scanned.baseDensity.empty() ? 0 : scanned.baseDensity[size_t(l)];
-            const float light = std::pow(10.0f, -base) * neutralLight[size_t(l)];
+            float light = std::pow(10.0f, -base) * neutralLight[size_t(l)];
+            // a screen plate's clear areas: its granules' mixed light
+            if (screen)
+                light *= screen->area[0] * screen->transmittance[size_t(l) * 3]
+                    + screen->area[1] * screen->transmittance[size_t(l) * 3 + 1]
+                    + screen->area[2] * screen->transmittance[size_t(l) * 3 + 2];
             baseXYZ.x += light * shared.cmfs[size_t(l) * 3 + 0];
             baseXYZ.y += light * shared.cmfs[size_t(l) * 3 + 1];
             baseXYZ.z += light * shared.cmfs[size_t(l) * 3 + 2];
@@ -711,7 +718,17 @@ BuiltSetup SetupBuilder::build(const Recipe &recipe, float exposureEV, int width
     // agx OutputGamutCompressSpec.knee as retuned upstream: the last 5% before the edge rolls off
     s.print.gamut = {0.95f, 1.0f, 1.6f, 0};
     s.print.flags = {kToneLutWidth, dodgeBurn ? 1 : 0, recipe.gamutCompress ? 1 : 0, scanFilm ? 1 : 0};
-    s.print.flags2 = {toneShift ? int32_t(toneShift->values.size()) : 0, 0, 0, 0};
+    s.print.flags2 = {toneShift ? int32_t(toneShift->values.size()) : 0, screen ? 1 : 0, 0, 0};
+    if (screen) {
+        // The granules at their real size on the plate: their mean spacing
+        // from how many there are a mm^2, and the band between neighbours
+        // the charcoal fills, in spacings. On a jittered grid the points
+        // whose nearest two granules lie within e of each other cover 2.4 e
+        // of the area (measured), so e = carbon / 2.4.
+        s.print.screen = {pixelSizeUm(width, height, frameLong, frameShort), 1000 / std::sqrt(screen->grainsPerMM2),
+                          screen->carbon, screen->carbon / 2.4f};
+        s.print.screenArea = {screen->area[0], screen->area[1], screen->area[2], 0};
+    }
     const Mat3 d65 = shared.xyzToRGBMatrix("D65", recipe.outputColorSpace);
     putColumns(filmmath::oklabM1 * d65.inverse(), s.print.gamutRGBToLMS);
     putColumns(d65 * filmmath::oklabM1.inverse(), s.print.gamutLMSToRGB);
@@ -774,7 +791,8 @@ BuiltSetup SetupBuilder::build(const Recipe &recipe, float exposureEV, int width
         // A backed plate: the backing takes the reflection at the glass's
         // back, so no ring; what its pigment reflects diffusely comes back
         // through the same glass as a soft glow, at its own strength.
-        if (h.glassThicknessUm > 0 && recipe.plateBacked.value_or(true)) {
+        // A screen plate is exposed through its glass and cannot be backed.
+        if (h.glassThicknessUm > 0 && !film.isScreenPlate() && recipe.plateBacked.value_or(true)) {
             s.halation.glassBacked = true;
             std::fill(std::begin(s.halation.halationStrength), std::end(s.halation.halationStrength), h.backedStrength);
         }

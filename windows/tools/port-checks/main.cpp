@@ -215,6 +215,40 @@ void colourFilterChecks(PackLibrary &packs)
 // Polaroid's peel-apart prints (tests/checks' instant prints): the three
 // temperatures their sheets plot, nothing between; their own 4x5 frame; never
 // printed on paper, and so named in an export's comment without one.
+// The Autochrome, an additive screen plate (tools/bake/autochrome.py): seen
+// on the light table whatever is asked, never backed, and its screen handed
+// to print_and_scan at its real size on the plate.
+void screenPlateChecks(PackLibrary &packs)
+{
+    std::printf("screen plates\n");
+    const ProfilePack &plate = packs.pack("autochrome_lumiere");
+    check(plate.isScreenPlate() && plate.isGlassPlate() && plate.isPositive() && plate.lensFilters.empty()
+              && !packs.pack("nbs_1922_panchromatic_plate").isScreenPlate(),
+          "the Autochrome is a glass screen plate with no camera filters; the 1922 plates are not screen plates");
+    check(plate.screen && std::abs(plate.screen->area[0] + plate.screen->area[1] + plate.screen->area[2]
+                                   + plate.screen->carbon - 1) < 1e-4f,
+          "the granules' shares and the charcoal cover the plate");
+    check(plate.isViewedDirectly(false), "seen as it is even set to print");
+
+    SetupBuilder builder(packs);
+    Recipe r;
+    r.filmStock = "autochrome_lumiere";
+    r.printStock = "ilford_multigrade_rc_deluxe";
+    r.scanFilm = false;
+    r.plateBacked = true;
+    const BuiltSetup built = builder.build(r, 0, 3000, 2400);
+    const RenderSetup &s = built.setup;
+    const auto [frameLong, frameShort] = r.plateFrameMM();
+    check(s.print.flags.w == 1 && s.print.flags2.y == 1, "read off the light table, through the additive screen");
+    check(std::abs(s.print.screen.x - pixelSizeUm(3000, 2400, frameLong, frameShort)) < 1e-4f
+              && std::abs(s.print.screen.y - 1000 / std::sqrt(plate.screen->grainsPerMM2)) < 1e-4f,
+          "the granules' spacing in um and the frame's pixel on the plate: " + std::to_string(s.print.screen.y));
+    const std::vector<float> &t = s.spectral.floats;
+    check(std::abs(t[size_t(kOffPrintChannelDensity) + 3 * 50] - plate.screen->transmittance[3 * 50]) < 1e-6f,
+          "the print slots hold the granules' transmittances");
+    check(!s.halation.glassBacked, "exposed through its glass, so never backed");
+}
+
 void instantChecks(PackLibrary &packs)
 {
     std::printf("instant prints\n");
@@ -2557,6 +2591,7 @@ int main(int argc, char **argv)
         filmMenuChecks(packs);
         colourFilterChecks(packs);
         instantChecks(packs);
+        screenPlateChecks(packs);
         commentChecks(packs);
         ovalChecks(packs);
         lensGuideChecks();

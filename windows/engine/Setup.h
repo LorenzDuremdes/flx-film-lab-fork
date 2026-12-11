@@ -90,9 +90,16 @@ struct PrintBlock {
     Vec4 illuminantXYZ;
     Vec4 gamut;                     // threshold, limit, power
     IVec4 flags;                    // toneLutWidth, hasDodgeBurn, gamutCompress, scanFilm
-    IVec4 flags2;                   // toneShiftCount
+    IVec4 flags2;                   // toneShiftCount, 1 for an additive screen
     Vec4 gamutRGBToLMS[3];
     Vec4 gamutLMSToRGB[3];
+    // An additive screen plate's (flags2.y 1): the frame's pixel in um on the
+    // plate, a granule's mean spacing in um, the charcoal's share and the
+    // band it fills between two granules, in spacings; then each colour's
+    // share of the area. The print slots of the spectral tables hold
+    // the granules' transmittances in place of dye densities.
+    Vec4 screen;
+    Vec4 screenArea;
 };
 struct ShapeBlock {
     Vec4 columns;                   // column0.xy, column1.xy

@@ -395,6 +395,10 @@ def stock_defaults(profile) -> dict:
             out["halation"].update(stock_overrides.GLASS_HALATION)
             out["halation"]["halationStrength"] = [stock_overrides.GLASS_STRENGTH[profile.info.stock]] * 3
             out["halation"]["halationBackedStrength"] = stock_overrides.GLASS_BACKED_STRENGTH[profile.info.stock]
+            if profile.info.channel_model != "bw" and profile.info.stock in stock_overrides.PLATE_SCATTER:
+                core, tail, weight = stock_overrides.PLATE_SCATTER[profile.info.stock]
+                out["halation"].update(scatterCoreUm=[core] * 3, scatterTailUm=[tail] * 3,
+                                       scatterTailWeight=[weight] * 3)
     return out
 
 
@@ -631,6 +635,15 @@ def bake_profile(stock: str, out_dir: Path, tc_lut_size_note: dict) -> dict:
         pack["processing"] = {"normalC": sidecar["normalC"], "temperaturesC": sidecar["temperaturesC"],
                               "densityCurves": sidecar["densityCurves"]}
         pack["frameMM"] = sidecar["frameMM"]
+
+    # An additive screen plate's screen (`autochrome.py`), from beside its
+    # profile: each granule colour's transmittance, (81, 3), and its share of
+    # the area, the charcoal between them and how many there are a mm^2.
+    screen = LOCAL_PROFILES / "screen" / f"{stock}.json"
+    if screen.exists():
+        sidecar = json.loads(screen.read_text())
+        pack["screen"] = {"transmittance": _f(sidecar["transmittance"]), "area": _f(sidecar["area"]),
+                          "carbon": float(sidecar["carbon"]), "grainsPerMM2": float(sidecar["grainsPerMM2"])}
 
     (out_dir / f"{stock}.json").write_text(json.dumps(pack))
     return pack

@@ -199,6 +199,10 @@ QString stockDescription(const std::string &stock)
         {QStringLiteral("nbs_1922_panchromatic_plate"),
          QStringLiteral("A glass plate (1922) sensitive to all colours, with lower green and red sensitivity than a film of "
                         "today. Read from the Bureau of Standards' survey of American plates.")},
+        {QStringLiteral("autochrome_lumiere"),
+         QStringLiteral("A colour plate on glass (1907) whose colours form additively in a screen of dyed starch "
+                        "granules over a panchromatic emulsion. The dyes and the shares of the granules are measured; "
+                        "the emulsion, the compensating filter and the tone curve are reconstructions.")},
         {QStringLiteral("artura_iris_glossy_1920"),
          QStringLiteral("A glossy silver chloride contact paper for professionals (approx. 1920) with a warm black. "
                         "Reconstructed from its published exposure scale and maximum density (D-max).")},
@@ -2238,6 +2242,11 @@ void Inspector::buildStocks()
     // the processing temperatures its sheet plots, each its own curves.
     auto *instantNote = note(QString());
     body->addWidget(instantNote);
+    // A colour screen plate (the Autochrome) is its own picture: never printed, never backed.
+    auto *screenNote = note(QStringLiteral(
+        "An Autochrome is a unique positive on glass. It is shown as it appears on a light table or in a diascope, "
+        "because it was never printed, and it has no backing, because it was exposed through the glass."));
+    body->addWidget(screenNote);
     auto *processingRow = new QWidget;
     auto *processingLayout = new QVBoxLayout(processingRow);
     processingLayout->setContentsMargins(0, theme::px(0), 0, 0);
@@ -2357,8 +2366,10 @@ void Inspector::buildStocks()
         plateMisfit->setText(misfit);
         formatMisfit->setVisible(!misfit.isEmpty() && !instant && !plate);
         plateMisfit->setVisible(!misfit.isEmpty() && plate);
-        backingRow->setVisible(plate);
-        printingRow->setVisible(plate);
+        const bool screenPlate = f && f->isScreenPlate();
+        screenNote->setVisible(screenPlate);
+        backingRow->setVisible(plate && !screenPlate);
+        printingRow->setVisible(plate && !screenPlate);
         printing->setCurrent(r.contactPrint.value_or(true) ? 0 : 1);
         backing->setCurrent(r.plateBacked.value_or(true) ? 1 : 0);
         for (size_t i = 0; i < std::size(plateFormats); ++i)
@@ -2411,7 +2422,7 @@ void Inspector::buildStocks()
             if (*processing)
                 (*processing)->setCurrent(nearest);
         }
-        onPaper->setVisible(!instant);
+        onPaper->setVisible(!instant && !screenPlate);
         const bool printing = m_doc.printsOnPaper();
         onPaper->setChecked(printing);
         paper->setVisible(printing);

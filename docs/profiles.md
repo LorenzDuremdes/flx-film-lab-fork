@@ -727,6 +727,83 @@ carries the one layer three times, each with a third of its density.
   2.6 t, at 0.066 of the unbacked strength (0.04 / 0.608): 0.0012, 0.0019,
   0.0013 (Mees fig. 99: no rings, "irregular blotches of light reflected
   from the back of the glass").
+- **Lumière Autochrome (1907)** (`autochrome.py`; measured dyes and
+  granule shares, the rest reconstructed). An additive screen plate: potato-
+  starch granules dyed orange-red, green and blue-violet, crushed flat, the
+  gaps filled with powdered charcoal, under a varnish and a panchromatic
+  gelatino-bromide emulsion approx. 4 µm thick (Wallace, in E. J. Wall, *The
+  History of Three-Color Photography*, 1925, p. 468). The plate was exposed
+  through its glass, so the light passes a granule before it reaches the
+  emulsion; reversal processing leaves a positive silver image behind each
+  granule, and the plate passes, per wavelength,
+
+  T(λ) = 10^−base · Σᵢ wᵢ Fᵢ(λ) 10^−Dᵢ,
+
+  with Fᵢ a granule's transmittance, wᵢ the share of the area its colour
+  covers and Dᵢ the silver density behind it. The engine computes that sum in
+  place of a dye image's subtractive one (`print_and_scan.comp`, the print
+  slots of the spectral tables holding Fᵢ), and the plate is always shown as
+  on a light table, white-pointed on its clear areas with *Base White*.
+
+  Measured:
+  - Fᵢ: the optical density of the three unfaded dyes, B. Lavédrine and J.-P.
+    Gandolfo's measurement on a well-preserved plate, read off the vector
+    figure 5a of I. Ciortan, Y. Arteaga and G. Trumpy, *Eur. Phys. J. Plus*
+    140, 384 (2025), CC BY 4.0. The green and blue-violet dyes pass the far
+    red again beyond approx. 680 nm, which the eye barely sees.
+  - The granule shares: 40 % orange-red, 30 % green and 30 % blue-violet
+    (A. Haddon and E. Valenta, Wall p. 465; Ferran found 46, 31 and 30, and
+    C. Wolf-Czapek 28, 45 and 27). Under daylight this screen is distinctly
+    pink, as Mees and Pledge saw it (Wall p. 468).
+  - The granules: 6,000 to 7,000 per mm² (Ventujol, Wall p. 467), 6,500
+    taken, a mean spacing of 12.4 µm; 0.006 to 0.025 mm across (Wall).
+  - The plate passes 7.5 % of the incident light (Mees and Pledge's
+    photometer, Wall p. 469; Stenger found 10 %).
+
+  Reconstructed:
+  - The emulsion's spectral sensitivity: the bromide's own band, highest at
+    425 nm and gone by approx. 510 nm, and sensitised bands at 530, 567 and
+    615 nm, the red reaching approx. 660 nm, as E. Stenger describes it
+    (maxima at 530, 560 to 570 and 610 to 620 nm, the maximum sensitivity at
+    425 nm; von Hübl: 450, 550 and a limit at 650 nm; Wall p. 468). The red
+    band's height makes the emulsion act alike under the red and the green
+    granules in daylight, as the plates were sensitised (Mees and Pledge's
+    sixth condition, Wall p. 464).
+  - The compensating filter: a yellow filter, full density below 425 nm and
+    clear beyond approx. 500 nm, whose density (0.92) makes a grey reproduce
+    as a grey (the "second black condition"), with the bromide band's height
+    set so that the filter costs twice the exposure (Mees and Pledge's
+    compensation factor of 2, Wall p. 470). It is part of the plate's
+    sensitivity, so the plate takes no other camera filter.
+  - Crosstalk: a tenth of the light that passes a granule spreads in the
+    emulsion under its neighbours (an estimate for a 4 µm emulsion under
+    12 µm granules), which lowers the saturation a little.
+  - The reversal curve: no measured curve of the Autochrome was found. A
+    logistic curve in log exposure from D 0.10 to D 2.40 with a gradient of
+    1.8 at mid-grey, mid-grey at D 0.75.
+  - The neutral base density, 0.42, holds the reversal's base fog, the
+    charcoal (a tenth of the area) and the varnish, set so the clear plate
+    passes 7.5 % of daylight.
+  - Sharpness: scatter core 1.3 µm and tail 2.2 µm, a thin emulsion of very
+    fine grain (an estimate); silver grain RMS 8, as a fine slide's (an
+    estimate). The granules limit the detail long before either.
+  - Halation: exposed through its glass, the plate could not be backed, and
+    the ring comes from the glass's front surface. The scattered light passes
+    the screen on its way out (through its own granule, approx. 0.8) and on
+    its way back (under a granule of its own colour only, a share of 0.3 to
+    0.4, approx. 0.8 each): approx. 0.3 of the panchromatic plate's ring,
+    strength 0.006.
+
+  The granules (`screenWeights` in `print_and_scan.comp`) lie on a jittered
+  grid at their real spacing on the plate, each one's colour drawn at random
+  with the shares above, so granules of one colour clump as Mees and Pledge
+  counted (Wall p. 465). The charcoal fills the band where a point's two
+  nearest granules are within 0.042 spacings of being equally near, which
+  covers a tenth of the area. A pixel covering at most five spacings samples
+  the granules (up to 6 × 6 points); a larger pixel takes each colour's share
+  with the spread its count of granules gives by chance. The plate is shown
+  as it was when new: faded dyes, and the warmer hue that ageing gives, are
+  not drawn.
 - **Velox Special, velvet** and **Artura Iris, glossy** (1920,
   reconstructions; `tools/bake/contact_papers_1920.py`). A 1922 plate was
   contact-printed, mostly on a silver chloride "gaslight" paper: Velox for
