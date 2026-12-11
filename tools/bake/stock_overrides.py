@@ -188,7 +188,13 @@ WIDE_GRADES = ("harman_phoenix_200",)
 # Contrast slider on the film's own grade scale (`bake_packs.default_grade`).
 # Felix's pick: Phoenix a little softer than its curves print, Contrast -30
 # (R200.5), short of the -49 that would print it as hard as Portra 400.
-DEFAULT_CONTRAST = {"harman_phoenix_200": -30}
+# A paper may carry one too, for the negative it needs: albumen paper's
+# exposure scale (2.57) asks for a negative of a far longer density range than
+# a plate or film of today, so it opens at Contrast +72 (R68, the grade that
+# divides its curve by 1.70 = 2.57 / 1.51, Artura Iris's scale), the print a
+# negative developed that much harder would give. The engine multiplies a
+# paper's default with the film's (`SetupBuilder.h` `defaultGrade`).
+DEFAULT_CONTRAST = {"harman_phoenix_200": -30, "albumen_gold_toned_1870": 72}
 
 # Stocks the pickers list in a section of their own, after the others
 # (`group` in index.json): the historic processes, apart from today's films
@@ -198,7 +204,7 @@ GROUP = {
     "nbs_1922_orthochromatic_plate": "Glass plates",
     "nbs_1922_panchromatic_plate": "Glass plates",
     "autochrome_lumiere": "Glass plates",
-    "albumen_gold_toned_trial": "Historic papers",
+    "albumen_gold_toned_1870": "Historic papers",
     "velox_special_velvet_1920": "Historic papers",
     "artura_iris_glossy_1920": "Historic papers",
 }

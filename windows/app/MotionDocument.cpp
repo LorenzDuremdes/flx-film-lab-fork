@@ -89,8 +89,7 @@ MotionDocument::MotionDocument(const AppData &data, ImageLibrary &library, QObje
     const QByteArray stored = appSettings().value(kLookKey).toByteArray();
     const QJsonDocument json = QJsonDocument::fromJson(stored);
     const MotionLook look = json.isObject() ? motionLookFromJson(json.object()) : MotionLook::initial();
-    const ProfilePack *film = tryPack(*m_packs, look.recipe.filmStock);
-    m_look = look.carryingLook(film ? double(film->defaultGrade()) : double(kGradeReference));
+    m_look = look.carryingLook(::defaultGrade(*m_packs, look.recipe));
 
     m_ticker.setTimerType(Qt::PreciseTimer);
     connect(&m_ticker, &QTimer::timeout, this, &MotionDocument::tick);
@@ -218,8 +217,7 @@ QString MotionDocument::paperName()
 
 double MotionDocument::defaultGrade()
 {
-    const ProfilePack *film = filmPack();
-    return film ? double(film->defaultGrade()) : double(kGradeReference);
+    return ::defaultGrade(filmPack(), paperPack());
 }
 
 bool MotionDocument::printsOnPaper()
@@ -255,7 +253,7 @@ void MotionDocument::selectPaper(const std::string &stock)
     rememberPaper(memory, stock, m_look.recipe.filmStock, *m_packs);
     setPaperMemory(memory);
     MotionLook next = m_look;
-    next.recipe.printStock = stock;
+    next.recipe = pickingPaper(m_look.recipe, stock, *m_packs);
     setLook(next);
 }
 
@@ -681,7 +679,7 @@ void MotionDocument::step(int frames)
 
 QString MotionDocument::suggestedExportName()
 {
-    const QString stem = m_clip ? duplicates::exportStem(m_clipPath) : QStringLiteral("FLX Film Lab");
+    const QString stem = m_clip ? duplicates::exportStem(m_clipPath) : QStringLiteral("Post-Analog Film Lab");
     QString film = filmName();
     for (const QString &maker : {QStringLiteral("Kodak "), QStringLiteral("Fujifilm "), QStringLiteral("Ilford ")})
         film.remove(maker);
@@ -826,7 +824,7 @@ void MotionDocument::exportLUT(const QString &path)
     const std::pair<std::string, std::string> description = printDescription();
     const std::string title = description.first;
     std::vector<std::string> comments{
-        "Made with FLX Film Lab (Motion): " + description.second,
+        "Made with Post-Analog Film Lab (Motion): " + description.second,
         QString::asprintf("Exposure %+.2f EV, brightness %+.3f, grade R%.0f, shadows %+.2f, highlights %+.2f",
                           recipe.exposureEV, recipe.brightness, recipe.grade, recipe.shadows, recipe.highlights)
             .toStdString(),

@@ -1,4 +1,4 @@
-# Lenses in FLX Film Lab
+# Lenses in Post-Analog Film Lab
 
 This list holds all 55 lenses in the *Optical profile* menu and the Lens Browser, oldest first, followed by the three artistic look models. ★ marks the ten base lenses, which the menu shows for the film's format next to your favourites and the lenses used last; every lens is in the Lens Browser (last line of the menu).
 

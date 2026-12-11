@@ -155,6 +155,8 @@ Document::Document(const AppData &data, ImageLibrary &library, QObject *parent)
 {
     m_packs = std::make_unique<PackLibrary>(data.packs);
     m_engine = std::make_unique<RenderEngine>(data);
+    m_printGate = std::make_shared<PrintGate>();
+    m_browser.setPrintGate(m_printGate);
     m_engineContext = new QObject;
     m_engineContext->moveToThread(&m_thread);
     connect(&m_thread, &QThread::finished, m_engineContext, &QObject::deleteLater);
@@ -325,8 +327,7 @@ const ProfilePack *Document::paperPack()
 
 double Document::defaultGrade()
 {
-    const ProfilePack *film = filmPack();
-    return film ? double(film->defaultGrade()) : double(kGradeReference);
+    return ::defaultGrade(filmPack(), paperPack());
 }
 
 void Document::clearError()
@@ -397,10 +398,12 @@ void Document::open(const QString &given)
     if (path == m_file) {
         // back to the image on screen: a pending open is forgotten
         m_pending.clear();
+        updatePrintGate();
     } else {
         m_pending = path;
         flxlog::line("open %s (on screen: %s)", qPrintable(QFileInfo(path).fileName()),
                      qPrintable(QFileInfo(m_file).fileName()));
+        updatePrintGate();
         // the sidebar marks it at once; the status line says so only if it
         // takes a while (isBusy)
         m_browser.setCurrent(path);
@@ -470,6 +473,7 @@ void Document::syncSource()
             ++m_generation;
             m_requested.reset();
             m_isDecoding = false;
+            updatePrintGate();
         }
         // A duplicate of the picture on screen, or the file of the duplicate
         // on screen, decodes as it does: no decode, a switch.
@@ -483,6 +487,7 @@ void Document::syncSource()
     m_requested = key;
     const int generation = ++m_generation;
     m_isDecoding = true;
+    updatePrintGate();
     updateBusy();
     for (const auto &[ready, picture] : m_decoded)
         if (ready == key) {
@@ -535,10 +540,12 @@ void Document::finishDecode(std::shared_ptr<const DecodedPicture> picture, const
     if (!picture) {
         m_requested.reset();
         m_isDecoding = false;
+        updatePrintGate();
         if (!m_pending.isEmpty() && key.path == duplicates::file(m_pending)) {
             // a new file that won't open changes nothing
             m_error = QStringLiteral("Could not open %1: %2").arg(duplicates::name(m_pending), error);
             m_pending.clear();
+            updatePrintGate();
             m_browser.setCurrent(m_file);
             m_status = statusLine();
         } else {
@@ -565,6 +572,7 @@ void Document::finishDecode(std::shared_ptr<const DecodedPicture> picture, const
             if (!error.isEmpty()) {
                 m_requested.reset();
                 m_isDecoding = false;
+                updatePrintGate();
                 m_error = error;
                 updateBusy();
                 emit changed();
@@ -581,6 +589,7 @@ void Document::adopt(const RenderEngine::Source &source, const DecodeKey &key)
     if (m_requested && *m_requested == key) {
         m_requested.reset();
         m_isDecoding = false;
+        updatePrintGate();
     }
     // What this decode is for: the picture opening, if it is of this file, a
     // duplicate perhaps; else the one on screen, decoded again.
@@ -626,6 +635,7 @@ void Document::adopt(const RenderEngine::Source &source, const DecodeKey &key)
         if (m_pending == item)
             m_pending.clear();
         m_firstFrameDue = true;
+        updatePrintGate();
         m_sinceFrame.invalidate();
         // The previous image's readings stay on the sliders until this one's
         // first frame brings its own, a few ms later: blanked, the auto
@@ -681,9 +691,7 @@ void Document::selectPaper(const std::string &stock)
     PaperMemory memory = paperMemory();
     rememberPaper(memory, stock, m_edits.recipe.filmStock, *m_packs);
     setPaperMemory(memory);
-    Recipe next = m_edits.recipe;
-    next.printStock = stock;
-    setRecipe(next);
+    setRecipe(pickingPaper(m_edits.recipe, stock, *m_packs));
 }
 
 void Document::previewFilm(const std::string &stock)
@@ -741,9 +749,7 @@ void Document::showHoveredStock()
         if (m_hoverRecipe->lens.followFilm && m_lensFollower)
             m_lensFollower(*m_hoverRecipe);
     } else {
-        Recipe next = m_edits.recipe;
-        next.printStock = stock;
-        m_hoverRecipe = next;
+        m_hoverRecipe = pickingPaper(m_edits.recipe, stock, *m_packs);
     }
     scheduleRender();
     requestLoupe();
@@ -995,6 +1001,7 @@ void Document::scheduleRender()
         return;
     }
     m_renderInFlight = true;
+    updatePrintGate();
     if (!m_renderSlowTimer.isActive())
         m_renderSlowTimer.start();
     const Recipe recipe = shownRecipe();
@@ -1025,12 +1032,16 @@ void Document::scheduleRender()
 void Document::finishRender(std::optional<RenderEngine::Output> output, const QString &error, int sourceID)
 {
     m_renderInFlight = false;
+    updatePrintGate();
     // an edit's frame, or the picture's first (a frame of one replaced since counts as neither)
     if (m_loaded && sourceID == m_loaded->sourceID) {
-        if (m_firstFrameDue)
+        if (m_firstFrameDue) {
             m_firstFrameDue = false;
-        else
+            updatePrintGate();
+        } else {
             m_sinceFrame.start();
+            m_printGate->frameDrawn();
+        }
     }
     if (!m_renderAgain && !(m_loaded && sourceID != m_loaded->sourceID)) {
         m_renderSlowTimer.stop();
@@ -1994,7 +2005,7 @@ void Document::resetFilmAndPaper()
     next.cameraSharpness = start.cameraSharpness;
     next.processingTemperature = start.processingTemperature;
     next.scanFilm = start.scanFilm;
-    next.printStock = start.printStock;
+    next = pickingPaper(next, start.printStock, *m_packs);
     if (next == m_edits.recipe)
         return;
     m_history->named("Reset Film & Paper", [&] { setRecipe(next); });
@@ -2536,6 +2547,13 @@ void Document::prefetchNeighbours()
     if (missing.empty())
         return;
     QTimer::singleShot(50, this, [this, missing, generation] { prefetchNext(missing, generation); });
+}
+
+// The sidebar's and the grid's prints wait while the picture being edited
+// opens or renders (PrintGate); an edit's frames hold them half a second.
+void Document::updatePrintGate()
+{
+    m_printGate->setBusy(m_isDecoding || m_renderInFlight || m_firstFrameDue || !m_pending.isEmpty());
 }
 
 // One at a time, the next first, on the prefetch engine, once the picture on

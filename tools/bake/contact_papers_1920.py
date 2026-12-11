@@ -19,7 +19,7 @@ profiles are built from:
 So: Ilford Multigrade FB Classic grade 1's curve shape (a baryta paper, as
 these were), its densities scaled to the paper's D-max, its log-exposure
 axis stretched about log E 0 so that D 0.04 over the base to 0.98 D-max spans
-the paper's scale. Image tone, an estimate as in albumen_trial.py: a CIELAB
+the paper's scale. Image tone, an estimate: a CIELAB
 target at visual density 0.75 in D50, Velox in Elon-hydroquinone neutral to a
 little cold (a* 0, b* -1.5), Artura Iris a warm black (a* +1, b* +4). Base:
 FB Classic's, a baryta without optical brightener: plus 0.02 at 400 nm
@@ -41,6 +41,8 @@ from pathlib import Path
 import colour
 import numpy as np
 from scipy.optimize import least_squares
+
+import fork_credits
 
 REPO = Path(__file__).resolve().parents[2]
 WL = np.arange(380.0, 781.0, 5.0)
@@ -127,7 +129,8 @@ def build(stock, name, dmax, scale, target, note, profile) -> dict:
     base = np.asarray(data["base_density"], float)
     out["data"]["base_density"] = (base + 0.02 * np.clip((500 - WL) / 100, 0, 1)).tolist()
     out["metadata"]["created"] = "2026-12-10"
-    out["metadata"]["copyright"] = "FLX Film Lab. A reconstruction, not a measurement."
+    # the fork's own profile: the fork's credit, not the cloned paper's
+    fork_credits.apply_json(out["metadata"])
     out["metadata"]["datasource"] = (
         f"RECONSTRUCTION. {note} (Mees, Studio Light Aug. 1917; The Fundamentals of Photography, 1921). "
         f"Curve: Ilford Multigrade FB Classic grade 1's shape, densities x{s:.3f}, log exposure stretched "

@@ -61,7 +61,7 @@ void ModelDownload::start()
     m_resumed = m_have > 0;
     QNetworkRequest request(m_from);
     request.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::NoLessSafeRedirectPolicy);
-    request.setHeader(QNetworkRequest::UserAgentHeader, QStringLiteral("FLX Film Lab"));
+    request.setHeader(QNetworkRequest::UserAgentHeader, QStringLiteral("Post-Analog Film Lab"));
     if (m_resumed)
         request.setRawHeader("Range", "bytes=" + QByteArray::number(m_have) + "-");
     m_reply = m_network.get(request);

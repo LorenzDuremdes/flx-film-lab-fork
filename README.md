@@ -1,6 +1,6 @@
-# FLX Film Lab – Windows DNG fork
+# Post-Analog Film Lab
 
-Based on FLX Film Lab 2.3.0. This fork adds to Windows Stills:
+Post-Analog Film Lab is a modified version for Windows of [FLX Film Lab](https://github.com/felixjablonka/flx-film-lab) by Felix Jablonka, based on FLX Film Lab 2.4.0. Up to version 2.3.0.1 it was called FLX Film Lab DNG. It adds the following to Windows Stills:
 
 - **DxO PureRAW 6 import.** Open three-channel linear DNGs directly, including uncompressed, lossless JPEG and High-Fidelity JPEG XL files.
 - **Tiled export.** **Render in tiles** is an on/off switch in the inspector's Output section and in Settings, Export. It renders Export and Export Selected in tiles, which uses less GPU memory, so a high-resolution print exports where a whole one would run out of it, at the cost of speed. The print is the same either way. It is one setting for the app, kept between pictures and launches, and presets and pasted settings do not change it.
@@ -12,7 +12,7 @@ Based on FLX Film Lab 2.3.0. This fork adds to Windows Stills:
 - **Presets can keep the crop.** *Save crop* in Save Settings as Preset keeps the crop's proportions and its share of the frame, applied from the middle. Turns, mirroring and levelling stay with each picture. *Crop follows the picture's orientation* (on by default) stands a crop saved on a landscape picture upright on a portrait one (3:2 becomes 2:3). When it is off, the crop keeps the orientation it was saved with. Both are stored in the preset file beside the Mac's keys, and the Mac app ignores them.
 - **Settings, Export.** This tab holds a default **Output colour space** that every picture gets whenever it gets settings (when it opens without settings of its own, from a preset, from pasted settings or with Reset All), Render in tiles, and the exported-file comment settings.
 
-The rest of this README after the Lens Emulation section is the upstream FLX Film Lab README, with notes where the fork's Windows app differs. See the [fork changelog](CHANGELOG-FORK.md) for each change.
+The rest of this README after the Lens Emulation section is the upstream FLX Film Lab README, with notes where the fork's Windows app differs. Where that text names FLX Film Lab in the window title, in the settings folder or in the metadata of an exported file, this app reads Post-Analog Film Lab. See the [fork changelog](CHANGELOG-FORK.md) for each change.
 
 **For AI coding agents: jCodeMunch.** The repository ships with [jCodeMunch](https://github.com/jgravelle/jcodemunch-mcp), an MCP server that indexes the code by symbol (functions, classes, structs) with tree-sitter. An agent such as Claude Code can then look up and read just the function it needs instead of whole files, which saves tokens and time in a codebase this size. [`.mcp.json`](.mcp.json) starts it with `uvx jcodemunch-mcp`, and the GLSL compute shaders (`.comp`) and Metal shaders (`.metal`) are indexed as C++ so they are searchable too; [`.claude/settings.json`](.claude/settings.json) enables it for Claude Code sessions. It needs [uv](https://docs.astral.sh/uv/) on the machine and changes nothing about the app. jCodeMunch is free for non-commercial use; commercial use needs its own licence.
 
@@ -20,7 +20,7 @@ The rest of this README after the Lens Emulation section is the upstream FLX Fil
 
 The Lens panel shapes the light before it reaches the film. Blur, highlight boost, vignetting and the lens's other characteristics are computed in scene-linear light, ahead of exposure, development and print, so out-of-focus highlights and glare are developed by the film like any other light.
 
-It is called emulation because a traced lens is not a filter that imitates a look. FLX traces rays through the lens's own prescription from its patent (glass, curvatures, spacings, stop), and the blur and aberrations follow from that design at the chosen aperture and focus distance. Look models such as the Petzval, Trioplan and Anamorphic are not traced from a prescription and are labelled as artistic look models.
+It is called emulation because a traced lens is not a filter that imitates a look. The app traces rays through the lens's own prescription from its patent (glass, curvatures, spacings, stop), and the blur and aberrations follow from that design at the chosen aperture and focus distance. Look models such as the Petzval, Trioplan and Anamorphic are not traced from a prescription and are labelled as artistic look models.
 
 ### Lenses in the base package
 
@@ -49,7 +49,7 @@ A patent example is the designer's published version of the lens; the production
 
 - **Profile aperture** starts at the same place in the profile lens's range as the photograph's f-number has in the camera lens's range, measured in stops.
   - Wide open stays wide open, and the smallest aperture stays the smallest. For example, f/8 on an f/2.8–f/22 lens sits halfway, so an 8x10 lens of f/4.5–f/64 starts at approx. f/18.
-  - The camera lens's range at the focal length used comes from the raw file (LibRaw's lens data and maker notes), so no lens list is needed in FLX.
+  - The camera lens's range at the focal length used comes from the raw file (LibRaw's lens data and maker notes), so the app needs no lens list.
   - Where the file gives no smallest aperture, f/22 stands in. Where it gives no range at all, the profile starts at the photograph's own f-number, rounded to the nearest third stop. Where it gives no f-number, the lens opens wide.
   - Applying a preset does the same, so a preset does not carry its own aperture to another photograph.
   - It moves in third stops (2.8, 3.2, 3.5, 4 ...) down to where lenses for the format usually stop: f/16 below 35 mm, f/22 on 35 mm, f/32 on medium format, f/64 on 4x5 inch and larger.
@@ -60,7 +60,7 @@ A patent example is the designer's published version of the lens; the production
   - 0% is the sharp position and 100% the softest. One widened air space adds spherical aberration, so a glow surrounds a sharp core.
   - The glow is strongest wide open and nearly gone from f/5.6.
   - 0, 33, 67 and 100% are the ring at 0, 1, 2 and 3. Each position is traced from the patent and refocused as the lens does; between them the app interpolates. Edits from before this slider keep the softest position.
-- **Profile focus distance** sets where the lens is focused, from its close focus. Switching lenses keeps its place in the lens's focus range (on a log scale), like the aperture. Lenses with spherical aberration (Sonnar, Nikkor-N, Varisoft) are focused at their sharpest plane for the chosen aperture, as when focusing at the taking aperture, so the sharp area of the focus mask is the sharpest part of the picture.
+- **Profile focus distance** sets where the lens is focused, from its close focus. Switching lenses keeps its place in the lens's focus range (on a log scale), like the aperture. Every traced lens is focused, for the chosen aperture, on the plane where the centre of the picture is sharpest, as when focusing at the taking aperture, so the sharp area of the focus mask is the sharpest part of the picture. Sharpest means the highest MTF50 of the luminance, the figure of the sharpness line. The soft positions of the Varisoft are focused on the sharp core of the spot instead, because their softness is a glow around that core.
 - **Background / foreground** places the blur outside the sharp region. Negative values put it behind the subject, positive in front. The default, −0.5, is a background at twice the focus distance; −1 is at infinity.
 - **Lens format** follows the film format under Film & Paper by default (35 mm, 120 as 6x9, or an instant film's frame). Any format from 110 (17 x 13 mm) to 8x10 inch can be chosen, or the profile's own design format. The lens is scaled so the picture keeps its framing, so at the same f-number a larger format blurs more. After you choose another format, the link **Follow the film format** under the menu switches back to the film's format, as **Use this film's reference paper** does for the paper.
 - **Lens for this film** (top of the *Optical profile* menu) picks a lens for the film once: one made for its format (for a glass plate its Plate format) and, for a film with a year such as the 1922 plates, of that year or earlier. Real lens data comes first, then a lens of about normal angle of view, then the newest. The focus distance and f-number stay as set where the new lens has them. The lens is never changed by itself: when the film or its format changes and the lens no longer fits, a yellow note under it says why (the lens still works as set), with a link to one that does. The menu's first group, *For this film*, lists the lenses that fit.
@@ -157,7 +157,7 @@ For comparison, a good modern lens reaches approx. 60–90 lp/mm at the centre a
 
 **An aperture the lens never had.** Profile aperture runs as far as lenses for the format usually stop down, which can be further than the stops of the lens itself. The Chevalier landscape lens of 1839, for example, had one fixed stop of approx. f/14. Where the stops of the lens itself are recorded, a note under Profile aperture says so when the chosen aperture is smaller than the lens had.
 
-**How it is computed.** The first line gives the verdict from the table above and the average of MTF50 over the picture in lp/ph (for example *Estimated sharpness: soft*, with the value at the right, where a slider shows its value). The MTF of the lens is MTF_aberrations · MTF_diffraction. The aberration part comes from the traced in-focus spot, averaged over eight directions, with the red, green and blue spots weighted as luminance (0.21, 0.72 and 0.07). MTF50 is taken at each traced field position and averaged over the area of the picture. The smaller lines under it give the centre, halfway and corner values with the f-number and whether diffraction is included, the average in lp/mm on the chosen format, the photograph's pixel limit, and how far to trust the number. Hovering explains MTF50, lp/ph and the bands. With **Apply lens to** on *Outside the focus area* the sharp area keeps the photograph's own sharpness, so the first line reads *Sharpness: as photographed*, and the lens's value is named as what *Entire image* would give.
+**How it is computed.** The first line gives the verdict from the table above and the average of MTF50 over the picture in lp/ph (for example *Estimated sharpness: soft*, with the value at the right, where a slider shows its value). The MTF of the lens is MTF_aberrations · MTF_diffraction. The aberration part comes from the traced in-focus spot, averaged over eight directions, with the red, green and blue spots weighted as luminance (0.21, 0.72 and 0.07). MTF50 is taken at each traced field position and averaged over the area of the picture. A traced lens is focused, at each aperture, on the plane where this MTF50 is highest at the centre of the picture. The smaller lines under it give the centre, halfway and corner values with the f-number and whether diffraction is included, the average in lp/mm on the chosen format, the photograph's pixel limit, and how far to trust the number. Hovering explains MTF50, lp/ph and the bands. With **Apply lens to** on *Outside the focus area* the sharp area keeps the photograph's own sharpness, so the first line reads *Sharpness: as photographed*, and the lens's value is named as what *Entire image* would give.
 
 **How far to trust it.** The last small line says so itself:
 - Patent lenses: an estimate from the patent design, with ideal glass and perfect assembly. Production lenses are usually softer; the absolute value may be off by roughly 20–30%, but comparisons between lenses and apertures hold.
@@ -281,7 +281,7 @@ The thresholds compare against the scene's own peak, so nothing later in the cha
 
 **Profiles.**
 - A profile (`.flxpsf`) is a table of point spreads: for each soft-focus position, focus distance, aperture, field position and defocus value, the landing points of up to 128 traced rays per wavelength (656, 588 and 486 nm), with their weights.
-- The generator traces real rays through the patent's surfaces: spheres, aspheres and mirrors, real ray aiming to the stop, clear diameters from the stop's marginal ray. It refocuses at each aperture where the lens has spherical aberration, and records chief rays for distortion and lateral colour.
+- The generator traces real rays through the patent's surfaces: spheres, aspheres and mirrors, real ray aiming to the stop, clear diameters from the stop's marginal ray. It focuses each aperture on the plane where the centre of the picture is sharpest (the highest MTF50 of the luminance with diffraction), and records chief rays for distortion and lateral colour.
 - The renderer interpolates between the nearest table entries and draws each ray as a tap of the blur, prefiltered by the distance to its nearest neighbouring ray, so a tight core stays sharp and a sparse rim does not break into dots.
 
 **Blur size.**
@@ -371,19 +371,19 @@ flxlens-trace [--designs FILE] [--profiles DIR] [--output DIR] [--check] [--thre
 
 **In the app.**
 - The installer carries the prescriptions of the nine traced designs ([designs.json](tools/optics/designs.json)) instead of their tables. The look models and fitted pupils (STF, Otus, Petzval, Trioplan, Anamorphic) still ship as tables.
-- After an install or update, FLX traces each lens once on this computer, on a worker thread. The Lens panel shows which lens it is tracing and how many remain. All of them take approx. 2 to 8 seconds, depending on the processor. Choosing a lens before its trace is done waits for it.
+- After an install or update, the app traces each lens once on this computer, on a worker thread. The Lens panel shows which lens it is tracing and how many remain. All of them take approx. 2 to 8 seconds, depending on the processor. Choosing a lens before its trace is done waits for it.
 - The result is kept in a `lens-cache` folder next to the imported lens profiles (under `%LOCALAPPDATA%`), named after the lens and a hash of the tracer version and the prescription, so an update that changes either traces again.
 - The lens menu reads each profile's entry once per session instead of reading every profile's rays each time it is built; a lens not yet traced is listed from its prescription.
 - The repository keeps the SHA-256 of each traced table in [atlas-manifest.json](tools/optics/atlas-manifest.json) instead of the tables; `--check` compares against it. Details are in [docs/optical-profiles.md](docs/optical-profiles.md#generation), and the checks every lens must pass are in [docs/lens-checks.md](docs/lens-checks.md).
 
 ### Sources for more custom lens emulations
 
-To add a lens of your own, start with the [FLX contributor guide](docs/optical-profiles.md#extending-the-lens-emulation): it covers the offline generator, the profile format, the GPU side and the tests. The [source audit](docs/optical-profiles.md#source-and-redistribution-audit) lists the code and data licences and the sources behind the included profiles.
+To add a lens of your own, start with the [contributor guide](docs/optical-profiles.md#extending-the-lens-emulation): it covers the offline generator, the profile format, the GPU side and the tests. The [source audit](docs/optical-profiles.md#source-and-redistribution-audit) lists the code and data licences and the sources behind the included profiles.
 
 | What you need | Where to find it |
 | --- | --- |
 | A lens's prescription (radii, thicknesses, glasses, stop) | Patents, searchable at [Google Patents](https://patents.google.com); each included profile names its patent and embodiment in [docs/optical-profiles.md](docs/optical-profiles.md#shipped-profiles) |
-| Turning a prescription into an FLX profile | [tools/optics/generate.py](tools/optics/generate.py) with the surface table in [designs.json](tools/optics/designs.json); `pack_raster.py` for measured or simulated PSF images |
+| Turning a prescription into a `.flxpsf` profile | [tools/optics/generate.py](tools/optics/generate.py) with the surface table in [designs.json](tools/optics/designs.json); `pack_raster.py` for measured or simulated PSF images |
 | Checking a prescription by tracing and comparing it | [DeepLens](https://github.com/vccimaging/DeepLens), [LensSim](https://github.com/yumcyaWiz/LensSim), [Optiland](https://github.com/optiland/optiland), [LensVisualizer](https://github.com/ronbuening/LensVisualizer), [instaOptics](https://github.com/Oneptica/instaOptics) |
 | Ray tracing through compound camera lenses, pupil bounds, example prescriptions | [PBRT v4](https://github.com/mmp/pbrt-v4), [PBRT v4 scenes](https://github.com/mmp/pbrt-v4-scenes) |
 | Lens blur that varies across the frame, calibration from photographs, defocus synthesis | [Learning Lens Blur Fields](https://github.com/estherlin/learning-lens-blur-fields), [CLDefocus](https://github.com/lykelee/CLDefocus) |
@@ -502,13 +502,14 @@ a video mode. That is where most of the work in this repository went.
 - **spektrafilm's data.** 14 of the 60 film stocks are spektrafilm's: Kodak
   Portra 160, 400 and 800 (and Portra 800's two pushes), Ektar 100, Gold 200,
   Ultramax 400, the four Vision3 stocks, Verita 200D, and Fujifilm C200, Pro
-  400H and X-TRA 400. They are used as they are, but for one change: Vision3
-  200T and 500T are balanced for the 3200 K lamp their datasheets name, where
-  spektrafilm balances them for a household bulb of about 2810 K. Only each
-  layer's sensitivity level moves, and with it the enlarger filtration that
-  prints them neutral, solved again in spektrafilm's own pipeline; the curves,
-  dyes, couplers and grain are spektrafilm's (*White balance*, `NOTICE.md` item
-  16). All eight of its print stocks are used as they are. The colour profiles
+  400H and X-TRA 400. They are used as they are, but for two changes. Their
+  grain, as every stock's here, comes from its own datasheet (*Grain*). And
+  Vision3 200T and 500T are balanced for the 3200 K lamp their datasheets name,
+  where spektrafilm balances them for a household bulb of about 2810 K: only
+  each layer's sensitivity level moves, and with it the enlarger filtration
+  that prints them neutral, solved again in spektrafilm's own pipeline. The
+  curves, dyes and couplers are spektrafilm's (*White balance*, `NOTICE.md`
+  items 3 and 16). All eight of its print stocks are used as they are. The colour profiles
   built here take from its sister stocks what a datasheet does not give, such as
   base densities and coupler matrices; `NOTICE.md` lists it stock by stock.
 - **NegPy's design.** The darkroom controls, the print meters, and the glow
@@ -774,7 +775,10 @@ the pictures either side are decoded ahead, so the next is on screen at once.
   counts; a sidecar is read wherever there is one.
 - **Thumbnails.** A picture shows the camera's own preview until it has
   settings of its own, then its print. Only the pictures in view are read, so a
-  folder of hundreds lists at once.
+  folder of hundreds lists at once. A print is made from the RAW decoded at
+  about four times its size, after the picture being edited has opened and
+  rendered, and it is kept through an update that doesn't change how prints
+  are made; when one does, the print before stays until the new one is made.
 
 ## Opening another image
 
@@ -1001,6 +1005,18 @@ the silver grains scatter, so the paper sees 1.3 times the plate's density
 (the Callier factor; Mees 1942 gives 1.25 for a practical projection printer
 and 1.6 in collimated light). That is approx. one paper grade higher in
 contrast, with coarser grain and mid-grey unchanged.
+
+**Albumen paper, gold-toned (approx. 1870, reconstruction)**, also under
+*Historic papers*, is the printing-out paper of the collodion era. Its
+characteristic curve is measured on a laboratory-made, gold-toned albumen
+paper (Reilly, Severson and McCabe, 1982), and its exposure scale (2.57) is
+about 1.7 times that of Artura Iris. No spectrum of a fresh albumen print is
+published, so the image colour is the one measured on a fresh gold-toned
+salted paper print, the same printing-out silver image on plain paper
+(koraks, 2023): a purplish brown, not the yellow brown of most surviving
+prints, whose colour is that of ageing. Because the paper needs a negative
+of a far longer density range than a plate or film of today gives, it opens
+at Contrast +72, which corresponds to a negative developed that much harder.
 
 **Lumière Autochrome (1907)**, also under *Glass plates*, is the first
 commercial colour process, a glass plate whose colours form additively. A
@@ -2115,7 +2131,7 @@ On an M4 Pro, a 45 MP Nikon NEF:
 | | |
 |---|---|
 | Full-resolution render | 0.32 s |
-| Full pipeline incl. decode and JPEG write | 1.8 s |
+| Full pipeline incl. decode and JPEG write | 1.4 s |
 | Preview frame, print or tone slider (2560 px) | ~17 ms |
 | Preview frame, exposure or film-character slider | ~42 ms |
 | Loupe, reading the picture at full size (once) | 0.49 s |
@@ -2250,7 +2266,15 @@ docs/          profiles.md how each profile is built, building-profiles.md the r
 
 The code is GPLv3, as spektrafilm's is (`LICENSE`). The film and paper data,
 `FLXFilmLab/Resources/packs/` and `profiles/`, is CC BY-SA 4.0, as spektrafilm's
-profiles are. `NOTICE.md` lists everything this builds on.
+profiles are. spektrafilm's profiles are by Andrea Volpato; those built here, in
+`profiles/`, are by Felix Jablonka, author of FLX Film Lab, in spektrafilm's
+profile format and for its film model. The exceptions are the historic stocks
+that this fork adds (the dry plates of 1922, the contact papers of 1920 and
+the albumen paper),
+which this fork derives itself from published data with the same builders
+(`NOTICE.md`).
+The original FLX app icon is © Felix Jablonka, all rights reserved, so
+Post-Analog Film Lab uses an icon of its own. `NOTICE.md` lists everything this builds on.
 
 Film, paper, filter, camera and format names (Kodak, Fujifilm, Agfa, Ilford,
 HARMAN, Konica, Polaroid, Tiffen, Nikon, Panasonic, Apple, Canon, Sony,

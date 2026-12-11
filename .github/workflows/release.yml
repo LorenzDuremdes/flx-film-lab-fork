@@ -265,4 +265,4 @@ jobs:
           cd assets
           ls -la
           gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" * \
-            --draft --generate-notes --title "FLX Film Lab ${GITHUB_REF_NAME#v}"
+            --draft --generate-notes --title "Post-Analog Film Lab ${GITHUB_REF_NAME#v}"
