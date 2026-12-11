@@ -8,6 +8,7 @@
     "focalMm": 50,
     "backFocalMm": 35.718,
     "fieldDegrees": 18,
+    "bestFocus": true,
     "apertures": [
       2,
       4,
@@ -103,6 +104,7 @@
     "assumptions": "Stop assumed midway in the final air space; clear radii estimated. Cauchy dispersion fitted to tabulated indices and Abbe numbers.",
     "focalMm": 100,
     "fieldDegrees": 14,
+    "bestFocus": true,
     "apertures": [
       2.5,
       4,
@@ -170,6 +172,7 @@
     "assumptions": "Symmetric biconvex crown, front stop. Generic Cauchy material, estimated clear radius and barrel. No commercial lens identification.",
     "focalMm": 50,
     "fieldDegrees": 12,
+    "bestFocus": true,
     "apertures": [
       4,
       8,
@@ -211,6 +214,7 @@
     "stop": 4,
     "focalMm": 75,
     "fieldDegrees": 16.089894054824914,
+    "bestFocus": true,
     "apertures": [
       5.5,
       8,
@@ -1467,6 +1471,7 @@
     "stop": 4,
     "focalMm": 75,
     "fieldDegrees": 16.089894054824914,
+    "bestFocus": true,
     "apertures": [
       5.5,
       8,

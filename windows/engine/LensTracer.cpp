@@ -635,40 +635,180 @@ struct Design {
     double fieldDegrees = 0;
 };
 
-double bestFocus(const Design &design, const Rows &surfaces, const Rows &free, size_t stop, double focal, double v,
-                 double sensor, const std::vector<std::pair<double, double>> &pupil, double fno = 0)
+// The app's colour channels (psf::sample mixes each from the two traced
+// wavelengths around it) with their shares of the luminance, and the
+// frequencies, in cycles per mm, at which half() of LensSharpness.h looks for
+// the MTF's fall to one half.
+constexpr double kChannels[3][2] = {{630., 0.2126}, {550., 0.7152}, {460., 0.0722}};
+constexpr double kSharpnessLimit = 2000;
+const std::vector<double> &sharpnessScan()
 {
-    // Image plane of the sharpest on-axis green core at f/fno (wide open by
-    // default), where the photographer focuses.
-    const double rs = std::fabs(paraxial(surfaces, stop, 1, 0, WAVES[1]).first)*focal/(2*(fno ? fno : design.apertures[0]));
-    const double ah = paraxial(surfaces, stop, 1, v, WAVES[1]).first;
-    const double x0 = design.realAim ? realChief(free, stop, 0, v, WAVES[1], rs) : 0.0;
-    struct Ray { double x, y, dx, dy; };
-    std::vector<Ray> rays;
-    for (const auto &[u, w] : pupil) {
-        double x, y;
-        if (design.realAim) std::tie(x, y) = aimAtStop(free, stop, 0, v, WAVES[1], x0, rs*u, rs*w, ah);
-        else { x = rs*u/ah; y = rs*w/ah; }
-        // Record the ray at two planes to get its line near the image.
-        auto a = trace(surfaces, stop, rs, x, y, x*v, y*v, WAVES[1], sensor);
-        auto b = trace(surfaces, stop, rs, x, y, x*v, y*v, WAVES[1], sensor+1);
-        if (a && b) rays.push_back({a->x, a->y, b->x-a->x, b->y-a->y});
+    static const std::vector<double> scan = [] {
+        std::vector<double> out;
+        for (double nu = 0.5; nu < kSharpnessLimit; nu *= 1.06) out.push_back(nu);
+        return out;
+    }();
+    return scan;
+}
+
+double bestFocus(const Design &design, const Rows &surfaces, const Rows &free, size_t stop, double focal, double v,
+                 double sensor, const std::vector<std::pair<double, double>> &pupil, double fno = 0,
+                 bool coreOnly = false)
+{
+    // Image plane where the centre of the picture is sharpest at f/fno (wide
+    // open by default), where the photographer focuses: sharpest by the
+    // measure the app shows (LensSharpness), the MTF50 of the luminance with
+    // the iris's diffraction. See best_focus in generate.py.
+    //
+    // The result is one of a fixed ladder of planes. The MTF values below
+    // only choose among them, so a cosine that differs from Python's in the
+    // last bit still gives the same plane, and the same bytes.
+    //
+    // With coreOnly the first guess, the tightest core of the 587.56 nm rays,
+    // is the answer: a soft-focus position is focused on the core of its spot.
+    if (!fno) fno = design.apertures[0];
+    const double rs = std::fabs(paraxial(surfaces, stop, 1, 0, WAVES[1]).first)*focal/(2*fno);
+    // The axial bundle at each traced wavelength. Recording a ray at two
+    // planes gives its line near the image.
+    struct Line { double x, y, dx, dy, m; bool live; };
+    std::vector<Line> lines[3];
+    for (int wi = 0; wi < 3; ++wi) {
+        const double wave = WAVES[wi];
+        const double ah = paraxial(surfaces, stop, 1, v, wave).first;
+        const double x0 = design.realAim ? realChief(free, stop, 0, v, wave, rs) : 0.0;
+        lines[wi].reserve(pupil.size());
+        for (const auto &[u, w] : pupil) {
+            double x, y;
+            if (design.realAim) std::tie(x, y) = aimAtStop(free, stop, 0, v, wave, x0, rs*u, rs*w, ah);
+            else { x = rs*u/ah; y = rs*w/ah; }
+            auto a = trace(surfaces, stop, rs, x, y, x*v, y*v, wave, sensor);
+            auto b = trace(surfaces, stop, rs, x, y, x*v, y*v, wave, sensor+1);
+            if (a && b) lines[wi].push_back({a->x, a->y, b->x-a->x, b->y-a->y, a->weight, true});
+            else lines[wi].push_back({0, 0, 0, 0, 0, false});
+        }
     }
-    std::vector<double> dist(rays.size());
-    auto rms = [&](double dz) {
-        // Median distance from the on-axis point: the sharp core.
-        for (size_t i = 0; i < rays.size(); ++i) dist[i] = pyHypot(rays[i].x+rays[i].dx*dz, rays[i].y+rays[i].dy*dz);
+    std::vector<Line> green;
+    for (const Line &ray : lines[1]) if (ray.live) green.push_back(ray);
+    if (green.empty()) throw std::runtime_error("best focus: no ray reaches the image");
+    std::vector<double> dist(green.size());
+    auto core = [&](double dz) {
+        // Median distance of the green rays from the on-axis point.
+        for (size_t i = 0; i < green.size(); ++i) dist[i] = pyHypot(green[i].x+green[i].dx*dz, green[i].y+green[i].dy*dz);
         std::nth_element(dist.begin(), dist.begin()+dist.size()/2, dist.end());
         return dist[dist.size()/2];
     };
-    if (rays.empty()) throw std::runtime_error("best focus: no ray reaches the image");
-    double lo = -0.05*focal, hi = 0.05*focal;
+    const double span = 0.05*focal;
+    double lo = -span, hi = span;
     for (int iteration = 0; iteration < 80; ++iteration) {
         const double m1 = lo+(hi-lo)/3, m2 = hi-(hi-lo)/3;
-        if (rms(m1) < rms(m2)) hi = m2;
+        if (core(m1) < core(m2)) hi = m2;
         else lo = m1;
     }
-    return sensor+(lo+hi)/2;
+    const double guess = (lo+hi)/2;
+    if (coreOnly) return sensor+guess;
+    // The channels' rays, mixed tap by tap as psf::sample mixes them, each
+    // ray carrying its share of the luminance.
+    std::vector<Line> rays;
+    double weight = 0;
+    for (const auto &channel : kChannels) {
+        const double colour = channel[0], share = channel[1];
+        size_t below, above;
+        double t;
+        if (colour <= WAVES[0]) { below = above = 0; t = 0.0; }
+        else if (colour >= WAVES[2]) { below = above = 2; t = 0.0; }
+        else {
+            above = 0;
+            while (WAVES[above] < colour) ++above;
+            below = above-1;
+            t = (colour-WAVES[below])/(WAVES[above]-WAVES[below]);
+        }
+        std::vector<Line> mixed;
+        double mass = 0;
+        for (size_t i = 0; i < pupil.size(); ++i) {
+            Line a = lines[below][i], b = lines[above][i];
+            const double ma = a.live ? (1-t)*a.m : 0.0, mb = b.live ? t*b.m : 0.0;
+            const double m = ma+mb;
+            if (m <= 0) continue;
+            if (!a.live) a = b;
+            if (!b.live) b = a;
+            mixed.push_back({(ma*a.x+mb*b.x)/m, (ma*a.y+mb*b.y)/m, (ma*a.dx+mb*b.dx)/m, (ma*a.dy+mb*b.dy)/m, m, true});
+            mass += m;
+        }
+        if (mass <= 0) continue;
+        for (Line &ray : mixed) { ray.m = share*ray.m/mass; rays.push_back(ray); }
+        weight += share;
+    }
+    // Diffraction at the working f-number of this focus distance.
+    const double working = focal*v < 0.9 ? fno/(1-focal*v) : fno;
+    const double tau = 2*kPi;
+    const double directions[4][2] = {{1., 0.}, {std::sqrt(.5), std::sqrt(.5)}, {0., 1.}, {-std::sqrt(.5), std::sqrt(.5)}};
+    std::vector<double> phases(4*rays.size());
+    auto spot = [&](double dz) {
+        // The rays' positions along each direction at this plane, times 2 pi.
+        for (size_t k = 0; k < 4; ++k)
+            for (size_t i = 0; i < rays.size(); ++i)
+                phases[k*rays.size()+i] = tau*((rays[i].x+rays[i].dx*dz)*directions[k][0]+(rays[i].y+rays[i].dy*dz)*directions[k][1]);
+    };
+    auto mtf = [&](double nu) {
+        // On the axis the spot is point-symmetric, so its transform is real.
+        const double cut = nu*0.000588*working;
+        if (cut >= 1) return 0.0;
+        double total = 0;
+        for (size_t k = 0; k < 4; ++k) {
+            double sum = 0;
+            for (size_t i = 0; i < rays.size(); ++i) sum += rays[i].m*std::cos(nu*phases[k*rays.size()+i]);
+            total += std::fabs(sum);
+        }
+        return 2/kPi*(std::acos(cut)-cut*std::sqrt(1-cut*cut))*total/(4*weight);
+    };
+    const std::vector<double> &scan = sharpnessScan();
+    auto half = [&]() {
+        // MTF50 as half() of LensSharpness.h finds it.
+        double below = 0, nu = 0;
+        bool fell = false;
+        for (double at : scan) {
+            nu = at;
+            if (mtf(nu) <= 0.5) { fell = true; break; }
+            below = nu;
+        }
+        if (!fell) return kSharpnessLimit;
+        for (int i = 0; i < 6; ++i) {
+            const double mid = (below+nu)/2;
+            if (mtf(mid) > 0.5) below = mid;
+            else nu = mid;
+        }
+        return (below+nu)/2;
+    };
+    auto sharper = [&](double dz, double than) -> std::optional<double> {
+        // MTF50 at this plane, or nothing when it cannot exceed `than`: the
+        // MTF is already down to half at a scanned frequency below it.
+        spot(dz);
+        const auto at = std::upper_bound(scan.begin(), scan.end(), than);
+        if (at != scan.begin() && mtf(*(at-1)) <= 0.5) return std::nullopt;
+        return half();
+    };
+    // A ladder of planes over the same range around the paraxial focus as
+    // the first guess: 201 planes, then two finer rounds about the best.
+    double step = span/100;
+    const int first = std::min(std::max(int(std::floor((guess+span)/step+0.5)), 0), 200);
+    double best = -span+step*first;
+    spot(best);
+    double value = half();
+    for (int i = 0; i < 201; ++i) {
+        if (i == first) continue;
+        const auto candidate = sharper(-span+step*i, value);
+        if (candidate && *candidate > value) { best = -span+step*i; value = *candidate; }
+    }
+    for (int round = 0; round < 2; ++round) {
+        step = step/6;
+        const double centre = best;
+        for (int i = -5; i < 6; ++i) {
+            if (i == 0) continue;
+            const auto candidate = sharper(centre+step*i, value);
+            if (candidate && *candidate > value) { best = centre+step*i; value = *candidate; }
+        }
+    }
+    return sensor+best;
 }
 
 std::vector<double> autoClear(const Rows &surfaces, size_t stop, double rs, double slopeMax, double fraction,
@@ -889,6 +1029,9 @@ std::string generate(const Json &designJson, int threads)
     } else {
         variants.emplace_back(std::nullopt);
     }
+    // A ring position that softens the picture is focused on the core of its spot (best_focus in generate.py).
+    const std::vector<double> softValues = soft ? numbers(soft->at("values")) : std::vector<double>{};
+    auto softPosition = [&](size_t variant) { return soft && softValues[variant] > 0; };
     // the soft-focus air space as the prescription gives it (generate.py's axial_gate checks there)
     const double ownSpacing = soft ? designJson.at("surfaces").items[softSurface].items[1].toDouble() : 0;
     const Rows baseSurfaces = surfaces, baseUnobstructed = unobstructed;
@@ -930,7 +1073,8 @@ std::string generate(const Json &designJson, int threads)
         const auto [hp, sp] = paraxial(rows, rows.size(), 1, v, WAVES[1]);
         const double paraxialSensor = variant.vertex-hp/sp;
         double sensor = paraxialSensor;
-        if (design.bestFocus) sensor = bestFocus(design, rows, free, stop, variant.focal, v, paraxialSensor, pupil, fno);
+        if (design.bestFocus)
+            sensor = bestFocus(design, rows, free, stop, variant.focal, v, paraxialSensor, pupil, fno, softPosition(node.variant));
         const double astop = paraxial(rows, stop, 1, 0, WAVES[1]).first;
         const double rs = std::fabs(astop)*variant.focal/(2*fno);
         for (size_t fieldIndex = 0; fieldIndex < fields.size(); ++fieldIndex) {
@@ -1084,7 +1228,7 @@ std::string generate(const Json &designJson, int threads)
         const double v = 1/(1000*focus.back());
         const auto [hp, sp] = paraxial(rows, rows.size(), 1, v, WAVES[1]);
         double sensor = last.vertex-hp/sp;
-        if (design.bestFocus) sensor = bestFocus(design, rows, rows, stop, focal, v, sensor, pupil);
+        if (design.bestFocus) sensor = bestFocus(design, rows, rows, stop, focal, v, sensor, pupil, 0, softPosition(variants.size()-1));
         const double rs = std::fabs(paraxial(rows, stop, 1, 0, WAVES[1]).first)*focal/(2*design.apertures[0]);
         double x0;
         if (design.realAim) x0 = realChief(rows, stop, slope, v, WAVES[1], rs);
