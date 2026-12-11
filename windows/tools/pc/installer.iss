@@ -1,11 +1,11 @@
 ; FLX Film Lab's installer for Windows (Inno Setup 7). tools\pc\package.cmd
 ; builds it from dist\FLX Film Lab once the app is installed there:
-;   ISCC /DAppVersion=2.3.0.1 tools\pc\installer.iss
+;   ISCC /DAppVersion=2.4.0.1 tools\pc\installer.iss
 ;
 ; The DNG build has its own install directory and Start menu shortcut.
 
 #ifndef AppVersion
-  #define AppVersion "2.3.0.1"
+  #define AppVersion "2.4.0.1"
 #endif
 #ifdef LensPreview
   #define AppName "FLX Film Lab Lens Preview"
