@@ -188,7 +188,8 @@ void colourFilterChecks(PackLibrary &packs)
     int films = 0, right = 0;
     std::string wrong;
     for (const PackIndexEntry &e : packs.filmEntries()) {
-        if (e.isMonochrome())
+        // a screen plate (the Autochrome) takes no camera filter: its own is in its sensitivity
+        if (e.isMonochrome() || packs.pack(e.stock).isScreenPlate())
             continue;
         ++films;
         std::vector<std::string> ids;
