@@ -90,7 +90,7 @@ int main(int argc, char **argv)
         const ProfilePack &f = packs.pack(look.recipe.filmStock);
         if (!f.targetPrint.empty())
             look.recipe.printStock = f.targetPrint;
-        look.recipe.grade = f.defaultGrade();
+        look.recipe.grade = defaultGrade(packs, look.recipe);
         look.effects.bloom.enabled = bloom;
         look.effects.glow.enabled = glow;
         auto rhi = makeRhi(backend);

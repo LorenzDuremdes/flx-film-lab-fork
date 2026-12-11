@@ -327,8 +327,7 @@ const ProfilePack *Document::paperPack()
 
 double Document::defaultGrade()
 {
-    const ProfilePack *film = filmPack();
-    return film ? double(film->defaultGrade()) : double(kGradeReference);
+    return ::defaultGrade(filmPack(), paperPack());
 }
 
 void Document::clearError()
@@ -692,9 +691,7 @@ void Document::selectPaper(const std::string &stock)
     PaperMemory memory = paperMemory();
     rememberPaper(memory, stock, m_edits.recipe.filmStock, *m_packs);
     setPaperMemory(memory);
-    Recipe next = m_edits.recipe;
-    next.printStock = stock;
-    setRecipe(next);
+    setRecipe(pickingPaper(m_edits.recipe, stock, *m_packs));
 }
 
 void Document::previewFilm(const std::string &stock)
@@ -752,9 +749,7 @@ void Document::showHoveredStock()
         if (m_hoverRecipe->lens.followFilm && m_lensFollower)
             m_lensFollower(*m_hoverRecipe);
     } else {
-        Recipe next = m_edits.recipe;
-        next.printStock = stock;
-        m_hoverRecipe = next;
+        m_hoverRecipe = pickingPaper(m_edits.recipe, stock, *m_packs);
     }
     scheduleRender();
     requestLoupe();
@@ -2010,7 +2005,7 @@ void Document::resetFilmAndPaper()
     next.cameraSharpness = start.cameraSharpness;
     next.processingTemperature = start.processingTemperature;
     next.scanFilm = start.scanFilm;
-    next.printStock = start.printStock;
+    next = pickingPaper(next, start.printStock, *m_packs);
     if (next == m_edits.recipe)
         return;
     m_history->named("Reset Film & Paper", [&] { setRecipe(next); });

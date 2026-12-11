@@ -737,8 +737,7 @@ carries the one layer three times, each with a third of its density.
   (D 1.40) and glossy 2 % (D 1.70) (Mees, *Studio Light*, Aug. 1917, and
   1921 p. 72-77). Each takes Multigrade FB Classic grade 1's curve shape,
   densities scaled to its D-max, log exposure stretched about log E 0 so D
-  0.04 to 0.98 D-max spans its scale. Image tone, an estimate as for the
-  albumen trial: at visual density 0.75 in D50 Velox reads a* 0, b* −1.5
+  0.04 to 0.98 D-max spans its scale. Image tone, an estimate: at visual density 0.75 in D50 Velox reads a* 0, b* −1.5
   (Elon-hydroquinone, neutral to a little cold), Artura Iris a* +1, b* +4
   (a warm black). Base: FB Classic's plus 0.02 at 400 nm falling to 0 by
   500 (baryta without optical brightener). Sensitivity: FB Classic's; the
@@ -747,6 +746,46 @@ carries the one layer three times, each with a third of its density.
   Artura Iris by default: it prints their range (gamma 0.8 to 1.1, a
   scene's negative some 1.4 to 1.8) whole; Velox Special prints it a little
   hard.
+- **Albumen paper, gold-toned** (approx. 1870, reconstruction;
+  `tools/bake/albumen_paper.py`, values in
+  `tools/bake/data/albumen_paper_1870.json`). The curve is measured on
+  albumen paper: Reilly, Severson and McCabe, "Image Deterioration in Albumen
+  Photographic Prints" (IIC Congress, Washington 1982, fig. 1), a
+  laboratory-made, double-coated, gold-toned paper printed out under a
+  mercury-vapour lamp. Digitised and fitted with three layers (centres
+  −0.272, 0.330, 1.017; sigmas 0.601, 0.237, 0.402; amplitudes 0.900, 0.288,
+  0.712), it is continued to a D-max of 1.90 over the paper, since the figure
+  ends at 1.90 and still rises (a second curve, Reilly et al. 1984, fig. 7,
+  levels off near 1.85). Log E 0 lies at an image density of 0.635. Its
+  exposure scale, D 0.04 over the base to 90 % of D-max, is 2.57, against
+  1.51 for Artura Iris and 1.15 for Multigrade FB Classic grade 1; Hübl
+  (*Der Silberdruck auf Salzpapier*, 1896) gives albumen 12 to 14 steps of a
+  paper scale against 16 for salted paper, which agrees. The image colour is
+  measured on the sister process, since no spectrum or CIELAB value of a
+  fresh albumen print is published: the spectral density of a fresh
+  gold-toned salted paper print (koraks, "Shades of grey", tinker.koraks.nl,
+  24 December 2023, i1Pro spectra of a step wedge; numbers digitised from
+  its plots). One spectrum at all densities, a broad absorption peaking near
+  530 nm and falling towards the red (the plasmon band of fine silver and
+  gold particles), reproduces the measured steps within ΔE 0.8; the three
+  channels are identical, so split grade, snap, toe and shoulder cannot
+  shift the hue. Base: 0.10, rising by 0.03 towards 400 nm, after the
+  blue-filter highlight density of freshly made albumen prints, 0.12 (Reilly,
+  AIC preprints 1982); L* 91.3, a* −0.7, b* +2.7 in D50. The result in D50 is
+  a purplish brown, mid-grey a* +4.6, b* −0.2 and shadows a* +6, b* −1.4. The
+  warmer, yellow colour of most surviving prints (mid-tones near a* +4.4,
+  b* +13.5; Messier and Vitale, JAIC 33, 1994) is ageing, which the profile
+  leaves out. Sensitivity: FB Classic's, as for the contact papers.
+  Because the paper's scale needs a negative of a density range of about
+  2.4 to 2.6, far more than a plate or film of today gives, it opens at
+  Contrast +72 (R68, `gradeDefault` on the paper's pack): the grade divides
+  the curve by 1.70 = 2.57 / 1.51, which on a neutral negative is the same
+  as printing one developed to a 1.70 times longer density range, and gives
+  a plate the print range it has on Artura Iris. A paper's default grade
+  multiplies the film's (R = R_film × R_paper / 115) and moves with a change
+  of paper only while Contrast stands at the default. Not modelled: the
+  gloss of the albumen layer, bronzing in the deepest shadows, dye-tinted
+  paper, and the variation of the tone with the toning bath and its time.
 - **Kodak 2302** (H-1-2302, 2022): its D-97 curves, its spectral sensitivity
   (D-min + 0.2) and, from its granularity plot, its base, traced off bitmaps;
   projected as agx's 2383, mid-grey printing at 18.4% transmission. The sheet

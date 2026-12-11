@@ -89,8 +89,7 @@ MotionDocument::MotionDocument(const AppData &data, ImageLibrary &library, QObje
     const QByteArray stored = appSettings().value(kLookKey).toByteArray();
     const QJsonDocument json = QJsonDocument::fromJson(stored);
     const MotionLook look = json.isObject() ? motionLookFromJson(json.object()) : MotionLook::initial();
-    const ProfilePack *film = tryPack(*m_packs, look.recipe.filmStock);
-    m_look = look.carryingLook(film ? double(film->defaultGrade()) : double(kGradeReference));
+    m_look = look.carryingLook(::defaultGrade(*m_packs, look.recipe));
 
     m_ticker.setTimerType(Qt::PreciseTimer);
     connect(&m_ticker, &QTimer::timeout, this, &MotionDocument::tick);
@@ -218,8 +217,7 @@ QString MotionDocument::paperName()
 
 double MotionDocument::defaultGrade()
 {
-    const ProfilePack *film = filmPack();
-    return film ? double(film->defaultGrade()) : double(kGradeReference);
+    return ::defaultGrade(filmPack(), paperPack());
 }
 
 bool MotionDocument::printsOnPaper()
@@ -255,7 +253,7 @@ void MotionDocument::selectPaper(const std::string &stock)
     rememberPaper(memory, stock, m_look.recipe.filmStock, *m_packs);
     setPaperMemory(memory);
     MotionLook next = m_look;
-    next.recipe.printStock = stock;
+    next.recipe = pickingPaper(m_look.recipe, stock, *m_packs);
     setLook(next);
 }
 

@@ -62,15 +62,18 @@ filters and illuminants (`shared.json`). The profiles come from two places:
   profiles where a sheet gives none. Each profile's `datasource` names them
   (items 10, 11, 15, 17 and 18). They are CC BY-SA 4.0, as spektrafilm's
   profiles are.
-- **Post-Analog Film Lab's own profiles** (`profiles/`): the five
-  historic stocks that Post-Analog Film Lab derives itself from published data, which are
-  the ordinary, orthochromatic and panchromatic dry plates of 1922
-  (`nbs_1922_*`, measured off NBS Scientific Paper 439) and the two contact papers of 1920
-  (`velox_special_velvet_1920` and `artura_iris_glossy_1920`, reconstructions).
-  They are built with FLX Film Lab's profile builders, in spektrafilm's profile
-  format and for its film model, by `tools/bake/nbs_1922_plates.py` and
-  `tools/bake/contact_papers_1920.py`, and each profile's `datasource` names its
-  sources. Their metadata carries its credit (`tools/bake/fork_credits.py`).
+- **Post-Analog Film Lab's own profiles** (`profiles/`): the six historic
+  stocks that Post-Analog Film Lab derives itself from published data. These
+  are the ordinary, orthochromatic and panchromatic dry plates of 1922
+  (`nbs_1922_*`, measured off NBS Scientific Paper 439), the two contact
+  papers of 1920 (`velox_special_velvet_1920` and `artura_iris_glossy_1920`,
+  reconstructions) and the gold-toned albumen paper (`albumen_gold_toned_1870`,
+  a reconstruction on a measured curve and a measured image colour). They are
+  built with FLX Film Lab's profile builders, in spektrafilm's profile format
+  and for its film model, by `tools/bake/nbs_1922_plates.py`,
+  `tools/bake/contact_papers_1920.py` and `tools/bake/albumen_paper.py`, and
+  each profile's `datasource` names its sources. Their metadata carries its
+  credit (`tools/bake/fork_credits.py`).
   They are CC BY-SA 4.0, as spektrafilm's profiles are.
 
 Attribution: spektrafilm profiles by Andrea Volpato

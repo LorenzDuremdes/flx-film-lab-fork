@@ -1006,6 +1006,18 @@ the silver grains scatter, so the paper sees 1.3 times the plate's density
 and 1.6 in collimated light). That is approx. one paper grade higher in
 contrast, with coarser grain and mid-grey unchanged.
 
+**Albumen paper, gold-toned (approx. 1870, reconstruction)**, also under
+*Historic papers*, is the printing-out paper of the collodion era. Its
+characteristic curve is measured on a laboratory-made, gold-toned albumen
+paper (Reilly, Severson and McCabe, 1982), and its exposure scale (2.57) is
+about 1.7 times that of Artura Iris. No spectrum of a fresh albumen print is
+published, so the image colour is the one measured on a fresh gold-toned
+salted paper print, the same printing-out silver image on plain paper
+(koraks, 2023): a purplish brown, not the yellow brown of most surviving
+prints, whose colour is that of ageing. Because the paper needs a negative
+of a far longer density range than a plate or film of today gives, it opens
+at Contrast +72, which corresponds to a negative developed that much harder.
+
 - **The film is panchromatic, and bluer than the eye.** Each film sees the
   scene through its own measured spectral sensitivity, so an unfiltered blue
   sky prints lighter and a red darker than their luminance — what yellow and
@@ -2234,7 +2246,8 @@ The code is GPLv3, as spektrafilm's is (`LICENSE`). The film and paper data,
 profiles are. spektrafilm's profiles are by Andrea Volpato; those built here, in
 `profiles/`, are by Felix Jablonka, author of FLX Film Lab, in spektrafilm's
 profile format and for its film model. The exceptions are the historic stocks
-that this fork adds (the dry plates of 1922 and the contact papers of 1920),
+that this fork adds (the dry plates of 1922, the contact papers of 1920 and
+the albumen paper),
 which this fork derives itself from published data with the same builders
 (`NOTICE.md`).
 The original FLX app icon is © Felix Jablonka, all rights reserved, so
