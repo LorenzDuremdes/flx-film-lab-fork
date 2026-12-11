@@ -42,6 +42,8 @@ import colour
 import numpy as np
 from scipy.optimize import least_squares
 
+import fork_credits
+
 REPO = Path(__file__).resolve().parents[2]
 WL = np.arange(380.0, 781.0, 5.0)
 SOURCE = REPO / "profiles" / "ilford_multigrade_fb_classic.json"
@@ -127,7 +129,8 @@ def build(stock, name, dmax, scale, target, note, profile) -> dict:
     base = np.asarray(data["base_density"], float)
     out["data"]["base_density"] = (base + 0.02 * np.clip((500 - WL) / 100, 0, 1)).tolist()
     out["metadata"]["created"] = "2026-12-10"
-    out["metadata"]["copyright"] = "FLX Film Lab. A reconstruction, not a measurement."
+    # the fork's own profile: the fork's credit, not the cloned paper's
+    fork_credits.apply_json(out["metadata"])
     out["metadata"]["datasource"] = (
         f"RECONSTRUCTION. {note} (Mees, Studio Light Aug. 1917; The Fundamentals of Photography, 1921). "
         f"Curve: Ilford Multigrade FB Classic grade 1's shape, densities x{s:.3f}, log exposure stretched "

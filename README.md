@@ -502,13 +502,14 @@ a video mode. That is where most of the work in this repository went.
 - **spektrafilm's data.** 14 of the 60 film stocks are spektrafilm's: Kodak
   Portra 160, 400 and 800 (and Portra 800's two pushes), Ektar 100, Gold 200,
   Ultramax 400, the four Vision3 stocks, Verita 200D, and Fujifilm C200, Pro
-  400H and X-TRA 400. They are used as they are, but for one change: Vision3
-  200T and 500T are balanced for the 3200 K lamp their datasheets name, where
-  spektrafilm balances them for a household bulb of about 2810 K. Only each
-  layer's sensitivity level moves, and with it the enlarger filtration that
-  prints them neutral, solved again in spektrafilm's own pipeline; the curves,
-  dyes, couplers and grain are spektrafilm's (*White balance*, `NOTICE.md` item
-  16). All eight of its print stocks are used as they are. The colour profiles
+  400H and X-TRA 400. They are used as they are, but for two changes. Their
+  grain, as every stock's here, comes from its own datasheet (*Grain*). And
+  Vision3 200T and 500T are balanced for the 3200 K lamp their datasheets name,
+  where spektrafilm balances them for a household bulb of about 2810 K: only
+  each layer's sensitivity level moves, and with it the enlarger filtration
+  that prints them neutral, solved again in spektrafilm's own pipeline. The
+  curves, dyes and couplers are spektrafilm's (*White balance*, `NOTICE.md`
+  items 3 and 16). All eight of its print stocks are used as they are. The colour profiles
   built here take from its sister stocks what a datasheet does not give, such as
   base densities and coupler matrices; `NOTICE.md` lists it stock by stock.
 - **NegPy's design.** The darkroom controls, the print meters, and the glow
@@ -774,7 +775,10 @@ the pictures either side are decoded ahead, so the next is on screen at once.
   counts; a sidecar is read wherever there is one.
 - **Thumbnails.** A picture shows the camera's own preview until it has
   settings of its own, then its print. Only the pictures in view are read, so a
-  folder of hundreds lists at once.
+  folder of hundreds lists at once. A print is made from the RAW decoded at
+  about four times its size, after the picture being edited has opened and
+  rendered, and it is kept through an update that doesn't change how prints
+  are made; when one does, the print before stays until the new one is made.
 
 ## Opening another image
 
@@ -2092,7 +2096,7 @@ On an M4 Pro, a 45 MP Nikon NEF:
 | | |
 |---|---|
 | Full-resolution render | 0.32 s |
-| Full pipeline incl. decode and JPEG write | 1.8 s |
+| Full pipeline incl. decode and JPEG write | 1.4 s |
 | Preview frame, print or tone slider (2560 px) | ~17 ms |
 | Preview frame, exposure or film-character slider | ~42 ms |
 | Loupe, reading the picture at full size (once) | 0.49 s |
@@ -2227,7 +2231,14 @@ docs/          profiles.md how each profile is built, building-profiles.md the r
 
 The code is GPLv3, as spektrafilm's is (`LICENSE`). The film and paper data,
 `FLXFilmLab/Resources/packs/` and `profiles/`, is CC BY-SA 4.0, as spektrafilm's
-profiles are. `NOTICE.md` lists everything this builds on.
+profiles are. spektrafilm's profiles are by Andrea Volpato; those built here, in
+`profiles/`, are by Felix Jablonka, author of FLX Film Lab, in spektrafilm's
+profile format and for its film model. The exceptions are the historic stocks
+that this fork adds (the dry plates of 1922 and the contact papers of 1920),
+which this fork derives itself from published data with the same builders
+(`NOTICE.md`).
+The original FLX app icon is © Felix Jablonka, all rights reserved, so this
+fork uses an icon of its own. `NOTICE.md` lists everything this builds on.
 
 Film, paper, filter, camera and format names (Kodak, Fujifilm, Agfa, Ilford,
 HARMAN, Konica, Polaroid, Tiffen, Nikon, Panasonic, Apple, Canon, Sony,
