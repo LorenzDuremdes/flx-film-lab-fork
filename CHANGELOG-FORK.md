@@ -5,7 +5,7 @@
 ### In short
 
 - **Based on FLX Film Lab 2.4.0.** The grid and the sidebar decode their prints at approx. four times their size instead of at full size, so they are made approx. 2.5 times faster, and they are kept through updates that do not change how a print is made. Noise reduction now works in linear light, sharpening is matched to Apple's decode, camera noise profiles from darktable cover approx. 400 cameras, and the lens correction resamples with Lanczos-3. See its [changelog](CHANGELOG.md).
-- **Own credit for the fork's historic profiles.** The 1922 plates and the 1920 contact papers carry the fork's credit in their metadata, and `NOTICE.md` lists them apart from FLX Film Lab's own profiles.
+- **Own credit for the fork's historic profiles.** The metadata of the 1922 plates and the 1920 contact papers states that the fork derived them itself from the published data that each one names, and `NOTICE.md` lists them apart from FLX Film Lab's own profiles.
 - **Three dry plates of 1922.** An ordinary (blue-sensitive), an orthochromatic and a panchromatic plate, read off the Bureau of Standards' survey (NBS Scientific Paper 439).
 - **Own sections for historic material.** The plates under *Glass plates* in the film picker and the 1920 contact papers under *Historic papers* in the paper picker.
 - **Glass-plate halation.** Backed plates (the default) show a small soft glow around bright lamps, and Backing *None* draws the ring that an unbacked plate reflects. A Plate format control takes the place of Film format.

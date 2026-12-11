@@ -2231,7 +2231,8 @@ profiles are. spektrafilm's profiles are by Andrea Volpato; those built here, in
 `profiles/`, are by Felix Jablonka, author of FLX Film Lab, in spektrafilm's
 profile format and for its film model. The exceptions are the historic stocks
 that this fork adds (the dry plates of 1922 and the contact papers of 1920),
-which Lorenz Duremdes built for the fork with the same builders (`NOTICE.md`).
+which this fork derives itself from published data with the same builders
+(`NOTICE.md`).
 The original FLX app icon is © Felix Jablonka, all rights reserved, so this
 fork uses an icon of its own. `NOTICE.md` lists everything this builds on.
 
