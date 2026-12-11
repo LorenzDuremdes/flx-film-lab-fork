@@ -161,6 +161,14 @@ int granuleAt(vec2 q, vec3 shares, float edge)
     return u < shares.x ? 0 : (u < shares.x + shares.y ? 1 : 2);
 }
 
+// A standard normal number for the cell `id`, one of three (Box-Muller).
+float gaussianAt(ivec2 id, uint which)
+{
+    float a = max(unitOf(hashCell(id, 0x1000u + which * 0x3779u)), 1e-7);
+    float b = unitOf(hashCell(id, 0x2000u + which * 0x3779u));
+    return sqrt(-2.0 * log(a)) * cos(6.28318530718 * b);
+}
+
 // The share of a print pixel each granule colour covers. `frame` is the
 // pixel's centre in the frame's pixels, `footprint` its side on the plate in um.
 vec3 screenWeights(vec2 frame, float footprint)
@@ -175,12 +183,7 @@ vec3 screenWeights(vec2 frame, float footprint)
         vec2 cell = floor(centre / side);
         ivec2 id = ivec2(cell);
         float n = side * side;
-        vec3 z;
-        for (int i = 0; i < 3; ++i) {
-            float a = max(unitOf(hashCell(id, 0x1000u + uint(i) * 0x3779u)), 1e-7);
-            float b = unitOf(hashCell(id, 0x2000u + uint(i) * 0x3779u));
-            z[i] = sqrt(-2.0 * log(a)) * cos(6.28318530718 * b);
-        }
+        vec3 z = vec3(gaussianAt(id, 0u), gaussianAt(id, 1u), gaussianAt(id, 2u));
         vec3 w = max(shares + 0.8 * sqrt(shares * (1.0 - shares) / n) * z, 0.0);
         return w / max(w.x + w.y + w.z, 1e-6) * (1.0 - carbon);
     }
@@ -192,7 +195,7 @@ vec3 screenWeights(vec2 frame, float footprint)
         for (int i = 0; i < k; ++i) {
             vec2 q = centre + (vec2(float(i), float(j)) + 0.5 - 0.5 * float(k)) * (side / float(k));
             int g = granuleAt(q, shares, edge);
-            if (g < 3) w[g] += 1.0;
+            w += vec3(g == 0 ? 1.0 : 0.0, g == 1 ? 1.0 : 0.0, g == 2 ? 1.0 : 0.0);
         }
     return w / float(k * k);
 }
