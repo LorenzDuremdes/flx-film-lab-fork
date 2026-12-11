@@ -728,6 +728,11 @@ BuiltSetup SetupBuilder::build(const Recipe &recipe, float exposureEV, int width
         s.print.screen = {pixelSizeUm(width, height, frameLong, frameShort), 1000 / std::sqrt(screen->grainsPerMM2),
                           screen->carbon, screen->carbon / 2.4f};
         s.print.screenArea = {screen->area[0], screen->area[1], screen->area[2], 0};
+        // output RGB <-> linear sRGB, where the granules' colours are kept in gamut
+        const Mat3 toSafe = shared.xyzToRGBMatrix(scanned.viewingIlluminant, "sRGB")
+                          * shared.xyzToRGBMatrix(scanned.viewingIlluminant, recipe.outputColorSpace).inverse();
+        putColumns(toSafe, s.print.screenToSafe);
+        putColumns(toSafe.inverse(), s.print.screenFromSafe);
     }
     const Mat3 d65 = shared.xyzToRGBMatrix("D65", recipe.outputColorSpace);
     putColumns(filmmath::oklabM1 * d65.inverse(), s.print.gamutRGBToLMS);

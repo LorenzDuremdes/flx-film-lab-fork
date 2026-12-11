@@ -801,8 +801,14 @@ carries the one layer three times, each with a third of its density.
   nearest granules are within 0.042 spacings of being equally near, which
   covers a tenth of the area. A pixel covering at most five spacings samples
   the granules (up to 6 × 6 points); a larger pixel takes each colour's share
-  with the spread its count of granules gives by chance. The plate is shown
-  as it was when new: faded dyes, and the warmer hue that ageing gives, are
+  with the spread its count of granules gives by chance. A single granule's
+  colour lies well outside the gamut of a screen (the orange-red ones beyond
+  sRGB's red), so where the granules are resolved, as in the loupe, each
+  channel's departure from the mean colour is scaled down until all three
+  granule colours fit within linear sRGB. The factor depends on the mean
+  colour only, so the mosaic averages to the same colour as the whole
+  picture; clipping instead would remove the red granules' excess and turn
+  the mosaic green. The plate is shown as it was when new: faded dyes, and the warmer hue that ageing gives, are
   not drawn.
 - **Velox Special, velvet** and **Artura Iris, glossy** (1920,
   reconstructions; `tools/bake/contact_papers_1920.py`). A 1922 plate was

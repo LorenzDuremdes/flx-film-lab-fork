@@ -100,6 +100,9 @@ struct PrintBlock {
     // the granules' transmittances in place of dye densities.
     Vec4 screen;
     Vec4 screenArea;
+    // Output RGB to linear sRGB, the gamut the granules' colours are kept in.
+    Vec4 screenToSafe[3];
+    Vec4 screenFromSafe[3];
 };
 struct ShapeBlock {
     Vec4 columns;                   // column0.xy, column1.xy

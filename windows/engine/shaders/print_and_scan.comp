@@ -42,6 +42,12 @@ layout(std140, binding = 5) uniform PrintUniforms {
     vec4 gamutLMSToRGB2;
     vec4 screen;           // a frame pixel in um on the plate, granule spacing in um, charcoal's share
     vec4 screenArea;       // each granule colour's share of the area
+    vec4 screenToSafe0;    // output RGB -> linear sRGB, the gamut the granules are kept in
+    vec4 screenToSafe1;
+    vec4 screenToSafe2;
+    vec4 screenFromSafe0;  // and back
+    vec4 screenFromSafe1;
+    vec4 screenFromSafe2;
 } u;
 layout(std430, binding = 6) readonly buffer ToneShift {
     float toneShift[];     // Brightness / Shadows / Highlights by mean density
@@ -312,12 +318,42 @@ void main()
             scale = max(length(shape.columns.xy), 1e-6);
         }
         vec3 w = screenWeights(frame, u.screen.x * scale);
-        vec3 silver = vec3(exp10f(-cmyPrint.x), exp10f(-cmyPrint.y), exp10f(-cmyPrint.z)) * w;
+        // Each colour's light where a granule of it covers the whole pixel.
+        vec3 silver = vec3(exp10f(-cmyPrint.x), exp10f(-cmyPrint.y), exp10f(-cmyPrint.z));
+        vec3 xyzR = vec3(0.0), xyzG = vec3(0.0), xyzB = vec3(0.0);
         for (int i = 0; i < counts.values.y; ++i) {
             vec4 d = bands[2 * (counts.values.x + i)], s = bands[2 * (counts.values.x + i) + 1];
-            float light = exp10f(-d.w) * dot(d.xyz, silver) * s.x;
-            xyz += light * s.yzw;
+            vec3 light = exp10f(-d.w) * s.x * d.xyz * silver;
+            xyzR += light.x * s.yzw;
+            xyzG += light.y * s.yzw;
+            xyzB += light.z * s.yzw;
         }
+        mat3 toRGB = mat3(u.xyzToRGB0.xyz, u.xyzToRGB1.xyz, u.xyzToRGB2.xyz) / u.exposure.y;
+        vec3 rgbR = toRGB * xyzR, rgbG = toRGB * xyzG, rgbB = toRGB * xyzB;
+        vec3 a = u.screenArea.xyz;
+        vec3 mean = a.x * rgbR + a.y * rgbG + a.z * rgbB;
+        vec3 rgb = w.x * rgbR + w.y * rgbG + w.z * rgbB;
+        // A lone granule's colour lies far outside what a screen shows: the
+        // orange-red ones above sRGB's red. Clipped on the way to the screen,
+        // the resolved mosaic (the loupe) would lose their excess red and
+        // average greener than the whole picture, whose pixels hold many
+        // granules each. So, in linear sRGB, each channel's departure from
+        // the screen's mean colour is scaled down by the one factor that
+        // keeps all three granule colours (and the charcoal) inside 0 to 1.
+        // The factors depend on the mean alone, so the mosaic still averages
+        // to the mean's colour; a channel the mean itself fills is left flat.
+        mat3 toSafe = mat3(u.screenToSafe0.xyz, u.screenToSafe1.xyz, u.screenToSafe2.xyz);
+        mat3 fromSafe = mat3(u.screenFromSafe0.xyz, u.screenFromSafe1.xyz, u.screenFromSafe2.xyz);
+        vec3 m = toSafe * mean;
+        vec3 dR = toSafe * rgbR - m, dG = toSafe * rgbG - m, dB = toSafe * rgbB - m;
+        vec3 up = max(max(dR, dG), max(dB, -m));
+        vec3 down = min(min(dR, dG), min(dB, -m));
+        vec3 kUp = mix(vec3(1.0), max(vec3(1.0) - m, 0.0) / max(up, 1e-6), step(1e-6, up));
+        vec3 kDown = mix(vec3(1.0), max(m, 0.0) / max(-down, 1e-6), step(1e-6, -down));
+        vec3 k = clamp(min(kUp, kDown), 0.0, 1.0);
+        rgb = fromSafe * (m + k * (toSafe * rgb - m));
+        imageStore(dst, gid, vec4(compressGamut(rgb), 1.0));
+        return;
     } else
     for (int i = 0; i < counts.values.y; ++i) {
         vec4 d = bands[2 * (counts.values.x + i)], s = bands[2 * (counts.values.x + i) + 1];
