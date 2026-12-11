@@ -56,10 +56,22 @@ filters and illuminants (`shared.json`). The profiles come from two places:
   profiles where a sheet gives none. Each profile's `datasource` names them
   (items 10, 11, 15, 17 and 18). They are CC BY-SA 4.0, as spektrafilm's
   profiles are.
+- **Profiles by Lorenz Duremdes for the FLX Film Lab DNG fork** (`profiles/`):
+  the five historic stocks that this fork adds, which are the ordinary,
+  orthochromatic and panchromatic dry plates of 1922 (`nbs_1922_*`, measured
+  off NBS Scientific Paper 439) and the two contact papers of 1920
+  (`velox_special_velvet_1920` and `artura_iris_glossy_1920`, reconstructions).
+  They are built with FLX Film Lab's profile builders, in spektrafilm's profile
+  format and for its film model, by `tools/bake/nbs_1922_plates.py` and
+  `tools/bake/contact_papers_1920.py`, and each profile's `datasource` names its
+  sources. Their metadata carries the fork's credit (`tools/bake/fork_credits.py`).
+  They are CC BY-SA 4.0, as spektrafilm's profiles are.
 
 Attribution: spektrafilm profiles by Andrea Volpato
 (<https://github.com/andreavolpato/spektrafilm>); FLX Film Lab profiles by Felix
-Jablonka (<https://github.com/felixjablonka/flx-film-lab>). The datasheets are
+Jablonka (<https://github.com/felixjablonka/flx-film-lab>); the fork's historic
+profiles by Lorenz Duremdes (<https://github.com/LorenzDuremdes/flx-film-lab-fork>).
+The datasheets are
 listed under *Manufacturer datasheets* below.
 
 ## NegPy

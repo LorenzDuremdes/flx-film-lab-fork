@@ -2229,8 +2229,11 @@ The code is GPLv3, as spektrafilm's is (`LICENSE`). The film and paper data,
 `FLXFilmLab/Resources/packs/` and `profiles/`, is CC BY-SA 4.0, as spektrafilm's
 profiles are. spektrafilm's profiles are by Andrea Volpato; those built here, in
 `profiles/`, are by Felix Jablonka, author of FLX Film Lab, in spektrafilm's
-profile format and for its film model, except the fork's own historic stocks (the 1922 plates and the 1920 contact papers), which this fork built (`NOTICE.md`). The original FLX app icon is © Felix Jablonka, all rights reserved; this fork uses its own icon. `NOTICE.md` lists everything this
-builds on.
+profile format and for its film model. The exceptions are the historic stocks
+that this fork adds (the dry plates of 1922 and the contact papers of 1920),
+which Lorenz Duremdes built for the fork with the same builders (`NOTICE.md`).
+The original FLX app icon is © Felix Jablonka, all rights reserved, so this
+fork uses an icon of its own. `NOTICE.md` lists everything this builds on.
 
 Film, paper, filter, camera and format names (Kodak, Fujifilm, Agfa, Ilford,
 HARMAN, Konica, Polaroid, Tiffen, Nikon, Panasonic, Apple, Canon, Sony,
