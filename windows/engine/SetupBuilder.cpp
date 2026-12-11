@@ -1089,10 +1089,15 @@ float SetupBuilder::autoExposureEV(const Dump &picture, const ProfilePack &film)
     // notice), so a screen plate keeps no half-stop margin below clear.
     const float headroom = highlightHeadroomStops(film) - (film.isScreenPlate() ? 0.0f : 0.5f);
     const float fromHighlight = headroom - std::log2(highlight / kMidgrayValue);
-    float ev = std::min(fromMedian, fromHighlight);
+    // A screen plate is viewed directly, with no print to bring a high-key
+    // scene back from grey: it was exposed by table for the light, so that
+    // the whites just cleared (Bouree 1912; Thovert 1924, pp. 142-143). It
+    // follows the highlights alone, all the way.
+    float ev = film.isScreenPlate() ? fromHighlight : std::min(fromMedian, fromHighlight);
     if (!std::isfinite(ev))
         return 0;
-    ev *= 0.7f;
+    if (!film.isScreenPlate())
+        ev *= 0.7f;
     return std::min(std::max(ev, -4.0f), 4.0f);
 }
 
