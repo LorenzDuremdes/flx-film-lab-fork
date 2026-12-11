@@ -1084,20 +1084,25 @@ float SetupBuilder::autoExposureEV(const Dump &picture, const ProfilePack &film)
     const float median = percentileOf(luminances, 0.50f);
     const float highlight = percentileOf(luminances, 0.995f);
     const float fromMedian = -std::log2(median / kMidgrayValue);
-    // An Autochrome was exposed so that only the subject's pure whites
-    // cleared (H. Bouree, 1912); a darker plate was under-exposed (Lumiere's
-    // notice), so a screen plate keeps no half-stop margin below clear.
-    const float headroom = highlightHeadroomStops(film) - (film.isScreenPlate() ? 0.0f : 0.5f);
+    if (film.isScreenPlate()) {
+        // An Autochrome was exposed by tables for the light, not metered off
+        // the subject (Thovert 1924, p. 156; H. Bouree 1912), and with its
+        // gradient of 1 the plate is a proportional copy of the scene
+        // (Thovert pp. 221-224 and 250). So it keeps the film's own anchor,
+        // mid-grey at mid-grey, and only comes down when the scene's
+        // highlights would lie more than 0.3 log E past the point where the
+        // plate clears, 0.65 log E above mid-grey on its curve: 0.95 log E in
+        // all. It is never opened up.
+        const float clearStops = 0.95f / std::log10(2.0f);
+        const float over = std::log2(highlight / kMidgrayValue) - clearStops;
+        return std::isfinite(over) ? std::clamp(-over, -4.0f, 0.0f) : 0.0f;
+    }
+    const float headroom = highlightHeadroomStops(film) - 0.5f;
     const float fromHighlight = headroom - std::log2(highlight / kMidgrayValue);
-    // A screen plate is viewed directly, with no print to bring a high-key
-    // scene back from grey: it was exposed by table for the light, so that
-    // the whites just cleared (Bouree 1912; Thovert 1924, p. 156). It
-    // follows the highlights alone, all the way.
-    float ev = film.isScreenPlate() ? fromHighlight : std::min(fromMedian, fromHighlight);
+    float ev = std::min(fromMedian, fromHighlight);
     if (!std::isfinite(ev))
         return 0;
-    if (!film.isScreenPlate())
-        ev *= 0.7f;
+    ev *= 0.7f;
     return std::min(std::max(ev, -4.0f), 4.0f);
 }
 
