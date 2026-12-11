@@ -577,10 +577,11 @@ MainWindow::MainWindow(Document &document, MotionDocument &motion, QWidget *pare
     menuAction(help, QStringLiteral("NegPy"), {}, this,
               [] { QDesktopServices::openUrl(QUrl(QStringLiteral("https://github.com/marcinz606/NegPy"))); });
     help->addSeparator();
-    menuAction(help, QStringLiteral("&About FLX Film Lab"), {}, this, [this] {
+    menuAction(help, QStringLiteral("&About Post-Analog Film Lab"), {}, this, [this] {
         // how the previews reach the monitor is in Settings
-        QMessageBox::about(this, QStringLiteral("FLX Film Lab"),
-                           QStringLiteral("<b>FLX Film Lab</b> %1<br>A RAW photo or a log clip through film and paper."
+        QMessageBox::about(this, QStringLiteral("Post-Analog Film Lab"),
+                           QStringLiteral("<b>Post-Analog Film Lab</b> %1<br>A RAW photo or a log clip through film and paper."
+                                          "<br><br>A modified version of FLX Film Lab by Felix Jablonka."
                                           "<br><br>GPU: Direct3D / Metal via Qt RHI<br>Movies: FFmpeg")
                                .arg(QApplication::applicationVersion()));
     });
@@ -936,8 +937,8 @@ void MainWindow::refresh()
 {
     const bool motion = m_mode == Mode::Motion;
     const QString shown = motion ? m_motion.clipPath() : m_doc.filePath();
-    setWindowTitle(shown.isEmpty() ? QStringLiteral("FLX Film Lab")
-                                   : duplicates::name(shown) + QStringLiteral(" — FLX Film Lab"));
+    setWindowTitle(shown.isEmpty() ? QStringLiteral("Post-Analog Film Lab")
+                                   : duplicates::name(shown) + QStringLiteral(" — Post-Analog Film Lab"));
     const auto undoName = motion ? m_motion.history().undoName() : m_doc.history().undoName();
     const auto redoName = motion ? m_motion.history().redoName() : m_doc.history().redoName();
     m_undo->setText(undoName ? QStringLiteral("&Undo %1").arg(QString::fromStdString(*undoName)) : QStringLiteral("&Undo"));
@@ -1373,7 +1374,7 @@ void MainWindow::chooseCompression(int choice)
 
 QString MainWindow::exportFilename() const
 {
-    const QString stem = m_doc.filePath().isEmpty() ? QStringLiteral("FLX Film Lab")
+    const QString stem = m_doc.filePath().isEmpty() ? QStringLiteral("Post-Analog Film Lab")
                                                     : duplicates::exportStem(m_doc.filePath());
     const ProfilePack *film = const_cast<Document &>(m_doc).filmPack();
     QString name = film ? QString::fromStdString(film->name) : QStringLiteral("film");
@@ -1468,7 +1469,7 @@ void MainWindow::closeEvent(QCloseEvent *e)
 {
     // an export under way would be lost: say so first
     if (m_doc.isBatchExporting()
-        && QMessageBox::question(this, QStringLiteral("FLX Film Lab"),
+        && QMessageBox::question(this, QStringLiteral("Post-Analog Film Lab"),
                                  QStringLiteral("Pictures are still being exported. Quit and stop after the one being "
                                                 "written now?"))
                != QMessageBox::Yes) {
@@ -1476,7 +1477,7 @@ void MainWindow::closeEvent(QCloseEvent *e)
         return;
     }
     if (m_motion.isExporting()
-        && QMessageBox::question(this, QStringLiteral("FLX Film Lab"),
+        && QMessageBox::question(this, QStringLiteral("Post-Analog Film Lab"),
                                  QStringLiteral("A clip is still being exported. Quit and cancel it?"))
                != QMessageBox::Yes) {
         e->ignore();

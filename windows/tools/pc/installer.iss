@@ -1,17 +1,21 @@
-; FLX Film Lab's installer for Windows (Inno Setup 7). tools\pc\package.cmd
+; Post-Analog Film Lab's installer for Windows (Inno Setup 7). tools\pc\package.cmd
 ; builds it from dist\FLX Film Lab once the app is installed there:
 ;   ISCC /DAppVersion=2.4.0.1 tools\pc\installer.iss
 ;
-; The DNG build has its own install directory and Start menu shortcut.
+; The app was FLX Film Lab DNG up to 2.3.0.1. The installer keeps that
+; version's AppId, so it updates an installation of it in place (in the
+; folder it has) and replaces its shortcuts with ones under the new name.
 
 #ifndef AppVersion
   #define AppVersion "2.4.0.1"
 #endif
 #ifdef LensPreview
-  #define AppName "FLX Film Lab Lens Preview"
+  #define AppName "Post-Analog Film Lab Lens Preview"
+  #define FormerName "FLX Film Lab Lens Preview"
   #define InstallerId "{{3196D33A-F6CA-45A9-94EF-18222CC52E6F}"
 #else
-  #define AppName "FLX Film Lab DNG"
+  #define AppName "Post-Analog Film Lab"
+  #define FormerName "FLX Film Lab DNG"
   #define InstallerId "{{06D859FF-5D9A-4C96-9D69-5FC91C8997FA}"
 #endif
 #define AppExe "FLXFilmLab.exe"
@@ -21,8 +25,8 @@ AppId={#InstallerId}
 AppName={#AppName}
 AppVersion={#AppVersion}
 AppVerName={#AppName} {#AppVersion}
-AppPublisher=FLX Film Lab DNG fork
-AppCopyright=FLX Film Lab contributors. GPL-3.0.
+AppPublisher=Post-Analog Photography
+AppCopyright=Post-Analog Film Lab and FLX Film Lab contributors. GPL-3.0.
 VersionInfoVersion={#AppVersion}
 DefaultDirName={autopf}\{#AppName}
 DefaultGroupName={#AppName}
@@ -68,6 +72,11 @@ Source: "https://huggingface.co/vietanhdev/segment-anything-2.1-onnx-models/reso
     DestDir: "{app}\models\sam2.1-hiera-large"; DestName: "sam2.1_hiera_large_20260221.zip"; ExternalSize: 868970988; \
     Hash: "07c8a5e445414529f0120f5d1c5699f3a70c38b217c249d699fa1308ef1645af"; \
     Tasks: objectmodel; Flags: external download extractarchive ignoreversion
+
+[InstallDelete]
+; the shortcuts of the former name
+Type: files; Name: "{autoprograms}\{#FormerName}.lnk"
+Type: files; Name: "{autodesktop}\{#FormerName}.lnk"
 
 [UninstallDelete]
 ; what the object model's zip unpacked to

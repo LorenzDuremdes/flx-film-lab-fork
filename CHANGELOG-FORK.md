@@ -1,11 +1,14 @@
-# Windows DNG fork changelog
+# Post-Analog Film Lab changelog
+
+Post-Analog Film Lab is a modified version of FLX Film Lab for Windows. Up to version 2.3.0.1 it was called FLX Film Lab DNG (the Windows DNG fork), and the entries of those versions keep that name.
 
 ## Unreleased
 
 ### In short
 
+- **New name: Post-Analog Film Lab.** The app, its installer, the window title, the update check and the software name in exported files now read Post-Analog Film Lab instead of FLX Film Lab DNG. The installer updates an existing FLX Film Lab DNG in place, and the first start takes over its settings, presets, library, downloaded models and traced lenses. The file types `.flx` and `.flxpsf` are unchanged.
 - **Based on FLX Film Lab 2.4.0.** The grid and the sidebar decode their prints at approx. four times their size instead of at full size, so they are made approx. 2.5 times faster, and they are kept through updates that do not change how a print is made. Noise reduction now works in linear light, sharpening is matched to Apple's decode, camera noise profiles from darktable cover approx. 400 cameras, and the lens correction resamples with Lanczos-3. See its [changelog](CHANGELOG.md).
-- **Own credit for the fork's historic profiles.** The metadata of the 1922 plates and the 1920 contact papers states that the fork derived them itself from the published data that each one names, and `NOTICE.md` lists them apart from FLX Film Lab's own profiles.
+- **Own credit for the fork's historic profiles.** The metadata of the 1922 plates and the 1920 contact papers states that Post-Analog Film Lab derived them itself from the published data that each one names, and `NOTICE.md` lists them apart from FLX Film Lab's own profiles.
 - **Lens sharpness is judged over the whole picture.** The *Estimated sharpness* line under a lens used to judge the centre alone, where a stopped-down large-format lens is always very sharp. It now uses the average of MTF50 over the picture and gives the centre, halfway and corner values under it. The Lens Browser's sharpness label, filter and sort use the same figure.
 - **Traced lenses are focused where the picture is sharpest.** Each traced lens was focused on the tightest core of its 587.56 nm rays. That is not the plane where the red, green and blue channels together give the highest contrast, and five early prescriptions (the Tessar 75 mm among them) were not refocused at all. Every traced lens is now focused, at each aperture, on the plane with the highest MTF50 at the centre of the picture. The soft positions of the Varisoft stay focused on the core of the spot. Stopped-down lenses draw the centre and the zone halfway to the corners more sharply, and the extreme corners hardly change. The app traces each lens once more after the update.
 - **Three dry plates of 1922.** An ordinary (blue-sensitive), an orthochromatic and a panchromatic plate, read off the Bureau of Standards' survey (NBS Scientific Paper 439).

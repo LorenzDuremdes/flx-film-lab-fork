@@ -1,4 +1,4 @@
-// FLX Film Lab for Windows: a RAW photo through film and paper.
+// Post-Analog Film Lab (based on FLX Film Lab for Windows): a RAW photo through film and paper.
 //
 //   FLXFilmLab [file]
 //
@@ -38,6 +38,7 @@
 //   --export-lut PATH   once it has rendered, the look as a .cube
 
 #include "AppSettings.h"
+#include "FormerName.h"
 #include "PsfAtlas.h"
 #include "DisplayColour.h"
 #include "Document.h"
@@ -100,7 +101,7 @@ AppData appData()
 // Open with) goes to the window already open.
 QString instanceName()
 {
-    return QStringLiteral("FLXFilmLabDNG-") + qEnvironmentVariable("USERNAME", qEnvironmentVariable("USER"));
+    return QStringLiteral("PostAnalogFilmLab-") + qEnvironmentVariable("USERNAME", qEnvironmentVariable("USER"));
 }
 
 // Hands `file` to the app already running, if there is one.
@@ -128,11 +129,17 @@ int main(int argc, char **argv)
 #if defined(Q_OS_MACOS)
     // the Mac build is for developing the port: its settings and presets stay
     // apart from the Mac app's own
-    QApplication::setApplicationName(QStringLiteral("FLX Film Lab Port"));
+    QApplication::setApplicationName(QStringLiteral("Post-Analog Film Lab Port"));
 #else
-    QApplication::setApplicationName(QStringLiteral("FLX Film Lab DNG"));
+    QApplication::setApplicationName(QStringLiteral("Post-Analog Film Lab"));
 #endif
-    QApplication::setApplicationDisplayName(QStringLiteral("FLX Film Lab DNG"));
+    QApplication::setApplicationDisplayName(QStringLiteral("Post-Analog Film Lab"));
+    // Settings and data that the app kept as FLX Film Lab DNG (up to 2.3.0.1).
+    // A run with --library works in a folder of its own and leaves them alone.
+    const QStringList arguments = QCoreApplication::arguments();
+    if (std::none_of(arguments.begin(), arguments.end(),
+                     [](const QString &a) { return a.startsWith(QStringLiteral("--library")); }))
+        formername::adopt();
     QApplication::setApplicationVersion(QStringLiteral(FLX_VERSION_TEXT));
     theme::apply(app);
     tips::install(app);

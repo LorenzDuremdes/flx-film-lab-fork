@@ -68,7 +68,7 @@ def check(decoder, folder, app):
                 assert (page.imagewidth, page.imagelength) == (56, 88)
                 assert page.bitspersample == 16 and page.samplesperpixel >= 3
                 assert page.tags["Orientation"].value == 1
-                assert "Edited with FLX Film Lab." in page.description
+                assert "Edited with Post-Analog Film Lab." in page.description
                 assert np.ptp(page.asarray()[:, :, :3]) > 0
 
 

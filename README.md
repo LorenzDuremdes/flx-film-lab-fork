@@ -1,6 +1,6 @@
-# FLX Film Lab – Windows DNG fork
+# Post-Analog Film Lab
 
-Based on FLX Film Lab 2.3.0. This fork adds to Windows Stills:
+Post-Analog Film Lab is a modified version for Windows of [FLX Film Lab](https://github.com/felixjablonka/flx-film-lab) by Felix Jablonka, based on FLX Film Lab 2.4.0. Up to version 2.3.0.1 it was called FLX Film Lab DNG. It adds the following to Windows Stills:
 
 - **DxO PureRAW 6 import.** Open three-channel linear DNGs directly, including uncompressed, lossless JPEG and High-Fidelity JPEG XL files.
 - **Tiled export.** **Render in tiles** is an on/off switch in the inspector's Output section and in Settings, Export. It renders Export and Export Selected in tiles, which uses less GPU memory, so a high-resolution print exports where a whole one would run out of it, at the cost of speed. The print is the same either way. It is one setting for the app, kept between pictures and launches, and presets and pasted settings do not change it.
@@ -12,7 +12,7 @@ Based on FLX Film Lab 2.3.0. This fork adds to Windows Stills:
 - **Presets can keep the crop.** *Save crop* in Save Settings as Preset keeps the crop's proportions and its share of the frame, applied from the middle. Turns, mirroring and levelling stay with each picture. *Crop follows the picture's orientation* (on by default) stands a crop saved on a landscape picture upright on a portrait one (3:2 becomes 2:3). When it is off, the crop keeps the orientation it was saved with. Both are stored in the preset file beside the Mac's keys, and the Mac app ignores them.
 - **Settings, Export.** This tab holds a default **Output colour space** that every picture gets whenever it gets settings (when it opens without settings of its own, from a preset, from pasted settings or with Reset All), Render in tiles, and the exported-file comment settings.
 
-The rest of this README after the Lens Emulation section is the upstream FLX Film Lab README, with notes where the fork's Windows app differs. See the [fork changelog](CHANGELOG-FORK.md) for each change.
+The rest of this README after the Lens Emulation section is the upstream FLX Film Lab README, with notes where the fork's Windows app differs. Where that text names FLX Film Lab in the window title, in the settings folder or in the metadata of an exported file, this app reads Post-Analog Film Lab. See the [fork changelog](CHANGELOG-FORK.md) for each change.
 
 **For AI coding agents: jCodeMunch.** The repository ships with [jCodeMunch](https://github.com/jgravelle/jcodemunch-mcp), an MCP server that indexes the code by symbol (functions, classes, structs) with tree-sitter. An agent such as Claude Code can then look up and read just the function it needs instead of whole files, which saves tokens and time in a codebase this size. [`.mcp.json`](.mcp.json) starts it with `uvx jcodemunch-mcp`, and the GLSL compute shaders (`.comp`) and Metal shaders (`.metal`) are indexed as C++ so they are searchable too; [`.claude/settings.json`](.claude/settings.json) enables it for Claude Code sessions. It needs [uv](https://docs.astral.sh/uv/) on the machine and changes nothing about the app. jCodeMunch is free for non-commercial use; commercial use needs its own licence.
 
@@ -20,7 +20,7 @@ The rest of this README after the Lens Emulation section is the upstream FLX Fil
 
 The Lens panel shapes the light before it reaches the film. Blur, highlight boost, vignetting and the lens's other characteristics are computed in scene-linear light, ahead of exposure, development and print, so out-of-focus highlights and glare are developed by the film like any other light.
 
-It is called emulation because a traced lens is not a filter that imitates a look. FLX traces rays through the lens's own prescription from its patent (glass, curvatures, spacings, stop), and the blur and aberrations follow from that design at the chosen aperture and focus distance. Look models such as the Petzval, Trioplan and Anamorphic are not traced from a prescription and are labelled as artistic look models.
+It is called emulation because a traced lens is not a filter that imitates a look. The app traces rays through the lens's own prescription from its patent (glass, curvatures, spacings, stop), and the blur and aberrations follow from that design at the chosen aperture and focus distance. Look models such as the Petzval, Trioplan and Anamorphic are not traced from a prescription and are labelled as artistic look models.
 
 ### Lenses in the base package
 
@@ -49,7 +49,7 @@ A patent example is the designer's published version of the lens; the production
 
 - **Profile aperture** starts at the same place in the profile lens's range as the photograph's f-number has in the camera lens's range, measured in stops.
   - Wide open stays wide open, and the smallest aperture stays the smallest. For example, f/8 on an f/2.8–f/22 lens sits halfway, so an 8x10 lens of f/4.5–f/64 starts at approx. f/18.
-  - The camera lens's range at the focal length used comes from the raw file (LibRaw's lens data and maker notes), so no lens list is needed in FLX.
+  - The camera lens's range at the focal length used comes from the raw file (LibRaw's lens data and maker notes), so the app needs no lens list.
   - Where the file gives no smallest aperture, f/22 stands in. Where it gives no range at all, the profile starts at the photograph's own f-number, rounded to the nearest third stop. Where it gives no f-number, the lens opens wide.
   - Applying a preset does the same, so a preset does not carry its own aperture to another photograph.
   - It moves in third stops (2.8, 3.2, 3.5, 4 ...) down to where lenses for the format usually stop: f/16 below 35 mm, f/22 on 35 mm, f/32 on medium format, f/64 on 4x5 inch and larger.
@@ -371,19 +371,19 @@ flxlens-trace [--designs FILE] [--profiles DIR] [--output DIR] [--check] [--thre
 
 **In the app.**
 - The installer carries the prescriptions of the nine traced designs ([designs.json](tools/optics/designs.json)) instead of their tables. The look models and fitted pupils (STF, Otus, Petzval, Trioplan, Anamorphic) still ship as tables.
-- After an install or update, FLX traces each lens once on this computer, on a worker thread. The Lens panel shows which lens it is tracing and how many remain. All of them take approx. 2 to 8 seconds, depending on the processor. Choosing a lens before its trace is done waits for it.
+- After an install or update, the app traces each lens once on this computer, on a worker thread. The Lens panel shows which lens it is tracing and how many remain. All of them take approx. 2 to 8 seconds, depending on the processor. Choosing a lens before its trace is done waits for it.
 - The result is kept in a `lens-cache` folder next to the imported lens profiles (under `%LOCALAPPDATA%`), named after the lens and a hash of the tracer version and the prescription, so an update that changes either traces again.
 - The lens menu reads each profile's entry once per session instead of reading every profile's rays each time it is built; a lens not yet traced is listed from its prescription.
 - The repository keeps the SHA-256 of each traced table in [atlas-manifest.json](tools/optics/atlas-manifest.json) instead of the tables; `--check` compares against it. Details are in [docs/optical-profiles.md](docs/optical-profiles.md#generation), and the checks every lens must pass are in [docs/lens-checks.md](docs/lens-checks.md).
 
 ### Sources for more custom lens emulations
 
-To add a lens of your own, start with the [FLX contributor guide](docs/optical-profiles.md#extending-the-lens-emulation): it covers the offline generator, the profile format, the GPU side and the tests. The [source audit](docs/optical-profiles.md#source-and-redistribution-audit) lists the code and data licences and the sources behind the included profiles.
+To add a lens of your own, start with the [contributor guide](docs/optical-profiles.md#extending-the-lens-emulation): it covers the offline generator, the profile format, the GPU side and the tests. The [source audit](docs/optical-profiles.md#source-and-redistribution-audit) lists the code and data licences and the sources behind the included profiles.
 
 | What you need | Where to find it |
 | --- | --- |
 | A lens's prescription (radii, thicknesses, glasses, stop) | Patents, searchable at [Google Patents](https://patents.google.com); each included profile names its patent and embodiment in [docs/optical-profiles.md](docs/optical-profiles.md#shipped-profiles) |
-| Turning a prescription into an FLX profile | [tools/optics/generate.py](tools/optics/generate.py) with the surface table in [designs.json](tools/optics/designs.json); `pack_raster.py` for measured or simulated PSF images |
+| Turning a prescription into a `.flxpsf` profile | [tools/optics/generate.py](tools/optics/generate.py) with the surface table in [designs.json](tools/optics/designs.json); `pack_raster.py` for measured or simulated PSF images |
 | Checking a prescription by tracing and comparing it | [DeepLens](https://github.com/vccimaging/DeepLens), [LensSim](https://github.com/yumcyaWiz/LensSim), [Optiland](https://github.com/optiland/optiland), [LensVisualizer](https://github.com/ronbuening/LensVisualizer), [instaOptics](https://github.com/Oneptica/instaOptics) |
 | Ray tracing through compound camera lenses, pupil bounds, example prescriptions | [PBRT v4](https://github.com/mmp/pbrt-v4), [PBRT v4 scenes](https://github.com/mmp/pbrt-v4-scenes) |
 | Lens blur that varies across the frame, calibration from photographs, defocus synthesis | [Learning Lens Blur Fields](https://github.com/estherlin/learning-lens-blur-fields), [CLDefocus](https://github.com/lykelee/CLDefocus) |
@@ -2237,8 +2237,8 @@ profile format and for its film model. The exceptions are the historic stocks
 that this fork adds (the dry plates of 1922 and the contact papers of 1920),
 which this fork derives itself from published data with the same builders
 (`NOTICE.md`).
-The original FLX app icon is © Felix Jablonka, all rights reserved, so this
-fork uses an icon of its own. `NOTICE.md` lists everything this builds on.
+The original FLX app icon is © Felix Jablonka, all rights reserved, so
+Post-Analog Film Lab uses an icon of its own. `NOTICE.md` lists everything this builds on.
 
 Film, paper, filter, camera and format names (Kodak, Fujifilm, Agfa, Ilford,
 HARMAN, Konica, Polaroid, Tiffen, Nikon, Panasonic, Apple, Canon, Sony,
