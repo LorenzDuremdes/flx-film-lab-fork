@@ -10,7 +10,8 @@ focus, on the lens's own format and on 8x10, in one frame and in tiles:
   - a flat grey patch stays flat (no bands, rings or seams)
   - tiles equal the whole frame (within 4 of 65535)
   - each point light's spot is not larger stopped down than wide open
-    (a smaller aperture never blurs more)
+    (a smaller aperture never blurs more); the spot's size is the RMS radius
+    of the inner 80 % of its light, which leaves out the veiling glare
 
 and writes a contact sheet per lens (PNG) into --out, which the release
 workflow keeps as an artifact to look at. docs/lens-checks.md.
@@ -75,13 +76,32 @@ def fixture(path, lights=True):
     return points, grey
 
 
-def spot_rms(data, ground, px, py, reach=150):
+def spot_size(data, ground, px, py, reach=150, share=.8):
+    """RMS radius of a point light's spot in pixels, over the inner 80 % of
+    its light: the pixels nearest the spot's centre that hold that share.
+
+    The outer fifth is left out because it is not the blur of the spot. A
+    lens's veiling glare lifts the whole window slightly, and the export's
+    tone curve compresses a small bright spot more than a large dim one, so
+    over the whole window a smaller spot measured larger (the Protar at f/36
+    against f/18)."""
     y0, x0 = max(py-reach, 0), max(px-reach, 0)
     crop = (data[y0:py+reach, x0:px+reach].mean(-1) - ground[y0:py+reach, x0:px+reach].mean(-1)).clip(0)
     yy, xx = np.mgrid[y0:y0+crop.shape[0], x0:x0+crop.shape[1]]
-    m = max(crop.sum(), 1e-9)
-    cx, cy = (crop*xx).sum()/m, (crop*yy).sum()/m
-    return math.sqrt((crop*((xx-cx)**2+(yy-cy)**2)).sum()/m)
+    light, xx, yy = crop.ravel(), xx.ravel(), yy.ravel()
+    total = light.sum()
+    if total <= 0:
+        return 0.0
+    cx, cy = (light*xx).sum()/total, (light*yy).sum()/total
+    for _ in range(3):
+        # the centre of the inner share, found again around itself, so the
+        # light far from the spot does not pull it
+        distance = (xx-cx)**2 + (yy-cy)**2
+        order = np.argsort(distance, kind='stable')
+        inner = order[:max(int(np.searchsorted(np.cumsum(light[order]), share*total)), 1)]
+        m = max(light[inner].sum(), 1e-9)
+        cx, cy = (light[inner]*xx[inner]).sum()/m, (light[inner]*yy[inner]).sum()/m
+    return math.sqrt((light[inner]*((xx[inner]-cx)**2 + (yy[inner]-cy)**2)).sum()/m)
 
 
 def main():
@@ -142,12 +162,15 @@ def main():
                     tiled = render(name+'-tiles', source, lens, tiled=True)
                     if np.abs(tiled-data).max() > 4:
                         fails.append(f'tiles differ by {np.abs(tiled-data).max():.0f}')
-                    sizes[(fno, fmt)] = [spot_rms(data, plain, px, py) for _, px, py in points]
+                    sizes[(fno, fmt)] = [spot_size(data, plain, px, py) for _, px, py in points]
                     tiles.append((label, data, fails))
                     failures += [label+': '+f for f in fails]
                     print(label, 'ok' if not fails else 'FAIL: '+'; '.join(fails), flush=True)
             stopped = min(2*widest, narrowest)
             for fmt in ('own', '8x10'):
+                print(f'{key} {fmt}: spots at fields ' + ', '.join(f'{field:g}' for field, _, _ in points) + ' in px RMS: ' +
+                      '; '.join(f'f/{fno:.3g} ' + ' '.join(f'{size:.1f}' for size in sizes[(fno, fmt)])
+                                for fno in (widest, stopped)), flush=True)
                 for (field, _, _), a, b in zip(points, sizes[(widest, fmt)], sizes[(stopped, fmt)]):
                     if b > 1.1*a + 1:
                         failures.append(f'{key} {fmt}: at field {field} f/{stopped:.3g} blurs more than f/{widest:.3g} '
