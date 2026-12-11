@@ -402,7 +402,7 @@ std::shared_ptr<const PsfSlice> sample(const Profile &p,double fno,double metres
 // tracer (LensTracer, byte for byte as generate.py) and kept in the lens
 // cache next to the imported profiles; a new tracer version or prescription
 // gets a new file.
-constexpr const char *kTracerVersion = "flx-lens-trace-1";
+constexpr const char *kTracerVersion = "flx-lens-trace-2";
 struct BuiltinDesign {
     lenstrace::Json json;
     QString hash;   // of the tracer version and the prescription: the cache file's name
