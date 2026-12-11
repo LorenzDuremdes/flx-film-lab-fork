@@ -2,7 +2,9 @@
 
 Post-Analog Film Lab is a modified version of FLX Film Lab for Windows. Up to version 2.3.0.1 it was called FLX Film Lab DNG (the Windows DNG fork), and the entries of those versions keep that name.
 
-## Unreleased
+## 2.4.0.1 (2026-12-11)
+
+The first release under the name Post-Analog Film Lab, on FLX Film Lab 2.4.0, with three dry plates of 1922, two contact papers of 1920 and a gold-toned albumen paper, glass-plate halation, lenses that are focused where the picture is sharpest, and a sharpness verdict over the whole picture.
 
 ### In short
 
