@@ -79,9 +79,15 @@ struct PsfInfo {
     QString productMatch;         // stated, by-specification, design-family; model or look for the others
     bool base = false;            // in the short list, traced after install
     QString baseReason;
+    // The f-numbers the lens itself had, widest and smallest (library.json
+    // ownApertures); equal for one fixed stop, 0 where they are not recorded.
+    // Profile aperture may run further, and its note says so there.
+    double ownApertureWidest = 0, ownApertureSmallest = 0;
     // From flxlens-audit (lens-index.json): in focus on the lens's own
-    // format, without diffraction. MTF50 in line pairs per picture height,
-    // 0 where the model draws no blur of its own in focus.
+    // format, with diffraction (LensSharpness). MTF50 in line pairs per
+    // picture height, averaged over the picture, at the centre and in the
+    // corners; 0 where the model draws no blur of its own in focus.
+    double mtf50PictureOpen = 0, mtf50PictureStopped = 0;
     double mtf50CentreOpen = 0, mtf50CornerOpen = 0, mtf50CentreStopped = 0, mtf50CornerStopped = 0;
     double stoppedF = 0;          // the aperture of the "Stopped" numbers
     double cornerEVOpen = 0;      // corner illumination wide open, EV

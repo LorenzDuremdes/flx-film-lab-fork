@@ -28,6 +28,7 @@
 #include "FocusMap.h"
 #include "LensGuides.h"
 #include "LensLibrary.h"
+#include "LensSharpness.h"
 #include "Filters.h"
 #include "HEVCLevels.h"
 #include "Motion.h"
@@ -1261,7 +1262,7 @@ static void lensListChecks()
         p.category = QString::fromUtf8(category);
         p.base = base;
         p.sharpness = QString::fromUtf8(sharpness);
-        p.mtf50CentreOpen = QString::fromUtf8(sharpness) == "very sharp" ? 1800 : QString::fromUtf8(sharpness) == "soft" ? 300 : 900;
+        p.mtf50PictureOpen = QString::fromUtf8(sharpness) == "very sharp" ? 1800 : QString::fromUtf8(sharpness) == "soft" ? 300 : 900;
         return p;
     };
     std::vector<PsfInfo> lenses = {
@@ -1460,6 +1461,48 @@ static void lensListChecks()
     const int hits = lenslib::countPassing(many, typed, "35mm");
     const qint64 ms = clock.elapsed();
     check(rows >= 6 * 300 && hits == 60 && ms < 500, "300 lenses: every sort and a search in " + std::to_string(ms) + " ms");
+}
+
+// The sharpness in focus (LensSharpness) against spots whose MTF50 is known:
+// a uniform disc of diameter d falls to half contrast at 0.7051 / d, and a
+// point at f/8 is left with diffraction alone, 0.404 / (0.000588 mm x 8).
+static void lensSharpnessChecks()
+{
+    std::printf("the lens's sharpness in focus: MTF50 of known spots\n");
+    const int taps = 4000, nf = 3, nd = 1, base = 1 + nf + nd;
+    PsfSlice slice;
+    slice.taps = taps;
+    slice.data.resize(base + nf * nd * 3 * taps);
+    slice.data[0] = {float(nf), float(nd), float(base), float(taps)};
+    const double fields[3] = {0, 0.5, 1}, diameters[3] = {0.02, 0.04, 0.08};
+    for (int f = 0; f < nf; ++f) {
+        slice.data[1 + f].x = float(fields[f]);
+        for (int c = 0; c < 3; ++c)
+            for (int i = 0; i < taps; ++i) {
+                const double r = diameters[f] / 2 * std::sqrt((i + 0.5) / taps), a = i * 2.39996322972865;
+                slice.data[base + f * nd * 3 * taps + c * taps + i] = {float(r * std::cos(a)), float(r * std::sin(a)), 1.f, 0.f};
+            }
+    }
+    auto within = [](double value, double expected) { return std::abs(value - expected) < expected * 0.01; };
+    lenssharp::Setup setup;
+    lenssharp::Sharpness sharp = lenssharp::measure(slice, setup);
+    check(!sharp.noBlur && within(sharp.centre, 35.25) && within(sharp.halfway, 17.63) && within(sharp.corner, 8.81),
+          "discs of 20, 40 and 80 um read 35.3, 17.6 and 8.8 cycles per mm at the centre, halfway and in the corners");
+    check(sharp.average < sharp.centre && sharp.average > sharp.corner && within(sharp.average, 18.2),
+          "the average over the picture lies between the centre and the corners");
+    setup.offAxis = 0;
+    sharp = lenssharp::measure(slice, setup);
+    check(within(sharp.average, 35.25) && within(sharp.corner, 35.25), "Off-axis aberrations at 0% gives the whole picture the centre's value");
+    for (size_t i = base; i < slice.data.size(); ++i) slice.data[i].x = slice.data[i].y = 0;
+    setup.offAxis = 1;
+    sharp = lenssharp::measure(slice, setup);
+    check(sharp.noBlur && sharp.centre == 0, "a point spot has no sharpness to estimate");
+    setup.working = 8;
+    sharp = lenssharp::measure(slice, setup);
+    check(sharp.noBlur && within(sharp.centre, 85.88) && within(sharp.average, 85.88), "a point spot at f/8 reads the diffraction limit");
+    check(std::strcmp(lenssharp::verdict(499), "soft") == 0 && std::strcmp(lenssharp::verdict(500), "moderately sharp") == 0 &&
+          std::strcmp(lenssharp::verdict(1000), "sharp") == 0 && std::strcmp(lenssharp::verdict(1500), "very sharp") == 0,
+          "the verdict bands start at 500, 1,000 and 1,500 lp/ph");
 }
 
 static void lensGuideChecks()
@@ -2518,6 +2561,7 @@ int main(int argc, char **argv)
         ovalChecks(packs);
         lensGuideChecks();
         lensListChecks();
+        lensSharpnessChecks();
         {
             QTemporaryDir opticsDir;
             check(opticsDir.isValid(), "temporary profile library");
