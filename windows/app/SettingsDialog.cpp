@@ -281,7 +281,7 @@ QWidget *SettingsDialog::buildGeneral()
     row->addWidget(m_checkNow);
     updates->addUnder(checked);
     updates->addUnder(explanation(QStringLiteral(
-        "FLX Film Lab asks GitHub whether a newer version has been released, and offers to download it. It sends "
+        "Post-Analog Film Lab asks GitHub whether a newer version has been released, and offers to download it. It sends "
         "nothing but its version number, and installs nothing itself.")));
     layout->addWidget(updates);
     connect(&UpdateCheck::shared(), &UpdateCheck::lastCheckChanged, this, [this] { refresh(); });
@@ -482,7 +482,7 @@ QWidget *SettingsDialog::buildExport()
             chooseExportComment({m_commentEditedWith->isChecked(), m_commentFilm->isChecked(),
                                  m_commentPaper->isChecked(), m_commentFilter->isChecked(), m_commentLens->isChecked()});
         });
-    comment->addRow(QStringLiteral("Edited with FLX Film Lab"), m_commentEditedWith);
+    comment->addRow(QStringLiteral("Edited with Post-Analog Film Lab"), m_commentEditedWith);
     comment->addRow(QStringLiteral("Film profile"), m_commentFilm);
     comment->addRow(QStringLiteral("Paper or print film"), m_commentPaper);
     comment->addRow(QStringLiteral("Camera filter"), m_commentFilter);

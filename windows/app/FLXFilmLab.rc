@@ -16,13 +16,13 @@ BEGIN
     BEGIN
         BLOCK "040904b0"
         BEGIN
-            VALUE "CompanyName", "Felix Jablonka"
-            VALUE "FileDescription", "FLX Film Lab DNG"
+            VALUE "CompanyName", "Post-Analog Photography"
+            VALUE "FileDescription", "Post-Analog Film Lab"
             VALUE "FileVersion", FLX_VERSION_TEXT
             VALUE "InternalName", "FLXFilmLab"
-            VALUE "LegalCopyright", "FLX Film Lab contributors. GPL-3.0."
+            VALUE "LegalCopyright", "Post-Analog Film Lab and FLX Film Lab contributors. GPL-3.0."
             VALUE "OriginalFilename", "FLXFilmLab.exe"
-            VALUE "ProductName", "FLX Film Lab DNG"
+            VALUE "ProductName", "Post-Analog Film Lab"
             VALUE "ProductVersion", FLX_VERSION_TEXT
         END
     END

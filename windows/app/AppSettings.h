@@ -10,7 +10,7 @@
 #include <string>
 
 // The app's settings, kept between launches: on Windows under the
-// registry's HKEY_CURRENT_USER\Software\FLX Film Lab. Main thread only.
+// registry's HKEY_CURRENT_USER\Software\Post-Analog Film Lab. Main thread only.
 QSettings &appSettings();
 
 // A test run's settings in a file of their own instead (--library), so it

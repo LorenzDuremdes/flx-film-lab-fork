@@ -19,7 +19,7 @@
 // Each picture's own settings and flag, and each clip's look, kept between
 // launches (ImageLibrary.swift).
 //
-// They live in the app's library in %APPDATA%\FLX Film Lab\Library, one file
+// They live in the app's library in %APPDATA%\Post-Analog Film Lab\Library, one file
 // per folder, so nothing is written into the folders the pictures are in.
 // With Save Settings Beside Images on, each record also goes into a small
 // file beside its picture, DSC_0871.NEF.flx, which travels with the folder:
@@ -47,7 +47,7 @@ public:
         std::optional<Flag> flag;
         std::optional<Look> edits;          // a picture's settings of its own
         std::optional<MotionLook> look;     // a clip's grade, without how files are written
-        QString app;                        // what wrote it: "FLX Film Lab 1.6.0"
+        QString app;                        // what wrote it: "Post-Analog Film Lab 1.6.0"
         // A duplicate deleted (Duplicates.h): its record stays, so a sidecar
         // or library record written before cannot bring it back.
         bool removed = false;

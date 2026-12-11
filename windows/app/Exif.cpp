@@ -137,7 +137,7 @@ ExifDirectories exifDirectories(const ExportMetadata &m, int width, int height, 
         d.ifd0.push_back(text(272, m.model));
     // the pixels were turned upright on decode
     d.ifd0.push_back(tiffEntry(274, kShort, 1, tiffShorts({1})));
-    d.ifd0.push_back(text(305, m.software.isEmpty() ? QStringLiteral("FLX Film Lab") : m.software));
+    d.ifd0.push_back(text(305, m.software.isEmpty() ? QStringLiteral("Post-Analog Film Lab") : m.software));
     QString when;
     if (m.taken > 0)
         when = QDateTime::fromSecsSinceEpoch(m.taken).toString(QStringLiteral("yyyy:MM:dd HH:mm:ss"));

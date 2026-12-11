@@ -1,6 +1,6 @@
 # Changelog
 
-For Windows DNG fork updates and experimental builds, see the [fork changelog](CHANGELOG-FORK.md).
+For the changes that Post-Analog Film Lab makes to FLX Film Lab, and for its experimental builds, see the [fork changelog](CHANGELOG-FORK.md).
 
 ## 2.4.0 (2026-12-10)
 

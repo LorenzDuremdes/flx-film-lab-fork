@@ -38,7 +38,7 @@ public:
     // A published release, as GitHub's API describes it.
     struct Release {
         QString version;        // "2.3.0"
-        QString title;          // "FLX Film Lab 2.3.0"
+        QString title;          // "Post-Analog Film Lab 2.3.0"
         QString notes;          // the release text, in GitHub's Markdown
         QUrl page;              // the release on GitHub
         QUrl download;          // its installer (its disk image on a Mac), or empty

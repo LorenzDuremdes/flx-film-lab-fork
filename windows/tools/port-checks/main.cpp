@@ -389,7 +389,7 @@ void instantChecks(PackLibrary &packs)
     stillsLook.scanFilm = false;
     stillsLook.processingTemperature = 35.0;
     check(provenance(stillsLook, packs, "1.5.0").description
-              == "Edited with FLX Film Lab. Film profile: Polaroid Polacolor 559",
+              == "Edited with Post-Analog Film Lab. Film profile: Polaroid Polacolor 559",
           "an instant print, the print itself, names no paper: " + provenance(stillsLook, packs, "1.5.0").description);
     Recipe read = recipeFromJson(recipeToJson(r));
     check(read.processingTemperature && std::abs(*read.processingTemperature - 12.78) < 1e-9
@@ -398,7 +398,7 @@ void instantChecks(PackLibrary &packs)
 }
 
 // What an exported picture's comment and a clip's description say (tests/app's
-// export checks): "Edited with FLX Film Lab." and the film profile, its
+// export checks): "Edited with Post-Analog Film Lab." and the film profile, its
 // camera filter and the paper; a slide seen as one and an instant print name
 // no paper, a motion picture film its print film; Settings' switches each
 // alone, and with none on, nothing.
@@ -409,10 +409,10 @@ void commentChecks(PackLibrary &packs)
     Recipe portra;
     portra.filmStock = "kodak_portra_400";
     portra.printStock = "kodak_portra_endura";
-    check(said(portra) == "Edited with FLX Film Lab. Film profile: Kodak Portra 400; paper: " + packs.pack("kodak_portra_endura").name
-              && provenance(portra, packs, "").software == "FLX Film Lab"
-              && provenance(portra, packs, "2.1.0").software == "FLX Film Lab 2.1.0",
-          "the film and its paper, FLX Film Lab and its version as the software: " + said(portra));
+    check(said(portra) == "Edited with Post-Analog Film Lab. Film profile: Kodak Portra 400; paper: " + packs.pack("kodak_portra_endura").name
+              && provenance(portra, packs, "").software == "Post-Analog Film Lab"
+              && provenance(portra, packs, "2.1.0").software == "Post-Analog Film Lab 2.1.0",
+          "the film and its paper, Post-Analog Film Lab and its version as the software: " + said(portra));
     {
         Recipe lensed = portra;
         lensed.lens.enabled = true;
@@ -429,11 +429,11 @@ void commentChecks(PackLibrary &packs)
     Recipe slide;
     slide.filmStock = "fujifilm_provia_100f";
     slide.printStock = "kodak_portra_endura";
-    check(said(slide) == "Edited with FLX Film Lab. Film profile: Fujifilm Provia 100F",
+    check(said(slide) == "Edited with Post-Analog Film Lab. Film profile: Fujifilm Provia 100F",
           "a slide viewed as one names no paper: " + said(slide));
     slide.lensFilter = "81c";
     const LensFilterRef *warming = packs.pack("fujifilm_provia_100f").lensFilter("81c");
-    check(warming && said(slide) == "Edited with FLX Film Lab. Film profile: Fujifilm Provia 100F; camera filter: "
+    check(warming && said(slide) == "Edited with Post-Analog Film Lab. Film profile: Fujifilm Provia 100F; camera filter: "
                                         + warming->designation(),
           "and goes from the film straight to its camera filter: " + said(slide));
     slide.scanFilm = false;
@@ -442,7 +442,7 @@ void commentChecks(PackLibrary &packs)
     Recipe cine;
     cine.filmStock = "kodak_vision3_250d";
     cine.printStock = "kodak_2383";
-    check(said(cine) == "Edited with FLX Film Lab. Film profile: " + packs.pack("kodak_vision3_250d").name
+    check(said(cine) == "Edited with Post-Analog Film Lab. Film profile: " + packs.pack("kodak_vision3_250d").name
                             + "; print film: " + packs.pack("kodak_2383").name,
           "a motion picture film names its print film: " + said(cine));
     Recipe red;
@@ -451,18 +451,18 @@ void commentChecks(PackLibrary &packs)
     red.lensFilter = "red";
     const LensFilterRef *filter = packs.pack("kodak_tri_x_400").lensFilter("red");
     const std::string paper = packs.pack("ilford_multigrade_rc_deluxe").name;
-    check(filter && said(red) == "Edited with FLX Film Lab. Film profile: Kodak Tri-X 400; camera filter: "
+    check(filter && said(red) == "Edited with Post-Analog Film Lab. Film profile: Kodak Tri-X 400; camera filter: "
                                      + filter->designation() + "; paper: " + paper,
           "the film, its filter and the paper: " + said(red));
-    check(said(red, {true, true, false, false}) == "Edited with FLX Film Lab. Film profile: Kodak Tri-X 400"
-              && said(red, {true, false, true, false}) == "Edited with FLX Film Lab. Paper: " + paper
-              && filter && said(red, {true, false, false, true}) == "Edited with FLX Film Lab. Camera filter: " + filter->designation()
-              && said(red, ExportComment::none()).empty() && provenance(red, packs, "", ExportComment::none()).software == "FLX Film Lab",
-          "each switch alone, and nothing with none on (FLX Film Lab still the software)");
+    check(said(red, {true, true, false, false}) == "Edited with Post-Analog Film Lab. Film profile: Kodak Tri-X 400"
+              && said(red, {true, false, true, false}) == "Edited with Post-Analog Film Lab. Paper: " + paper
+              && filter && said(red, {true, false, false, true}) == "Edited with Post-Analog Film Lab. Camera filter: " + filter->designation()
+              && said(red, ExportComment::none()).empty() && provenance(red, packs, "", ExportComment::none()).software == "Post-Analog Film Lab",
+          "each switch alone, and nothing with none on (Post-Analog Film Lab still the software)");
     check(filter && said(red, {false, true, true, true}) == "Film profile: Kodak Tri-X 400; camera filter: " + filter->designation()
                                                                + "; paper: " + paper
               && said(red, {false, false, true, false}) == "Paper: " + paper
-              && said(red, {true, false, false, false}) == "Edited with FLX Film Lab.",
+              && said(red, {true, false, false, false}) == "Edited with Post-Analog Film Lab.",
           "without the credit it starts at the film, and the credit alone stands alone: " + said(red, {false, true, true, true}));
 }
 

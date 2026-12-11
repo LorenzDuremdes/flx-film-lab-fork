@@ -129,7 +129,7 @@ void UpdateCheck::fetch(bool manual)
         m_network = new QNetworkAccessManager(this);
     QNetworkRequest request(latestUrl());
     request.setRawHeader("Accept", "application/vnd.github+json");
-    request.setHeader(QNetworkRequest::UserAgentHeader, QStringLiteral("FLX-Film-Lab/%1").arg(m_current));
+    request.setHeader(QNetworkRequest::UserAgentHeader, QStringLiteral("Post-Analog-Film-Lab/%1").arg(m_current));
     request.setTransferTimeout(20000);
     // nothing kept: no cache, no cookies
     request.setAttribute(QNetworkRequest::CacheLoadControlAttribute, QNetworkRequest::AlwaysNetwork);
@@ -199,7 +199,7 @@ std::optional<UpdateCheck::Release> UpdateCheck::parse(const QByteArray &json)
     for (int n : numbers(tag))
         parts << QString::number(n);
     r.version = parts.join(QLatin1Char('.'));
-    r.title = o.value(QStringLiteral("name")).toString(QStringLiteral("FLX Film Lab %1").arg(r.version));
+    r.title = o.value(QStringLiteral("name")).toString(QStringLiteral("Post-Analog Film Lab %1").arg(r.version));
     r.notes = o.value(QStringLiteral("body")).toString();
     r.page = page;
     for (const QJsonValue &a : o.value(QStringLiteral("assets")).toArray()) {
@@ -324,7 +324,7 @@ void UpdateDialog::refresh()
         m_title->setText(QStringLiteral("Checking for updates…"));
         break;
     case Phase::Newer:
-        m_title->setText(QStringLiteral("FLX Film Lab %1 is available").arg(s.release.version));
+        m_title->setText(QStringLiteral("Post-Analog Film Lab %1 is available").arg(s.release.version));
 #if defined(Q_OS_WIN)
         m_detail->setText(QStringLiteral("You have %1. Download the installer and run it: it updates the app in "
                                          "place and keeps your settings.").arg(s.current));
@@ -335,7 +335,7 @@ void UpdateDialog::refresh()
         m_notes->document()->setMarkdown(s.release.notes, QTextDocument::MarkdownDialectGitHub);
         break;
     case Phase::UpToDate:
-        m_title->setText(QStringLiteral("FLX Film Lab %1 is the newest version.").arg(s.current));
+        m_title->setText(QStringLiteral("Post-Analog Film Lab %1 is the newest version.").arg(s.current));
         break;
     case Phase::Failed:
         m_title->setText(QStringLiteral("Could not check for updates."));
