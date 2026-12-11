@@ -69,7 +69,7 @@ PresetStore::PresetStore(QString directory)
 
 QString PresetStore::standardDirectory()
 {
-    // %APPDATA%\FLX Film Lab\Presets on Windows
+    // %APPDATA%\Post-Analog Film Lab\Presets on Windows
     return QDir(QStandardPaths::writableLocation(QStandardPaths::AppDataLocation)).filePath(QStringLiteral("Presets"));
 }
 

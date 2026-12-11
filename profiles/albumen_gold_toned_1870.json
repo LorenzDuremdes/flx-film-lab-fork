@@ -1,10 +1,10 @@
 {
     "metadata": {
         "version": "0.3.4",
-        "copyright": "FLX Film Lab. A reconstruction, not a measurement.",
+        "copyright": "Derived by Post-Analog Film Lab (https://github.com/LorenzDuremdes/flx-film-lab-fork) from the published measurements that the datasource names, in the profile format of spektrafilm by Andrea Volpato (https://github.com/andreavolpato/spektrafilm) and for its film model, with the profile builders of FLX Film Lab by Felix Jablonka (https://github.com/felixjablonka/flx-film-lab).",
         "created": "2026-12-11",
-        "license": "Profile format: spektrafilm (https://github.com/andreavolpato/spektrafilm), CC BY-SA 4.0. The values are the datasheet's own published measurements.",
-        "citation": "Format and model: spektrafilm, https://github.com/andreavolpato/spektrafilm.",
+        "license": "CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0/; the full text is in profiles/LICENSE-CC-BY-SA-4.0.txt), as spektrafilm's profiles are.",
+        "citation": "Post-Analog Film Lab, https://github.com/LorenzDuremdes/flx-film-lab-fork. Built with FLX Film Lab by Felix Jablonka, https://github.com/felixjablonka/flx-film-lab. Profile format and film model: spektrafilm by Andrea Volpato, https://github.com/andreavolpato/spektrafilm.",
         "datasource": "RECONSTRUCTION. The characteristic curve is the one measured on laboratory-made, gold-toned albumen paper by Reilly, Severson and McCabe (IIC Congress, Washington 1982, fig. 1), fitted with three layers and continued to a maximum density of 1.90 over the paper. The image colour is the spectral density measured on a fresh gold-toned salted paper print (koraks, tinker.koraks.nl, 2023), a single spectrum at all densities. The paper base follows the highlight density of freshly made albumen prints (Reilly 1982): 0.10, rising by 0.03 towards 400 nm. The spectral sensitivity is that of Ilford Multigrade FB Classic. Built by tools/bake/albumen_paper.py."
     },
     "info": {

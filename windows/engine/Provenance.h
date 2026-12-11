@@ -10,7 +10,7 @@
 #include <vector>
 
 // What the comment in an exported picture or clip says (Settings, General;
-// the Mac's Exporter.ExportComment): "Edited with FLX Film Lab.", then the
+// the Mac's Exporter.ExportComment): "Edited with Post-Analog Film Lab.", then the
 // film profile, the paper or print film, the camera filter. All four unless
 // set otherwise; with none, nothing is written there, and a camera's own
 // description stays.
@@ -23,7 +23,7 @@ struct ExportComment {
 
 // What made a file, for its metadata (Exporter.Provenance on the Mac): FLX
 // Film Lab and its version as the software, and the comment `comment` asks
-// for, in the names the pickers show: "Edited with FLX Film Lab. Film
+// for, in the names the pickers show: "Edited with Post-Analog Film Lab. Film
 // profile: Kodak Tri-X 400; camera filter: Red, Wratten 25; paper: Ilford
 // Multigrade RC Deluxe". A print on a motion picture print film names its
 // print film; a film seen as it is, a slide on the light table or an instant
@@ -73,7 +73,7 @@ inline Provenance provenance(const Recipe &recipe, PackLibrary &packs, const std
         }
     };
     Provenance p;
-    p.software = version.empty() ? "FLX Film Lab" : "FLX Film Lab " + version;
+    p.software = version.empty() ? "Post-Analog Film Lab" : "Post-Analog Film Lab " + version;
     std::vector<std::string> parts;
     // lens only: no film, filter or paper took part
     if (comment.film && !recipe.lensOnly)
@@ -101,7 +101,7 @@ inline Provenance provenance(const Recipe &recipe, PackLibrary &packs, const std
     if (!parts.empty())
         parts.front()[0] = char(std::toupper(static_cast<unsigned char>(parts.front()[0])));
     if (comment.editedWith)
-        p.description = "Edited with FLX Film Lab.";
+        p.description = "Edited with Post-Analog Film Lab.";
     for (size_t i = 0; i < parts.size(); ++i)
         p.description += (i ? "; " : p.description.empty() ? "" : " ") + parts[i];
     return p;

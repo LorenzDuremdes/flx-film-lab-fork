@@ -62,6 +62,7 @@ from scipy import ndimage
 from scipy.optimize import least_squares
 
 import datasheet as ds
+import fork_credits
 import lens_filters
 
 SHEETS = Path(__file__).resolve().parents[2] / "film spec sheets"
@@ -432,7 +433,10 @@ def build(n: int):
                 "filter factors (blue sensitive only). Reconstructed past the spectrogram's ends at its final "
                 "gradient.")
     spectral = np.stack([WAVELENGTHS, log_s], -1)
-    return bw.build_film(film, spectral, curve, note, created=CREATED)
+    profile = bw.build_film(film, spectral, curve, note, created=CREATED)
+    # the fork's own profile: the fork's credit, not upstream's
+    fork_credits.apply(profile.metadata)
+    return profile
 
 
 def main() -> None:

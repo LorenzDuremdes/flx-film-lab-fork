@@ -43,6 +43,8 @@ import colour
 import numpy as np
 from scipy.stats import norm
 
+import fork_credits
+
 REPO = Path(__file__).resolve().parents[2]
 SOURCE = REPO / "profiles" / "ilford_multigrade_fb_classic.json"
 VALUES = Path(__file__).resolve().parent / "data" / "albumen_paper_1870.json"
@@ -99,7 +101,8 @@ def main() -> None:
     out["data"]["base_density"] = base.tolist()
 
     out["metadata"]["created"] = "2026-12-11"
-    out["metadata"]["copyright"] = "FLX Film Lab. A reconstruction, not a measurement."
+    # the fork's own profile: the fork's credit, not the cloned paper's
+    fork_credits.apply_json(out["metadata"])
     out["metadata"]["datasource"] = (
         "RECONSTRUCTION. The characteristic curve is the one measured on laboratory-made, gold-toned albumen "
         "paper by Reilly, Severson and McCabe (IIC Congress, Washington 1982, fig. 1), fitted with three layers "
