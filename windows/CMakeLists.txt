@@ -464,8 +464,15 @@ endforeach()
 # The prints' cache key: what renders them, hashed (cmake/RenderFingerprint.cmake),
 # so an update that changes none of it keeps every print (ThumbnailStore's keyFor).
 file(GLOB FINGERPRINT_SOURCES CONFIGURE_DEPENDS engine/*.cpp engine/*.h engine/shaders/*.comp)
+# The fork's lens stage draws on the lens library and the look models' atlases
+# as well, so a print is made again when a lens changes.
+file(GLOB FINGERPRINT_LENS_ATLASES CONFIGURE_DEPENDS engine/data/lens-profiles/*.flxpsf)
 set(FINGERPRINT_FILES ${FINGERPRINT_SOURCES} ${PACK_FILES}
-    ${CMAKE_CURRENT_SOURCE_DIR}/app/RenderEngine.cpp ${CMAKE_CURRENT_SOURCE_DIR}/app/RenderEngine.h)
+    ${CMAKE_CURRENT_SOURCE_DIR}/app/RenderEngine.cpp ${CMAKE_CURRENT_SOURCE_DIR}/app/RenderEngine.h
+    ${CMAKE_CURRENT_SOURCE_DIR}/../tools/optics/designs.json
+    ${CMAKE_CURRENT_SOURCE_DIR}/../tools/optics/library.json
+    ${CMAKE_CURRENT_SOURCE_DIR}/../tools/optics/lens-index.json
+    ${FINGERPRINT_LENS_ATLASES})
 list(JOIN FINGERPRINT_FILES "\n" FINGERPRINT_LIST)
 file(WRITE ${CMAKE_CURRENT_BINARY_DIR}/generated/fingerprint-files.txt "${FINGERPRINT_LIST}\n")
 add_custom_command(OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/generated/RenderFingerprint.h
