@@ -2510,6 +2510,28 @@ int main(int argc, char **argv)
         start = startingRecipe(packs, "not_a_film", "not_a_paper");
         check(start.filmStock == "kodak_portra_400" && start.printStock == "kodak_portra_endura",
               "a default film or paper no longer in the app falls back to Portra 400 and its paper");
+
+        std::printf("a paper's own default contrast: albumen opens harder\n");
+        {
+            const double albumen = double(packs.pack("albumen_gold_toned_1870").defaultGrade());
+            check(albumen > 67 && albumen < 69, "albumen paper's own default is near R68");
+            Recipe a = startingRecipe(packs, "nbs_1922_ordinary_plate", "albumen_gold_toned_1870");
+            check(a.grade == albumen, "a plate starting on albumen opens at the paper's grade");
+            a = pickingPaper(a, "artura_iris_glossy_1920", packs);
+            check(a.grade == double(kGradeReference), "a grade left at the default goes back with another paper");
+            a = pickingPaper(a, "albumen_gold_toned_1870", packs);
+            check(a.grade == albumen, "and comes again with albumen");
+            a.grade = 90;
+            a = pickingPaper(a, "artura_iris_glossy_1920", packs);
+            check(a.grade == 90, "a grade set by hand stays when the paper changes");
+            Recipe p = startingRecipe(packs, "harman_phoenix_200", "albumen_gold_toned_1870");
+            const double phoenix = double(packs.pack("harman_phoenix_200").defaultGrade());
+            check(std::abs(p.grade - phoenix * albumen / double(kGradeReference)) < 1e-9,
+                  "a film's own default and the paper's multiply");
+            p = loadingFilm(p, "kodak_portra_400", packs);
+            check(p.printStock == "albumen_gold_toned_1870" && p.grade == albumen,
+                  "a film change keeps a default grade at the default for the new film on this paper");
+        }
         groupChecks(packs);
         filmMenuChecks(packs);
         colourFilterChecks(packs);

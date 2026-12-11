@@ -204,9 +204,12 @@ QString stockDescription(const std::string &stock)
         {QStringLiteral("velox_special_velvet_1920"),
          QStringLiteral("A velvet silver chloride contact paper for amateurs (approx. 1920) with a neutral black. "
                         "Reconstructed from its published exposure scale and maximum density (D-max).")},
-        {QStringLiteral("albumen_gold_toned_trial"),
-         QStringLiteral("A trial of a gold-toned albumen print (19th century) with a purple-brown image. Its colour is "
-                        "an estimate, and it is not meant for release as it is.")},
+        {QStringLiteral("albumen_gold_toned_1870"),
+         QStringLiteral("A gold-toned albumen printing-out paper (approx. 1870) with a purplish-brown image and a long "
+                        "exposure scale. Reconstructed from a measured characteristic curve of laboratory-made albumen "
+                        "paper and the measured image colour of a gold-toned salted paper print. It opens at a higher "
+                        "contrast, which stands for a negative developed to the long density range that albumen paper "
+                        "needs.")},
     };
     return text.value(QString::fromStdString(stock));
 }

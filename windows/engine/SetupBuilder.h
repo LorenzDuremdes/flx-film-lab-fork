@@ -29,8 +29,8 @@ EffectsParams effectsFor(const std::optional<GlowLook> &look, int longEdge);
 
 // The film picker's choice (Recipe.loadingFilm): "Print on paper" set by hand
 // is a choice for one kind of film; a grade left at the last film's default
-// moves to this one's; a camera filter the new film is not baked for goes;
-// and the paper follows as `papers` says. FollowsFilm: each film brings the
+// (on its paper) moves to this one's on the paper it ends up on; a camera
+// filter the new film is not baked for goes; and the paper follows as `papers` says. FollowsFilm: each film brings the
 // paper it is printed on by reference, a motion picture film its own print
 // film. StaysWithKind: a paper chosen for the kind of film loaded stays, and
 // crossing to another kind brings back the paper last used with it
@@ -38,6 +38,20 @@ EffectsParams effectsFor(const std::optional<GlowLook> &look, int longEdge);
 // paper as it was.
 Recipe loadingFilm(const Recipe &recipe, const std::string &stock, PackLibrary &packs,
                    PaperRule papers = PaperRule::StaysWithKind, const PaperMemory &remembered = {});
+
+// The grade a recipe opens at on this film and this paper. Each pack may
+// carry a default of its own (`gradeDefault`): a film whose negative prints
+// too hard or too soft at the reference grade, or a paper that needs a
+// negative of a longer density range than a film of today gives (albumen
+// paper). Both are factors on the reference grade R115, so the two multiply:
+// R = R_film x R_paper / 115, kept within the film's grade range. Without
+// either pack, the reference grade.
+double defaultGrade(const ProfilePack *film, const ProfilePack *paper);
+double defaultGrade(PackLibrary &packs, const Recipe &recipe);
+
+// The paper picker's choice: a grade left at the default of the film on the
+// last paper moves to the default on this one.
+Recipe pickingPaper(const Recipe &recipe, const std::string &stock, PackLibrary &packs);
 
 // A film picked in Stills or Motion (Recipe.pickingFilm): the paper it was on
 // kept in `memory` as the one last used with the old film's kind, then the

@@ -10,6 +10,7 @@
 // each but the Apple Logs with -video-levels.
 
 #include "LookLUT.h"
+#include "SetupBuilder.h"
 
 #include <QCoreApplication>
 #include <QElapsedTimer>
@@ -101,7 +102,7 @@ int main(int argc, char **argv)
         const ProfilePack &f = packs.pack(recipe.filmStock);
         recipe.printStock = !paper.isEmpty() ? paper.toStdString()
                           : !f.targetPrint.empty() ? f.targetPrint : "kodak_portra_endura";
-        recipe.grade = f.defaultGrade();
+        recipe.grade = defaultGrade(packs, recipe);
         if (!exposure.isEmpty())
             recipe.exposureEV = exposure.toDouble();
         if (!grade.isEmpty())

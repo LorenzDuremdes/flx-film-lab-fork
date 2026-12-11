@@ -998,6 +998,18 @@ the silver grains scatter, so the paper sees 1.3 times the plate's density
 and 1.6 in collimated light). That is approx. one paper grade higher in
 contrast, with coarser grain and mid-grey unchanged.
 
+**Albumen paper, gold-toned (approx. 1870, reconstruction)**, also under
+*Historic papers*, is the printing-out paper of the collodion era. Its
+characteristic curve is measured on a laboratory-made, gold-toned albumen
+paper (Reilly, Severson and McCabe, 1982), and its exposure scale (2.57) is
+about 1.7 times that of Artura Iris. No spectrum of a fresh albumen print is
+published, so the image colour is the one measured on a fresh gold-toned
+salted paper print, the same printing-out silver image on plain paper
+(koraks, 2023): a purplish brown, not the yellow brown of most surviving
+prints, whose colour is that of ageing. Because the paper needs a negative
+of a far longer density range than a plate or film of today gives, it opens
+at Contrast +72, which corresponds to a negative developed that much harder.
+
 - **The film is panchromatic, and bluer than the eye.** Each film sees the
   scene through its own measured spectral sensitivity, so an unfiltered blue
   sky prints lighter and a red darker than their luminance — what yellow and
