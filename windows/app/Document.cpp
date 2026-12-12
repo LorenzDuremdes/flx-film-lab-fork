@@ -70,6 +70,8 @@ Recipe carryingLook(const Recipe &from, double defaultGrade)
     r.contactPrint = from.contactPrint;
     r.plateIntensification = from.plateIntensification;
     r.plateAgeing = from.plateAgeing;
+    r.plateStrayLight = from.plateStrayLight;
+    r.plateTexture = from.plateTexture;
     r.plateFormat = from.plateFormat;
     r.grainEnabled = from.grainEnabled;
     r.grainAmount = from.grainAmount;
@@ -1925,6 +1927,8 @@ void Document::resetFilmCharacter()
         r.contactPrint = d.contactPrint;
         r.plateIntensification = d.plateIntensification;
         r.plateAgeing = d.plateAgeing;
+        r.plateStrayLight = d.plateStrayLight;
+        r.plateTexture = d.plateTexture;
         r.grainEnabled = d.grainEnabled;
         r.grainAmount = d.grainAmount;
         r.grainScale = d.grainScale;

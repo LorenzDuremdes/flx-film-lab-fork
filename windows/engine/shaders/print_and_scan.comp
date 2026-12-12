@@ -342,17 +342,19 @@ void main()
         // on the density above the clear glass; 1 the plain plate).
         vec3 dSilver = cmyPrint * max(u.screenArea.w, 1.0);
         vec3 silver = vec3(exp10f(-dSilver.x), exp10f(-dSilver.y), exp10f(-dSilver.z));
-        vec3 xyzR = vec3(0.0), xyzG = vec3(0.0), xyzB = vec3(0.0);
+        vec3 xyzR = vec3(0.0), xyzG = vec3(0.0), xyzB = vec3(0.0), xyzClear = vec3(0.0);
+        vec3 a = u.screenArea.xyz;
         for (int i = 0; i < counts.values.y; ++i) {
             vec4 d = bands[2 * (counts.values.x + i)], s = bands[2 * (counts.values.x + i) + 1];
-            vec3 light = exp10f(-d.w) * s.x * d.xyz * silver;
+            vec3 clear = exp10f(-d.w) * s.x * d.xyz;
+            vec3 light = clear * silver;
             xyzR += light.x * s.yzw;
             xyzG += light.y * s.yzw;
             xyzB += light.z * s.yzw;
+            xyzClear += dot(a, clear) * s.yzw;
         }
         mat3 toRGB = mat3(u.xyzToRGB0.xyz, u.xyzToRGB1.xyz, u.xyzToRGB2.xyz) / u.exposure.y;
         vec3 rgbR = toRGB * xyzR, rgbG = toRGB * xyzG, rgbB = toRGB * xyzB;
-        vec3 a = u.screenArea.xyz;
         vec3 mean = a.x * rgbR + a.y * rgbG + a.z * rgbB;
         vec3 rgb = w.x * rgbR + w.y * rgbG + w.z * rgbB;
         // A lone granule's colour lies far outside what a screen shows: the
@@ -374,6 +376,8 @@ void main()
         vec3 kDown = mix(vec3(1.0), max(m, 0.0) / max(-down, 1e-6), step(1e-6, -down));
         vec3 k = clamp(min(kUp, kDown), 0.0, 1.0);
         rgb = fromSafe * (m + k * (toSafe * rgb - m));
+        // stray light: an even share of the clear plate's light over all of it
+        rgb += u.grades.z * (1.0 - u.screen.z) * (toRGB * xyzClear);
         imageStore(dst, gid, vec4(compressGamut(rgb), 1.0));
         return;
     } else

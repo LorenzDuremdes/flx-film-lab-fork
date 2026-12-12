@@ -739,7 +739,9 @@ BuiltSetup SetupBuilder::build(const Recipe &recipe, float exposureEV, int width
     s.print.exposure = {std::pow(2.0f, float(recipe.density)), shared.cmfNormalization(scanned.viewingIlluminant),
                         tone.axisStart, tone.axisStep};
     s.print.grades = {kLocalGradeMin, kLocalGradeMax,
-                      recipe.glareEnabled && !scanFilm ? float(recipe.glareAmount) / 100 : 0.0f,
+                      // a screen plate: the stray light over it, a share of the clear plate
+                      screen ? std::clamp(float(recipe.plateStrayLight), 0.0f, 10.0f) / 100
+                      : recipe.glareEnabled && !scanFilm ? float(recipe.glareAmount) / 100 : 0.0f,
                       toneShift ? toneShift->densityMax : 0.0f};
     s.print.illuminantXYZ = vec4(shared.illuminantXYZ(scanned.viewingIlluminant));
     // agx OutputGamutCompressSpec.knee as retuned upstream: the last 5% before the edge rolls off
@@ -806,6 +808,7 @@ BuiltSetup SetupBuilder::build(const Recipe &recipe, float exposureEV, int width
     s.recipe.cameraSharpness = recipe.keepsCameraSharpness();
     s.recipe.frameLongMM = frameLong;
     s.recipe.frameShortMM = frameShort;
+    s.recipe.plateTexture = film.isScreenPlate() ? std::clamp(recipe.plateTexture, 0.0, 100.0) / 100 : 0.0;
     if (film.halation) {
         const HalationDefaults &h = *film.halation;
         s.halation.active = h.active;

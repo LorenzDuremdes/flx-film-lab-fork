@@ -184,6 +184,16 @@ struct Recipe {
     // It changes the plate as it is seen, not as it was exposed (Film & Paper,
     // Ageing).
     double plateAgeing = 0;
+    // Light from the light table that reaches the eye without passing the
+    // silver, in per cent of the clear plate's light: the veil of the room,
+    // the light table and the reproduction over the dark parts. Research
+    // setting for test runs, without a control yet; 0 leaves it out.
+    double plateStrayLight = 0;
+    // Texture: how far the small brightness differences within an area are
+    // evened out before a screen plate is exposed, in per cent; edges of half
+    // a stop or more are left alone. Research setting for test runs, without
+    // a control yet; 0 leaves it out.
+    double plateTexture = 0;
     // A glass plate's size (plateFormats); none is 4x5. Films keep filmFormat.
     std::optional<std::string> plateFormat;
     bool grainEnabled = true;

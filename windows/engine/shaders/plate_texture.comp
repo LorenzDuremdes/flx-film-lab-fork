@@ -1,0 +1,50 @@
+#version 440
+// Texture (research): quietens the small brightness differences within an
+// area before the plate is exposed, and leaves edges alone. Each pair of
+// pixels exchanges linear luminance in both directions with a Gaussian
+// weight in their distance times max(0, 1 - (dEV / 0.5)^2)^2, so pairs half
+// a stop apart or more exchange nothing. The weights are fixed and not
+// renormalised at edges, so the picture's mean luminance stays as it was.
+// Each pixel's three channels are scaled by the one factor Ynew / Yold,
+// which keeps their ratios.
+
+layout(local_size_x = 16, local_size_y = 16) in;
+
+layout(binding = 0) uniform sampler2D src;
+layout(binding = 1, rgba32f) uniform writeonly image2D dst;
+layout(std140, binding = 2) uniform Texture {
+    vec4 params;            // x: amount, y: sigma in pixels, z: the step between taps
+    ivec4 extent;           // x: taps either side
+} u;
+
+const vec3 kLuma = vec3(0.2627, 0.6780, 0.0593);
+
+void main()
+{
+    ivec2 gid = ivec2(gl_GlobalInvocationID.xy);
+    ivec2 size = imageSize(dst);
+    if (gid.x >= size.x || gid.y >= size.y) return;
+    vec4 c = texelFetch(src, gid, 0);
+    float y0 = dot(max(c.rgb, 0.0), kLuma);
+    if (y0 < 1e-6 || u.params.x <= 0.0) { imageStore(dst, gid, c); return; }
+    float ev0 = log2(y0);
+    float sigma = u.params.y, stepPx = u.params.z;
+    int n = u.extent.x;
+    float total = 0.0, flow = 0.0;
+    for (int j = -n; j <= n; ++j)
+        for (int i = -n; i <= n; ++i) {
+            vec2 d = vec2(float(i), float(j)) * stepPx;
+            float g = exp(-dot(d, d) / (2.0 * sigma * sigma));
+            total += g;
+            if (i == 0 && j == 0) continue;
+            ivec2 q = clamp(gid + ivec2(round(d)), ivec2(0), size - 1);
+            float y = dot(max(texelFetch(src, q, 0).rgb, 0.0), kLuma);
+            if (y < 1e-6) continue;
+            float e = (log2(y) - ev0) / 0.5;
+            float t = 1.0 - e * e;
+            float phi = t > 0.0 ? t * t : 0.0;
+            flow += g * phi * (y - y0);
+        }
+    float y1 = max(y0 + u.params.x * flow / total, 0.0);
+    imageStore(dst, gid, vec4(c.rgb * (y1 / y0), c.a));
+}

@@ -151,6 +151,9 @@ struct RecipeParams {
     double couplersDiffusion = 1, grainAmount = 1, grainScale = 1;
     bool cameraSharpness = false;
     double frameLongMM = 84, frameShortMM = 56;
+    // a screen plate's Texture (research): the share of the exchange
+    // plate_texture.comp makes, 0 for none
+    double plateTexture = 0;
 };
 
 // Glow's effects as the print stage runs them, their sizes in pixels of the

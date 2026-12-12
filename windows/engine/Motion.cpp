@@ -226,6 +226,8 @@ MotionLook MotionLook::carryingLook(double defaultGrade) const
     r.contactPrint = recipe.contactPrint;
     r.plateIntensification = recipe.plateIntensification;
     r.plateAgeing = recipe.plateAgeing;
+    r.plateStrayLight = recipe.plateStrayLight;
+    r.plateTexture = recipe.plateTexture;
     r.plateFormat = recipe.plateFormat;
     r.grainEnabled = recipe.grainEnabled;
     r.grainAmount = recipe.grainAmount;
