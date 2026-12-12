@@ -199,6 +199,11 @@ QString stockDescription(const std::string &stock)
         {QStringLiteral("nbs_1922_panchromatic_plate"),
          QStringLiteral("A glass plate (1922) sensitive to all colours, with lower green and red sensitivity than a film of "
                         "today. Read from the Bureau of Standards' survey of American plates.")},
+        {QStringLiteral("autochrome_lumiere"),
+         QStringLiteral("A colour plate on glass (1907) whose colours form additively in a screen of dyed starch "
+                        "granules over a panchromatic emulsion. The dyes, the shares of the granules and the gradient "
+                        "of the tone curve are measured; the emulsion, the compensating filter and the curve's end "
+                        "points are reconstructions.")},
         {QStringLiteral("artura_iris_glossy_1920"),
          QStringLiteral("A glossy silver chloride contact paper for professionals (approx. 1920) with a warm black. "
                         "Reconstructed from its published exposure scale and maximum density (D-max).")},
@@ -2241,6 +2246,11 @@ void Inspector::buildStocks()
     // the processing temperatures its sheet plots, each its own curves.
     auto *instantNote = note(QString());
     body->addWidget(instantNote);
+    // A colour screen plate (the Autochrome) is its own picture: never printed, never backed.
+    auto *screenNote = note(QStringLiteral(
+        "An Autochrome is a unique positive on glass. It is shown as it appears on a light table or in a diascope, "
+        "because it was never printed, and it has no backing, because it was exposed through the glass."));
+    body->addWidget(screenNote);
     auto *processingRow = new QWidget;
     auto *processingLayout = new QVBoxLayout(processingRow);
     processingLayout->setContentsMargins(0, theme::px(0), 0, 0);
@@ -2301,6 +2311,38 @@ void Inspector::buildStocks()
     });
     auto *printingRow = labelled(QStringLiteral("Printing"), printing);
     body->addWidget(printingRow);
+    auto *intensificationRow = slider(
+        QStringLiteral("Intensification"), 1, 2, 1.3, 2, QString(), &Recipe::plateIntensification,
+        tips::text(
+            QStringLiteral("Multiplies the plate's silver density, as the intensification Lumière recommended after "
+                           "reversal did. Higher values give deeper, more saturated colours and darker shadows."),
+            QStringLiteral("Multiplies the plate's silver density above the clear glass, as the intensification that "
+                           "Lumière recommended after reversal did. The exposure stays as it was, so the whole plate "
+                           "grows denser, mid-grey included.\n\n"
+                           "Higher values deepen and saturate the colours, darken the shadows and raise the maximum "
+                           "density. Lower values give a paler, softer plate, which suits a contrasty subject.\n\n"
+                           "- **1.00** is the plate as it came out of reversal processing, with the gradient of 1.0 that "
+                           "Thovert measured (1924).\n"
+                           "- **1.30** (the default) is a reconstruction, because no intensified plate's curve was "
+                           "measured. The plate is calibrated for it: a correctly exposed mid-grey passes 18 % of the "
+                           "clear plate's light, so a normally exposed photograph needs no exposure correction.")));
+    body->addWidget(intensificationRow);
+    auto *ageingRow = slider(
+        QStringLiteral("Ageing"), 0, 100, 0, 0, QStringLiteral(" %"), &Recipe::plateAgeing,
+        tips::text(
+            QStringLiteral("Shows the plate with its dyes aged, as most surviving plates are seen today. At 0 % the "
+                           "plate is shown as it was when new."),
+            QStringLiteral("Shows the plate with its granules' dyes aged. Their transmittance moves from that of the "
+                           "fresh dyes towards that measured on five plates about a century old (Trumpy and Ciortan, "
+                           "2025). The silver image stays as it was exposed, and the light table's white stays that "
+                           "of the new plate, so the ageing shows as a colour cast.\n\n"
+                           "Higher values fade the blue-violet and green granules and yellow the plate, which warms "
+                           "the whites and pales the blues. Lower values keep the plate closer to how it looked when "
+                           "it was made.\n\n"
+                           "- **0 %** (the default) is the plate as new.\n"
+                           "- **100 %** is the shape of the measured old granules, a reconstruction, because the "
+                           "measurement passes through the silver, the varnish and the starch as well.")));
+    body->addWidget(ageingRow);
 
     auto *sharpness = new Segmented({QStringLiteral("Film"), QStringLiteral("Camera")});
     sharpness->setHelp(tips::text(
@@ -2360,9 +2402,13 @@ void Inspector::buildStocks()
         plateMisfit->setText(misfit);
         formatMisfit->setVisible(!misfit.isEmpty() && !instant && !plate);
         plateMisfit->setVisible(!misfit.isEmpty() && plate);
-        backingRow->setVisible(plate);
-        printingRow->setVisible(plate);
+        const bool screenPlate = f && f->isScreenPlate();
+        screenNote->setVisible(screenPlate);
+        backingRow->setVisible(plate && !screenPlate);
+        printingRow->setVisible(plate && !screenPlate);
         printing->setCurrent(r.contactPrint.value_or(true) ? 0 : 1);
+        intensificationRow->setVisible(screenPlate);
+        ageingRow->setVisible(screenPlate);
         backing->setCurrent(r.plateBacked.value_or(true) ? 1 : 0);
         for (size_t i = 0; i < std::size(plateFormats); ++i)
             if (r.plateFormatKey() == plateFormats[i].key)
@@ -2414,7 +2460,7 @@ void Inspector::buildStocks()
             if (*processing)
                 (*processing)->setCurrent(nearest);
         }
-        onPaper->setVisible(!instant);
+        onPaper->setVisible(!instant && !screenPlate);
         const bool printing = m_doc.printsOnPaper();
         onPaper->setChecked(printing);
         paper->setVisible(printing);
@@ -4117,10 +4163,12 @@ void Inspector::buildFilmCharacter()
                            QStringLiteral("Larger clouds and coarser grain, as a faster emulsion has.")));
     body->addWidget(hairline());
 
-    body->addWidget(toggle(QStringLiteral("Viewing glare"), &Recipe::glareEnabled,
-                           QStringLiteral("Light scattering off the print surface, which is why a real print's blacks "
-                                          "are never as deep as the numbers suggest.")));
-    body->addWidget(slider(QStringLiteral("Glare"), 0, 0.4, 0.03, 3, QStringLiteral("%"), &Recipe::glareAmount));
+    auto *glare = toggle(QStringLiteral("Viewing glare"), &Recipe::glareEnabled,
+                         QStringLiteral("Light scattering off the print surface, which is why a real print's blacks "
+                                        "are never as deep as the numbers suggest."));
+    body->addWidget(glare);
+    auto *glareAmount = slider(QStringLiteral("Glare"), 0, 0.4, 0.03, 3, QStringLiteral("%"), &Recipe::glareAmount);
+    body->addWidget(glareAmount);
     body->addWidget(slider(QStringLiteral("Curve gamma"), 0.5, 2, 1, 2, {}, &Recipe::densityCurveGamma,
                            QStringLiteral("Development contrast of the negative itself: push and pull processing.")));
 
@@ -4132,13 +4180,19 @@ void Inspector::buildFilmCharacter()
         const ProfilePack *film = m_doc.filmPack();
         const bool monochrome = film && film->isMonochrome();
         const bool hasCouplers = film && film->dirCouplers.has_value() && !monochrome;
-        edges->setVisible(monochrome);
         couplers->setVisible(hasCouplers);
-        diffusion->setVisible(hasCouplers && film->dirCouplers->diffusionSizeUm > 0);
+        // Controls that do nothing for this film are hidden, not greyed: the
+        // emulsion's spread with Sharpness set to Camera, and the print's
+        // surface glare for a film seen on the light table (a slide, the
+        // Autochrome), which has no print.
         const bool camera = m_doc.recipe().keepsCameraSharpness();
-        edgeWidth->setEnabled(!camera);
-        diffusion->setEnabled(!camera);
-        scatter->setEnabled(!camera);
+        edges->setVisible(monochrome);
+        edgeWidth->setVisible(!camera);
+        diffusion->setVisible(hasCouplers && film->dirCouplers->diffusionSizeUm > 0 && !camera);
+        scatter->setVisible(!camera);
+        const bool printed = m_doc.printsOnPaper();
+        glare->setVisible(printed);
+        glareAmount->setVisible(printed);
     });
 }
 

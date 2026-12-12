@@ -138,6 +138,10 @@ SHEET_RMS: dict[str, tuple[float, str, str]] = {
     "kodak_kodachrome_25": (9.0, "visual-gross", "Kodak Kodachrome sheet"),
     "kodak_kodachrome_64": (10.0, "visual-gross", "Kodak Kodachrome sheet"),
     "kodak_kodachrome_200": (16.0, "visual-gross", "Kodak Kodachrome sheet"),
+    # the Autochrome's silver alone: none published; a thin, fine-grained
+    # emulsion (Wall 1925, p. 467), an estimate as a fine slide's. What the
+    # eye sees as its grain is the screen of granules, which the engine draws.
+    "autochrome_lumiere": (8.0, "visual", "none published; a fine-grained slide's, an estimate"),
     # black-and-white: bake_packs.BW_RMS_GRANULARITY, which says how the
     # unpublished ones are derived
 }

@@ -154,7 +154,8 @@ INSTANT = ("polaroid_553", "polaroid_polapan_pro_100", "polaroid_polacolor_559")
 # MTF never rises over 100% as an inhibitor's edge effect would make it.
 # Polaroid's prints: their MTFs fall from the start, with no edge effect; dye
 # developers and a silver transfer have no inhibitor of a DIR coupler's kind.
-NO_COUPLERS = {"harman_phoenix_200", "kodak_5251_50t", *INSTANT}
+# The Autochrome's reversed silver has no coupler at all (autochrome.py).
+NO_COUPLERS = {"harman_phoenix_200", "kodak_5251_50t", "autochrome_lumiere", *INSTANT}
 
 # The light a stock is balanced for, where agx's is not its sheet's. Kodak's
 # VISION3 200T and 500T sheets: "balanced for exposure with tungsten
@@ -202,6 +203,7 @@ GROUP = {
     "nbs_1922_ordinary_plate": "Glass plates",
     "nbs_1922_orthochromatic_plate": "Glass plates",
     "nbs_1922_panchromatic_plate": "Glass plates",
+    "autochrome_lumiere": "Glass plates",
     "albumen_gold_toned_1870": "Historic papers",
     "velox_special_velvet_1920": "Historic papers",
     "artura_iris_glossy_1920": "Historic papers",
@@ -234,7 +236,16 @@ GROUP = {
 # (0.608 of the light entering the glass makes the unbacked ring).
 # Their size is Plate format in the app, 4x5 inch, the common American
 # camera plate of 1922, unless chosen otherwise.
-GLASS_PLATES = ("nbs_1922_ordinary_plate", "nbs_1922_orthochromatic_plate", "nbs_1922_panchromatic_plate")
+# The Autochrome is exposed through its glass, the emulsion at the back
+# against a black card, so it cannot be backed: its ring comes from the
+# glass's front surface and passes the screen twice. The light scattered in
+# the emulsion goes back up through the granule it came through (the
+# emulsion, 4 um, is thin against a 12 um granule; about 0.8 of it passes),
+# and returns a millimetre or more away, under any granule: only under one of
+# its own colour (a share of 0.3 to 0.4) does it pass again (about 0.8).
+# About 0.3 of the panchromatic plate's ring, 0.020: 0.006 (an estimate).
+GLASS_PLATES = ("nbs_1922_ordinary_plate", "nbs_1922_orthochromatic_plate", "nbs_1922_panchromatic_plate",
+                "autochrome_lumiere")
 GLASS_HALATION = {"halationGlassThicknessUm": 1500.0, "halationGlassIndex": 1.52}
 GLASS_STRENGTH = {
     "nbs_1922_ordinary_plate": 0.018,
@@ -242,6 +253,7 @@ GLASS_STRENGTH = {
     # Huse measured a panchromatic plate's transmission 5 / 12 / 23 % in blue,
     # green and red (its dyes absorb): 0.060 in full, a third 0.020
     "nbs_1922_panchromatic_plate": 0.020,
+    "autochrome_lumiere": 0.006,
 }
 # The plates' emulsion scatter. Its edge spread is exponential with length L
 # (Ross 1924, Seed 23: 6.5 to 6.9 um), MTF 1 / (1 + (2 pi L f)^2), which the
@@ -252,6 +264,10 @@ PLATE_SCATTER = {
     "nbs_1922_ordinary_plate": (4.4, 7.8, 0.56),
     "nbs_1922_orthochromatic_plate": (4.0, 7.1, 0.56),
     "nbs_1922_panchromatic_plate": (3.8, 6.8, 0.56),
+    # The Autochrome's emulsion is 4 um thick against a plate's 25 to 30
+    # (Wallace, Wall 1925 p. 468), of "very fine grain": L about 2 um, an
+    # estimate. Its granules, drawn by the engine, limit it long before.
+    "autochrome_lumiere": (1.3, 2.2, 0.56),
 }
 GLASS_BACKED_STRENGTH = {stock: round(s * 0.04 / 0.608, 4) for stock, s in GLASS_STRENGTH.items()}
 

@@ -1018,6 +1018,34 @@ prints, whose colour is that of ageing. Because the paper needs a negative
 of a far longer density range than a plate or film of today gives, it opens
 at Contrast +72, which corresponds to a negative developed that much harder.
 
+**Lumière Autochrome (1907)**, also under *Glass plates*, is the first
+commercial colour process, a glass plate whose colours form additively. A
+screen of potato-starch granules dyed orange-red, green and blue-violet,
+approx. 6,500 per square millimetre with charcoal in the gaps, lies between
+the glass and a thin panchromatic emulsion. The plate was exposed through the
+glass and a yellow compensating filter, and reversal processing left a
+positive silver image behind each granule. On the light table each granule
+passes its own colour, dimmed by the silver behind it, and the eye mixes the
+colours. The app draws the granules at their real size on the plate: a view
+of the whole plate shows them as a fine colour mottle, and the loupe at a high
+magnification shows the single coloured granules and their clumps. The dyes'
+spectral density and the share of each granule colour are measured
+(Lavédrine and Gandolfo, as plotted by Ciortan, Arteaga and Trumpy 2025;
+counts in Wall 1925), and so is the tone curve's gradient of 1.0 (Thovert
+1924). The emulsion's spectral sensitivity, the compensating filter and the
+curve's end points are reconstructions from period descriptions
+(`docs/profiles.md`). The plate is shown as it was when new, without faded
+dyes. Because an Autochrome is a unique positive that was never printed, it is
+always shown as on a light table, and because it was exposed through its
+glass, it cannot be backed: it has no *Backing* or *Printing* control. The
+*Intensification* slider sets how strongly the plate was intensified after
+reversal, as Lumière recommended: 1.00 is the plain plate, and higher values
+multiply the silver's density, which makes the whole plate denser, with
+deeper, more saturated colours (default 1.30, a reconstruction). The plate is calibrated so that a correctly exposed photograph needs no exposure correction at the default. The *Ageing*
+slider shows the plate with its dyes faded and yellowed, as most surviving
+plates are seen today (default 0 %, the plate as new). Its halation ring is approx. a third of the panchromatic plate's, because the
+reflected light passes the screen twice.
+
 - **The film is panchromatic, and bluer than the eye.** Each film sees the
   scene through its own measured spectral sensitivity, so an unfiltered blue
   sky prints lighter and a red darker than their luminance — what yellow and

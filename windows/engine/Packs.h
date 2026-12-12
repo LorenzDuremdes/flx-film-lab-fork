@@ -85,6 +85,17 @@ struct LensFilterRef {
     std::string designation() const { return wratten.empty() ? name : name + ", Wratten " + wratten; }
 };
 
+// An additive screen plate's screen (the Autochrome's, tools/bake/autochrome.py):
+// the light it passes is sum_i area_i transmittance_i(lambda) 10^-D_i, D_i the
+// silver behind the granules of colour i (print_and_scan.comp).
+struct ScreenDefaults {
+    std::vector<float> transmittance;   // (81, 3): a granule of each colour, orange-red, green, blue-violet
+    std::vector<float> agedTransmittance;  // (81, 3), the same after about a century; empty if none
+    float area[3] = {};                 // each colour's share of the whole area
+    float carbon = 0;                   // the share the charcoal between the granules covers
+    float grainsPerMM2 = 0;
+};
+
 // An instant print's curves at each processing temperature its sheet plots
 // (ProcessingCurves): Polaroid's plot the print at 55, 70 and 95 F, and those
 // three are all there is.
@@ -115,6 +126,7 @@ struct ProfilePack {
     std::optional<float> gradeSoftest, gradeDefault;
     std::optional<ProcessingCurves> processing;         // an instant print's, at each temperature
     std::vector<float> frameMM;                         // an instant print's own frame, mm, or empty
+    std::optional<ScreenDefaults> screen;               // an additive screen plate's
 
     bool isPositive() const { return type == "positive"; }
     // A film that develops straight into its own print (Polaroid's peel-apart
@@ -123,11 +135,14 @@ struct ProfilePack {
     bool isInstantPrint() const { return isFilmStage() && support == "paper"; }
     // an unbacked glass plate's ring in its halation: sized by Plate format
     bool isGlassPlate() const { return halation && halation->glassThicknessUm > 0; }
+    // A colour screen plate (the Autochrome): a unique positive, exposed
+    // through its glass, which can be neither backed nor printed.
+    bool isScreenPlate() const { return screen.has_value(); }
     // Seen as it is, not printed: a slide off the light table unless scanFilm
-    // says otherwise, an instant print always.
+    // says otherwise, an instant print and a screen plate always.
     bool isViewedDirectly(const std::optional<bool> &scanFilm) const
     {
-        return isInstantPrint() || scanFilm.value_or(isPositive());
+        return isInstantPrint() || isScreenPlate() || scanFilm.value_or(isPositive());
     }
     // The processing temperature its sheet plots nearest temperatureC (none:
     // the normal one), in whole degrees Fahrenheit; none without processing curves.

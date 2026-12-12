@@ -328,7 +328,7 @@ private:
         std::string film, paper;
         std::optional<std::string> lensFilter;
         std::optional<bool> scanFilm;
-        double exposureEV = 0, filterY = 0, filterM = 0, gamma = 0;
+        double intensification = 0, exposureEV = 0, filterY = 0, filterM = 0, gamma = 0;
         FrameGeometry geometry;
         bool operator==(const PrintReadingKey &) const = default;
     };
@@ -339,6 +339,7 @@ private:
         std::string film, paper;
         std::optional<std::string> lensFilter;
         std::optional<bool> scanFilm;
+        double intensification = 0;
         std::optional<double> processingTemperature;
         double exposureEV = 0, filterY = 0, filterM = 0, gamma = 0, grade = 0, medianEV = 0;
         bool operator==(const PrintContrastKey &) const = default;

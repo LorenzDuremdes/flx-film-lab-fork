@@ -590,6 +590,7 @@ int filmYear(const std::string &stock)
         {"nbs_1922_ordinary_plate", 1922},
         {"nbs_1922_orthochromatic_plate", 1922},
         {"nbs_1922_panchromatic_plate", 1922},
+        {"autochrome_lumiere", 1907},
     };
     const auto it = years.find(stock);
     return it == years.end() ? 0 : it->second;

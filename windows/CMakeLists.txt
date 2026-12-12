@@ -79,6 +79,7 @@ set(ENGINE_KERNELS
     engine/shaders/grain_convolve.comp
     engine/shaders/grain_convolve_add.comp
     engine/shaders/print_and_scan.comp
+    engine/shaders/plate_smoothing.comp
     engine/shaders/grain_mirror.comp
     engine/shaders/grain_even_mean.comp
     engine/shaders/grain_restore_mean.comp

@@ -61,6 +61,11 @@ struct ConvolveBlock {
 struct OffsetBlock {
     Vec4 offset;                    // the density added to each record
 };
+struct SmoothingBlock {
+    Vec4 params;                    // brightness share, sigma in pixels, step between taps, edge in stops
+    Vec4 colour;                    // colour share, colour edge in stops
+    IVec4 extent;                   // taps either side
+};
 
 } // namespace
 
@@ -198,7 +203,8 @@ uint64_t FilmRenderer::filmKey(const RenderSetup &s) const
     h.floats(s.selwyn.floats);
     const RecipeParams &r = s.recipe;
     for (double v : {r.halationAmount, r.halationScale, r.scatterAmount, r.scatterScale, r.couplersDiffusion,
-                     r.grainAmount, r.grainScale, r.frameLongMM, r.frameShortMM})
+                     r.grainAmount, r.grainScale, r.frameLongMM, r.frameShortMM, r.plateSmoothing, r.plateSmoothingUm, r.plateSmoothingEdge,
+                     r.plateSmoothingColour, r.plateSmoothingColourEdge, double(r.plateSmoothingPasses)})
         h.value(v);
     h.value(r.cameraSharpness);
     h.value(s.stages.halation);
@@ -623,6 +629,29 @@ void FilmRenderer::load(const RenderSetup &s)
         m_setup = nullptr;
         endLayout();
         return;
+    }
+    // 0b - a screen plate's smoothing within areas (research): brightness
+    // and colour evened out within areas before the plate is exposed, edges
+    // kept. The Gaussian is plateSmoothingUm wide on the plate, sampled with
+    // at most 16 taps either side along each axis; each of the
+    // plateSmoothingPasses passes reads the one before it.
+    if (s.recipe.plateSmoothing > 0 || s.recipe.plateSmoothingColour > 0) {
+        const float sigma = float(s.recipe.plateSmoothingUm) / float(m_pitch);
+        const float reach = 3 * sigma;
+        const int taps = std::clamp(int(std::ceil(reach)), 1, 16);
+        const float stepPx = std::max(1.0f, reach / float(taps));
+        const SmoothingBlock t{{float(s.recipe.plateSmoothing), sigma, stepPx, float(s.recipe.plateSmoothingEdge)},
+                               {float(s.recipe.plateSmoothingColour), float(s.recipe.plateSmoothingColourEdge), 0, 0},
+                               {taps, 0, 0, 0}};
+        const int passes = std::clamp(s.recipe.plateSmoothingPasses, 1, 4);
+        QRhiTexture *pingPong[2] = {texture(QRhiTexture::RGBA32F, m_size, true),
+                                    passes > 1 ? texture(QRhiTexture::RGBA32F, m_size, true) : nullptr};
+        for (int k = 0; k < passes; ++k) {
+            QRhiTexture *smoothed = pingPong[k % 2];
+            pass("plate_smoothing", {input(0, source), B::imageStore(1, kCompute, smoothed, 0),
+                                     B::uniformBuffer(2, kCompute, uniform(t))});
+            source = smoothed;
+        }
     }
     // 1 - filming.expose
     pass("film_expose", {input(0, source), B::imageStore(1, kCompute, raw, 0), input(2, tcLut),

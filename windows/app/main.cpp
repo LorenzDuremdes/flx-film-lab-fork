@@ -696,6 +696,22 @@ int main(int argc, char **argv)
                                                                            : ExportFormat::Tiff16;
                 document.exportTo(path, format, parser.value(longEdge).toInt());
                 *exportStarted = true;
+                // The exposure the picture was rendered at, metered or set: on
+                // stdout and appended to exposure-log.tsv beside the export, so
+                // a series of command-line exports can be compared and repeated.
+                {
+                    const Recipe &r = document.recipe();
+                    const double ev = document.metered().exposureEV.value_or(r.exposureEV);
+                    std::printf("exposure %+.2f EV (%s)\n", ev, r.autoExposure ? "auto" : "set");
+                    QFile log(QFileInfo(path).absoluteDir().filePath(QStringLiteral("exposure-log.tsv")));
+                    if (log.open(QIODevice::Append | QIODevice::Text)) {
+                        log.write(QStringLiteral("%1\t%2\t%3\t%4\n")
+                                      .arg(QFileInfo(path).fileName(), QString::number(ev, 'f', 2),
+                                           r.autoExposure ? QStringLiteral("auto") : QStringLiteral("set"),
+                                           QFileInfo(document.filePath()).fileName())
+                                      .toUtf8());
+                    }
+                }
                 *quiet = 0;
                 return;
             }

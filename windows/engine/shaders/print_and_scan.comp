@@ -33,13 +33,22 @@ layout(std140, binding = 5) uniform PrintUniforms {
     vec4 illuminantXYZ;
     vec4 gamut;            // threshold, limit, power
     ivec4 flags;           // toneLutWidth, hasDodgeBurn, gamutCompress, scanFilm
-    ivec4 flags2;          // toneShiftCount
+    ivec4 flags2;          // toneShiftCount, 1 for an additive screen
     vec4 gamutRGBToLMS0;   // output RGB <-> Oklab LMS, for the gamut compression
     vec4 gamutRGBToLMS1;
     vec4 gamutRGBToLMS2;
     vec4 gamutLMSToRGB0;
     vec4 gamutLMSToRGB1;
     vec4 gamutLMSToRGB2;
+    vec4 screen;           // a frame pixel in um on the plate, granule spacing in um, charcoal's share
+    vec4 screenArea;       // each granule colour's share of the area; w the intensification
+    vec4 screenToSafe0;    // output RGB -> linear sRGB, the gamut the granules are kept in
+    vec4 screenToSafe1;
+    vec4 screenToSafe2;
+    vec4 screenFromSafe0;  // and back
+    vec4 screenFromSafe1;
+    vec4 screenFromSafe2;
+    vec4 screenClump;      // the clumping field's lattice in um, the colour shares' and the charcoal's relative spread
 } u;
 layout(std430, binding = 6) readonly buffer ToneShift {
     float toneShift[];     // Brightness / Shadows / Highlights by mean density
@@ -121,6 +130,153 @@ vec3 compressGamut(vec3 rgb)
     float dCompressed = reinhardKnee(d, u.gamut.x, u.gamut.y, u.gamut.z);
     if (dCompressed >= d && L <= 1.0) return rgb;
     return lmsToRGB * oklabToLMS(vec3(Lb, hue * dCompressed * cMax));
+}
+
+
+// An additive screen plate's granules (the Autochrome's): a jittered grid of
+// granules at their real spacing on the plate, each one's colour drawn by
+// chance with the screen's shares, so same-coloured granules clump as on the
+// plates (Mees and Pledge's counts, Wall 1925 p. 465); charcoal in the gaps.
+uint hashU(uint x)
+{
+    x ^= x >> 16; x *= 0x7feb352du;
+    x ^= x >> 15; x *= 0x846ca68bu;
+    x ^= x >> 16;
+    return x;
+}
+// salted with the picture's own seed (flags2.z), so each picture has its own
+// screen and the same one at every size
+uint hashCell(ivec2 c, uint salt)
+{
+    return hashU(uint(c.x) * 0x9E3779B1u ^ hashU(uint(c.y) ^ salt ^ (uint(u.flags2.z) * 0x85EBCA6Bu)));
+}
+float unitOf(uint h) { return float(h >> 8) * (1.0 / 16777216.0); }
+
+// A standard normal number for the lattice point `id` of a field `salt`.
+float normalAt(ivec2 id, uint salt)
+{
+    float a = max(unitOf(hashCell(id, salt)), 1e-7);
+    float b = unitOf(hashCell(id, salt ^ 0x68E31DA4u));
+    return sqrt(-2.0 * log(a)) * cos(6.28318530718 * b);
+}
+// Value noise: standard normal values on the integer lattice, interpolated
+// quintically.
+float valueNoise(vec2 x, uint salt)
+{
+    vec2 c = floor(x);
+    ivec2 i = ivec2(c);
+    vec2 f = x - c;
+    vec2 s = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
+    float a = normalAt(i, salt), b = normalAt(i + ivec2(1, 0), salt);
+    float d = normalAt(i + ivec2(0, 1), salt), e = normalAt(i + ivec2(1, 1), salt);
+    return mix(mix(a, b, s.x), mix(d, e, s.x), s.y);
+}
+// The clumping field at `um` on the plate (research): two octaves of value
+// noise on a lattice of screenClump.x um, scaled to a standard deviation of
+// 1 (correlation 0.5 at half the lattice, 0.1 at the lattice).
+float clumpField(vec2 um, uint salt)
+{
+    vec2 x = um / u.screenClump.x;
+    return (valueNoise(x, salt) + 0.5 * valueNoise(2.0 * x, salt ^ 0x2C1B3C6Du)) / 0.8757;
+}
+// The granule colours' shares where the screen clumps, at `um` on the plate;
+// `att` damps the field where a pixel is larger than its lattice.
+vec3 clumpedShares(vec2 um, vec3 shares, float att)
+{
+    if (u.screenClump.y <= 0.0) return shares;
+    vec3 n = vec3(clumpField(um, 0xC1A0u), clumpField(um, 0xC2B1u), clumpField(um, 0xC3C2u));
+    vec3 p = max(shares * (1.0 + u.screenClump.y * att * n), 0.0);
+    float total = p.x + p.y + p.z;
+    return total > 1e-6 ? p / total : shares;
+}
+float clumpedCarbon(vec2 um, float carbon, float att)
+{
+    if (u.screenClump.z <= 0.0) return carbon;
+    return clamp(carbon * (1.0 + u.screenClump.z * att * clumpField(um, 0xC4D3u)), 0.0, 0.5);
+}
+
+// The granule at q (in granule spacings): its colour 0, 1, 2, or 3 for the
+// charcoal, the band where the nearest two granules come within `edge` of
+// being equally near. With clumping (att > 0) each granule's colour is drawn
+// with the shares at its own place on the plate.
+int granuleAt(vec2 q, vec3 shares, float edge, float att)
+{
+    ivec2 base = ivec2(floor(q));
+    float d1 = 1e9, d2 = 1e9;
+    ivec2 nearest = base;
+    vec2 nearestSite = q;
+    for (int dy = -1; dy <= 1; ++dy)
+        for (int dx = -1; dx <= 1; ++dx) {
+            ivec2 c = base + ivec2(dx, dy);
+            vec2 site = vec2(c) + vec2(unitOf(hashCell(c, 0xA511u)), unitOf(hashCell(c, 0xB733u)));
+            float d = distance(q, site);
+            if (d < d1) { d2 = d1; d1 = d; nearest = c; nearestSite = site; }
+            else if (d < d2) d2 = d;
+        }
+    if (d2 - d1 < edge) return 3;
+    if (att > 0.0)
+        shares = clumpedShares(nearestSite * u.screen.y, shares, att);
+    float u = unitOf(hashCell(nearest, 0x51C3u));
+    return u < shares.x ? 0 : (u < shares.x + shares.y ? 1 : 2);
+}
+
+// A standard normal number for the cell `id`, one of three (Box-Muller).
+float gaussianAt(ivec2 id, uint which)
+{
+    float a = max(unitOf(hashCell(id, 0x1000u + which * 0x3779u)), 1e-7);
+    float b = unitOf(hashCell(id, 0x2000u + which * 0x3779u));
+    return sqrt(-2.0 * log(a)) * cos(6.28318530718 * b);
+}
+
+// The share of a print pixel each granule colour covers. `frame` is the
+// pixel's centre in the frame's pixels, `footprint` its side on the plate in um.
+// The two ways of finding it agree where they meet: their spreads were
+// calibrated against the same screen sampled 25 times finer (side 3 to 12:
+// each colour's share spreads by 0.9 times the binomial spread of the
+// granule count, the charcoal by 0.062 / side).
+vec3 screenWeights(vec2 frame, float footprint)
+{
+    float pitch = u.screen.x, spacing = u.screen.y, carbon = u.screen.z;
+    vec3 area = u.screenArea.xyz;
+    vec3 shares = area / max(area.x + area.y + area.z, 1e-6);
+    vec2 centre = frame * pitch / spacing;             // in granule spacings
+    float side = footprint / spacing;
+    // clumping (research): the shares and the charcoal at this pixel's place
+    bool clumped = u.screenClump.x > 0.0;
+    float att = clumped ? min(1.0, u.screenClump.x / max(footprint, 1e-3)) : 0.0;
+    vec2 um = frame * pitch;
+    if (clumped) carbon = clumpedCarbon(um, carbon, att);
+    if (side > 3.0) {
+        if (clumped) shares = clumpedShares(um, shares, att);
+        // many granules a pixel: their count's chance spread about the shares
+        vec2 cell = floor(centre / side);
+        ivec2 id = ivec2(cell);
+        float n = side * side;
+        vec3 z = vec3(gaussianAt(id, 0u), gaussianAt(id, 1u), gaussianAt(id, 2u));
+        vec3 w = max(shares + 1.17 * sqrt(shares * (1.0 - shares) / n) * z, 0.0);
+        float c = clamp(carbon + 0.062 / side * gaussianAt(id, 3u), 0.0, 1.0);
+        return w / max(w.x + w.y + w.z, 1e-6) * (1.0 - c);
+    }
+    // few: the granules themselves, sampled over the pixel
+    int k = clamp(int(ceil(2.0 * side)), 1, 6);
+    // Where a pixel holds a granule or more, point samples would catch the
+    // thin charcoal bands far too unevenly: there the colours are sampled
+    // and the charcoal takes its mean share with its calibrated spread.
+    bool bands = side < 1.0;
+    float edge = bands ? u.screen.w * (clumped ? carbon / max(u.screen.z, 1e-6) : 1.0) : 0.0;
+    vec3 w = vec3(0.0);
+    for (int j = 0; j < k; ++j)
+        for (int i = 0; i < k; ++i) {
+            vec2 q = centre + (vec2(float(i), float(j)) + 0.5 - 0.5 * float(k)) * (side / float(k));
+            int g = granuleAt(q, shares, edge, att);
+            w += vec3(g == 0 ? 1.0 : 0.0, g == 1 ? 1.0 : 0.0, g == 2 ? 1.0 : 0.0);
+        }
+    w /= float(k * k);
+    if (bands)
+        return w;
+    ivec2 id = ivec2(floor(centre / max(side, 1e-3)));
+    float c = clamp(carbon + 0.062 / side * gaussianAt(id, 3u), 0.0, 1.0);
+    return w * (1.0 - c);
 }
 
 void main()
@@ -223,6 +379,62 @@ void main()
 
     // scanning.scan: the print's dyes under the viewing illuminant
     vec3 xyz = vec3(0.0);
+    if (u.flags2.y != 0) {
+        // An additive screen: the granules' light, each colour's through the
+        // silver behind it, T = 10^-base sum_i w_i F_i 10^-D_i, w_i the share
+        // of this pixel its granules cover. The print slots hold F_i.
+        vec2 o = vec2(gid) + 0.5;
+        vec2 frame = o;
+        float scale = 1.0;
+        if (shape.shaped.x != 0 || shape.shaped.y != 0) {
+            frame = shape.columns.xy * o.x + shape.columns.zw * o.y + shape.offsetSize.xy;
+            scale = max(length(shape.columns.xy), 1e-6);
+        }
+        vec3 w = screenWeights(frame, u.screen.x * scale);
+        // Each colour's light where a granule of it covers the whole pixel,
+        // through the silver after intensification (screenArea.w, the factor
+        // on the density above the clear glass; 1 the plain plate).
+        vec3 dSilver = cmyPrint * max(u.screenArea.w, 1.0);
+        vec3 silver = vec3(exp10f(-dSilver.x), exp10f(-dSilver.y), exp10f(-dSilver.z));
+        vec3 xyzR = vec3(0.0), xyzG = vec3(0.0), xyzB = vec3(0.0), xyzClear = vec3(0.0);
+        vec3 a = u.screenArea.xyz;
+        for (int i = 0; i < counts.values.y; ++i) {
+            vec4 d = bands[2 * (counts.values.x + i)], s = bands[2 * (counts.values.x + i) + 1];
+            vec3 clear = exp10f(-d.w) * s.x * d.xyz;
+            vec3 light = clear * silver;
+            xyzR += light.x * s.yzw;
+            xyzG += light.y * s.yzw;
+            xyzB += light.z * s.yzw;
+            xyzClear += dot(a, clear) * s.yzw;
+        }
+        mat3 toRGB = mat3(u.xyzToRGB0.xyz, u.xyzToRGB1.xyz, u.xyzToRGB2.xyz) / u.exposure.y;
+        vec3 rgbR = toRGB * xyzR, rgbG = toRGB * xyzG, rgbB = toRGB * xyzB;
+        vec3 mean = a.x * rgbR + a.y * rgbG + a.z * rgbB;
+        vec3 rgb = w.x * rgbR + w.y * rgbG + w.z * rgbB;
+        // A lone granule's colour lies far outside what a screen shows: the
+        // orange-red ones above sRGB's red. Clipped on the way to the screen,
+        // the resolved mosaic (the loupe) would lose their excess red and
+        // average greener than the whole picture, whose pixels hold many
+        // granules each. So, in linear sRGB, each channel's departure from
+        // the screen's mean colour is scaled down by the one factor that
+        // keeps all three granule colours (and the charcoal) inside 0 to 1.
+        // The factors depend on the mean alone, so the mosaic still averages
+        // to the mean's colour; a channel the mean itself fills is left flat.
+        mat3 toSafe = mat3(u.screenToSafe0.xyz, u.screenToSafe1.xyz, u.screenToSafe2.xyz);
+        mat3 fromSafe = mat3(u.screenFromSafe0.xyz, u.screenFromSafe1.xyz, u.screenFromSafe2.xyz);
+        vec3 m = toSafe * mean;
+        vec3 dR = toSafe * rgbR - m, dG = toSafe * rgbG - m, dB = toSafe * rgbB - m;
+        vec3 up = max(max(dR, dG), max(dB, -m));
+        vec3 down = min(min(dR, dG), min(dB, -m));
+        vec3 kUp = mix(vec3(1.0), max(vec3(1.0) - m, 0.0) / max(up, 1e-6), step(1e-6, up));
+        vec3 kDown = mix(vec3(1.0), max(m, 0.0) / max(-down, 1e-6), step(1e-6, -down));
+        vec3 k = clamp(min(kUp, kDown), 0.0, 1.0);
+        rgb = fromSafe * (m + k * (toSafe * rgb - m));
+        // stray light: an even share of the clear plate's light over all of it
+        rgb += u.grades.z * (1.0 - u.screen.z) * (toRGB * xyzClear);
+        imageStore(dst, gid, vec4(compressGamut(rgb), 1.0));
+        return;
+    } else
     for (int i = 0; i < counts.values.y; ++i) {
         vec4 d = bands[2 * (counts.values.x + i)], s = bands[2 * (counts.values.x + i) + 1];
         float dSpec = cmyPrint.x * d.x

@@ -190,7 +190,8 @@ void colourFilterChecks(PackLibrary &packs)
     int films = 0, right = 0;
     std::string wrong;
     for (const PackIndexEntry &e : packs.filmEntries()) {
-        if (e.isMonochrome())
+        // a screen plate (the Autochrome) takes no camera filter: its own is in its sensitivity
+        if (e.isMonochrome() || packs.pack(e.stock).isScreenPlate())
             continue;
         ++films;
         std::vector<std::string> ids;
@@ -217,6 +218,80 @@ void colourFilterChecks(PackLibrary &packs)
 // Polaroid's peel-apart prints (tests/checks' instant prints): the three
 // temperatures their sheets plot, nothing between; their own 4x5 frame; never
 // printed on paper, and so named in an export's comment without one.
+// The Autochrome, an additive screen plate (tools/bake/autochrome.py): seen
+// on the light table whatever is asked, never backed, and its screen handed
+// to print_and_scan at its real size on the plate.
+void screenPlateChecks(PackLibrary &packs)
+{
+    std::printf("screen plates\n");
+    const ProfilePack &plate = packs.pack("autochrome_lumiere");
+    check(plate.isScreenPlate() && plate.isGlassPlate() && plate.isPositive() && plate.lensFilters.empty()
+              && !packs.pack("nbs_1922_panchromatic_plate").isScreenPlate(),
+          "the Autochrome is a glass screen plate with no camera filters; the 1922 plates are not screen plates");
+    check(plate.screen && std::abs(plate.screen->area[0] + plate.screen->area[1] + plate.screen->area[2]
+                                   + plate.screen->carbon - 1) < 1e-4f,
+          "the granules' shares and the charcoal cover the plate");
+    check(plate.isViewedDirectly(false), "seen as it is even set to print");
+
+    SetupBuilder builder(packs);
+    Recipe r;
+    r.filmStock = "autochrome_lumiere";
+    r.printStock = "ilford_multigrade_rc_deluxe";
+    r.scanFilm = false;
+    r.plateBacked = true;
+    const BuiltSetup built = builder.build(r, 0, 3000, 2400);
+    const RenderSetup &s = built.setup;
+    const auto [frameLong, frameShort] = r.plateFrameMM();
+    check(s.print.flags.w == 1 && s.print.flags2.y == 1, "read off the light table, through the additive screen");
+    check(std::abs(s.print.screen.x - pixelSizeUm(3000, 2400, frameLong, frameShort)) < 1e-4f
+              && std::abs(s.print.screen.y - 1000 / std::sqrt(plate.screen->grainsPerMM2)) < 1e-4f,
+          "the granules' spacing in um and the frame's pixel on the plate: " + std::to_string(s.print.screen.y));
+    const std::vector<float> &t = s.spectral.floats;
+    check(std::abs(t[size_t(kOffPrintChannelDensity) + 3 * 50] - plate.screen->transmittance[3 * 50]) < 1e-6f,
+          "the print slots hold the granules' transmittances");
+    check(!s.halation.glassBacked, "exposed through its glass, so never backed");
+
+    // Intensification multiplies the silver after development: the exposure
+    // stays as it was, and the factor reaches print_and_scan.
+    Recipe plain = r;
+    plain.plateIntensification = 1;
+    Recipe strong = r;
+    strong.plateIntensification = 5;
+    const RenderSetup a = builder.build(plain, 0, 3000, 2400).setup, b = builder.build(strong, 0, 3000, 2400).setup;
+    check(std::abs(s.print.screenArea.w - 1.3f) < 1e-6f && a.print.screenArea.w == 1.0f && b.print.screenArea.w == 2.0f
+              && a.film.scale.x == s.film.scale.x && b.film.scale.x == s.film.scale.x,
+          "intensification 1.3 by default, clamped to 1 to 2, and the exposure unchanged by it");
+
+    // The plate is calibrated: at the default intensification a correctly
+    // exposed mid-grey (log E 0) passes 18 % of the clear plate's light.
+    {
+        const std::vector<float> &x = plate.logExposure;
+        size_t j = 0;
+        while (j + 2 < x.size() && x[j + 1] <= 0)
+            ++j;
+        const float d0 = plate.densityCurves[j * 3], d1 = plate.densityCurves[(j + 1) * 3];
+        const float net = d0 + (d1 - d0) * (0 - x[j]) / (x[j + 1] - x[j]) - plate.densityMin[0];
+        const float passed = std::pow(10.0f, -float(Recipe().plateIntensification) * net);
+        check(std::abs(passed - 0.184f) < 0.01f,
+              "a correctly exposed mid-grey passes 18 % of the clear plate at the default intensification: "
+                  + std::to_string(passed));
+    }
+
+    // Ageing changes the granules as they are seen, from the fresh dyes to
+    // the measured old ones, a geometric mean on the way.
+    check(plate.screen->agedTransmittance.size() == plate.screen->transmittance.size(), "the screen has aged spectra");
+    Recipe half = r, old = r;
+    half.plateAgeing = 50;
+    old.plateAgeing = 100;
+    const std::vector<float> &th = builder.build(half, 0, 3000, 2400).setup.spectral.floats;
+    const std::vector<float> &to = builder.build(old, 0, 3000, 2400).setup.spectral.floats;
+    const size_t at = size_t(kOffPrintChannelDensity) + 3 * 20 + 2;  // blue-violet at 480 nm
+    const float fresh = plate.screen->transmittance[3 * 20 + 2], aged = plate.screen->agedTransmittance[3 * 20 + 2];
+    check(std::abs(to[at] - aged) < 1e-5f && std::abs(th[at] - std::sqrt(fresh * aged)) < 1e-5f && fresh != aged,
+          "Ageing 100 % shows the old granules, 50 % halfway in density");
+    check(builder.build(old, 0, 3000, 2400).setup.film.scale.x == s.film.scale.x, "ageing leaves the exposure as it was");
+}
+
 void instantChecks(PackLibrary &packs)
 {
     std::printf("instant prints\n");
@@ -2696,6 +2771,7 @@ int main(int argc, char **argv)
         filmMenuChecks(packs);
         colourFilterChecks(packs);
         instantChecks(packs);
+        screenPlateChecks(packs);
         commentChecks(packs);
         ovalChecks(packs);
         lensGuideChecks();

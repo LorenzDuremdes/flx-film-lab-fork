@@ -151,7 +151,11 @@ ONLY = {"ilford_ortho_plus": ("blue", "green", "yellow"),
 
 def filters_for(stock: str, channel_model: str):
     """The camera filters a film takes: Kodak's Wratten set on black and
-    white, warming, cooling and conversion filters on colour."""
+    white, warming, cooling and conversion filters on colour. The
+    Autochrome takes none: its own compensating filter is part of its
+    sensitivity (autochrome.py), and a colour screen plate had no other."""
+    if stock == "autochrome_lumiere":
+        return ()
     if channel_model != "bw":
         return WARMING
     return tuple(f for f in FILTERS if f.id in ONLY.get(stock, (f.id,)))

@@ -175,6 +175,40 @@ struct Recipe {
     // tungsten lamp, the print the plate's size; none is contact, false an
     // enlarger's lamp (Film & Paper, Printing)
     std::optional<bool> contactPrint;
+    // An additive screen plate's (the Autochrome's) intensification after
+    // reversal, as Lumiere recommended: the factor on the silver's density,
+    // 1 the plain plate (Film & Paper, Intensification)
+    double plateIntensification = 1.3;
+    // How far an additive screen plate's dyes have aged, in per cent: 0 the
+    // plate as new, 100 the granules measured on plates about a century old.
+    // It changes the plate as it is seen, not as it was exposed (Film & Paper,
+    // Ageing).
+    double plateAgeing = 0;
+    // Light from the light table that reaches the eye without passing the
+    // silver, in per cent of the clear plate's light: the veil of the room,
+    // the light table and the reproduction over the dark parts. Research
+    // setting for test runs, without a control yet; 0 leaves it out.
+    double plateStrayLight = 0;
+    // Smoothing within areas, before a screen plate is exposed (research
+    // settings for test runs, without controls; plateSmoothing 0 leaves it
+    // out): small brightness differences within an area are evened out, by
+    // plateSmoothing per cent, over a Gaussian plateSmoothingUm wide on the
+    // plate; neighbours plateSmoothingEdge stops apart or more are left alone,
+    // so edges stay sharp. plateSmoothingColour per cent of the colour within
+    // an area is evened out too, except across colour differences of
+    // plateSmoothingColourEdge stops (in R/G and B/G) or more. A neighbour's
+    // brightness and colour differences count together in one edge weight.
+    // plateSmoothingPasses (1 to 4) repeats the smoothing on its own result.
+    double plateSmoothing = 0, plateSmoothingUm = 300, plateSmoothingEdge = 1.0;
+    double plateSmoothingColour = 0, plateSmoothingColourEdge = 0.5, plateSmoothingPasses = 1;
+    // Clumping of a screen plate's granules (research settings for test runs,
+    // without controls): each granule colour's share varies over the plate by
+    // plateClump per cent (relative standard deviation), in a field whose
+    // lattice is plateClumpUm on the plate; the charcoal's share by
+    // plateClumpCarbon per cent, the same as plateClump when absent. 0 leaves
+    // it out.
+    double plateClump = 0, plateClumpUm = 250;
+    std::optional<double> plateClumpCarbon;
     // A glass plate's size (plateFormats); none is 4x5. Films keep filmFormat.
     std::optional<std::string> plateFormat;
     bool grainEnabled = true;

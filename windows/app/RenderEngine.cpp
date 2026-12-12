@@ -376,6 +376,9 @@ try
     options.lensfunDir = m_data.lensfun.toStdString();
     options.camerasXml = m_data.camerasXml.toStdString();
     options.noiseProfiles = m_data.noiseProfiles.toStdString();
+    // research runs: the decode without its capture sharpening
+    if (qEnvironmentVariableIntValue("FLX_NO_CAPTURE_SHARPENING") == 1)
+        options.sharpening = false;
     QElapsedTimer clock;
     clock.start();
     DecodePlan plan = planDecode(QFileInfo(key.path).absoluteFilePath().toStdString(), options);
@@ -507,7 +510,7 @@ std::pair<Recipe, Metered> RenderEngine::resolve(const Recipe &recipe, const std
         return {working, metered};
     }
     const PrintReadingKey key{working.filmStock, working.printStock, working.lensFilter, working.scanFilm,
-                              working.exposureEV, working.filterShiftY, working.filterShiftM,
+                              working.plateIntensification, working.exposureEV, working.filterShiftY, working.filterShiftM,
                               working.densityCurveGamma, geometry};
     if (!m_printReading || m_printReading->first != key)
         m_printReading.emplace(key, m_builder->readPrint(working, meteredArea(geometry),
@@ -532,7 +535,7 @@ void RenderEngine::readPrintContrast(Recipe &resolved)
     if (!l.active() || l.advancedHighlights || !l.scene)
         return;
     const PrintContrastKey key{resolved.filmStock, resolved.printStock, resolved.lensFilter, resolved.scanFilm,
-                               resolved.processingTemperature, resolved.exposureEV, resolved.filterShiftY,
+                               resolved.plateIntensification, resolved.processingTemperature, resolved.exposureEV, resolved.filterShiftY,
                                resolved.filterShiftM, resolved.densityCurveGamma, resolved.grade, l.scene->medianEV};
     if (!m_printContrast || m_printContrast->first != key) {
         double ratio = 0;
@@ -659,6 +662,8 @@ BuiltSetup RenderEngine::setupFor(const Recipe &resolved, int width, int height,
     // the grain's seed is the picture's name, the same wherever its folder is
     built.setup.fileSeed = fnv1a(QFileInfo(QString::fromStdString(picture)).fileName().toStdString());
     built.setup.grainSeed = fnv1a(resolved.filmStock) ^ (built.setup.fileSeed * 0x9E3779B9u);
+    // a screen plate's granules: the picture's own screen (print_and_scan)
+    built.setup.print.flags2.z = int32_t(built.setup.fileSeed);
     return built;
 }
 
@@ -1126,6 +1131,14 @@ Reach reachOf(const RenderSetup &s)
         reach.film += int(std::ceil(shift * c.geometry.x)) + 2;
         if (c.gains.z > 0)
             reach.film += int(std::ceil(c.geometry.w)) + 64;
+    }
+    if (r.plateSmoothing > 0 || r.plateSmoothingColour > 0) {
+        // a screen plate's smoothing within areas: 3 sigma a pass
+        // (FilmRenderer, plate_smoothing.comp), each pass reading the last
+        const double sigma = r.plateSmoothingUm / pitch;
+        const int taps = std::clamp(int(std::ceil(3 * sigma)), 1, 16);
+        const double stepPx = std::max(1.0, 3 * sigma / taps);
+        reach.film += std::max(r.plateSmoothingPasses, 1) * (int(std::lround(taps * stepPx)) + 1);
     }
     if (s.stages.halation) {
         const float scatterAmount = r.cameraSharpness ? 0 : float(r.scatterAmount);
