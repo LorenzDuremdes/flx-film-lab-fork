@@ -231,8 +231,16 @@ Recipe recipeFromJson(const QJsonObject &o)
     read(o, "plateIntensification", r.plateIntensification);
     read(o, "plateAgeing", r.plateAgeing);
     read(o, "plateStrayLight", r.plateStrayLight);
-    read(o, "plateTexture", r.plateTexture);
-    read(o, "plateTextureScale", r.plateTextureScale);
+    read(o, "plateSmoothing", r.plateSmoothing);
+    read(o, "plateSmoothingUm", r.plateSmoothingUm);
+    read(o, "plateSmoothingEdge", r.plateSmoothingEdge);
+    read(o, "plateSmoothingColour", r.plateSmoothingColour);
+    read(o, "plateSmoothingColourEdge", r.plateSmoothingColourEdge);
+    read(o, "plateSmoothingPasses", r.plateSmoothingPasses);
+    read(o, "plateClump", r.plateClump);
+    read(o, "plateClumpUm", r.plateClumpUm);
+    if (o.value("plateClumpCarbon").isDouble())
+        r.plateClumpCarbon = o.value("plateClumpCarbon").toDouble();
     // the earlier switch: Intensified was the default, None a plain plate
     if (o.value("plateIntensified").isBool() && !o.value("plateIntensified").toBool())
         r.plateIntensification = 1;
@@ -599,10 +607,20 @@ QJsonObject recipeToJson(const Recipe &r)
     o.insert("plateAgeing", r.plateAgeing);
     if (r.plateStrayLight != 0)
         o.insert("plateStrayLight", r.plateStrayLight);
-    if (r.plateTexture != 0)
-        o.insert("plateTexture", r.plateTexture);
-    if (r.plateTextureScale != 1)
-        o.insert("plateTextureScale", r.plateTextureScale);
+    if (r.plateSmoothing != 0 || r.plateSmoothingColour != 0)
+        for (const auto &[key, value] : {std::pair{"plateSmoothing", r.plateSmoothing},
+                                         std::pair{"plateSmoothingUm", r.plateSmoothingUm},
+                                         std::pair{"plateSmoothingEdge", r.plateSmoothingEdge},
+                                         std::pair{"plateSmoothingColour", r.plateSmoothingColour},
+                                         std::pair{"plateSmoothingColourEdge", r.plateSmoothingColourEdge},
+                                         std::pair{"plateSmoothingPasses", r.plateSmoothingPasses}})
+            o.insert(QLatin1StringView(key), value);
+    if (r.plateClump != 0 || r.plateClumpCarbon.value_or(0) != 0) {
+        o.insert("plateClump", r.plateClump);
+        o.insert("plateClumpUm", r.plateClumpUm);
+    }
+    if (r.plateClumpCarbon)
+        o.insert("plateClumpCarbon", *r.plateClumpCarbon);
     if (r.plateFormat)
         o.insert("plateFormat", QString::fromStdString(*r.plateFormat));
     if (r.scanFilm)

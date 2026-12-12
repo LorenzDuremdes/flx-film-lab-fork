@@ -1132,6 +1132,14 @@ Reach reachOf(const RenderSetup &s)
         if (c.gains.z > 0)
             reach.film += int(std::ceil(c.geometry.w)) + 64;
     }
+    if (r.plateSmoothing > 0 || r.plateSmoothingColour > 0) {
+        // a screen plate's smoothing within areas: 3 sigma a pass
+        // (FilmRenderer, plate_smoothing.comp), each pass reading the last
+        const double sigma = r.plateSmoothingUm / pitch;
+        const int taps = std::clamp(int(std::ceil(3 * sigma)), 1, 16);
+        const double stepPx = std::max(1.0, 3 * sigma / taps);
+        reach.film += std::max(r.plateSmoothingPasses, 1) * (int(std::lround(taps * stepPx)) + 1);
+    }
     if (s.stages.halation) {
         const float scatterAmount = r.cameraSharpness ? 0 : float(r.scatterAmount);
         const float core = meanOf(h.scatterCoreUm, 3) * float(r.scatterScale) / pitch;

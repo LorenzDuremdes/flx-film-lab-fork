@@ -48,6 +48,7 @@ layout(std140, binding = 5) uniform PrintUniforms {
     vec4 screenFromSafe0;  // and back
     vec4 screenFromSafe1;
     vec4 screenFromSafe2;
+    vec4 screenClump;      // the clumping field's lattice in um, the colour shares' and the charcoal's relative spread
 } u;
 layout(std430, binding = 6) readonly buffer ToneShift {
     float toneShift[];     // Brightness / Shadows / Highlights by mean density
@@ -151,23 +152,70 @@ uint hashCell(ivec2 c, uint salt)
 }
 float unitOf(uint h) { return float(h >> 8) * (1.0 / 16777216.0); }
 
+// A standard normal number for the lattice point `id` of a field `salt`.
+float normalAt(ivec2 id, uint salt)
+{
+    float a = max(unitOf(hashCell(id, salt)), 1e-7);
+    float b = unitOf(hashCell(id, salt ^ 0x68E31DA4u));
+    return sqrt(-2.0 * log(a)) * cos(6.28318530718 * b);
+}
+// Value noise: standard normal values on the integer lattice, interpolated
+// quintically.
+float valueNoise(vec2 x, uint salt)
+{
+    vec2 c = floor(x);
+    ivec2 i = ivec2(c);
+    vec2 f = x - c;
+    vec2 s = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
+    float a = normalAt(i, salt), b = normalAt(i + ivec2(1, 0), salt);
+    float d = normalAt(i + ivec2(0, 1), salt), e = normalAt(i + ivec2(1, 1), salt);
+    return mix(mix(a, b, s.x), mix(d, e, s.x), s.y);
+}
+// The clumping field at `um` on the plate (research): two octaves of value
+// noise on a lattice of screenClump.x um, scaled to a standard deviation of
+// 1 (correlation 0.5 at half the lattice, 0.1 at the lattice).
+float clumpField(vec2 um, uint salt)
+{
+    vec2 x = um / u.screenClump.x;
+    return (valueNoise(x, salt) + 0.5 * valueNoise(2.0 * x, salt ^ 0x2C1B3C6Du)) / 0.8757;
+}
+// The granule colours' shares where the screen clumps, at `um` on the plate;
+// `att` damps the field where a pixel is larger than its lattice.
+vec3 clumpedShares(vec2 um, vec3 shares, float att)
+{
+    if (u.screenClump.y <= 0.0) return shares;
+    vec3 n = vec3(clumpField(um, 0xC1A0u), clumpField(um, 0xC2B1u), clumpField(um, 0xC3C2u));
+    vec3 p = max(shares * (1.0 + u.screenClump.y * att * n), 0.0);
+    float total = p.x + p.y + p.z;
+    return total > 1e-6 ? p / total : shares;
+}
+float clumpedCarbon(vec2 um, float carbon, float att)
+{
+    if (u.screenClump.z <= 0.0) return carbon;
+    return clamp(carbon * (1.0 + u.screenClump.z * att * clumpField(um, 0xC4D3u)), 0.0, 0.5);
+}
+
 // The granule at q (in granule spacings): its colour 0, 1, 2, or 3 for the
 // charcoal, the band where the nearest two granules come within `edge` of
-// being equally near.
-int granuleAt(vec2 q, vec3 shares, float edge)
+// being equally near. With clumping (att > 0) each granule's colour is drawn
+// with the shares at its own place on the plate.
+int granuleAt(vec2 q, vec3 shares, float edge, float att)
 {
     ivec2 base = ivec2(floor(q));
     float d1 = 1e9, d2 = 1e9;
     ivec2 nearest = base;
+    vec2 nearestSite = q;
     for (int dy = -1; dy <= 1; ++dy)
         for (int dx = -1; dx <= 1; ++dx) {
             ivec2 c = base + ivec2(dx, dy);
             vec2 site = vec2(c) + vec2(unitOf(hashCell(c, 0xA511u)), unitOf(hashCell(c, 0xB733u)));
             float d = distance(q, site);
-            if (d < d1) { d2 = d1; d1 = d; nearest = c; }
+            if (d < d1) { d2 = d1; d1 = d; nearest = c; nearestSite = site; }
             else if (d < d2) d2 = d;
         }
     if (d2 - d1 < edge) return 3;
+    if (att > 0.0)
+        shares = clumpedShares(nearestSite * u.screen.y, shares, att);
     float u = unitOf(hashCell(nearest, 0x51C3u));
     return u < shares.x ? 0 : (u < shares.x + shares.y ? 1 : 2);
 }
@@ -193,7 +241,13 @@ vec3 screenWeights(vec2 frame, float footprint)
     vec3 shares = area / max(area.x + area.y + area.z, 1e-6);
     vec2 centre = frame * pitch / spacing;             // in granule spacings
     float side = footprint / spacing;
+    // clumping (research): the shares and the charcoal at this pixel's place
+    bool clumped = u.screenClump.x > 0.0;
+    float att = clumped ? min(1.0, u.screenClump.x / max(footprint, 1e-3)) : 0.0;
+    vec2 um = frame * pitch;
+    if (clumped) carbon = clumpedCarbon(um, carbon, att);
     if (side > 3.0) {
+        if (clumped) shares = clumpedShares(um, shares, att);
         // many granules a pixel: their count's chance spread about the shares
         vec2 cell = floor(centre / side);
         ivec2 id = ivec2(cell);
@@ -209,12 +263,12 @@ vec3 screenWeights(vec2 frame, float footprint)
     // thin charcoal bands far too unevenly: there the colours are sampled
     // and the charcoal takes its mean share with its calibrated spread.
     bool bands = side < 1.0;
-    float edge = bands ? u.screen.w : 0.0;
+    float edge = bands ? u.screen.w * (clumped ? carbon / max(u.screen.z, 1e-6) : 1.0) : 0.0;
     vec3 w = vec3(0.0);
     for (int j = 0; j < k; ++j)
         for (int i = 0; i < k; ++i) {
             vec2 q = centre + (vec2(float(i), float(j)) + 0.5 - 0.5 * float(k)) * (side / float(k));
-            int g = granuleAt(q, shares, edge);
+            int g = granuleAt(q, shares, edge, att);
             w += vec3(g == 0 ? 1.0 : 0.0, g == 1 ? 1.0 : 0.0, g == 2 ? 1.0 : 0.0);
         }
     w /= float(k * k);

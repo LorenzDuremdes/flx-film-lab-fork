@@ -1,0 +1,86 @@
+#version 440
+// Smoothing within areas (research), before a screen plate is exposed.
+//
+// Each neighbour q of a pixel p counts with the weight
+//   w = g(d) * bump(sqrt((dEV / edge)^2 + (|duv| / colourEdge)^2)),
+// where g is a Gaussian in their distance, bump(x) = max(0, 1 - x^2)^2,
+// dEV = log2(Yq / Yp) of the Rec.2020 luminance and duv the difference of
+// their colours (log2 R/G and B/G; 0 when either pixel has a channel at or
+// below 1e-6). So a neighbour that differs enough in brightness, in colour or
+// in both together does not count, and edges between areas stay sharp.
+//
+// Brightness: the pixel's luminance moves towards the bilateral mean
+// (Yp + sum w Yq) / (1 + sum w) by the brightness share.
+// Colour: its colour moves towards (uv_p + sum w uv_q) / (1 + sum w), over
+// the neighbours whose colour is defined, by the colour share; the pixel
+// keeps the luminance found above.
+//
+// plateSmoothingPasses repeats this on the previous pass's result.
+
+layout(local_size_x = 16, local_size_y = 16) in;
+
+layout(binding = 0) uniform sampler2D src;
+layout(binding = 1, rgba32f) uniform writeonly image2D dst;
+layout(std140, binding = 2) uniform Smoothing {
+    vec4 params;            // x: brightness share, y: sigma in pixels, z: step between taps, w: edge in stops
+    vec4 colour;            // x: colour share, y: colour edge in stops
+    ivec4 extent;           // x: taps either side
+} u;
+
+const vec3 kLuma = vec3(0.2627, 0.6780, 0.0593);
+const float kTiny = 1e-6;
+
+float bump(float x)
+{
+    float t = 1.0 - x * x;
+    return t > 0.0 ? t * t : 0.0;
+}
+
+void main()
+{
+    ivec2 gid = ivec2(gl_GlobalInvocationID.xy);
+    ivec2 size = imageSize(dst);
+    if (gid.x >= size.x || gid.y >= size.y) return;
+    vec4 c = texelFetch(src, gid, 0);
+    vec3 rgb0 = max(c.rgb, 0.0);
+    float y0 = dot(rgb0, kLuma);
+    if (y0 < kTiny) { imageStore(dst, gid, c); return; }
+    float ev0 = log2(y0);
+    bool hasColour = min(rgb0.r, min(rgb0.g, rgb0.b)) > kTiny;
+    vec2 uv0 = hasColour ? vec2(log2(rgb0.r / rgb0.g), log2(rgb0.b / rgb0.g)) : vec2(0.0);
+    float sigma = u.params.y, stepPx = u.params.z, edge = u.params.w, colourEdge = u.colour.y;
+    int n = u.extent.x;
+    float weight = 1.0, ySum = y0;      // the pixel itself, weight 1
+    vec2 uvSum = uv0;
+    float uvWeight = 1.0;
+    for (int j = -n; j <= n; ++j)
+        for (int i = -n; i <= n; ++i) {
+            if (i == 0 && j == 0) continue;
+            vec2 d = vec2(float(i), float(j)) * stepPx;
+            float g = exp(-dot(d, d) / (2.0 * sigma * sigma));
+            ivec2 q = clamp(gid + ivec2(round(d)), ivec2(0), size - 1);
+            vec3 rgb = max(texelFetch(src, q, 0).rgb, 0.0);
+            float y = dot(rgb, kLuma);
+            if (y < kTiny) continue;
+            bool valid = hasColour && min(rgb.r, min(rgb.g, rgb.b)) > kTiny;
+            vec2 uv = valid ? vec2(log2(rgb.r / rgb.g), log2(rgb.b / rgb.g)) : uv0;
+            float de = (log2(y) - ev0) / edge;
+            float dc = length(uv - uv0) / colourEdge;
+            float w = g * bump(sqrt(de * de + dc * dc));
+            if (w <= 0.0) continue;
+            ySum += w * y;
+            weight += w;
+            if (valid) {
+                uvSum += w * uv;
+                uvWeight += w;
+            }
+        }
+    float y1 = max(y0 + u.params.x * (ySum / weight - y0), 0.0);
+    vec3 outRgb = c.rgb * (y1 / y0);
+    if (hasColour && u.colour.x > 0.0) {
+        vec2 uv1 = mix(uv0, uvSum / uvWeight, u.colour.x);
+        vec3 shape = vec3(exp2(uv1.x), 1.0, exp2(uv1.y));
+        outRgb = shape * (y1 / dot(shape, kLuma));
+    }
+    imageStore(dst, gid, vec4(outRgb, c.a));
+}

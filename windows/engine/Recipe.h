@@ -189,13 +189,26 @@ struct Recipe {
     // the light table and the reproduction over the dark parts. Research
     // setting for test runs, without a control yet; 0 leaves it out.
     double plateStrayLight = 0;
-    // Texture: how far the small brightness differences within an area are
-    // evened out before a screen plate is exposed, in per cent; edges of half
-    // a stop or more are left alone. Research setting for test runs, without
-    // a control yet; 0 leaves it out.
-    double plateTexture = 0;
-    // the width of Texture's exchange, as a factor on 150 um on the plate
-    double plateTextureScale = 1;
+    // Smoothing within areas, before a screen plate is exposed (research
+    // settings for test runs, without controls; plateSmoothing 0 leaves it
+    // out): small brightness differences within an area are evened out, by
+    // plateSmoothing per cent, over a Gaussian plateSmoothingUm wide on the
+    // plate; neighbours plateSmoothingEdge stops apart or more are left alone,
+    // so edges stay sharp. plateSmoothingColour per cent of the colour within
+    // an area is evened out too, except across colour differences of
+    // plateSmoothingColourEdge stops (in R/G and B/G) or more. A neighbour's
+    // brightness and colour differences count together in one edge weight.
+    // plateSmoothingPasses (1 to 4) repeats the smoothing on its own result.
+    double plateSmoothing = 0, plateSmoothingUm = 300, plateSmoothingEdge = 1.0;
+    double plateSmoothingColour = 0, plateSmoothingColourEdge = 0.5, plateSmoothingPasses = 1;
+    // Clumping of a screen plate's granules (research settings for test runs,
+    // without controls): each granule colour's share varies over the plate by
+    // plateClump per cent (relative standard deviation), in a field whose
+    // lattice is plateClumpUm on the plate; the charcoal's share by
+    // plateClumpCarbon per cent, the same as plateClump when absent. 0 leaves
+    // it out.
+    double plateClump = 0, plateClumpUm = 250;
+    std::optional<double> plateClumpCarbon;
     // A glass plate's size (plateFormats); none is 4x5. Films keep filmFormat.
     std::optional<std::string> plateFormat;
     bool grainEnabled = true;

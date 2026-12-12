@@ -103,6 +103,10 @@ struct PrintBlock {
     // Output RGB to linear sRGB, the gamut the granules' colours are kept in.
     Vec4 screenToSafe[3];
     Vec4 screenFromSafe[3];
+    // The clumping of the granules (research): the field's lattice in um on
+    // the plate, the colour shares' and the charcoal's relative spread; all
+    // 0 for none.
+    Vec4 screenClump;
 };
 struct ShapeBlock {
     Vec4 columns;                   // column0.xy, column1.xy
@@ -151,9 +155,12 @@ struct RecipeParams {
     double couplersDiffusion = 1, grainAmount = 1, grainScale = 1;
     bool cameraSharpness = false;
     double frameLongMM = 84, frameShortMM = 56;
-    // a screen plate's Texture (research): the share of the exchange
-    // plate_texture.comp makes, 0 for none
-    double plateTexture = 0, plateTextureScale = 1;
+    // a screen plate's smoothing within areas (research, plate_smoothing.comp):
+    // luminance and colour shares (0 for none), width in um, edges in stops,
+    // passes 1 to 4
+    double plateSmoothing = 0, plateSmoothingUm = 300, plateSmoothingEdge = 1.0;
+    double plateSmoothingColour = 0, plateSmoothingColourEdge = 0.5;
+    int plateSmoothingPasses = 1;
 };
 
 // Glow's effects as the print stage runs them, their sizes in pixels of the

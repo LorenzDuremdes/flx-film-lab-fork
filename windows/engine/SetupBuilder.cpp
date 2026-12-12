@@ -762,6 +762,10 @@ BuiltSetup SetupBuilder::build(const Recipe &recipe, float exposureEV, int width
                           * shared.xyzToRGBMatrix(scanned.viewingIlluminant, recipe.outputColorSpace).inverse();
         putColumns(toSafe, s.print.screenToSafe);
         putColumns(toSafe.inverse(), s.print.screenFromSafe);
+        const float clump = std::clamp(float(recipe.plateClump), 0.0f, 200.0f) / 100;
+        const float clumpCarbon = std::clamp(float(recipe.plateClumpCarbon.value_or(recipe.plateClump)), 0.0f, 200.0f) / 100;
+        if (clump > 0 || clumpCarbon > 0)
+            s.print.screenClump = {std::clamp(float(recipe.plateClumpUm), 10.0f, 5000.0f), clump, clumpCarbon, 0};
     }
     const Mat3 d65 = shared.xyzToRGBMatrix("D65", recipe.outputColorSpace);
     putColumns(filmmath::oklabM1 * d65.inverse(), s.print.gamutRGBToLMS);
@@ -808,8 +812,14 @@ BuiltSetup SetupBuilder::build(const Recipe &recipe, float exposureEV, int width
     s.recipe.cameraSharpness = recipe.keepsCameraSharpness();
     s.recipe.frameLongMM = frameLong;
     s.recipe.frameShortMM = frameShort;
-    s.recipe.plateTextureScale = std::clamp(recipe.plateTextureScale, 0.1, 20.0);
-    s.recipe.plateTexture = film.isScreenPlate() ? std::clamp(recipe.plateTexture, 0.0, 100.0) / 100 : 0.0;
+    if (film.isScreenPlate()) {
+        s.recipe.plateSmoothing = std::clamp(recipe.plateSmoothing, 0.0, 100.0) / 100;
+        s.recipe.plateSmoothingColour = std::clamp(recipe.plateSmoothingColour, 0.0, 100.0) / 100;
+        s.recipe.plateSmoothingUm = std::clamp(recipe.plateSmoothingUm, 10.0, 3000.0);
+        s.recipe.plateSmoothingEdge = std::clamp(recipe.plateSmoothingEdge, 0.05, 8.0);
+        s.recipe.plateSmoothingColourEdge = std::clamp(recipe.plateSmoothingColourEdge, 0.05, 8.0);
+        s.recipe.plateSmoothingPasses = std::clamp(int(std::lround(recipe.plateSmoothingPasses)), 1, 4);
+    }
     if (film.halation) {
         const HalationDefaults &h = *film.halation;
         s.halation.active = h.active;

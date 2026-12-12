@@ -227,8 +227,15 @@ MotionLook MotionLook::carryingLook(double defaultGrade) const
     r.plateIntensification = recipe.plateIntensification;
     r.plateAgeing = recipe.plateAgeing;
     r.plateStrayLight = recipe.plateStrayLight;
-    r.plateTexture = recipe.plateTexture;
-    r.plateTextureScale = recipe.plateTextureScale;
+    r.plateSmoothing = recipe.plateSmoothing;
+    r.plateSmoothingUm = recipe.plateSmoothingUm;
+    r.plateSmoothingEdge = recipe.plateSmoothingEdge;
+    r.plateSmoothingColour = recipe.plateSmoothingColour;
+    r.plateSmoothingColourEdge = recipe.plateSmoothingColourEdge;
+    r.plateSmoothingPasses = recipe.plateSmoothingPasses;
+    r.plateClump = recipe.plateClump;
+    r.plateClumpUm = recipe.plateClumpUm;
+    r.plateClumpCarbon = recipe.plateClumpCarbon;
     r.plateFormat = recipe.plateFormat;
     r.grainEnabled = recipe.grainEnabled;
     r.grainAmount = recipe.grainAmount;
