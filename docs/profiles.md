@@ -792,27 +792,30 @@ carries the one layer three times, each with a third of its density.
     emulsion under its neighbours (an estimate for a 4 µm emulsion under
     12 µm granules), which lowers the saturation a little.
   - The level of the reversal curve: a straight line of the measured
-    gradient through mid-grey at D 0.75, rounded off into D-min 0.10 and
-    D-max 1.90 (Thovert's range of 1.8) with a softness of 0.25 in density.
-  - Intensification (*Intensification*, 1.00 to 2.00, default 1.60):
+    gradient, rounded off into D-min 0.10 and D-max 1.90 (Thovert's range of
+    1.8) with a softness of 0.25 in density. Its level is a calibration:
+    mid-grey lies at D 0.67 (net 0.57), so that after the default
+    intensification of 1.30 a correctly exposed mid-grey passes 18 % of the
+    clear plate's light. A normally exposed photograph therefore needs no
+    exposure correction, as with every other film in the app.
+  - Intensification (*Intensification*, 1.00 to 2.00, default 1.30):
     Lumière recommended intensifying the plate after reversal to raise
     "l'éclat des couleurs", and the makers advised it as a rule (Wall
     p. 525); Steichen avoided it for the "glaring colors" it gave (p. 527).
     An intensifier multiplies the silver's density (Thovert p. 223), so
     every density above the clear glass is multiplied by the factor k: the
-    whole plate grows denser, mid-grey included (net D 0.65 becomes 1.04 at
-    1.60), and D-max rises with it (to approx. 3.0 at 1.60). The exposure is
-    left as it was. The factor 1.60 is a reconstruction, because no intensified plate's curve was measured;
+    whole plate grows denser, mid-grey included (net D 0.57 becomes 0.74 at
+    1.30), and D-max rises with it (to approx. 2.4 at 1.30). The exposure is
+    left as it was. The factor 1.30 is a reconstruction, because no intensified plate's curve was measured;
     1.00 is the plain plate with Thovert's measured gradient of 1.0. *Curve
     gamma* stays a separate control and is not changed by it.
-  - Exposure: a plate was exposed by tables for the light (Thovert p. 156),
-    so that the subject's whites just cleared (H. Bourée, 1912). Auto
-    exposure puts the scene's brightest highlights (the 99.5 % point)
-    0.3 log E past the point where the plate clears, and opens up a scene
-    without whites by one stop at most. The highlights are read in each
-    pixel's strongest channel, because the silver under one granule colour
-    clears on its own: a bright saturated red would otherwise clear its red
-    granules and turn pale pink.
+  - Exposure: auto exposure meters the plate as it meters every other film:
+    seven tenths of the way towards the smaller of the median's correction
+    and the correction that keeps the 99.5 % highlights inside the plate's
+    headroom. A dark photograph therefore stays dark and a light one light.
+    The highlights are read in each pixel's strongest channel, because the
+    silver under one granule colour clears on its own: a bright saturated
+    red would otherwise clear its red granules and turn pale pink.
   - Ageing (*Ageing*, 0 to 100 %, default 0 %): the plate as most
     surviving plates are seen today. The granules' transmittance moves, in
     density, from the fresh dyes towards the shape measured on five plates

@@ -258,9 +258,24 @@ void screenPlateChecks(PackLibrary &packs)
     Recipe strong = r;
     strong.plateIntensification = 5;
     const RenderSetup a = builder.build(plain, 0, 3000, 2400).setup, b = builder.build(strong, 0, 3000, 2400).setup;
-    check(std::abs(s.print.screenArea.w - 1.6f) < 1e-6f && a.print.screenArea.w == 1.0f && b.print.screenArea.w == 2.0f
+    check(std::abs(s.print.screenArea.w - 1.3f) < 1e-6f && a.print.screenArea.w == 1.0f && b.print.screenArea.w == 2.0f
               && a.film.scale.x == s.film.scale.x && b.film.scale.x == s.film.scale.x,
-          "intensification 1.6 by default, clamped to 1 to 2, and the exposure unchanged by it");
+          "intensification 1.3 by default, clamped to 1 to 2, and the exposure unchanged by it");
+
+    // The plate is calibrated: at the default intensification a correctly
+    // exposed mid-grey (log E 0) passes 18 % of the clear plate's light.
+    {
+        const std::vector<float> &x = plate.logExposure;
+        size_t j = 0;
+        while (j + 2 < x.size() && x[j + 1] <= 0)
+            ++j;
+        const float d0 = plate.densityCurves[j * 3], d1 = plate.densityCurves[(j + 1) * 3];
+        const float net = d0 + (d1 - d0) * (0 - x[j]) / (x[j + 1] - x[j]) - plate.densityMin[0];
+        const float passed = std::pow(10.0f, -float(Recipe().plateIntensification) * net);
+        check(std::abs(passed - 0.184f) < 0.01f,
+              "a correctly exposed mid-grey passes 18 % of the clear plate at the default intensification: "
+                  + std::to_string(passed));
+    }
 
     // Ageing changes the granules as they are seen, from the fresh dyes to
     // the measured old ones, a geometric mean on the way.

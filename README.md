@@ -1041,7 +1041,7 @@ glass, it cannot be backed: it has no *Backing* or *Printing* control. The
 *Intensification* slider sets how strongly the plate was intensified after
 reversal, as Lumière recommended: 1.00 is the plain plate, and higher values
 multiply the silver's density, which makes the whole plate denser, with
-deeper, more saturated colours (default 1.60, a reconstruction). The *Ageing*
+deeper, more saturated colours (default 1.30, a reconstruction). The plate is calibrated so that a correctly exposed photograph needs no exposure correction at the default. The *Ageing*
 slider shows the plate with its dyes faded and yellowed, as most surviving
 plates are seen today (default 0 %, the plate as new). Its halation ring is approx. a third of the panchromatic plate's, because the
 reflected light passes the screen twice.

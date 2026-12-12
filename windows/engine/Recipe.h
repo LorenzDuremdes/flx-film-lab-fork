@@ -178,7 +178,7 @@ struct Recipe {
     // An additive screen plate's (the Autochrome's) intensification after
     // reversal, as Lumiere recommended: the factor on the silver's density,
     // 1 the plain plate (Film & Paper, Intensification)
-    double plateIntensification = 1.6;
+    double plateIntensification = 1.3;
     // How far an additive screen plate's dyes have aged, in per cent: 0 the
     // plate as new, 100 the granules measured on plates about a century old.
     // It changes the plate as it is seen, not as it was exposed (Film & Paper,

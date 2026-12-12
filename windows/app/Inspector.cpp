@@ -2312,7 +2312,7 @@ void Inspector::buildStocks()
     auto *printingRow = labelled(QStringLiteral("Printing"), printing);
     body->addWidget(printingRow);
     auto *intensificationRow = slider(
-        QStringLiteral("Intensification"), 1, 2, 1.6, 2, QString(), &Recipe::plateIntensification,
+        QStringLiteral("Intensification"), 1, 2, 1.3, 2, QString(), &Recipe::plateIntensification,
         tips::text(
             QStringLiteral("Multiplies the plate's silver density, as the intensification Lumière recommended after "
                            "reversal did. Higher values give deeper, more saturated colours and darker shadows."),
@@ -2323,8 +2323,9 @@ void Inspector::buildStocks()
                            "density. Lower values give a paler, softer plate, which suits a contrasty subject.\n\n"
                            "- **1.00** is the plate as it came out of reversal processing, with the gradient of 1.0 that "
                            "Thovert measured (1924).\n"
-                           "- **1.60** (the default) is a reconstruction, because no intensified plate's curve was "
-                           "measured.")));
+                           "- **1.30** (the default) is a reconstruction, because no intensified plate's curve was "
+                           "measured. The plate is calibrated for it: a correctly exposed mid-grey passes 18 % of the "
+                           "clear plate's light, so a normally exposed photograph needs no exposure correction.")));
     body->addWidget(intensificationRow);
     auto *ageingRow = slider(
         QStringLiteral("Ageing"), 0, 100, 0, 0, QStringLiteral(" %"), &Recipe::plateAgeing,

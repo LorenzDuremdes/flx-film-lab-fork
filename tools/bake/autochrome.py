@@ -59,9 +59,11 @@ What is reconstructed, from what the literature describes:
   developer the development factor is 1 after the standard 2.5 minutes, the
   condition for a correct positive (p. 251), that reversal gives D' = A - D,
   the same slope (p. 224), and that the straight part spans at most 1 : 20,
-  1.3 log E (p. 253). The curve is a straight line of gradient 1.0 through
-  mid-grey at D 0.75, softly limited (softness 0.25 D) by D-min 0.10 and
-  D-max 1.90. The range of 1.8 is read from fig. 92, where the mean relative
+  1.3 log E (p. 253). The curve is a straight line of gradient 1.0,
+  softly limited (softness 0.25 D) by D-min 0.10 and D-max 1.90. Its level
+  is a calibration: mid-grey lies at D 0.67, so that after the default
+  intensification (1.3) a correctly exposed mid-grey passes 18.4 per cent
+  of the clear plate's light. The range of 1.8 is read from fig. 92, where the mean relative
   densities of the low and the high plateau differ by about 1.8 (first
   development, so indicative); the ends themselves are reconstructions.
 - the plate after about a century (agedTransmittance in the screen sidecar,
@@ -104,7 +106,13 @@ GRAINS_PER_MM2 = 6500.0                 # Ventujol: 6,000 to 7,000
 PLATE_TRANSMITTANCE = 0.075             # Mees and Pledge
 CROSSTALK = 0.10                        # share of a granule's light under its neighbours (estimate)
 COMPENSATION_FACTOR = 2.0               # Mees and Pledge
-D_MIN, D_MAX, GRADIENT, MID_DENSITY = 0.10, 1.90, 1.0, 0.75     # gradient and range: Thovert 1924 p. 251, fig. 92
+D_MIN, D_MAX, GRADIENT = 0.10, 1.90, 1.0     # gradient and range: Thovert 1924 p. 251, fig. 92
+# Calibration (reconstruction): a correctly exposed mid-grey, viewed on the
+# light table at the default intensification, passes 18.4 % of the clear
+# plate's light, so a picture exposed normally needs no exposure correction.
+DEFAULT_INTENSIFICATION = 1.3             # Recipe::plateIntensification's default
+MID_GREY_TRANSMITTANCE = 0.184
+MID_DENSITY = D_MIN - np.log10(MID_GREY_TRANSMITTANCE) / DEFAULT_INTENSIFICATION
 KNEE = 0.25                             # softness of the curve's ends, in density (estimate)
 
 
@@ -240,7 +248,8 @@ def build() -> tuple[Profile, dict]:
         f"the silver under all three granule colours alike, with the native band ({fit['native']:.3f}) set for an "
         f"area-weighted filter factor of {fit['factor']:.2f} (Mees and Pledge give 2); crosstalk {CROSSTALK:.2f}; the reversal curve's level, a straight line of the "
         f"gradient Thovert measured ({GRADIENT}, La photographie des couleurs, 1924, p. 251) through mid-grey at "
-        f"D {MID_DENSITY:.2f}, rounded off into D {D_MIN:.2f} and D {D_MAX:.2f}, a range of 1.8 as in Thovert's fig. 92; a neutral base density "
+        f"D {MID_DENSITY:.3f} (calibrated so that after the default intensification of {DEFAULT_INTENSIFICATION} a "
+        f"correctly exposed mid-grey passes {MID_GREY_TRANSMITTANCE:.1%} of the clear plate's light), rounded off into D {D_MIN:.2f} and D {D_MAX:.2f}, a range of 1.8 as in Thovert's fig. 92; a neutral base density "
         f"of {base:.3f} for the charcoal ({CARBON:.0%} of the area), the varnish and the fog. The screen's "
         "spectra are in the profile's screen sidecar; the channel densities here are neutral (a third each), "
         "the silver behind each granule.")

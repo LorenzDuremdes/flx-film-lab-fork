@@ -1119,23 +1119,17 @@ float SetupBuilder::autoExposureEV(const Dump &picture, const ProfilePack &film)
         return 0;
     std::sort(luminances.begin(), luminances.end());
     const float median = percentileOf(luminances, 0.50f);
-    const float highlight = percentileOf(luminances, 0.995f);
+    float highlight = percentileOf(luminances, 0.995f);
     const float fromMedian = -std::log2(median / kMidgrayValue);
-    if (film.isScreenPlate()) {
-        // An Autochrome was exposed by tables for the light (Thovert 1924,
-        // p. 156; H. Bouree 1912), so that the subject's whites just cleared,
-        // and with its gradient of 1 the plate is a proportional copy of the
-        // scene (Thovert pp. 221-224 and 250). The exposure puts the scene's
-        // brightest highlights 0.3 log E past the point where the plate
-        // clears, 0.65 log E above mid-grey on its curve: 0.95 log E in all.
-        // The highlights are read in each pixel's strongest channel.
-        // A scene without whites is opened up by one stop at most, since a
-        // table set the exposure for the light, not for the subject.
+    if (screenPlate && brightest.size() > 32) {
+        // A screen plate is metered like every other film. Its curve is
+        // calibrated so that a correctly exposed photograph needs no
+        // correction (mid-grey passes 18 % of the clear plate's light at the
+        // default intensification). The highlights are read in each pixel's
+        // strongest channel, because a saturated red clears the silver under
+        // the red granules long before its luminance says so.
         std::sort(brightest.begin(), brightest.end());
-        const float strongest = brightest.size() > 32 ? percentileOf(brightest, 0.995f) : highlight;
-        const float clearStops = 0.95f / std::log10(2.0f);
-        const float ev = clearStops - std::log2(strongest / kMidgrayValue);
-        return std::isfinite(ev) ? std::clamp(ev, -4.0f, 1.0f) : 0.0f;
+        highlight = percentileOf(brightest, 0.995f);
     }
     const float headroom = highlightHeadroomStops(film) - 0.5f;
     const float fromHighlight = headroom - std::log2(highlight / kMidgrayValue);
