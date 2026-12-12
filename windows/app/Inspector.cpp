@@ -2990,7 +2990,7 @@ std::function<void()> Inspector::brushControls(QLayout *layout, const std::strin
     layout->addWidget(status);
     // Without the object model Find object has nothing to ask: its download
     // is offered here (the installer's optional step fetches the same).
-    auto *modelGet = new LinkButton(QStringLiteral("Download the object model (805 MB)"));
+    auto *modelGet = new LinkButton(QStringLiteral("Download the object model SAM 2.1 (approx. 805 MB)"));
     layout->addWidget(modelGet);
     auto *modelStop = new LinkButton(QStringLiteral("Stop the download"));
     layout->addWidget(modelStop);

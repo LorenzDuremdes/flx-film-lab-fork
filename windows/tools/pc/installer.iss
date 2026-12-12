@@ -60,7 +60,7 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 ; The object model, for brush focus masks' Find object: 805 MB, so not in
 ; the installer; the brush's panel offers the same download
 ; (app\DepthModel.cpp, ModelDownload::objectModel).
-Name: "objectmodel"; Description: "Download the object model now (805 MB). Without it, the brush's panel offers the download when Find object is first used."; GroupDescription: "Find object for brush focus masks:"; Flags: unchecked
+Name: "objectmodel"; Description: "Download the object selection model SAM 2.1 (Segment Anything Model 2.1, Hiera Large, by Meta) during installation. With this model, the Find object option of a brush focus mask selects the object under a stroke automatically, along the object's own outline. The download is approx. 805 MB and unpacks to approx. 870 MB. This step is optional, because the brush panel offers the same download when Find object is first used."; GroupDescription: "Automatic object selection (optional):"; Flags: unchecked
 
 [Files]
 Source: "dist\FLX Film Lab\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
