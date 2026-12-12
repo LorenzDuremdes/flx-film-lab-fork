@@ -153,7 +153,7 @@ struct RecipeParams {
     double frameLongMM = 84, frameShortMM = 56;
     // a screen plate's Texture (research): the share of the exchange
     // plate_texture.comp makes, 0 for none
-    double plateTexture = 0;
+    double plateTexture = 0, plateTextureScale = 1;
 };
 
 // Glow's effects as the print stage runs them, their sizes in pixels of the

@@ -228,6 +228,7 @@ MotionLook MotionLook::carryingLook(double defaultGrade) const
     r.plateAgeing = recipe.plateAgeing;
     r.plateStrayLight = recipe.plateStrayLight;
     r.plateTexture = recipe.plateTexture;
+    r.plateTextureScale = recipe.plateTextureScale;
     r.plateFormat = recipe.plateFormat;
     r.grainEnabled = recipe.grainEnabled;
     r.grainAmount = recipe.grainAmount;

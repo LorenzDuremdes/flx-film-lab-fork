@@ -194,6 +194,8 @@ struct Recipe {
     // a stop or more are left alone. Research setting for test runs, without
     // a control yet; 0 leaves it out.
     double plateTexture = 0;
+    // the width of Texture's exchange, as a factor on 150 um on the plate
+    double plateTextureScale = 1;
     // A glass plate's size (plateFormats); none is 4x5. Films keep filmFormat.
     std::optional<std::string> plateFormat;
     bool grainEnabled = true;

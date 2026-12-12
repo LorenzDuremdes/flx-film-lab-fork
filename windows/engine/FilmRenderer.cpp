@@ -202,7 +202,7 @@ uint64_t FilmRenderer::filmKey(const RenderSetup &s) const
     h.floats(s.selwyn.floats);
     const RecipeParams &r = s.recipe;
     for (double v : {r.halationAmount, r.halationScale, r.scatterAmount, r.scatterScale, r.couplersDiffusion,
-                     r.grainAmount, r.grainScale, r.frameLongMM, r.frameShortMM, r.plateTexture})
+                     r.grainAmount, r.grainScale, r.frameLongMM, r.frameShortMM, r.plateTexture, r.plateTextureScale})
         h.value(v);
     h.value(r.cameraSharpness);
     h.value(s.stages.halation);
@@ -631,9 +631,9 @@ void FilmRenderer::load(const RenderSetup &s)
     // 0b - a screen plate's Texture (research): the small brightness
     // differences within areas quietened before the plate is exposed. The
     // Gaussian is 150 um wide on the plate (3 pixels of a 2400-pixel 9x12 cm
-    // plate) at most 19 taps along each axis.
+    // plate, times plateTextureScale), at most 19 taps along each axis.
     if (s.recipe.plateTexture > 0) {
-        const float sigma = 150.0f / float(m_pitch);
+        const float sigma = 150.0f * float(s.recipe.plateTextureScale) / float(m_pitch);
         const float reach = 3 * sigma;
         const int taps = std::max(1, std::min(9, int(std::ceil(reach))));
         const float stepPx = std::max(1.0f, reach / float(taps));

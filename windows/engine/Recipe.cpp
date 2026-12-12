@@ -232,6 +232,7 @@ Recipe recipeFromJson(const QJsonObject &o)
     read(o, "plateAgeing", r.plateAgeing);
     read(o, "plateStrayLight", r.plateStrayLight);
     read(o, "plateTexture", r.plateTexture);
+    read(o, "plateTextureScale", r.plateTextureScale);
     // the earlier switch: Intensified was the default, None a plain plate
     if (o.value("plateIntensified").isBool() && !o.value("plateIntensified").toBool())
         r.plateIntensification = 1;
@@ -600,6 +601,8 @@ QJsonObject recipeToJson(const Recipe &r)
         o.insert("plateStrayLight", r.plateStrayLight);
     if (r.plateTexture != 0)
         o.insert("plateTexture", r.plateTexture);
+    if (r.plateTextureScale != 1)
+        o.insert("plateTextureScale", r.plateTextureScale);
     if (r.plateFormat)
         o.insert("plateFormat", QString::fromStdString(*r.plateFormat));
     if (r.scanFilm)

@@ -376,6 +376,9 @@ try
     options.lensfunDir = m_data.lensfun.toStdString();
     options.camerasXml = m_data.camerasXml.toStdString();
     options.noiseProfiles = m_data.noiseProfiles.toStdString();
+    // research runs: the decode without its capture sharpening
+    if (qEnvironmentVariableIntValue("FLX_NO_CAPTURE_SHARPENING") == 1)
+        options.sharpening = false;
     QElapsedTimer clock;
     clock.start();
     DecodePlan plan = planDecode(QFileInfo(key.path).absoluteFilePath().toStdString(), options);

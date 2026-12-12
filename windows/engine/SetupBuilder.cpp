@@ -808,6 +808,7 @@ BuiltSetup SetupBuilder::build(const Recipe &recipe, float exposureEV, int width
     s.recipe.cameraSharpness = recipe.keepsCameraSharpness();
     s.recipe.frameLongMM = frameLong;
     s.recipe.frameShortMM = frameShort;
+    s.recipe.plateTextureScale = std::clamp(recipe.plateTextureScale, 0.1, 20.0);
     s.recipe.plateTexture = film.isScreenPlate() ? std::clamp(recipe.plateTexture, 0.0, 100.0) / 100 : 0.0;
     if (film.halation) {
         const HalationDefaults &h = *film.halation;
